@@ -24,7 +24,7 @@ export interface EvidenceValue {
    * withdrawal, an income need): a client instruction, not an engine result.
    * A claim it alone supports is reported as client-stated, never matched.
    */
-  source?: "client_brief" | "ai_proposal";
+  source?: "client_brief" | "ai_proposal" | "requested";
   /** For a client-stated amount: what it is (e.g. "planned withdrawal (within 1 year)"). Not used in matching. */
   label?: string;
 }
@@ -45,6 +45,11 @@ export interface FigureCheck {
    * them): its judgment, never evidence for itself. Absent from older results.
    */
   proposal?: string[];
+  /**
+   * #119 (re-review finding 3): claims that only restate an amount someone asked for (a simulated or proposed
+   * trade's requested size, or a refusal that restates it): a request, never a calculated value. Absent from older results.
+   */
+  requested?: string[];
 }
 
 // A currency amount ($1,234.56, USD 1,234, €1.2M, -$50.0K, +CHF 300, $250k,
@@ -117,7 +122,7 @@ export function figuresIn(text: string): EvidenceValue[] {
   );
 }
 
-type Verdict = "matched" | "unsupported" | "unchecked" | "client_stated" | "proposal";
+type Verdict = "matched" | "unsupported" | "unchecked" | "client_stated" | "proposal" | "requested";
 
 // Engine evidence decides first; a claim only client-stated figures support is reported as such, and one only the
 // model's own proposal supports (#119) as its proposal, never as matched.
@@ -125,10 +130,11 @@ function verdict(f: Figure, evidence: EvidenceValue[]): Verdict {
   const engine = engineVerdict(f, evidence.filter((e) => e.source == null));
   if (engine !== "unsupported") return engine;
   if (engineVerdict(f, evidence.filter((e) => e.source === "client_brief")) === "matched") return "client_stated";
-  return engineVerdict(f, evidence.filter((e) => e.source === "ai_proposal")) === "matched" ? "proposal" : "unsupported";
+  if (engineVerdict(f, evidence.filter((e) => e.source === "ai_proposal")) === "matched") return "proposal";
+  return engineVerdict(f, evidence.filter((e) => e.source === "requested")) === "matched" ? "requested" : "unsupported";
 }
 
-function engineVerdict(f: Figure, evidence: EvidenceValue[]): Exclude<Verdict, "client_stated"> {
+function engineVerdict(f: Figure, evidence: EvidenceValue[]): "matched" | "unsupported" | "unchecked" {
   if (f.unit === "number") return "unchecked";
   const tol = f.tolerance + Math.abs(f.value) * 1e-4;
   const typed = evidence.flatMap((e): { v: number; change: boolean }[] => {
@@ -151,6 +157,7 @@ export function checkFigures(texts: string[], evidence: EvidenceValue[][]): Figu
   const unchecked: string[] = [];
   const clientStated: string[] = [];
   const proposal: string[] = [];
+  const requested: string[] = [];
   let claims = 0;
   let matched = 0;
   for (const text of texts) {
@@ -161,8 +168,9 @@ export function checkFigures(texts: string[], evidence: EvidenceValue[][]): Figu
       else if (v === "unsupported") unsupported.push(f.text);
       else if (v === "client_stated") clientStated.push(f.text);
       else if (v === "proposal") proposal.push(f.text);
+      else if (v === "requested") requested.push(f.text);
       else unchecked.push(f.text);
     }
   }
-  return { claims, matched, unsupported: [...new Set(unsupported)], unchecked: [...new Set(unchecked)], clientStated: [...new Set(clientStated)], proposal: [...new Set(proposal)] };
+  return { claims, matched, unsupported: [...new Set(unsupported)], unchecked: [...new Set(unchecked)], clientStated: [...new Set(clientStated)], proposal: [...new Set(proposal)], requested: [...new Set(requested)] };
 }

@@ -160,6 +160,7 @@ export function snapshotReadiness(s: ApprovedSnapshot, now: Date): ComplianceChe
     fxConfirmation: i.fxConfirmation,
     now,
     drafts: [snapshotDraft(s)],
+    frozenVersion: true,
   });
 }
 

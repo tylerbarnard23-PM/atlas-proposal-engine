@@ -571,14 +571,18 @@ export interface AllocationStrategy {
 
 /** #119: fingerprints of an allocation strategy's material facts (not a security measure). */
 export interface MaterialBasis {
+  /** The fingerprint recipe (2: the facts the engines consume). Absent: an earlier recipe, which asks for one re-review. */
+  recipe?: number;
   /** The accounts in the alternative's scope. */
   scope: string;
   /** The reviewed client brief: every answer, its review status, conflicts and restrictions on file. */
   brief: string;
   /** The strategy's in-scope holdings: class, amount, currency, date, liquidity and restrictions. */
   holdings: string;
-  /** The exchange rates those holdings and the reporting currency use. */
+  /** The exchange rates those holdings and the reporting currency use, every leg of a cross rate included. */
   fx: string;
+  /** The in-scope accounts' funding rules (eligible cash line, reserve). Recipe 2 and later. */
+  funding?: string;
 }
 
 /**

@@ -511,11 +511,15 @@ function RunDetails({ result }: { result: CopilotResult }) {
 
 // What the figure check found: unsupported and unchecked figures are named,
 // and "all matched" appears only when every figure matched a typed engine
-// result (value, unit, currency and any written sign).
-function FigureStatus({ figures }: { figures: CopilotResult["figures"] }) {
+// result (value, unit, currency and any written sign). #119 (re-review finding
+// 3): a figure that only restates the proposal, or an amount someone asked for,
+// is named as such and never counted as matched.
+export function FigureStatus({ figures }: { figures: CopilotResult["figures"] }) {
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
   const stated = figures.clientStated ?? [];
-  if (figures.unsupported.length === 0 && figures.unchecked.length === 0 && stated.length === 0) {
+  const proposal = figures.proposal ?? [];
+  const requested = figures.requested ?? [];
+  if (figures.matched === figures.claims && figures.unsupported.length === 0 && figures.unchecked.length === 0 && stated.length === 0 && proposal.length === 0 && requested.length === 0) {
     return (
       <p className="text-2xs text-ink-500" data-testid="copilot-figures">
         {figures.claims === 0 ? "No figures to check in this answer." : `${plural(figures.claims, "figure")} checked against this run's engine results by value, unit, currency and sign; all matched.`}
@@ -530,6 +534,16 @@ function FigureStatus({ figures }: { figures: CopilotResult["figures"] }) {
       {figures.unsupported.length > 0 && (
         <div data-testid="copilot-figures-unsupported">
           Not supported by any engine result (value, unit, currency or sign), so not verified: {figures.unsupported.join(", ")}.
+        </div>
+      )}
+      {proposal.length > 0 && (
+        <div data-testid="copilot-figures-proposal">
+          Restate the proposal itself (a judgment, or a gap measured against it), not an engine result: {proposal.join(", ")}.
+        </div>
+      )}
+      {requested.length > 0 && (
+        <div data-testid="copilot-figures-requested">
+          Restate an amount requested in a simulation or proposal (a request, not a calculated value; it says nothing about what a holding is worth): {requested.join(", ")}.
         </div>
       )}
       {stated.length > 0 && (

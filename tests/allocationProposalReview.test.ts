@@ -160,7 +160,8 @@ describe("finding 2: only instructions the engine can carry out", () => {
     const r = await runScripted(m, decide(m, PROPOSE([group("Sale A", [reduce(EQUITY, 200_000)]), group("Sale B", [reduce(EQUITY, 200_000)])], W(0, 25, 75))));
     expect(r.allocation.groups.map((g) => g.problem)).toEqual([null, null]);
     const both = m.evaluateSelection(inputs(m), [...legsOf(r, 0), ...legsOf(r, 1)], r.allocation.proposedWeights);
-    expect(both.problems.join(" ")).toMatch(/more than the USD 350,000/);
+    // Replayed in order (re-review finding 1): the second sale is more than what the first leaves.
+    expect(both.problems.join(" ")).toMatch(/Selling USD 200,000 of Fictional Equity Fund is more than the USD 150,000 it holds at that point/);
     expect(store(m).acceptAgentDrafts([...legsOf(r, 0), ...legsOf(r, 1)], r.context).ok).toBe(false);
     expect(store(m).acceptAgentDrafts(legsOf(r, 0), r.context)).toMatchObject({ ok: true });
   });

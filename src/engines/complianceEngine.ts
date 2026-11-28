@@ -20,6 +20,7 @@ import { openCurrencyReviews } from "./recommendationAmounts";
 import { describeFreshness, fxFreshness, type FxFreshness } from "./fxPolicy";
 import { unreviewedSleeveTerms } from "./strategyProposals";
 import { strategiesNeedingReview } from "./allocationBasis";
+import { executionProblems } from "./allocationDesk";
 
 export interface ReadinessInputs {
   client: ClientProfile;
@@ -52,6 +53,11 @@ export interface ReadinessInputs {
   unreviewedSleeveTerms?: { title: string; manager: string; name: string }[];
   /** #119: approved allocation strategies, and those whose material facts changed since the decision or last re-review. */
   allocationReview?: { approved: number; stale: { title: string; changes: string[] }[] };
+  /**
+   * #119 (re-review finding 1): approved position changes, and why any can't be carried out as entered
+   * (executionProblems over the approved actions in saved order). Absent: not checked.
+   */
+  execution?: { actions: number; problems: string[] };
 }
 
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
@@ -194,6 +200,17 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
   });
   // D2a: an unsupplied strategy minimum is reviewed by the advisor before the
   // final PDF; the review is recorded as such, never as verified eligibility.
+  // #119 (re-review finding 1): the approved actions, replayed in saved order by the shared evaluator, must each be
+  // what it applies: a sale beyond the position at that point (say, one that only fitted beside an unapproved
+  // purchase) is refused here, so a version and the final PDF (both routes) never present it as done.
+  if (inp.execution && inp.execution.actions > 0) {
+    checks.push({
+      code: "actions_executable",
+      label: "Approved actions can be carried out as entered",
+      passed: inp.execution.problems.length === 0,
+      detail: inp.execution.problems.length > 0 ? `${inp.execution.problems.join(" ")} Change or unapprove that action, or approve the action it depends on.` : undefined,
+    });
+  }
   // #119 (review finding 4): an approved allocation strategy is current only while the facts it was decided on
   // (its scope, the reviewed brief, its holdings and values, the rates) are; otherwise the advisor re-reviews it.
   if (inp.allocationReview && inp.allocationReview.approved > 0) {
@@ -296,6 +313,8 @@ export interface WorkspaceReadinessInputs {
   now?: Date;
   /** D2: the working draft and the other alternatives, to tell whether approvals mix them. */
   drafts?: WorkingDraft[];
+  /** #119: an approved version's frozen inputs (its approval reviewed what it froze; see strategyChanges). */
+  frozenVersion?: boolean;
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -316,7 +335,11 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     unreviewedSleeveTerms: unreviewedSleeveTerms(approved),
     allocationReview: {
       approved: approved.filter((r) => r.allocationStrategy).length,
-      stale: strategiesNeedingReview({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: ws.fxRates, reportingCurrency: fx.reportingCurrency, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
+      stale: strategiesNeedingReview({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: ws.fxRates, reportingCurrency: fx.reportingCurrency, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }, { frozen: ws.frozenVersion }),
+    },
+    execution: {
+      actions: approved.filter((r) => r.relatedHoldingId).length,
+      problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     unresolvedConversions: proposed.unresolved,

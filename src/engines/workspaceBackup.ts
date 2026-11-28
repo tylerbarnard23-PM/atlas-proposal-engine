@@ -329,7 +329,7 @@ function schemas(strict: boolean) {
   // its judgment beside the weights when proposed; what approved actions achieve is always recalculated.
   const classWeight = obj({ assetClass, pct: finite.min(0).max(100) });
   const strategyQuestion = z.enum(["objectives", "timeHorizon", "liquidity", "income", "lossWillingness", "lossAbility", "taxSensitivity", "securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
-  const materialBasisSchema = obj({ scope: text(), brief: text(), holdings: text(), fx: text() });
+  const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional() });
   // #119 review (finding 6): the same whole-record rules as creation (allowed and unique classes, coverage,
   // totals, a hold consistent with its weights, the alternative's mix); refused with the reason, before restore.
   const allocationStrategy = obj({

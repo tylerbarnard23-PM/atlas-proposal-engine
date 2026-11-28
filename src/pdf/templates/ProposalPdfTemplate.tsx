@@ -969,7 +969,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                           return (
                             <li key={b.question}>
                               <strong>{questionLabel(b.question)}:</strong> &ldquo;{b.said}&rdquo;
-                              {now && now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null} — {b.supports}
+                              {now == null ? <> (when proposed; the client brief now has no recorded answer)</> : now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null} — {b.supports}
                             </li>
                           );
                         })}

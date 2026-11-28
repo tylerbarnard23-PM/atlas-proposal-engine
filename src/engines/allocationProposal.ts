@@ -151,6 +151,12 @@ export function legProblem(inp: ProposalInputs, desk: DeskResult, leg: GroupInpu
   if (h.isLiability || h.assetClass === "liability") return `${h.assetName} is a liability.`;
   if (h.assetClass === "cash") return `${h.assetName} is cash: cash moves only as the other legs' offset.`;
   if (reportingValue(h) == null) return `${h.assetName} has no usable value in ${inp.fx.reportingCurrency}.`;
+  // Re-review finding 5: "already owned" means owned now. Zero units, or nothing left of its value, is a closed-out
+  // line, not a holding to buy into. A valued holding whose units were never recorded is still owned.
+  const noUnits = h.quantity != null && h.quantity <= 0;
+  const noValue = !((reportingValue(h) ?? 0) > 0.005);
+  if (noUnits || noValue)
+    return `${h.assetName} isn't held any more (${[noUnits ? "zero units" : "", noValue ? "zero value" : ""].filter(Boolean).join(", ")}): this version implements with holdings already owned; a new position isn't proposed.`;
   if (!Number.isFinite(leg.amount) || leg.amount <= 0) return `The amount for ${h.assetName} must be positive.`;
   const restriction = h.restrictions?.trim();
   const c = inp.client;

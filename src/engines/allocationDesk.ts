@@ -522,27 +522,9 @@ export function candidateProblems(input: {
   for (const u of after.unresolved) if (ids.has(u.recommendationId)) problems.push(`An exchange rate is missing (${u.currency}/${u.reportingCurrency}), so it can't be applied.`);
   const shortBefore = new Map(before.shortfalls.map((s) => [s.accountId, s.shortfall] as const));
   for (const s of after.shortfalls) if (s.shortfall > (shortBefore.get(s.accountId) ?? 0) + 0.005) problems.push(`It would leave a cash shortfall in ${s.accountName}.`);
-  // #119 (review, finding 2): an explicit amount must be what the evaluator can carry out. The engine clamps an
-  // ordinary sale at the position's value; an instruction for more than that (alone, or with the other actions of
-  // the draft and the selection, in the order they run) is reported, never saved as if it could be implemented.
-  const requested = new Map<string, number>();
-  for (const c of candidates) {
-    if (!c.relatedHoldingId || c.proposedValue != null || c.actionAmount == null || c.currency !== fx.reportingCurrency || (c.actionAmountUnit ?? "amount") !== "amount") continue;
-    const sign = EXPLICIT_SALE.has(c.type) ? -1 : PURCHASE_TYPES.has(c.type) ? 1 : 0;
-    if (sign) requested.set(c.relatedHoldingId, (requested.get(c.relatedHoldingId) ?? 0) + sign * Math.abs(c.actionAmount));
-  }
-  const ccy = fx.reportingCurrency;
-  const amount = (n: number) => `${ccy} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-  const notApplied = new Set([...after.blocked.flatMap((b) => b.recommendationIds), ...after.unresolved.map((u) => u.recommendationId)]);
-  for (const [hid, want] of requested) {
-    const b = before.positions.find((p) => p.id === hid);
-    const a = after.positions.find((p) => p.id === hid);
-    if (!b || b.proposed == null || !a || a.proposed == null) continue;
-    const got = a.proposed - b.proposed;
-    if (Math.abs(got - want) <= 0.005) continue;
-    if (want < 0 && -want > b.proposed + 0.005) problems.push(`Selling ${amount(-want)} of ${b.name} is more than the ${amount(Math.max(0, b.proposed))} it holds in this alternative after its other actions, so it can't be carried out as entered.`);
-    else if (!candidates.some((c) => c.relatedHoldingId === hid && notApplied.has(c.id))) problems.push(`The change to ${b.name} can't be applied as entered: ${amount(Math.abs(want))} was requested, the evaluator applies ${amount(Math.abs(got))}.`);
-  }
+  // #119 (review findings 2 and re-review 1): an explicit amount must be what the evaluator can carry out, checked
+  // by the same replay readiness uses: the alternative's existing actions first, then these, in the order they run.
+  problems.push(...executionProblems({ holdings, accounts, fx, applied: deskActions(recommendations.filter((r) => !ids.has(r.id)), { ...draft, memberIds: draft.memberIds.filter((x) => !ids.has(x)) }, "draft"), actions: candidates }));
   const holdingAccount = new Map(holdings.map((h) => [h.id, h.accountId] as const));
   const buysInto = new Set(
     candidates.filter((c) => PURCHASE_TYPES.has(c.type)).map((c) => (c.destination && !c.relatedHoldingId ? c.destination.accountId : c.relatedHoldingId ? holdingAccount.get(c.relatedHoldingId) : c.relatedAccountId))
@@ -552,6 +534,78 @@ export function candidateProblems(input: {
     if (!r.breached || (breachedBefore.has(r.accountId) && !buysInto.has(r.accountId))) continue;
     const left = r.available == null ? "an unknown amount" : `${r.currency ?? ""} ${r.available.toLocaleString("en-US", { maximumFractionDigits: 2 })}`.trim();
     problems.push(`It would leave the eligible cash in ${r.accountName} at ${left}, below its ${r.reserveCurrency ?? ""} ${r.reserve.toLocaleString("en-US", { maximumFractionDigits: 2 })} reserve.`);
+  }
+  return [...new Set(problems)];
+}
+
+/** Actions as the evaluator applies them: a linked group whole (at its first leg's place), anything else alone; saved order kept. */
+function unitsInOrder(actions: Recommendation[]): Recommendation[][] {
+  const units: Recommendation[][] = [];
+  const byGroup = new Map<string, Recommendation[]>();
+  for (const a of actions) {
+    const g = a.linked?.groupId;
+    if (!g) units.push([a]);
+    else if (byGroup.has(g)) byGroup.get(g)!.push(a);
+    else {
+      const u = [a];
+      byGroup.set(g, u);
+      units.push(u);
+    }
+  }
+  return units;
+}
+
+/**
+ * #119 (re-review finding 1): whether actions can be carried out as entered. The shared evaluator replays them in
+ * saved order, one atomic unit at a time (a linked group whole), after `applied` (actions already in place, not
+ * checked), and each amount-sized change is compared with what it actually applied. The evaluator clamps an
+ * ordinary sale at the position's value; a sale for more than the position holds at that point is reported, never
+ * treated as done. A percent-sized action (an exit: "sell all") applies to whatever remains, so a trim followed by
+ * an exit is fine. A unit the evaluator blocks or can't convert is reported by its own checks, not here. Used by
+ * preview and Add (`candidateProblems`) and by readiness (the approved actions), so both apply one rule.
+ */
+export function executionProblems(input: { holdings: NormalizedHolding[]; accounts: Account[]; fx: FxContext; actions: Recommendation[]; applied?: Recommendation[] }): string[] {
+  const { holdings, accounts, fx } = input;
+  const ccy = fx.reportingCurrency;
+  const amount = (n: number) => `${ccy} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const replay = (actions: Recommendation[]) =>
+    evaluateDesk({
+      holdings,
+      accounts,
+      recommendations: actions,
+      draft: { id: "execution_check", name: "", scopeAccountIds: null, memberIds: actions.map((a) => a.id), targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
+      fx,
+      view: "draft",
+    });
+  let done = [...(input.applied ?? [])];
+  let before = replay(done);
+  const problems: string[] = [];
+  for (const unit of unitsInOrder(input.actions)) {
+    const next = [...done, ...unit];
+    const after = replay(next);
+    const notApplied = new Set([...after.blocked.flatMap((b) => b.recommendationIds), ...after.unresolved.map((u) => u.recommendationId)]);
+    const requested = new Map<string, number>();
+    const otherSizing = new Set<string>();
+    for (const c of unit) {
+      const hid = c.relatedHoldingId;
+      const sign = EXPLICIT_SALE.has(c.type) ? -1 : PURCHASE_TYPES.has(c.type) ? 1 : 0;
+      if (!hid || !sign || notApplied.has(c.id)) continue;
+      if (c.proposedValue != null || c.actionAmount == null || c.currency !== ccy || (c.actionAmountUnit ?? "amount") !== "amount") otherSizing.add(hid);
+      else requested.set(hid, (requested.get(hid) ?? 0) + sign * Math.abs(c.actionAmount));
+    }
+    for (const [hid, want] of requested) {
+      if (otherSizing.has(hid)) continue;
+      const b = before.positions.find((p) => p.id === hid);
+      const a = after.positions.find((p) => p.id === hid);
+      if (!b || b.proposed == null || !a || a.proposed == null) continue;
+      const got = a.proposed - b.proposed;
+      if (Math.abs(got - want) <= 0.005) continue;
+      if (want < 0 && -want > b.proposed + 0.005)
+        problems.push(`Selling ${amount(-want)} of ${b.name} is more than the ${amount(Math.max(0, b.proposed))} it holds at that point${done.some((r) => r.relatedHoldingId === hid) ? ", after the actions on it before this one" : ""}, so it can't be carried out as entered.`);
+      else problems.push(`The change to ${b.name} can't be applied as entered: ${amount(Math.abs(want))} was requested, the evaluator applies ${amount(Math.abs(got))}.`);
+    }
+    done = next;
+    before = after;
   }
   return [...new Set(problems)];
 }

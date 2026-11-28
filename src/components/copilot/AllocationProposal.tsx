@@ -325,11 +325,17 @@ function SelectionTable({ rows, money, existingActions }: { rows: MixRow[]; mone
 function FigureFlags({ figures }: { figures: CopilotResult["figures"] }) {
   const unsupported = figures.unsupported ?? [];
   const proposal = figures.proposal ?? [];
-  if (unsupported.length === 0 && proposal.length === 0) return null;
+  const requested = figures.requested ?? [];
+  if (unsupported.length === 0 && proposal.length === 0 && requested.length === 0) return null;
+  const plural = (n: number) => `${n} figure${n === 1 ? "" : "s"}`;
   return (
     <div role="note" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800 space-y-0.5" data-testid="allocation-figure-flags">
+      <p>
+        {figures.matched} of {plural(figures.claims)} matched Stratovell&apos;s engine results.
+      </p>
       {unsupported.length > 0 && <p>Figures not supported by Stratovell&apos;s engine results: {unsupported.join(", ")}. Check them before relying on this proposal.</p>}
       {proposal.length > 0 && <p>Figures that are the proposal itself (a judgment, or a gap measured against it), not engine results: {proposal.join(", ")}.</p>}
+      {requested.length > 0 && <p>Amounts requested (a request, not a calculated value): {requested.join(", ")}.</p>}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import type { Account, AllocationStrategy, AssetClass, ClassWeight, ClientProfile, CurrencyCode, FxRate, Holding, MaterialBasis, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
-import { answerValue, conflictsOf, QUESTIONS, questionStatus } from "./clientDiscovery";
+import { answerHash, conflictsOf, QUESTIONS, questionStatus } from "./clientDiscovery";
 import { contentHash } from "./snapshotRecord";
 import { scopeAccountIds } from "./allocationDesk";
+import { normalizeHoldings } from "./normalizationEngine";
 
 // #119 (review of d004791, findings 4 and 6): what an allocation strategy was
 // decided on, whether those facts have changed since, and whether a strategy
@@ -22,30 +23,54 @@ export interface BasisSource {
   reportingCurrency: CurrencyCode;
 }
 
-/** Fingerprints of the brief, the strategy's in-scope holdings and values, and the rates they use; plus the alternative's scope. */
+/** The fingerprint recipe: 2 = the facts the engines consume (re-review finding 4). A basis with another recipe asks for one re-review. */
+export const MATERIAL_RECIPE = 2;
+
+const cents = (n: number | null) => (n == null ? null : Math.round(n * 100) / 100);
+
+/**
+ * Fingerprints of the facts an allocation strategy was decided on, as the engines consume them (re-review finding 4):
+ * - brief: every answer's content hash (value and clarification) and its review status, conflicts, restrictions on file;
+ * - holdings: each in-scope holding as valued (normalizeHoldings: the resolved amount and currency, units, the value in
+ *   the reporting currency), its class, date, liquidity and restrictions;
+ * - fx: the rate each in-scope currency is converted at, with every leg of a cross rate (a GBP holding reported in
+ *   EUR through USD changes when GBP/USD does);
+ * - funding: the in-scope accounts' funding rule (eligible cash line, reserve and its currency);
+ * - scope: the alternative's accounts.
+ */
 export function materialBasis(src: BasisSource, strategyScope: string[], alternativeScope: string[]): MaterialBasis {
   const inScope = new Set(strategyScope);
-  const lines = src.holdings
-    .filter((h) => inScope.has(h.accountId) && !h.isLiability && h.assetClass !== "liability")
-    .map((h) => [h.id, h.accountId, h.assetClass, h.nativeMarketValue, h.currency, h.valuationDate ?? null, h.proposalApprovedValue ?? null, h.liquidity ?? null, h.restrictions?.trim() || null])
+  const valued = normalizeHoldings(src.holdings, src.fxRates, src.reportingCurrency).filter((h) => inScope.has(h.accountId) && !h.isLiability && h.assetClass !== "liability");
+  const lines = valued
+    .map((h) => [h.id, h.accountId, h.assetClass, h.quantity ?? null, h.valuation.status, h.valuation.currency, h.valuation.amount, cents(h.reportingMarketValue), h.valuationDate ?? null, h.liquidity ?? null, h.restrictions?.trim() || null])
     .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
-  const currencies = new Set<string>([src.reportingCurrency, ...src.holdings.filter((h) => inScope.has(h.accountId)).map((h) => h.currency)]);
-  const rates = src.fxRates
-    .filter((r) => currencies.has(r.base) && currencies.has(r.quote))
-    .map((r) => [r.base, r.quote, r.rate, r.asOf, r.source])
-    .sort((a, b) => `${a[0]}/${a[1]}`.localeCompare(`${b[0]}/${b[1]}`));
+  const rates = [
+    ...new Map(
+      valued.map((h) => {
+        const v = h.valuation;
+        const legs = v.status === "valued" ? (v.rateLegs ?? []).map((l) => [l.base, l.quote, l.rate]) : null;
+        return [v.currency, [v.currency, v.status === "valued" ? v.rate : null, legs]] as const;
+      })
+    ).values(),
+  ].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const funding = src.accounts
+    .filter((a) => inScope.has(a.id))
+    .map((a) => [a.id, a.funding ? [a.funding.cashHoldingId, a.funding.reserve, a.funding.reserveCurrency ?? null] : null])
+    .sort((a, b) => String(a[0]).localeCompare(String(b[0])));
   const c = src.client;
   const brief = {
-    answers: QUESTIONS.map(({ id }) => [id, answerValue(c, id), questionStatus(c, id)]),
+    answers: QUESTIONS.map(({ id }) => [id, questionStatus(c, id) === "not_discussed" ? null : answerHash(c, id), questionStatus(c, id)]),
     conflicts: conflictsOf(c),
     restrictionsOnFile: [...(c.restrictedSecurities ?? [])].sort(),
     reportingCurrency: src.reportingCurrency,
   };
   return {
+    recipe: MATERIAL_RECIPE,
     scope: contentHash([...alternativeScope].sort()),
     brief: contentHash(brief),
     holdings: contentHash({ scope: [...strategyScope].sort(), lines }),
-    fx: contentHash(rates),
+    fx: contentHash({ reporting: src.reportingCurrency, rates }),
+    funding: contentHash(funding),
   };
 }
 
@@ -54,33 +79,37 @@ export function strategyAlternative(recId: string, drafts: WorkingDraft[]): Work
   return drafts.find((d) => d.memberIds.includes(recId)) ?? drafts[0];
 }
 
-const PART_LABEL: Record<keyof MaterialBasis, string> = {
+const PART_LABEL: Record<Exclude<keyof MaterialBasis, "recipe">, string> = {
   scope: "the alternative's accounts (scope)",
   brief: "the client brief",
   holdings: "the holdings or values in its scope",
   fx: "the exchange rates",
+  funding: "the funding rules (eligible cash or reserve) in its scope",
 };
 
 /**
  * What changed since the strategy was decided (or last re-reviewed by the advisor), in words; empty when nothing material did.
  * A record from before this check (no recorded basis) needs one re-review.
  */
-export function strategyChanges(s: AllocationStrategy, src: BasisSource, alternativeScope: string[]): string[] {
+export function strategyChanges(s: AllocationStrategy, src: BasisSource, alternativeScope: string[], opts: { frozen?: boolean } = {}): string[] {
   const last = s.reviews?.length ? s.reviews[s.reviews.length - 1] : null;
   const recorded = last?.material ?? s.basis.material;
-  if (!recorded || !s.basis.scopeAccountIds) return ["its basis wasn't recorded (prepared before this check)"];
-  const now = materialBasis(src, s.basis.scopeAccountIds, alternativeScope);
-  return (Object.keys(PART_LABEL) as (keyof MaterialBasis)[]).filter((k) => recorded[k] !== now[k]).map((k) => PART_LABEL[k]);
+  const current = !!recorded && recorded.recipe === MATERIAL_RECIPE && !!s.basis.scopeAccountIds;
+  // A frozen version: its approval was the review of a strategy whose basis predates this check (re-review finding 6),
+  // so a version approved then still issues under the same conditions. A live workspace asks for one re-review.
+  if (!current) return opts.frozen ? [] : [recorded ? "its basis was recorded by an earlier check" : "its basis wasn't recorded (prepared before this check)"];
+  const now = materialBasis(src, s.basis.scopeAccountIds!, alternativeScope);
+  return (Object.keys(PART_LABEL) as (keyof typeof PART_LABEL)[]).filter((k) => recorded![k] !== now[k]).map((k) => PART_LABEL[k]);
 }
 
 /** Approved strategies whose facts changed, for readiness. */
-export function strategiesNeedingReview(ws: BasisSource & { recommendations: { id: string; title: string; approvedByAdvisor: boolean; allocationStrategy?: AllocationStrategy }[]; drafts: WorkingDraft[] }) {
+export function strategiesNeedingReview(ws: BasisSource & { recommendations: { id: string; title: string; approvedByAdvisor: boolean; allocationStrategy?: AllocationStrategy }[]; drafts: WorkingDraft[] }, opts: { frozen?: boolean } = {}) {
   return ws.recommendations
     .filter((r) => r.approvedByAdvisor && r.allocationStrategy)
     .map((r) => {
       const alt = strategyAlternative(r.id, ws.drafts);
       const altScope = alt ? scopeAccountIds(ws.accounts, alt) : ws.accounts.filter((a) => !a.isLiabilityAccount).map((a) => a.id);
-      return { id: r.id, title: r.title, changes: strategyChanges(r.allocationStrategy!, ws, altScope) };
+      return { id: r.id, title: r.title, changes: strategyChanges(r.allocationStrategy!, ws, altScope, opts) };
     })
     .filter((x) => x.changes.length > 0);
 }
@@ -105,7 +134,7 @@ export function weightProblems(weights: ClassWeight[], held: AssetClass[], toler
     if (!Number.isFinite(w.pct) || w.pct < 0 || w.pct > 100) out.push(`${label(w.assetClass)}: ${w.pct} isn't a percentage between 0 and 100.`);
   }
   const total = weights.reduce((a, w) => a + (Number.isFinite(w.pct) ? w.pct : 0), 0);
-  if (Math.abs(total - 100) > tolerance) out.push(`The weights total ${round1(total)}%, not 100% (cash included).`);
+  if (Math.abs(total - 100) > tolerance + 1e-9) out.push(`The weights total ${round1(total)}%, not 100% (cash included).`);
   const missing = held.filter((c) => !seen.has(c));
   if (missing.length) out.push(`Every class held in scope needs a weight (0 to exit it): missing ${missing.map(label).join(", ")}.`);
   return out;
@@ -116,12 +145,16 @@ export function weightProblems(weights: ClassWeight[], held: AssetClass[], toler
  * weights when proposed may carry the earlier one-decimal display rounding
  * (each class within 0.05), so their total is allowed that much per class.
  */
-export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "proposedWeights" | "currentWeights" | "alternative">): string[] {
+export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "proposedWeights" | "currentWeights" | "alternative"> & { basis?: Pick<AllocationStrategy["basis"], "material"> }): string[] {
   const held = s.currentWeights.filter((w) => w.pct > 0.005).map((w) => w.assetClass);
-  const roundingTolerance = 0.05 * Math.max(1, s.currentWeights.length) + 0.01;
+  // Re-review finding 6: a record saved before the material basis (as at d004791) stored one-decimal weights, so an
+  // equal-thirds hold reads 33.3/33.3/33.3; each class may carry 0.05 of rounding. A modern record stores exact
+  // weights when proposed, and a model's weights total 100 within 0.1.
+  const legacy = !s.basis?.material;
+  const rounding = 0.05 * Math.max(1, s.currentWeights.length) + 0.01;
   const out = [
-    ...weightProblems(s.currentWeights, [], roundingTolerance).map((p) => `When proposed: ${p}`),
-    ...weightProblems(s.proposedWeights, held).map((p) => `Proposed: ${p}`),
+    ...weightProblems(s.currentWeights, [], legacy ? rounding : 0.01).map((p) => `When proposed: ${p}`),
+    ...weightProblems(s.proposedWeights, held, legacy ? Math.max(0.1, rounding) : 0.1).map((p) => `Proposed: ${p}`),
   ];
   if (s.outcome === "maintain") {
     const differs = new Set([...s.proposedWeights, ...s.currentWeights].map((w) => w.assetClass));

@@ -10,9 +10,9 @@ export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
 export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
-export const ALLOCATION_TASK_VERSION = "allocation-task-2026-11-27";
+export const ALLOCATION_TASK_VERSION = "allocation-task-2026-11-28";
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. */
-export const TOOLS_VERSION = "claude-led-2026-11-27-allocation";
+export const TOOLS_VERSION = "claude-led-2026-11-28-allocation";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -22,9 +22,10 @@ const ALLOCATION_TASK = `${ALLOCATION_TASK_MARKER}
 Prepare one allocation decision for the active alternative's investment scope and return it with propose_allocation, exactly once.
 1. Read get_portfolio_overview (the client brief) and get_scope_overview (the scope's recorded mix and positions).
 2. Decide from the reviewed brief, not from portfolio checks alone:
-   - propose_changes: a target asset-class mix that the brief justifies, with objective_refs, a plausible alternative and why it wasn't chosen, and up to four funded implementation groups that use holdings already owned in scope;
-   - maintain_current_mix: when the current mix already fits the brief, explain the justified hold; never invent a trade;
+   - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and up to four funded implementation groups that use holdings already owned in scope;
+   - maintain_current_mix: when the current mix already fits the brief, explain the justified hold with client_basis; never invent a trade;
    - ask_question: when information that would change the decision is missing, unreviewed or conflicting, ask one specific question and say what its answer decides; propose no weights.
+   client_basis lists each reviewed client answer the decision rests on: question (its id) and supports (how it supports the decision); Stratovell quotes the answer itself. Cite only answers the brief shows as reviewed; anything changed or not reviewed stays unknown.
 3. Your weights are your judgment, separate from the advisor's own targets; the engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result.
 Then answer the advisor briefly: the decision, the figures the tool returned, any infeasible group or gap, and what the advisor should review next.`;
 

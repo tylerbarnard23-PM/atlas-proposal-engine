@@ -186,12 +186,12 @@ export function createTestProvider(): MessagesClient {
           if (r.tool === "simulate_scope_change") {
             sim = d;
             const position = d.position as { before: number | null; after: number | null };
-            if (!d.draftable) return answer(`Simulated trimming ${d.holding} by ${fmt(d.amount, currency)}: not draftable (${d.not_draftable_reason}). No draft was prepared.`);
+            if (!d.draftable) return answer(`Simulated trimming ${d.holding} by ${fmt(d.requested_amount, currency)}: not draftable (${d.not_draftable_reason}). No draft was prepared.`);
             return toolUse("draft_recommendation", {
               simulation_id: d.simulation_id,
               type: "reduce",
               priority: "medium",
-              title: `Trim ${d.holding} by ${fmt(d.amount, currency)}`,
+              title: `Trim ${d.holding} by ${fmt(d.requested_amount, currency)}`,
               rationale: `The shared evaluator takes ${d.holding} from ${fmt(position.before, currency)} to ${fmt(position.after, currency)} in the active alternative, with the proceeds held as cash in the same account.`,
             });
           }
@@ -200,7 +200,7 @@ export function createTestProvider(): MessagesClient {
             return answer(
               [
                 `**Test provider (not a model).** The investment scope totals ${fmt(scopeTotal, currency)}.`,
-                `- Simulated: trim ${sim.holding} by ${fmt(sim.amount, currency)}, from ${fmt(position.before, currency)} to ${fmt(position.after, currency)}.`,
+                `- Simulated: trim ${sim.holding} by ${fmt(sim.applied_amount, currency)}, from ${fmt(position.before, currency)} to ${fmt(position.after, currency)}.`,
                 `- Prepared one unapproved draft (${d.draft_id}) as a preview; nothing is added yet. Add it to the working draft to review it; approval stays with the advisor.`,
               ].join("\n")
             );

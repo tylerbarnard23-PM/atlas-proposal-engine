@@ -16,7 +16,7 @@ import { agentContextOf, type AgentContext } from "./context";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
 import { redactIdentity } from "./redaction";
-import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, questionLabel } from "@/engines/clientDiscovery";
+import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, questionLabel, questionStatus } from "@/engines/clientDiscovery";
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
@@ -732,9 +732,11 @@ function simulateScopeChange(ctx: CopilotContext, input: z.infer<typeof ScopeCha
     simulation_id: simulationId,
     holding: h.assetName,
     change: input.change,
-    amount,
+    // Re-review finding 3: what was asked for (a request), and what the shared evaluator applied to the position.
+    requested_amount: amount,
     currency: ctx.reportingCurrency,
     position: { before: money2(preview.position.before), after: money2(preview.position.after) },
+    applied_amount: preview.position.before != null && preview.position.after != null ? money2(Math.abs(preview.position.after - preview.position.before)) : null,
     cash: preview.cash.map((c) => ({ holding: c.name, account: c.accountName, before: cents(c.before), after: cents(c.after) })),
     blocked: preview.blocked.map((b) => b.reason),
     new_shortfalls: newShortfalls.map((s) => ({ account: s.accountName, shortfall: cents(s.shortfall) })),
@@ -908,6 +910,10 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   const clientBasis = input.client_basis.map((b) => {
     const said = describeAnswer(client, b.question);
     if (said == null) throw new ToolInputError(`${questionLabel(b.question)} wasn't answered, so it can't be cited as what the client said.`);
+    // Re-review finding 2: only an answer the advisor reviewed (and that hasn't changed since) is client evidence.
+    const status = questionStatus(client, b.question);
+    if (status !== "reviewed")
+      throw new ToolInputError(`${questionLabel(b.question)} ${status === "review_stale" ? "changed since the advisor's review" : "isn't reviewed by the advisor"}, so it can't be cited as reviewed client evidence: leave it out of client_basis (it is listed as still unknown) or ask for it to be reviewed.`);
     return { question: b.question, said, supports: b.supports };
   });
   const objectiveRefs = [...new Set(clientBasis.map((b) => b.question))];
@@ -1149,7 +1155,7 @@ const TOOLS: Record<string, ToolSpec> = {
       description: [
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
-        "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include objective_refs (the client-brief questions it rests on) and a plausible alternative.",
+        "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
         "groups: up to 4 funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.",
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
@@ -1160,7 +1166,11 @@ const TOOLS: Record<string, ToolSpec> = {
           outcome: { type: "string", enum: ["propose_changes", "maintain_current_mix", "ask_question"] },
           headline: { type: "string", description: "One line: what should change (or why the mix stays)." },
           rationale: { type: "string", description: "Client-specific reasoning from the reviewed brief and tool figures." },
-          objective_refs: { type: "array", items: { type: "string", enum: [...QUESTION_IDS] } },
+          client_basis: {
+            type: "array",
+            description: "Required for propose_changes and maintain_current_mix: each reviewed client-brief answer the decision rests on. Stratovell quotes the recorded answer; an answer not reviewed, or changed since review, can't be cited.",
+            items: { type: "object", properties: { question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", description: "How this answer supports the decision." } }, required: ["question", "supports"] },
+          },
           proposed_weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
           alternative: { type: "object", properties: { summary: { type: "string" }, weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
           question: { type: "object", properties: { text: { type: "string" }, decides: { type: "string" } }, required: ["text", "decides"] },
@@ -1228,6 +1238,13 @@ const PERCENT_KEYS = new Set(["pct", "pct_of_investible", "pct_of_investible_bef
  */
 const AI_PROPOSAL_KEYS = new Set(["claude_proposed_pct", "gap_pts", "gap_amount", "not_feasible_reason", "combined_problems"]);
 const AI_MARK = "__ai_proposal__";
+/**
+ * #119 (re-review finding 3): an amount someone asked for, as a tool echoes it (a simulation's requested size, and
+ * a refusal that restates it). A request is never evidence that a holding is worth it; what the evaluator applied
+ * is returned separately (applied_amount).
+ */
+const REQUEST_KEYS = new Set(["requested_amount", "not_draftable_reason"]);
+const REQUEST_MARK = "__requested__";
 /** Fractions (0.1 = 10%). No tool returns one today; the checker still reads a fraction as its percentage. */
 const RATIO_KEYS = new Set<string>();
 /** Signed changes, not levels or sizes: the only fields that support a written "+" or "-". */
@@ -1235,7 +1252,7 @@ const CHANGE_KEYS = new Set(["delta", "change", "drift_pts", "pct_change", "gap_
 const MONEY_REPORTING_KEYS = new Set([
   "value", "current", "proposed", "before", "after", "delta", "change", "shortfall", "gross_assets", "liabilities", "net",
   "outside_scope_total", "liabilities_total", "reporting_value", "action_amount_in_reporting", "proposed_value_in_reporting", "amount", "position_after",
-  "scope_total", "current_amount", "result_amount", "gap_amount",
+  "scope_total", "current_amount", "result_amount", "gap_amount", "requested_amount", "applied_amount",
 ]);
 /** Money in its own currency, named by this sibling field. */
 const MONEY_OWN_KEYS: Record<string, string> = { native_value: "currency", action_amount: "currency", proposed_value: "currency", cost_basis: "currency", reserve: "reserve_currency", available: "currency" };
@@ -1272,6 +1289,12 @@ export function evidenceIn(value: unknown, clean: (s: string) => string, reporti
     const inner: EvidenceValue[] = [];
     evidenceIn(value, clean, reporting, key, { ...(parent ?? {}), [AI_MARK]: true }, inner);
     for (const e of inner) out.push({ ...e, source: "ai_proposal" });
+    return out;
+  }
+  if (key && REQUEST_KEYS.has(key) && !(parent && REQUEST_MARK in parent)) {
+    const inner: EvidenceValue[] = [];
+    evidenceIn(value, clean, reporting, key, { ...(parent ?? {}), [REQUEST_MARK]: true }, inner);
+    for (const e of inner) out.push({ ...e, source: "requested" });
     return out;
   }
   if (typeof value === "number" && Number.isFinite(value)) out.push(classify(value, key, parent, reporting));
