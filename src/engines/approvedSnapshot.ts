@@ -25,7 +25,7 @@ import { recordInputBasis } from "./allocationDesk";
 import { findRevision } from "./strategyProposals";
 import { projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief } from "./clientDiscovery";
-import { canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
+import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
 // D3 — review once, present consistently (R19/R20/R21 minimum). An approved
@@ -231,6 +231,8 @@ export function snapshotTemplateProps(
     modelPin: s.alternative.model,
     // #109: present the frozen brief when this version has one; a version approved before it renders as it always did.
     clientBrief: i.clientBrief,
+    // A version approved before investments were kept at zero or more is shown as it was approved.
+    ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,
     now: s.approvedAt,
     timeZone: opts.timeZone,

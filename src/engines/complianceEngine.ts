@@ -345,7 +345,8 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   const approvedIds = new Set(approved.map((r) => r.id));
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
   return evaluateReadiness({
-    blockedUnits: proposed.blocked,
+    // An action that would take an investment below zero is reported by the executability check instead.
+    blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),
     approvedAlternatives,
     unreviewedSleeveTerms: unreviewedSleeveTerms(approved),

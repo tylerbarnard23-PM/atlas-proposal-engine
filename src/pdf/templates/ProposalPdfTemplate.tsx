@@ -20,7 +20,7 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
-import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel } from "@/engines/proposalEngine";
+import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
@@ -149,6 +149,8 @@ function PdfPieLegend({ data }: { data: AllocationSlice[] }) {
 }
 
 export interface ProposalPdfTemplateProps {
+  /** Set only for a stored version approved under an earlier evaluator rule (snapshotTemplateProps). */
+  evaluator?: EvaluatorOptions;
   client: ClientProfile;
   advisor: AdvisorProfile;
   accounts: Account[];
@@ -334,7 +336,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const fxStatus = fxFreshness({ holdings: props.holdings, accounts, recommendations, fxRates, reportingCurrency, confirmation: props.fxConfirmation ?? null, now });
   // Each rate's own source, not a blanket "ECB" (sources can be mixed).
   const fxSources = describeFxSources(fxStatus.inUse);
-  const proposed = applyRecommendationsToProposed(holdings, proposedRecs, accounts, fx);
+  const proposed = applyRecommendationsToProposed(holdings, proposedRecs, accounts, fx, props.evaluator);
   const proposedHoldings = proposed.holdings;
   const cashShortfalls = cashShortfallsOf(proposedHoldings, accounts, fx);
   // Approved recommendations left out of the proposed view for lack of an FX rate.
@@ -354,6 +356,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         draft: { id: snap.id, name: snap.alternativeName, scopeAccountIds: snap.scopeAccountIds, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: snap.inputBasis, model: props.modelPin ?? null, createdAt: snap.approvedAt, updatedAt: snap.approvedAt },
         fx,
         view: "approved",
+        evaluator: props.evaluator,
       })
     : null;
   const inScope = desk ? new Set(desk.scope.accountIds) : null;
@@ -929,6 +932,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   draft: { id: `strategy_${r.id}`, name: "", scopeAccountIds: st.basis.scopeAccountIds, memberIds: [], targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
                   fx,
                   view: "approved",
+                  evaluator: props.evaluator,
                 });
                 const pctText = (n: number) => `${n.toFixed(1)}%`;
                 // Review finding 4: the strategy is compared on its own saved scope, named here, never on a different denominator.

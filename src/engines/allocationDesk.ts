@@ -1,7 +1,7 @@
 import type { Account, AssetClass, CurrencyCode, DraftInputBasis, DraftInputRate, FxRate, Holding, Recommendation, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { normalizeHoldings, type NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type EvaluatorOptions, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
 import { valueProvenance } from "./valuationProvenance";
 import { fxRatesInUse } from "./fxPolicy";
 
@@ -193,13 +193,14 @@ export function evaluateDesk(input: {
   draft: WorkingDraft;
   fx: FxContext;
   view: DeskView;
+  evaluator?: EvaluatorOptions;
 }): DeskResult {
   const { holdings, accounts, recommendations, draft, fx, view } = input;
   const names = new Map(accounts.map((a) => [a.id, a.name] as const));
   const accountName = (id: string) => names.get(id) ?? id;
   const inScope = new Set(scopeAccountIds(accounts, draft));
   const actions = deskActions(recommendations, draft, view);
-  const proposed = applyRecommendationsToProposed(holdings, actions, accounts, fx);
+  const proposed = applyRecommendationsToProposed(holdings, actions, accounts, fx, input.evaluator);
   const proposedById = new Map(proposed.holdings.map((h) => [h.id, h as MaybeValued] as const));
 
   const rowsByClass = new Map<AssetClass, { current: number; proposed: number }>();
@@ -546,7 +547,8 @@ export function candidateProblems(input: {
  * where its actions are saved, never moved). The evaluator cuts an ordinary sale off at the position's value; a
  * sale of more than the position holds at that point is reported, never treated as done. A percentage up to 100
  * (an exit sells what remains) is always within it, so a trim followed by an exit is fine. A unit the evaluator
- * blocks or can't convert is reported by its own checks, not here. Used by preview and Add (`candidateProblems`)
+ * blocks or can't convert is reported by its own checks, not here. An action left out because it would take an
+ * investment below zero is reported here, with the evaluator's reason. Used by preview and Add (`candidateProblems`)
  * and by readiness (the approved actions), so both apply one rule.
  */
 export function executionProblems(input: { holdings: NormalizedHolding[]; accounts: Account[]; fx: FxContext; actions: Recommendation[]; applied?: Recommendation[] }): string[] {
@@ -555,6 +557,8 @@ export function executionProblems(input: { holdings: NormalizedHolding[]; accoun
   const run = applyWithActionRecord(holdings, [...(input.applied ?? []), ...input.actions], accounts, fx);
   const problems: string[] = [];
   for (const action of input.actions) {
+    // Left out by the evaluator because it would take an investment below zero (a linked group is reported as a unit).
+    for (const b of run.blocked) if (b.cause === "below_zero" && b.recommendationIds.includes(action.id)) problems.push(b.reason);
     const at = run.applied.findIndex((x) => x.recommendationId === action.id);
     const done = run.applied[at];
     if (!done || done.saleRequested == null || done.saleRequested - (done.before - done.after) <= 0.005) continue;
