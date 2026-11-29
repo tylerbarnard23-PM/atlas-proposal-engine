@@ -531,7 +531,8 @@ export interface Recommendation {
   allocationStrategy?: AllocationStrategy;
   /**
    * #119: this action implements an allocation proposal (its group, one action or several). Readiness rechecks its
-   * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's groups.
+   * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's
+   * groups, or from origin.promptVersion naming the allocation task.
    */
   allocationLeg?: { groupId: string };
   createdAt: string;

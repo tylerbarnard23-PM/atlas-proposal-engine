@@ -5,6 +5,7 @@ import type { FxContext } from "./proposalEngine";
 import { reportingValue } from "./valuationTotals";
 import { candidateProblems, evaluateDesk, EXPLICIT_SALE, positionEditRecommendation, PURCHASE_TYPES, scopeAccountIds, scopeCandidates, type DeskResult } from "./allocationDesk";
 import { strategyAlternative } from "./allocationBasis";
+import { draftedInAllocationTask } from "./recommendationOrigin";
 import { applyWithActionRecord } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
@@ -210,8 +211,9 @@ export function allocationLegGroups(recommendations: Recommendation[]): Map<stri
 /**
  * Why approved allocation actions are no longer eligible against these facts, or none: the rule applied when they were
  * proposed (legProblem: in scope, owned, not retained, locked up or restricted, reviewed), in the direction the
- * evaluator applies each one. A re-review of the strategy doesn't change this. Actions an advisor wrote themselves
- * aren't judged here.
+ * evaluator applies each one. A re-review of the strategy doesn't change this. An action counts as an allocation
+ * action by its marker, by a strategy's groups, or by its saved task provenance (draftedInAllocationTask), which
+ * still holds when no strategy record is beside it. Actions an advisor wrote themselves aren't judged here.
  */
 export function approvedLegProblems(input: {
   holdings: NormalizedHolding[];
@@ -224,7 +226,8 @@ export function approvedLegProblems(input: {
   const legs = allocationLegGroups(input.recommendations);
   const approved = input.recommendations.filter((r) => r.approvedByAdvisor);
   // A leg whose holding is gone is already reported as an unresolved link.
-  const checked = approved.filter((r) => legs.has(r.id) && input.holdings.some((h) => h.id === r.relatedHoldingId));
+  const allocationAction = (r: Recommendation) => !r.allocationStrategy && (legs.has(r.id) || draftedInAllocationTask(r));
+  const checked = approved.filter((r) => allocationAction(r) && input.holdings.some((h) => h.id === r.relatedHoldingId));
   if (checked.length === 0) return { checked: 0, problems: [] };
   const run = applyWithActionRecord(input.holdings, approved, input.accounts, input.fx);
   const problems = checked.flatMap((r) => {

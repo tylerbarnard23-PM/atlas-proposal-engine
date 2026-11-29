@@ -2,7 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import type { Recommendation } from "@/domain/types";
 import type { AgentContext } from "./context";
 import { checkFigures, type FigureCheck } from "./evidence";
-import { runOrigin } from "@/engines/recommendationOrigin";
+import { ALLOCATION_TASK_PREFIX, runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
 import { CopilotContext, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
 
@@ -10,7 +10,7 @@ export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
 export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
-export const ALLOCATION_TASK_VERSION = "allocation-task-2026-11-28";
+export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-11-28`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. */
 export const TOOLS_VERSION = "claude-led-2026-11-28-allocation";
 

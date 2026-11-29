@@ -41,6 +41,16 @@ export function exampleKind(r: Pick<Recommendation, "id" | "origin">): "sample" 
   return o.source === "sample_workspace" ? "sample" : o.source === "scripted_demo" ? "scripted" : "test";
 }
 
+/** What names the Prepare allocation proposal task in a prompt version (the agent's ALLOCATION_TASK_VERSION starts with it). */
+export const ALLOCATION_TASK_PREFIX = "allocation-task-";
+
+/**
+ * #119: saved task provenance. A live Claude run of Prepare allocation proposal records the task in the prompt version
+ * of everything it drafts, and edits, copies and backups keep it. Test-provider and scripted drafts record no prompt
+ * version, so this can't tell where they came from.
+ */
+export const draftedInAllocationTask = (r: Pick<Recommendation, "origin">) => !!r.origin?.promptVersion?.includes(`+${ALLOCATION_TASK_PREFIX}`);
+
 /** The origin of an AI run's drafts, from the provider that actually answered. */
 export function runOrigin(run: { provider: "anthropic" | "test" | "scripted"; models?: string[]; promptVersion?: string }): RecommendationOrigin {
   if (run.provider === "anthropic") return { kind: "claude", models: [...(run.models ?? [])], promptVersion: run.promptVersion };
