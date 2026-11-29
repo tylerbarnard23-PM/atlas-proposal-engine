@@ -1,16 +1,21 @@
 # Handoff
 
-## Current checkpoint — 28 November 2026: #119 (draft PR #120) — re-reviewed at `dc85fe6`; two items to pick up
+## Current checkpoint — 29 November 2026: #119 (draft PR #120) — both open items fixed, awaiting independent re-review
 
-- **Reviewed application commit:** `dc85fe66abd85b38fb795ad56056184f223f8f80` on `feat/allocation-proposal`. **Base:** PR #117 (`feat/desktop-windows-app`) at `6e87cb5`. Later commits on this branch that only edit this file are not reviewed code.
-- **CI on `dc85fe6`:** [passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46212123360): 64 files, 1,083 tests passed, 2 private-PDF tests skipped (locally 1,085 passed, 0 skipped). Vercel deployment succeeded.
-- **Local evidence (outside Git):** `%USERPROFILE%\Videos\stratovell-demo\20261119-101020\evidence\allocation-third-review-2026-11-28`
+- **Commits for re-review:** `539349e4055c32269c3ce429f2e68f86509e2cf2` (item 1) and `18377119d712221707f68fcf53aac7a8d3780ba9` (item 2), on `feat/allocation-proposal`. Previously reviewed application commit: `dc85fe6`. **Base:** PR #117 at `6e87cb5`. Later handoff-only commits aren't code.
+- **CI on `1837711`:** [passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46287412837): 66 files, 1,115 tests passed, 2 private-PDF tests skipped, extraction eval and build. Vercel deployment succeeded. The restore handling was also checked locally against a backup made by `main`'s own code.
+- **Local, `TZ=UTC`:** typecheck; 66 files, 1117 passed, 0 skipped; extraction eval 2/2; build.
+- **Item 1** (`tests/allocationOldTrades.test.ts`): an action also counts as an allocation action when `origin.promptVersion` names the allocation task (`draftedInAllocationTask`).
+- **Item 2** (`tests/rebalanceBelowZero.test.ts`): the shared evaluator leaves out any action that would take an investment (not cash, not a liability) below zero; it frees no cash (`BlockedUnit.cause: "below_zero"`). A version approved under the earlier rule stays restorable (`EvaluatorOptions.allowBelowZero`, only for checking and showing a stored version) and is refused at issuance.
+- **Ambiguous, by design:** test-provider drafts record no prompt version, so without a marker or strategy they aren't rechecked; at `d004791` a `draft_recommendation` made inside the task got the same tag and is rechecked; advisor-written and non-task drafts aren't judged on eligibility.
+- **For the owner to decide:** the meeting view and draft copy of a version approved under the earlier rule still show it as approved, negative figure included. The zero floor also applies to workspaces and versions made on `main`.
+- **Evidence (outside Git):** `%USERPROFILE%\Videos\stratovell-demo\20261119-101020\evidence\allocation-fourth-review-2026-11-29` (before/after logs, the `aa1c1c2` fixture generator, browser screenshots, issued PDFs).
 - **State:** PR #120 stays a draft with Auto-fix off. No merge, packaging or release. Preserve #117, the stash, the existing installers and the local evidence.
 
-**Pick up here** (the three original examples pass independent re-review at `dc85fe6`; both items below are open):
+## Earlier on 28 November — `dc85fe6` re-reviewed: the three examples passed, two items opened (both now fixed above)
 
-1. **Older trade-only approval of a retained fund.** `aa1c1c2` froze a $50k sale of a retained fund with only the trade approved. The strategy is absent from the frozen version, the allocation-task origin survives, and the frozen PDF check passes. A restored trade-only backup can also be approved. From the code (not reproduced in the session that wrote this): `allocationLegGroups` recognises a record without the `allocationLeg` marker only through a strategy record's `groupIds`, so with no strategy it isn't checked.
-2. **Rebalance below zero.** A −$400k rebalance on $350k of equity lets the allocation workflow fund a $400k bond purchase and approve −$50k of equity. **Fix this on PR #120 in a separate commit.**
+- **CI on `dc85fe6`:** [passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46212123360): 64 files, 1,083 tests passed, 2 private-PDF tests skipped. Vercel succeeded.
+- **Opened:** an `aa1c1c2` trade-only approval of a retained fund still issued; a −$400k rebalance on $350k of equity funded a $400k bond purchase.
 
 ## Earlier on 28 November — the three findings reproduced at `aa1c1c2`, fixed at `dc85fe6`
 
@@ -18,11 +23,11 @@
   1. **Foreign-currency sale:** the evaluator now records what each action did (`applyWithActionRecord`: value before/after and the sale asked for, at its own rate). `executionProblems` reads that one run, so a USD sale in EUR reporting is compared after conversion.
   2. **Saved order:** the same record gives the evaluator's per-holding order; linked groups are no longer regrouped by the check (the evaluator still applies or leaves them out whole). A sale of more than 100% is now refused too.
   3. **Eligibility at issuance:** new readiness check **"Allocation actions still eligible"** (`allocation_eligible`, `approvedLegProblems`) applies `legProblem` to every approved allocation action against the facts being issued; a strategy re-review doesn't clear it. Frozen versions are judged on their frozen facts.
-- **Persisted:** optional `allocationLeg: { groupId }` on recommendations (v11 backups; no version bump). Earlier records are recognised from the strategy's `groupIds`, so only while a strategy record is present (open item 1 above). Duplicating an alternative keeps it.
+- **Persisted:** optional `allocationLeg: { groupId }` on recommendations (v11 backups; no version bump). Earlier records are recognised from the strategy's `groupIds`, or from the saved task provenance (29 November). Duplicating an alternative keeps it.
 - **Fixtures:** `tests/fixtures/allocation-aa1c1c2/`, versions approved by `aa1c1c2`'s own code; three must now be refused at issuance, the valid version 1 still issues.
 - **Evidence (outside Git):** `evidence/allocation-third-review-2026-11-28/`.
 - **Limits:** advisor-written actions aren't newly gated on retention or restrictions; an alternative duplicated at an earlier head of this draft has no way to recognise its copied allocation actions; **found, not fixed:** a "rebalance" with a negative amount larger than the position leaves the holding below zero and passes readiness (the evaluator's rule on `main` too).
-- **Since:** independently re-reviewed; see the pickup list above.
+- **Since:** independently re-reviewed; see above.
 
 ## Earlier on 28 November — the re-review of `4291a8a`, findings 1–6 fixed at `aa1c1c2`
 
