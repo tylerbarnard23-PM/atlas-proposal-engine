@@ -23,7 +23,7 @@ import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { isValidTimeZone } from "@/utils/formatting";
 import { checkSnapshot } from "@/engines/workspaceBackup";
 import { PDF_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
-import { snapshotFileName, snapshotReadiness, snapshotTemplateProps } from "@/engines/approvedSnapshot";
+import { finalIssuanceBlockers, snapshotFileName, snapshotTemplateProps } from "@/engines/approvedSnapshot";
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
 import { presentedClientBrief } from "@/engines/clientDiscovery";
 import { PDF_PRINT_OPTIONS } from "@/pdf/printOptions";
@@ -100,9 +100,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const snapshot = check.snapshot;
     const issuedAt = new Date();
     if (variant === "final") {
-      const checks = snapshotReadiness(snapshot, issuedAt);
-      if (!readinessOk(checks)) {
-        const failing = checks.filter((c) => !c.passed).map((c) => c.label);
+      const failing = finalIssuanceBlockers(snapshot, issuedAt).map((b) => b.label);
+      if (failing.length) {
         return NextResponse.json(
           { error: `Final PDF blocked: approved version ${snapshot.version} no longer passes readiness checks now (${failing.join("; ")}). Its inputs aren't refreshed; approve a new version.`, failing },
           { status: 422 }

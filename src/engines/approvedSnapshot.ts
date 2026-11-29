@@ -23,7 +23,7 @@ import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
 import { findRevision } from "./strategyProposals";
-import { projectSnapshotInputs } from "./workspaceBackup";
+import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief } from "./clientDiscovery";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
@@ -209,12 +209,31 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   return { kind: "changed", parts };
 }
 
-/** The template's props for a version: its frozen inputs, at its approval time, labelled with how it is presented. */
+/**
+ * Why final issuance would refuse this version at `now`, or nothing: the version's own record must still check out,
+ * and the shared readiness must pass on its frozen inputs. The final-PDF route decides with this, and the meeting view
+ * and draft copy report it.
+ */
+export function finalIssuanceBlockers(s: ApprovedSnapshot, now: Date): { label: string; detail?: string }[] {
+  const record = checkSnapshot(s);
+  if (!record.ok) return [{ label: "The version's record", detail: record.error }];
+  return snapshotReadiness(record.snapshot, now)
+    .filter((c) => !c.passed)
+    .map(({ label, detail }) => ({ label, detail }));
+}
+
+/**
+ * The template's props for a version: its frozen inputs and figures, at its approval time, labelled with how it is
+ * presented. Readiness is rerun when the document is viewed or exported (`issuedAt`, else now); the meeting view and a
+ * draft copy also say when final issuance would refuse the version.
+ */
 export function snapshotTemplateProps(
   s: ApprovedSnapshot,
   opts: { variant: "draft" | "final"; presentation: SnapshotPresentation; issuedAt?: string; timeZone?: string }
 ): ProposalPdfTemplateProps {
   const i = s.inputs;
+  const checkedAt = opts.issuedAt ?? new Date().toISOString();
+  const blockers = opts.presentation === "issued" ? [] : finalIssuanceBlockers(s, new Date(checkedAt));
   return {
     client: i.client,
     advisor: i.advisor,
@@ -246,7 +265,8 @@ export function snapshotTemplateProps(
       alternativeName: s.alternative.name,
       scopeAccountIds: s.alternative.scopeAccountIds,
       inputBasis: s.alternative.inputBasis,
-      readiness: snapshotReadiness(s, new Date(s.approvedAt)),
+      readiness: snapshotReadiness(s, new Date(checkedAt)),
+      ...(blockers.length ? { blocked: { checkedAt, reasons: blockers } } : {}),
       presentation: opts.presentation,
       issuedAt: opts.issuedAt,
     },

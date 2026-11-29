@@ -197,8 +197,10 @@ export interface SnapshotMeta {
   alternativeName: string;
   scopeAccountIds: string[] | null;
   inputBasis: DraftInputBasis;
-  /** The shared readiness on the version's inputs at its approval time. */
+  /** The shared readiness rerun on the version's frozen inputs when this document was viewed or exported. */
   readiness: ComplianceCheck[];
+  /** Set on a meeting view or draft copy when final issuance would refuse the version at `checkedAt`. */
+  blocked?: { checkedAt: string; reasons: { label: string; detail?: string }[] };
   presentation: SnapshotPresentation;
   /** When a document was issued from the version (issued and draft copies). */
   issuedAt?: string;
@@ -211,6 +213,30 @@ export function snapshotMarker(m: SnapshotMeta, timeZone?: string): string {
   const issued = m.issuedAt ? formatDateTime(m.issuedAt, { timeZone }) : "";
   if (m.presentation === "draft_copy") return `Draft copy of approved version ${m.version} (${approved}), generated ${issued}. Not a final document.`;
   return `Issued ${issued} from approved version ${m.version} (${approved}). Figures are as approved; nothing was refreshed.`;
+}
+
+/** At the top of the cover (page one, and the top of the meeting view): kept short enough to stay on that page. */
+function IssuanceBlocked({ meta, timeZone }: { meta: SnapshotMeta & Required<Pick<SnapshotMeta, "blocked">>; timeZone?: string }) {
+  const { checkedAt, reasons } = meta.blocked;
+  const shown = reasons.slice(0, 3);
+  const clip = (text: string) => (text.length > 320 ? `${text.slice(0, 319).trimEnd()}…` : text);
+  return (
+    <div className="pdf-issuance-blocked" role="note">
+      <strong>Final PDF can&apos;t be issued from this version</strong>
+      <div>
+        Checked {formatDateTime(checkedAt, { timeZone })} on its frozen inputs. Approved {formatDateTime(meta.approvedAt, { timeZone })} by {meta.approvedBy.name || "the advisor"}; its figures are shown as approved. To issue, correct the cause in the workspace and approve a new version.
+      </div>
+      <ul>
+        {shown.map((r) => (
+          <li key={r.label}>
+            <b>{r.label}.</b>
+            {r.detail ? ` ${clip(r.detail)}` : ""}
+          </li>
+        ))}
+      </ul>
+      {reasons.length > shown.length && <div>Also not passing: {reasons.slice(shown.length).map((r) => r.label).join("; ")}.</div>}
+    </div>
+  );
 }
 
 function summarize(holdings: Holding[], group: (h: Holding) => string) {
@@ -450,6 +476,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   pages.push(
     <div className="pdf-cover" key="cover">
       <div>
+        {snap?.blocked && <IssuanceBlocked meta={{ ...snap, blocked: snap.blocked }} timeZone={props.timeZone} />}
         <div className="pdf-cover-eyebrow">Confidential Wealth Proposal</div>
         {logo && (
           <div style={{ display: "inline-flex", background: "white", borderRadius: 6, padding: "6pt 9pt", marginTop: "0.2in" }}>
@@ -654,7 +681,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           </ul>
         )}
         <p className="pdf-text" style={{ marginTop: 10 }}>
-          Readiness at approval: {passed} of {snap.readiness.length} checks passed{passed === snap.readiness.length ? "." : `; not passed: ${snap.readiness.filter((c) => !c.passed).map((c) => c.label).join("; ")}.`}
+          Readiness checks, rerun on this version&apos;s frozen inputs when this document was viewed or exported: {passed} of {snap.readiness.length} pass{passed === snap.readiness.length ? "." : `; not passing: ${snap.readiness.filter((c) => !c.passed).map((c) => c.label).join("; ")}.`}
         </p>
         <p className="pdf-text">
           This version is a local Stratovell record: later edits to the workspace or library don&apos;t change it, and a changed proposal needs a new approved version. It is not a tamper-proof record, and it records no client acknowledgement or implementation.
