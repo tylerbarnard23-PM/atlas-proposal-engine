@@ -122,6 +122,17 @@ export interface UnresolvedConversion {
   reason: string;
 }
 
+/** What one action did to its holding, as the evaluator applied it, in the reporting currency. */
+export interface AppliedAction {
+  recommendationId: string;
+  holdingId: string;
+  /** The holding's value immediately before and after this action. */
+  before: number;
+  after: number;
+  /** The size of an amount- or percent-sized sale, which `before - after` can fall short of; null for anything else. */
+  saleRequested: number | null;
+}
+
 export interface ProposedPortfolio {
   holdings: Holding[];
   /** Approved recommendations that couldn't be applied for lack of an FX rate. */
@@ -190,6 +201,21 @@ export function applyRecommendationsToProposed(
   accounts: Account[],
   fx: FxContext
 ): ProposedPortfolio {
+  const { applied: _record, ...proposed } = applyAtomically(current, approvedRecommendations, accounts, fx);
+  void _record;
+  return proposed;
+}
+
+/**
+ * The same application, with the evaluator's record of what each action did: each applied action on a holding, in the
+ * order applied on that holding (saved order); none for one left out. For checks of the actions themselves.
+ */
+export function applyWithActionRecord(
+  current: Holding[],
+  approvedRecommendations: Recommendation[],
+  accounts: Account[],
+  fx: FxContext
+): ProposedPortfolio & { applied: AppliedAction[] } {
   return applyAtomically(current, approvedRecommendations, accounts, fx);
 }
 
@@ -201,10 +227,11 @@ function applyCore(
   approvedRecommendations: Recommendation[],
   accounts: Account[],
   fx: FxContext
-): { holdings: Holding[]; unresolved: UnresolvedConversion[]; blocked: BlockedUnit[] } {
+): ProposedPortfolio & { applied: AppliedAction[] } {
   const accountById = new Map(accounts.map((a) => [a.id, a] as const));
   const unresolved: UnresolvedConversion[] = [];
   const blockedCore: BlockedUnit[] = [];
+  const applied: AppliedAction[] = [];
   // Proposed investments: validated, then added as zero-valued lines the
   // purchase grows. They exist only in this result.
   const destinations = new Map<string, MaybeNormalized>();
@@ -348,6 +375,7 @@ function applyCore(
     let value = start;
     let cashOffset = 0; // cash this holding's actions move, in the reporting currency
     let paydown = 0;
+    const done: AppliedAction[] = []; // kept only if the holding's actions are applied
 
     for (const rec of recs) {
       const before = value;
@@ -358,17 +386,20 @@ function applyCore(
       const change = value - before;
       // A unit's sale must fit the position as it stands here: a clamped sale
       // would fund the unit's purchase with proceeds that don't exist.
-      if (isUnit(rec) && SALE.has(rec.type) && amounts.actionAmount != null && !h.isLiability) {
-        const raw = Math.abs(amounts.actionAmount);
-        const wanted = amounts.actionAmountUnit === "percent" ? Math.abs(before) * (raw / 100) : raw;
-        if (wanted - (before - value) > 0.005) {
-          blockedCore.push({
-            unitId: unitIdOf(rec),
-            recommendationIds: [rec.id],
-            accountId: h.accountId,
-            reason: `the sale of ${fx.reportingCurrency} ${amountText(wanted)} of ${h.assetName} is more than its ${fx.reportingCurrency} ${amountText(Math.max(0, before))} value in the draft.`,
-          });
-        }
+      const wanted =
+        SALE.has(rec.type) && amounts.actionAmount != null && !h.isLiability
+          ? amounts.actionAmountUnit === "percent"
+            ? Math.abs(before) * (Math.abs(amounts.actionAmount) / 100)
+            : Math.abs(amounts.actionAmount)
+          : null;
+      done.push({ recommendationId: rec.id, holdingId: h.id, before, after: value, saleRequested: amounts.proposedValue == null ? wanted : null });
+      if (isUnit(rec) && wanted != null && wanted - (before - value) > 0.005) {
+        blockedCore.push({
+          unitId: unitIdOf(rec),
+          recommendationIds: [rec.id],
+          accountId: h.accountId,
+          reason: `the sale of ${fx.reportingCurrency} ${amountText(wanted)} of ${h.assetName} is more than its ${fx.reportingCurrency} ${amountText(Math.max(0, before))} value in the draft.`,
+        });
       }
       if (h.isLiability) {
         // change is positive when paying down debt (moving toward 0).
@@ -380,7 +411,10 @@ function applyCore(
     }
 
     // Nothing moved: leave the holding exactly as it is.
-    if (value === start && cashOffset === 0 && paydown === 0) continue;
+    if (value === start && cashOffset === 0 && paydown === 0) {
+      applied.push(...done);
+      continue;
+    }
 
     // Writing the new value needs the rate of the currency it is valued in
     // (an approved value's own currency); a cash offset needs a valued cash
@@ -404,6 +438,7 @@ function applyCore(
       continue;
     }
     startById.set(h.id, start);
+    applied.push(...done);
     if (cashOffset !== 0) bump(h.accountId, cashOffset);
     if (paydown > 0) paydowns.push({ holding: h, recs, amount: paydown });
     newValueById.set(h.id, value);
@@ -445,6 +480,7 @@ function applyCore(
         if (loanBlocked.kind === "funding") fundingBlock(p.recs, loanAccount, loanBlocked.reason);
         else unresolve(p.recs, p.holding, loanBlocked.currency);
         newValueById.delete(p.holding.id);
+        for (let i = applied.length - 1; i >= 0; i--) if (applied[i].holdingId === p.holding.id) applied.splice(i, 1);
         continue;
       }
       for (const [acct, draw] of draws) {
@@ -557,7 +593,7 @@ function applyCore(
 
   // A proposed investment nothing was bought into isn't part of the proposal.
   const kept = result.filter((h) => !(h.proposedOnly && !newValueById.has(h.id)));
-  return { holdings: kept, unresolved, blocked: blockedCore };
+  return { holdings: kept, applied, unresolved, blocked: blockedCore };
 }
 
 const unitIdOf = (r: Recommendation) => r.linked?.groupId ?? `unit:${r.id}`;
@@ -644,7 +680,7 @@ const amountText = (n: number) => n.toLocaleString("en-US", { maximumFractionDig
 // one at a time (the latest in saved order first) and the rest re-evaluated.
 // Ordinary legacy actions are never dropped; a breach they cause is reported
 // by reserveStatus.
-function applyAtomically(current: Holding[], recs: Recommendation[], accounts: Account[], fx: FxContext): ProposedPortfolio {
+function applyAtomically(current: Holding[], recs: Recommendation[], accounts: Account[], fx: FxContext): ProposedPortfolio & { applied: AppliedAction[] } {
   const blocked: BlockedUnit[] = [];
   const extraUnresolved: UnresolvedConversion[] = [];
   const holdingAccount = new Map(current.map((h) => [h.id, h.accountId] as const));
@@ -717,10 +753,10 @@ function applyAtomically(current: Holding[], recs: Recommendation[], accounts: A
       block(offender, `${unitKind(legs)} not applied: it would leave the eligible cash in ${b.accountName} at ${left}, below its ${b.currency ?? ""} ${amountText(b.reserve)} reserve.`, b.accountId);
       continue;
     }
-    return { holdings: core.holdings, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...legacyBlocked] };
+    return { holdings: core.holdings, applied: core.applied, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...legacyBlocked] };
   }
   const core = applyCore(current, recs.filter((r) => !isUnit(r)), accounts, fx);
-  return { holdings: core.holdings, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...core.blocked] };
+  return { holdings: core.holdings, applied: core.applied, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...core.blocked] };
 }
 
 

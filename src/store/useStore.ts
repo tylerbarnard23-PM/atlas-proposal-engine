@@ -45,6 +45,7 @@ import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recom
 import { exampleKind, knownOrigin, withOrigin } from "@/engines/recommendationOrigin";
 import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, needsIntentRestatement, newWorkingDraft, recordInputBasis, scopeAccountIds } from "@/engines/allocationDesk";
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
+import { allocationLegGroups } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
@@ -762,6 +763,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           const source = deskActions(s.recommendations, s.workingDraft, "draft");
           // New action and group IDs; the proposed investment keeps its identity.
           const groupIds = new Map<string, string>();
+          // #119: a copy of an allocation action is still one (records saved before the marker gain it here).
+          const allocationLegs = allocationLegGroups(s.recommendations);
           const copies = source.map((r) => {
             const linked = r.linked ? { ...r.linked, groupId: groupIds.get(r.linked.groupId) ?? (groupIds.set(r.linked.groupId, safeId("grp")), groupIds.get(r.linked.groupId)!) } : undefined;
             // D2a: a sleeve's recorded minimum review is this alternative's decision, like approval; the copy starts without it.
@@ -770,6 +773,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             // Its known origin is resolved before the new ID (a sample's comes from its ID); an unknown one stays unknown.
             const origin = knownOrigin(r);
             const copy: Recommendation = { ...r, ...(origin ? { origin } : {}), id: safeId("rec"), status: "draft", approvedByAdvisor: false, includeInPdf: false, rejectionReason: undefined, rejectedAt: undefined, createdAt: now, updatedAt: now, ...(linked ? { linked } : {}), ...(destination ? { destination } : {}) };
+            const allocationGroup = allocationLegs.get(r.id);
+            if (allocationGroup) copy.allocationLeg = { groupId: allocationGroup };
             return copy;
           });
           const copy: WorkingDraft = { ...s.workingDraft, id: safeId("draft"), name: name.trim() || `Alternative ${s.alternatives.length + 2}`, memberIds: copies.map((r) => r.id), createdAt: now, updatedAt: now };

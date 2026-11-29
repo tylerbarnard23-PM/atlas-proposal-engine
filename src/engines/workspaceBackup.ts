@@ -345,7 +345,8 @@ function schemas(strict: boolean) {
   }).superRefine((s, ctx) => {
     for (const problem of strategyRecordProblems(s as AllocationStrategy)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Allocation strategy: ${problem}` });
   });
-  const recommendationV11 = recommendation.extend({ origin: recommendationOrigin.optional(), allocationStrategy: allocationStrategy.optional() });
+  // #119: which allocation-proposal group an action implements (additive, optional, still v11).
+  const recommendationV11 = recommendation.extend({ origin: recommendationOrigin.optional(), allocationStrategy: allocationStrategy.optional(), allocationLeg: obj({ groupId: id }).optional() });
   const fxRate = obj({
     base: currency,
     quote: currency,

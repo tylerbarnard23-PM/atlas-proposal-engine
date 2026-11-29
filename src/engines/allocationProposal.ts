@@ -3,7 +3,10 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { NormalizedHolding } from "./normalizationEngine";
 import type { FxContext } from "./proposalEngine";
 import { reportingValue } from "./valuationTotals";
-import { candidateProblems, evaluateDesk, positionEditRecommendation, type DeskResult } from "./allocationDesk";
+import { candidateProblems, evaluateDesk, EXPLICIT_SALE, positionEditRecommendation, PURCHASE_TYPES, scopeAccountIds, scopeCandidates, type DeskResult } from "./allocationDesk";
+import { strategyAlternative } from "./allocationBasis";
+import { applyWithActionRecord } from "./proposalEngine";
+import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 
@@ -144,7 +147,7 @@ const reviewed = (c: ClientProfile, q: DiscoveryQuestionId) => questionStatus(c,
  * can't fund a sale; a restricted security or recorded restrictions block a
  * purchase. Where eligibility is unclear the reason says what to confirm.
  */
-export function legProblem(inp: ProposalInputs, desk: DeskResult, leg: GroupInput["legs"][number]): string | null {
+export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx">, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: GroupInput["legs"][number]): string | null {
   const h = inp.holdings.find((x) => x.id === leg.holdingId);
   if (!h) return `No holding ${leg.holdingId}: this version implements with holdings already owned; a new security isn't proposed.`;
   if (!desk.scope.accountIds.includes(h.accountId)) return `${h.assetName} is outside the selected investment scope.`;
@@ -181,8 +184,61 @@ export function groupLegs(inp: ProposalInputs, group: GroupInput, ids: { group: 
   return group.legs.map((leg, i) => {
     const h = inp.holdings.find((x) => x.id === leg.holdingId)!;
     const rec = positionEditRecommendation({ holding: h, kind: leg.change, amount: cents(leg.amount), reportingCurrency: inp.fx.reportingCurrency, id: ids.leg(i), now });
-    return { ...rec, rationale: group.rationale, ...(linked ? { linked } : {}) };
+    return { ...rec, rationale: group.rationale, ...(linked ? { linked } : {}), allocationLeg: { groupId: ids.group } };
   });
+}
+
+/** The ID of a group's i-th action, deterministic for one decision. */
+export const legIdOf = (groupId: string, i: number) => `rec_ai_${contentHash({ gid: groupId, i })}`;
+
+/**
+ * Which recommendations implement an allocation proposal, with their group: marked ones, and records saved before the
+ * marker, recognised from a strategy's groups (a linked group's actions, or a one-action group's deterministic ID).
+ */
+export function allocationLegGroups(recommendations: Recommendation[]): Map<string, string> {
+  const groups = new Set(recommendations.flatMap((r) => r.allocationStrategy?.groupIds ?? []));
+  const singles = new Map([...groups].map((g) => [legIdOf(g, 0), g] as const));
+  const out = new Map<string, string>();
+  for (const r of recommendations) {
+    if (r.allocationStrategy) continue;
+    const group = r.allocationLeg?.groupId ?? (r.linked && groups.has(r.linked.groupId) ? r.linked.groupId : singles.get(r.id));
+    if (group) out.set(r.id, group);
+  }
+  return out;
+}
+
+/**
+ * Why approved allocation actions are no longer eligible against these facts, or none: the rule applied when they were
+ * proposed (legProblem: in scope, owned, not retained, locked up or restricted, reviewed), in the direction the
+ * evaluator applies each one. A re-review of the strategy doesn't change this. Actions an advisor wrote themselves
+ * aren't judged here.
+ */
+export function approvedLegProblems(input: {
+  holdings: NormalizedHolding[];
+  accounts: Account[];
+  client: ClientProfile;
+  fx: FxContext;
+  recommendations: Recommendation[];
+  drafts: WorkingDraft[];
+}): { checked: number; problems: string[] } {
+  const legs = allocationLegGroups(input.recommendations);
+  const approved = input.recommendations.filter((r) => r.approvedByAdvisor);
+  // A leg whose holding is gone is already reported as an unresolved link.
+  const checked = approved.filter((r) => legs.has(r.id) && input.holdings.some((h) => h.id === r.relatedHoldingId));
+  if (checked.length === 0) return { checked: 0, problems: [] };
+  const run = applyWithActionRecord(input.holdings, approved, input.accounts, input.fx);
+  const problems = checked.flatMap((r) => {
+    const done = run.applied.find((x) => x.recommendationId === r.id);
+    const moved = done ? done.after - done.before : 0;
+    // As applied; one left unapplied, or with nothing to move, is judged as what it says it does.
+    const change = moved < -0.005 ? "reduce" : moved > 0.005 ? "increase" : EXPLICIT_SALE.has(r.type) ? "reduce" : PURCHASE_TYPES.has(r.type) ? "increase" : null;
+    if (!change) return [];
+    const alternative = strategyAlternative(r.id, input.drafts);
+    const accountIds = alternative ? scopeAccountIds(input.accounts, alternative) : scopeCandidates(input.accounts).map((a) => a.id);
+    const problem = legProblem(input, { scope: { accountIds } }, { holdingId: r.relatedHoldingId!, change, amount: 1 });
+    return problem ? [problem] : [];
+  });
+  return { checked: checked.length, problems: [...new Set(problems)] };
 }
 
 export interface GroupCheck {

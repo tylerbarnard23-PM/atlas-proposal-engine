@@ -21,6 +21,7 @@ import { describeFreshness, fxFreshness, type FxFreshness } from "./fxPolicy";
 import { unreviewedSleeveTerms } from "./strategyProposals";
 import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
+import { approvedLegProblems } from "./allocationProposal";
 
 export interface ReadinessInputs {
   client: ClientProfile;
@@ -58,6 +59,8 @@ export interface ReadinessInputs {
    * (executionProblems over the approved actions in saved order). Absent: not checked.
    */
   execution?: { actions: number; problems: string[] };
+  /** #119: approved actions from an allocation proposal, and why any is no longer eligible (approvedLegProblems). */
+  allocationLegs?: { checked: number; problems: string[] };
 }
 
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
@@ -211,6 +214,19 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
       detail: inp.execution.problems.length > 0 ? `${inp.execution.problems.join(" ")} Change or unapprove that action, or approve the action it depends on.` : undefined,
     });
   }
+  // #119: approved actions from an allocation proposal stay eligible against the facts being issued (retained,
+  // locked up, restricted, closed out or out of scope since). Re-reviewing the strategy doesn't clear this.
+  if (inp.allocationLegs && inp.allocationLegs.checked > 0) {
+    checks.push({
+      code: "allocation_eligible",
+      label: "Allocation actions still eligible",
+      passed: inp.allocationLegs.problems.length === 0,
+      detail:
+        inp.allocationLegs.problems.length > 0
+          ? `${inp.allocationLegs.problems.join(" ")} Unapprove or remove that action (a linked group as a whole), or correct what's recorded and review it again.`
+          : undefined,
+    });
+  }
   // #119 (review finding 4): an approved allocation strategy is current only while the facts it was decided on
   // (its scope, the reviewed brief, its holdings and values, the rates) are; otherwise the advisor re-reviews it.
   if (inp.allocationReview && inp.allocationReview.approved > 0) {
@@ -341,6 +357,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
       actions: approved.filter((r) => r.relatedHoldingId).length,
       problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
+    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),

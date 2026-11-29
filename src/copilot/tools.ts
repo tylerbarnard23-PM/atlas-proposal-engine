@@ -26,6 +26,7 @@ import {
   deskWith,
   evaluateSelection,
   groupLegs,
+  legIdOf,
   legProblem,
   MAX_GROUPS,
   recordedWeights,
@@ -945,7 +946,7 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
     const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => ({ holdingId: l.holding_id, change: l.change, amount: cents(l.amount) })) };
     const gid = `grp_ai_${contentHash({ revision, gi, group })}`;
     const first = group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
-    const legs = first ? null : groupLegs(inp, group, { group: gid, leg: (i) => `rec_ai_${contentHash({ gid, i })}` }, now);
+    const legs = first ? null : groupLegs(inp, group, { group: gid, leg: (i) => legIdOf(gid, i) }, now);
     const { problem } = checkGroup(inp, desk, group, legs);
     return { gid, group, legs: problem ? null : legs, problem };
   });

@@ -1,7 +1,7 @@
 import type { Account, AssetClass, CurrencyCode, DraftInputBasis, DraftInputRate, FxRate, Holding, Recommendation, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { normalizeHoldings, type NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
 import { valueProvenance } from "./valuationProvenance";
 import { fxRatesInUse } from "./fxPolicy";
 
@@ -486,8 +486,8 @@ export function previewDraftEdit(input: {
   };
 }
 
-const PURCHASE_TYPES = new Set<Recommendation["type"]>(["buy", "increase"]);
-const EXPLICIT_SALE = new Set<Recommendation["type"]>(["sell", "raise_cash", "reduce", "reduce_concentration"]);
+export const PURCHASE_TYPES = new Set<Recommendation["type"]>(["buy", "increase"]);
+export const EXPLICIT_SALE = new Set<Recommendation["type"]>(["sell", "raise_cash", "reduce", "reduce_concentration"]);
 
 /**
  * D4: why adding these actions to the draft (last, in the given order) isn't
@@ -538,74 +538,35 @@ export function candidateProblems(input: {
   return [...new Set(problems)];
 }
 
-/** Actions as the evaluator applies them: a linked group whole (at its first leg's place), anything else alone; saved order kept. */
-function unitsInOrder(actions: Recommendation[]): Recommendation[][] {
-  const units: Recommendation[][] = [];
-  const byGroup = new Map<string, Recommendation[]>();
-  for (const a of actions) {
-    const g = a.linked?.groupId;
-    if (!g) units.push([a]);
-    else if (byGroup.has(g)) byGroup.get(g)!.push(a);
-    else {
-      const u = [a];
-      byGroup.set(g, u);
-      units.push(u);
-    }
-  }
-  return units;
-}
-
 /**
- * #119 (re-review finding 1): whether actions can be carried out as entered. The shared evaluator replays them in
- * saved order, one atomic unit at a time (a linked group whole), after `applied` (actions already in place, not
- * checked), and each amount-sized change is compared with what it actually applied. The evaluator clamps an
- * ordinary sale at the position's value; a sale for more than the position holds at that point is reported, never
- * treated as done. A percent-sized action (an exit: "sell all") applies to whatever remains, so a trim followed by
- * an exit is fine. A unit the evaluator blocks or can't convert is reported by its own checks, not here. Used by
- * preview and Add (`candidateProblems`) and by readiness (the approved actions), so both apply one rule.
+ * #119: whether actions can be carried out as entered. One run of the shared evaluator over `applied` (actions
+ * already in place, not checked) followed by `actions`, read from its own record of what each one did. The
+ * comparison therefore uses the evaluator's conversion (an amount entered in another currency is compared at the
+ * rate it is applied at) and its order (saved order on each holding; a linked group is left out whole or applied
+ * where its actions are saved, never moved). The evaluator cuts an ordinary sale off at the position's value; a
+ * sale of more than the position holds at that point is reported, never treated as done. A percentage up to 100
+ * (an exit sells what remains) is always within it, so a trim followed by an exit is fine. A unit the evaluator
+ * blocks or can't convert is reported by its own checks, not here. Used by preview and Add (`candidateProblems`)
+ * and by readiness (the approved actions), so both apply one rule.
  */
 export function executionProblems(input: { holdings: NormalizedHolding[]; accounts: Account[]; fx: FxContext; actions: Recommendation[]; applied?: Recommendation[] }): string[] {
   const { holdings, accounts, fx } = input;
-  const ccy = fx.reportingCurrency;
-  const amount = (n: number) => `${ccy} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-  const replay = (actions: Recommendation[]) =>
-    evaluateDesk({
-      holdings,
-      accounts,
-      recommendations: actions,
-      draft: { id: "execution_check", name: "", scopeAccountIds: null, memberIds: actions.map((a) => a.id), targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
-      fx,
-      view: "draft",
-    });
-  let done = [...(input.applied ?? [])];
-  let before = replay(done);
+  const amount = (ccy: string, n: number) => `${ccy} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const run = applyWithActionRecord(holdings, [...(input.applied ?? []), ...input.actions], accounts, fx);
   const problems: string[] = [];
-  for (const unit of unitsInOrder(input.actions)) {
-    const next = [...done, ...unit];
-    const after = replay(next);
-    const notApplied = new Set([...after.blocked.flatMap((b) => b.recommendationIds), ...after.unresolved.map((u) => u.recommendationId)]);
-    const requested = new Map<string, number>();
-    const otherSizing = new Set<string>();
-    for (const c of unit) {
-      const hid = c.relatedHoldingId;
-      const sign = EXPLICIT_SALE.has(c.type) ? -1 : PURCHASE_TYPES.has(c.type) ? 1 : 0;
-      if (!hid || !sign || notApplied.has(c.id)) continue;
-      if (c.proposedValue != null || c.actionAmount == null || c.currency !== ccy || (c.actionAmountUnit ?? "amount") !== "amount") otherSizing.add(hid);
-      else requested.set(hid, (requested.get(hid) ?? 0) + sign * Math.abs(c.actionAmount));
-    }
-    for (const [hid, want] of requested) {
-      if (otherSizing.has(hid)) continue;
-      const b = before.positions.find((p) => p.id === hid);
-      const a = after.positions.find((p) => p.id === hid);
-      if (!b || b.proposed == null || !a || a.proposed == null) continue;
-      const got = a.proposed - b.proposed;
-      if (Math.abs(got - want) <= 0.005) continue;
-      if (want < 0 && -want > b.proposed + 0.005)
-        problems.push(`Selling ${amount(-want)} of ${b.name} is more than the ${amount(Math.max(0, b.proposed))} it holds at that point${done.some((r) => r.relatedHoldingId === hid) ? ", after the actions on it before this one" : ""}, so it can't be carried out as entered.`);
-      else problems.push(`The change to ${b.name} can't be applied as entered: ${amount(Math.abs(want))} was requested, the evaluator applies ${amount(Math.abs(got))}.`);
-    }
-    done = next;
-    before = after;
+  for (const action of input.actions) {
+    const at = run.applied.findIndex((x) => x.recommendationId === action.id);
+    const done = run.applied[at];
+    if (!done || done.saleRequested == null || done.saleRequested - (done.before - done.after) <= 0.005) continue;
+    const name = holdings.find((h) => h.id === done.holdingId)?.assetName ?? done.holdingId;
+    const entered =
+      action.currency && action.currency !== fx.reportingCurrency && action.actionAmount != null && action.actionAmountUnit !== "percent"
+        ? ` (entered as ${amount(action.currency, Math.abs(action.actionAmount))})`
+        : "";
+    const later = run.applied.slice(0, at).some((x) => x.holdingId === done.holdingId);
+    problems.push(
+      `Selling ${amount(fx.reportingCurrency, done.saleRequested)}${entered} of ${name} is more than the ${amount(fx.reportingCurrency, Math.max(0, done.before))} it holds at that point${later ? ", after the actions on it before this one" : ""}, so it can't be carried out as entered.`
+    );
   }
   return [...new Set(problems)];
 }

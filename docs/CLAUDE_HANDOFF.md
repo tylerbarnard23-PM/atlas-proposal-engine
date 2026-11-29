@@ -1,6 +1,18 @@
 # Handoff
 
-## Current checkpoint — 28 November 2026: #119 (draft PR #120, stacked on PR #117 at `6e87cb5`) — the independent **re-review** of `4291a8a` is fixed and awaits review
+## Current checkpoint — 28 November 2026: #119 (draft PR #120, stacked on PR #117 at `6e87cb5`) — the three findings reproduced at `aa1c1c2` are fixed and await review
+
+- **Fixes** (impact note posted on PR #120 before any edit), regressions in `tests/allocationThirdReview.test.ts` (19 failed and 6 controls passed before):
+  1. **Foreign-currency sale:** the evaluator now records what each action did (`applyWithActionRecord`: value before/after and the sale asked for, at its own rate). `executionProblems` reads that one run, so a USD sale in EUR reporting is compared after conversion.
+  2. **Saved order:** the same record gives the evaluator's per-holding order; linked groups are no longer regrouped by the check (the evaluator still applies or leaves them out whole). A sale of more than 100% is now refused too.
+  3. **Eligibility at issuance:** new readiness check **"Allocation actions still eligible"** (`allocation_eligible`, `approvedLegProblems`) applies `legProblem` to every approved allocation action against the facts being issued; a strategy re-review doesn't clear it. Frozen versions are judged on their frozen facts.
+- **Persisted:** optional `allocationLeg: { groupId }` on recommendations (v11 backups; no version bump). Earlier records are recognised from the strategy's `groupIds`. Duplicating an alternative keeps it.
+- **Fixtures:** `tests/fixtures/allocation-aa1c1c2/`, versions approved by `aa1c1c2`'s own code; three must now be refused at issuance, the valid version 1 still issues.
+- **Evidence (outside Git):** `evidence/allocation-third-review-2026-11-28/`.
+- **Limits:** advisor-written actions aren't newly gated on retention or restrictions; an alternative duplicated at an earlier head of this draft has no way to recognise its copied allocation actions; **found, not fixed:** a "rebalance" with a negative amount larger than the position leaves the holding below zero and passes readiness (the evaluator's rule on `main` too).
+- **Next:** independent review of PR #120. No merge, packaging or release; PR #117 is unchanged.
+
+## Earlier on 28 November — the re-review of `4291a8a`, findings 1–6 fixed at `aa1c1c2`
 
 - **Re-review fixes** (impact note posted on PR #120 before any edit), regressions in `tests/allocationReReview.test.ts` (18 failed first; the malformed-record guard passed by design):
   1. **Executable approved trades:** `executionProblems` (allocationDesk) replays actions in saved order, a linked group at a time, through `evaluateDesk`; preview/Add use it, and the new readiness check **"Approved actions can be carried out as entered"** (`actions_executable`) blocks version approval and both final-PDF route paths. A trim then an exit passes.
