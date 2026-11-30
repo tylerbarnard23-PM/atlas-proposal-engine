@@ -249,7 +249,7 @@ describe("where the run may happen", () => {
 });
 
 describe("finding 1: separate clean checkouts and recorded commits", () => {
-  const wf = readFileSync(path.join(ROOT, ".github", "workflows", "desktop-upgrade-uat.yml"), "utf8");
+  const wf = readFileSync(path.join(ROOT, ".github", "workflows", "desktop-upgrade-uat.yml"), "utf8").replace(/\r\n/g, "\n");
   const steps = wf.split(/\n {6}- /).slice(1);
   const step = (title: string) => steps.find((s) => s.includes(title)) ?? "";
 
