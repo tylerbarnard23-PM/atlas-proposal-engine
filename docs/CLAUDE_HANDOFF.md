@@ -1,6 +1,36 @@
 # Handoff
 
-## Current checkpoint — 29 November 2026: #119 (draft PR #120) — both open items fixed, awaiting independent re-review
+## Current checkpoint — 30 November 2026: recovery after the Gateway crash; PR #120 at `001c4c6` awaits independent review; 0.1.4 installed-app testing incomplete
+
+- **Saved from a cloud session.** The Gateway (the owner's Windows computer, which built and tested every installer so far) was not used. Nothing here was re-run on it.
+- **PR #120, verified on GitHub on 30 November:** head `001c4c6fc2f6f87db354a83d0d77fa4652cb4e04` on `feat/allocation-proposal`, still a draft, base PR #117 at `6e87cb5`. It is the only application commit after the 29 November checkpoint below (`1837711`, then the docs-only `457fa98`).
+  - **What it does:** a version's meeting view and draft copy say when its final PDF can't be issued, and why. The decision comes from the final-PDF route's own gate on the version's frozen inputs, at viewing or export time, and is shown at the top of the cover with the approval date and advisor. Frozen figures and fingerprints are unchanged. The readiness line now says the checks are rerun, instead of "Readiness at approval".
+  - **Files:** `src/app/api/proposals/[id]/generate-pdf/route.ts`, `src/engines/approvedSnapshot.ts`, `src/pdf/styles/pdfStyles.ts`, `src/pdf/templates/ProposalPdfTemplate.tsx`, `tests/approvedSnapshot.test.ts`, and the committed [`tests/versionIssuanceStatus.test.ts` at `001c4c6`](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/blob/001c4c6fc2f6f87db354a83d0d77fa4652cb4e04/tests/versionIssuanceStatus.test.ts).
+  - **CI on `001c4c6`:** [run 46294047742 passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46294047742): 67 files, 1,124 tests passed, 2 private-PDF tests skipped (1,126 in total), extraction eval 2/2 and the build.
+  - **Local results for `001c4c6`:** none survive.
+  - **Not yet independently reviewed.** The pickup is at the end of this file.
+- **The incident (29 November, after that CI run passed):** the Gateway stopped with a Windows kernel error during the private-UAT **0.1.4** installed-app test.
+  - The owner reset the Gateway with a local wipe and a Windows reinstall. It **is working again**. Local data was not recoverable.
+  - **The test was interrupted at the first-launch step:** the first start of the installed 0.1.4, which the harness ran hidden, with `--disable-gpu`, a watchdog and one isolated copy of the 0.1.3 UAT data, while a network sampler was running.
+  - **Unknown:** whether the 0.1.4 app started, which driver caused the crash, and how the network sampler worked (it isn't recorded). No crash dump or event log survives.
+  - **This is the second incident on the Gateway during an Electron launch,** after the 24 November freeze (below). The cause of either is unconfirmed.
+  - **Reported on screen only, with no surviving record (not evidence):**
+    - 0.1.4 was built unsigned from `001c4c6` after CI passed, and passed 49 of 49 static checks.
+    - A 0.1.3 preparation passed 10 of 10 on a copy of the 0.1.3 UAT data. In it, 0.1.3 approved an $800,000 rebalance against a $754,040 holding.
+    - The silent per-user upgrade to 0.1.4 passed 10 of 10.
+- **0.1.4 installed-app testing is incomplete.** No launch, recovery, smoke or issuance check of 0.1.4 counts as done. The 0.1.4 build no longer exists.
+- **Rule from now on: no installer or Electron testing on the Gateway.** That covers building or running installers, launching the desktop app (packaged or unpacked) and the installed-app harness. It runs on a hosted Windows machine (plan at the end) or, for the owner's hands-on UAT, on a second, clean computer.
+- **The last good installed-app record is the [0.1.3 UAT checkpoint on PR #117](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/117#issuecomment-7223289932).** 0.1.3 was built from `6e87cb5` (131,674,848 bytes, SHA-256 `be0af605226ef422f2845db7e016143d1ce06c186c4db36570d6e53c9f2f5c40`), upgraded from 0.1.2, and passed 78 of 78 hidden, `--disable-gpu` checks on the Gateway, with #118 confirmed fixed.
+- **Local-only files are unavailable unless a backup is verified.** Every local path this file mentions points to the Gateway before its reset. Treat these as gone until the owner restores a backup and its contents are checked:
+  - the installers `dist-desktop/0.1.0`–`0.1.3` and the 0.1.4 build (their recorded sizes and hashes on PR #117 remain as records only);
+  - every `evidence/…` folder, `REPORT.md` (sections 32–34 included), the UAT checklist, the 0.1.2 and 0.1.3 UAT data folders, and `%USERPROFILE%\Videos\stratovell-demo\…`, including the 29 November evidence below;
+  - the 0.1.4 harness and copy scripts (`uat014.cjs`, `copy-data.cjs`), never committed. Any uncommitted edit made after `001c4c6`, including to `tests/versionIssuanceStatus.test.ts`, is also gone; the committed file is intact;
+  - the stash, worktrees, `.claude/launch.json`, browser data, and any recordings or voiceover packages kept on the Gateway;
+  - `tests/fixtures/private/`, so the two private-PDF tests skip locally too until it is restored.
+- **Safe in Git:** PR #120 at `001c4c6`, PR #117 at `6e87cb5` (the desktop source, the 0.1.0–0.1.3 records in its comments), every pushed branch and these docs.
+- **State:** PR #120 stays a draft. No packaging, merge or release.
+
+## Earlier on 29 November — #119 (draft PR #120): both open items fixed, awaiting independent re-review
 
 - **Commits for re-review:** `539349e4055c32269c3ce429f2e68f86509e2cf2` (item 1) and `18377119d712221707f68fcf53aac7a8d3780ba9` (item 2), on `feat/allocation-proposal`. Previously reviewed application commit: `dc85fe6`. **Base:** PR #117 at `6e87cb5`. Later handoff-only commits aren't code.
 - **CI on `1837711`:** [passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46287412837): 66 files, 1,115 tests passed, 2 private-PDF tests skipped, extraction eval and build. Vercel deployment succeeded. The restore handling was also checked locally against a backup made by `main`'s own code.
@@ -9,8 +39,8 @@
 - **Item 2** (`tests/rebalanceBelowZero.test.ts`): the shared evaluator leaves out any action that would take an investment (not cash, not a liability) below zero; it frees no cash (`BlockedUnit.cause: "below_zero"`). A version approved under the earlier rule stays restorable (`EvaluatorOptions.allowBelowZero`, only for checking and showing a stored version) and is refused at issuance.
 - **Ambiguous, by design:** test-provider drafts record no prompt version, so without a marker or strategy they aren't rechecked; at `d004791` a `draft_recommendation` made inside the task got the same tag and is rechecked; advisor-written and non-task drafts aren't judged on eligibility.
 - **For the owner to decide:** the meeting view and draft copy of a version approved under the earlier rule still show it as approved, negative figure included. The zero floor also applies to workspaces and versions made on `main`.
-- **Evidence (outside Git):** `%USERPROFILE%\Videos\stratovell-demo\20261119-101020\evidence\allocation-fourth-review-2026-11-29` (before/after logs, the `aa1c1c2` fixture generator, browser screenshots, issued PDFs).
-- **State:** PR #120 stays a draft with Auto-fix off. No merge, packaging or release. Preserve #117, the stash, the existing installers and the local evidence.
+- **Evidence (outside Git):** `%USERPROFILE%\Videos\stratovell-demo\20261119-101020\evidence\allocation-fourth-review-2026-11-29` (before/after logs, the `aa1c1c2` fixture generator, browser screenshots, issued PDFs). **Unavailable since the 30 November reset unless a backup is verified.**
+- **State then:** PR #120 stays a draft with Auto-fix off. No merge, packaging or release. Preserve #117. The stash, installers and local evidence it named are unavailable (see above).
 
 ## Earlier on 28 November — `dc85fe6` re-reviewed: the three examples passed, two items opened (both now fixed above)
 
@@ -114,13 +144,16 @@
     - **0.1.0**, from `476e71d`: the pre-fix artifact, never relabelled. Its record is on the PR and in REPORT.md section 33.
     - **0.1.1:** an update-path test build only.
     - **0.1.2**, from `82b7751`: installed-app UAT done 27 November. It does **not** contain the #118 fix.
+    - **0.1.3**, from `6e87cb5`: 78 of 78 installed checks, #118 confirmed fixed ([checkpoint](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/117#issuecomment-7223289932)).
+    - **Since the 30 November reset none of these files is available** unless a backup is verified; their records are on PR #117.
   - **Tested on Windows 11 Home 10.0.26200 only (the build machine). No clean-machine test.**
     - The 68 installed-app checks ran on 0.1.0. The 0.1.2 UAT is a separate, current record. Both are my own reported results; Codex hasn't repeated them independently.
     - No real Claude request was made, and no public download is approved.
 - **Incident, 24 November:** the computer froze during the first visible desktop-window test of an unpacked Electron 45 build (hybrid AMD/NVIDIA laptop, 2022 NVIDIA driver). The owner forced a restart.
   - **The cause is unconfirmed.** A graphics-driver hang is a hypothesis only.
   - **Mitigations, not guarantees:** hardware acceleration is off. Later automated checks ran off-screen with `--disable-gpu` and a watchdog, and nothing froze again. That doesn't show a freeze can't recur, and those scripted checks were not a recovery test of the incident.
-  - **Evidence** is kept outside Git (`evidence/pr116-desktop-2026-11-24/incident-and-run-logs/`, REPORT.md section 33).
+  - **Evidence** was kept outside Git (`evidence/pr116-desktop-2026-11-24/incident-and-run-logs/`, REPORT.md section 33); unavailable since the 30 November reset unless a backup is verified.
+  - **A second incident followed on 29 November** (a kernel error during the 0.1.4 first launch; see the current checkpoint). Installer and Electron testing no longer runs on the Gateway.
 - **Separate follow-ups (unchanged, not in #116):**
   - [#114](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/114): final-PDF pagination. The Client Profile section overflows onto a near-blank page, and footer numbers don't match the PDF's pages.
   - **The restriction-confirmation finding:** re-entering an unchanged restricted list records nothing (`ListQuestion` in `src/components/profile/DiscoveryQuestionnaire.tsx`). It needs an explicit "Confirm existing restrictions" followed by separate review. Restrictions stay enforced throughout.
@@ -132,7 +165,7 @@
   - D5: the R25 study itself (when participants exist); deferred mobile findings [#92](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/92), [#93](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/93), [#97](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/97) (draft PR #98 parked); the secrets and exposure gate items before any publication.
   - Agent: the 27-trial evaluation and real-model browser checks (budget unapproved; one owner-operated run has passed); finding 3's pairing policy; [#83](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/83); [#84](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/84).
   - Other: #76. Real-client use still requires #59.
-- **Next action (pickup order, saved 27 November 2026):**
+- **Next action (pickup order, saved 27 November 2026; superseded by "Next pickup" at the end of this file).** Steps 1 and 2 got as far as Codex's pass at `6e87cb5` and the 0.1.3 build and installed checks ([checkpoint](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/117#issuecomment-7223289932)). The owner's hands-on UAT wasn't done. Steps 3–5 are unchanged:
   1. **Codex reviews the #118 fix on PR #117** at the head named in the PR description. Address its findings, each with a regression test written first.
   2. **Only after that review passes, and on the owner's instruction:**
      - Build private UAT **0.1.3** in a new version folder. Keep 0.1.0–0.1.2 and their records.
@@ -158,6 +191,7 @@
 - Trace the minimum contract before changing it (impact note first: [checklist](CONTRACT_IMPACT_CHECKLIST.md)); test financial/state examples first. Iterate with focused checks, self-review and fix blockers together, then run the required final typecheck/full tests/eval/build and relevant browser/PDF checks. Keep baseline assertions; no recapture to hide regressions. CI remains enabled.
 - Include plan/checkpoint docs in the feature PR. Stop for Codex review; merge/deploy only when owner-authorized and pinned to the reviewed head. Record releases on the PR/issue, not a new release-only docs PR.
 - Public mode stays scripted/synthetic, with no live API key or real client information. Follow [PII_PROTECTION.md](roadmap/PII_PROTECTION.md) / #59 and [AGENT_EVALUATION.md](roadmap/AGENT_EVALUATION.md). Paid live evaluations need an explicit budget. No provider/model/spend/name decision is implied by routine coding authority.
+- No installer or Electron testing on the Gateway (two incidents: 24 and 29 November). Desktop builds, installs and launches run on a hosted Windows machine with fictional data, or on a second, clean computer for the owner's hands-on UAT.
 - Preserve browser data before opening Atlas for mutation tests; restore exactly, keep test data synthetic/private and stop task-owned servers. Third-party PDFs stay out of git; the private UBS fixture remains ignored and its two tests may skip in CI.
 - Development models: Sonnet 5.5 for routine work; Opus 5.5 at High effort for financial/domain, migration and security decisions. Development guidance only, never Atlas's runtime model or API settings.
 
@@ -166,3 +200,56 @@
 Keep this file to the latest checkpoint, rules and next command (roughly 100 lines or fewer). Move superseded notes to a same-directory history file when needed rather than appending every release forever. Earlier checkpoints are preserved in [CLAUDE_HANDOFF_HISTORY_2026-10-24.md](CLAUDE_HANDOFF_HISTORY_2026-10-24.md), [CLAUDE_HANDOFF_HISTORY_2026-10-28.md](CLAUDE_HANDOFF_HISTORY_2026-10-28.md), [CLAUDE_HANDOFF_HISTORY_2026-11-16.md](CLAUDE_HANDOFF_HISTORY_2026-11-16.md), [CLAUDE_HANDOFF_HISTORY_2026-11-17.md](CLAUDE_HANDOFF_HISTORY_2026-11-17.md) and [CLAUDE_HANDOFF_HISTORY_2026-11-20.md](CLAUDE_HANDOFF_HISTORY_2026-11-20.md), [CLAUDE_HANDOFF_HISTORY_2026-11-23.md](CLAUDE_HANDOFF_HISTORY_2026-11-23.md), [CLAUDE_HANDOFF_HISTORY_2026-11-24.md](CLAUDE_HANDOFF_HISTORY_2026-11-24.md); the D2 release record is on [PR #75](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/75) and the licensing correction in [LICENSING.md](../LICENSING.md). Do not load them automatically.
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.
+
+## Next pickup (saved 30 November 2026)
+
+### 1. Independent review of `001c4c6` (read-only; any environment, no Electron)
+
+```text
+Review PR #120 (draft, branch feat/allocation-proposal, issue #119) at
+001c4c6fc2f6f87db354a83d0d77fa4652cb4e04. First confirm the PR head is still
+that SHA and the PR is still a draft; if the head moved, stop and report it.
+
+Scope: the one application commit 1837711..001c4c6 (457fa98 is docs only).
+Files: src/app/api/proposals/[id]/generate-pdf/route.ts,
+src/engines/approvedSnapshot.ts, src/pdf/styles/pdfStyles.ts,
+src/pdf/templates/ProposalPdfTemplate.tsx, tests/approvedSnapshot.test.ts,
+tests/versionIssuanceStatus.test.ts.
+
+Check that:
+- the meeting view, the draft copy and the final-PDF route reach the same
+  "can this version be issued" answer from the route's own gate on the
+  version's frozen inputs, with no second calculation path;
+- frozen figures, fingerprints and the approved-version record are unchanged;
+- a version approved under the earlier below-zero rule (see "Item 2" of the
+  29 November checkpoint) shows as not issuable, with its reason, and the
+  final-PDF route still refuses it in both paths;
+- the cover notice, approval date and advisor wording are accurate, and
+  "checks are rerun" does not overstate what is rechecked;
+- the tests would fail without the change.
+
+Run: npm run typecheck; TZ=UTC npx vitest run; TZ=UTC npm run eval;
+npm run build. Report passed and skipped counts separately (the two
+private-PDF tests skip without tests/fixtures/private/). Compare with CI run
+46294047742 (1,124 passed, 2 skipped).
+
+Post findings, most severe first, as one comment on PR #120. Do not push,
+merge, package, release or launch the desktop app. Do not use the Gateway
+for any installer or Electron step.
+```
+
+### 2. Rebuild and test the 0.1.3 → 0.1.4 upgrade on a hosted Windows machine (after step 1 passes, and on the owner's instruction)
+
+- **Where:** a hosted, disposable Windows machine, such as a GitHub-hosted `windows-latest` runner or a cloud Windows VM. **Never the Gateway.** Adding a workflow or script for this is its own reviewed commit; nothing for it exists yet.
+- **Data:** fictional only. Use the built-in sample and the labelled test provider, with no API key, no real client data and no Anthropic request. The original 0.1.3 UAT data is gone, so a new isolated data folder is created on the machine.
+- **Steps:**
+  1. From clean checkouts, build **0.1.3** from `6e87cb5` and **0.1.4** from the reviewed PR #120 head. Both stay unsigned, for private UAT. Record each size and SHA-256. Compare the 0.1.3 hash with `be0af605…` on PR #117, and record a mismatch rather than assume the builds are reproducible.
+  2. Run the static checks on both installers.
+  3. Install 0.1.3 silently, per-user. Create the fictional workspace in one isolated data folder. It needs an approved version that should still issue, and one approved under the earlier below-zero rule (the $800,000-against-$754,040 case). Copy the folder, with file hashes, and keep the original untouched.
+  4. Upgrade silently, per-user, to 0.1.4. Check the installed files against the build and confirm the data folder is unchanged.
+  5. Do the first launch and the later phases: hidden window, `--disable-gpu`, watchdog, the copied data folder only. Cover launch and version display, data preservation, issuance status (the good version issues; the below-zero version shows the reason in its meeting view and its final PDF is refused), the recovery phases repeated from the 0.1.3 run, smoke to a final PDF, and a clean exit.
+  6. Use a network check that only lists connections, with no packet-capture driver, and expect no non-loopback address.
+- **The harness is rewritten from scratch.** `uat014.cjs` and `copy-data.cjs` are lost. Review the new harness before it runs.
+- **Evidence stays off local disks:** the logs, hashes and results go up as run artifacts and a summary comment on PR #120.
+- **Limit:** a hosted machine has different hardware from the Gateway. A pass there doesn't show the Gateway is safe, and doesn't replace the owner's hands-on UAT on a second, clean computer.
+- **Still needs the owner's explicit instruction:** packaging for release, signing, publication, merge and deployment.
