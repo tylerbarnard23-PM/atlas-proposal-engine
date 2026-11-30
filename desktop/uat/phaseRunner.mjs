@@ -10,6 +10,9 @@
 //      process is still running. Every later phase is then recorded as not run, so no phase can start while
 //      earlier work may still be running, and none runs on a broken installation.
 // A check that fails inside a phase that finished normally is recorded and the run carries on.
+//
+// A gate is a prerequisite between phases (for example: 0.1.3 saved a workspace and it validates). If it fails,
+// its evidence is kept and the run halts, so every phase that depends on it is recorded as not run.
 
 /** An installation (or another step later phases depend on) failed: the run must not continue. */
 export class FatalPhaseError extends Error {
@@ -110,8 +113,35 @@ export function createRunner(deps) {
     return { status, reason };
   }
 
+  /** evaluate() -> { ok, detail?, reasons?, evidence? }. A failed gate keeps its evidence and halts the run. */
+  async function gate(name, evaluate) {
+    onPhase(name);
+    if (halted) {
+      record(name, name, false, `not checked: halted after ${halted.phase}`);
+      phases.push({ name, status: "not run", start: null, end: null });
+      return { ok: false };
+    }
+    let r;
+    try {
+      r = await evaluate();
+    } catch (err) {
+      r = { ok: false, reasons: [`the check itself failed: ${err?.message ?? err}`] };
+    }
+    const reason = (r.reasons ?? []).join("; ");
+    record(name, name, r.ok, r.ok ? (r.detail ?? "") : reason);
+    if (!r.ok) {
+      const running = await listProcesses();
+      await preserveEvidence(name, { status: "prerequisite failed", reason, runningAtFailure: running, stillRunning: running, codeFinished: true, at: new Date(now()).toISOString(), ...(r.evidence ?? {}) });
+      halted = { phase: name, reason };
+      record(name, "later phases halted", false, reason);
+    }
+    phases.push({ name, status: r.ok ? "passed" : "failed", start: null, end: null });
+    return r;
+  }
+
   return {
     run,
+    gate,
     phases,
     get halted() {
       return halted;

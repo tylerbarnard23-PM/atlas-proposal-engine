@@ -1,6 +1,39 @@
 # Handoff
 
-## Current checkpoint — 30 November 2026 (latest): the four review findings on the hosted Windows scripts are fixed; awaiting re-review, not run
+## Current checkpoint — 30 November 2026 (re-review of `2327b44`): three more upgrade-test issues reproduced and fixed; awaiting independent review, not run
+
+- **Where:** the hosted cloud session only; nothing on the Gateway. **Scope:** `desktop/uat/`, `tests/uatHarness.test.ts`, `tests/uatUpgradeWorkspace.test.ts` and this file. No application code or workflow change. The application on PR #120 is still `001c4c6`.
+- **To make the run's logic testable, without changing what it did:**
+  - the phase order moved to [`desktop/uat/upgradePlan.mjs`](../desktop/uat/upgradePlan.mjs);
+  - `SUMMARY.md` and the exit code moved to [`desktop/uat/report.mjs`](../desktop/uat/report.mjs);
+  - the network checks moved to `coverageChecks` in `networkCoverage.mjs`.
+  - The 29 earlier harness and fixture tests passed unchanged on that move.
+- **Issue 1, the full saved workspace:** [`workspaceCompare.mjs`](../desktop/uat/workspaceCompare.mjs) compares every part of the saved state, all 22, plus the store version, each with its own check.
+  - Lists are compared item by item and as a whole, so a duplicated id fails. Other values report the paths that differ (for example `workingDraft.scopeAccountIds`).
+  - Two expectations from the previous commit were renamed with it ("approved versions" is now the saved key "snapshots"). The headless test now expects a check for every saved part.
+  - 0.1.3's own code (probed in a `6e87cb5` checkout) and this branch's code both save the fixture back unchanged across every part.
+- **Issue 2, network coverage:**
+  - The sampler writes a heartbeat only after a successful query. "Nothing found" is a success: `ObjectNotFound` from `Get-Process` or `Get-NetTCPConnection`. Any other error is a failed query and writes an error row; the earlier `SilentlyContinue` hid failed queries.
+  - Coverage fails on any failed query, on a tested phase with no successful sample however short, on an early exit, or on a gap over 5 s.
+  - The coverage check fails in the job (exit code 1), and `SUMMARY.md` says "Network: coverage FAILED." with the reasons. A successful query that finds no connection passes.
+- **Issue 3, a validated 0.1.3 workspace before the 0.1.4 installer:** after `prepare-0.1.3`, the gate "0.1.3 workspace saved and validated" ([`upgradePlan.mjs`](../desktop/uat/upgradePlan.mjs), `gate` in `phaseRunner.mjs`) requires all of:
+  - the phase completed with no failed check (so 0.1.3 closed cleanly);
+  - a saved workspace was read;
+  - every part equals the fixture.
+  - If not, it keeps the evidence in `failures/<gate>/` (the reasons, the saved file or its absence, the data folder, a `tasklist`) and halts. The upgrade and every later phase are recorded as not run.
+- **Failing first, then passing** (`TZ=UTC npx vitest run tests/uatHarness.test.ts tests/uatUpgradeWorkspace.test.ts`, run on `2327b44` plus only the no-behaviour-change move and the new tests):
+  - **Before the fix:** 12 failed, 29 passed. The failures were the duplicated holding and cleared draft scope both reading as "same"; a failed query and a short phase without samples both passing coverage, with nothing in the summary; and the 0.1.4 installer step running with no saved workspace, an unreadable one, a mismatched one, or after a failed 0.1.3 check.
+  - The 13th new test is the control, "a successful query with no connection is valid", which passes both before and after.
+  - **After:** 41 of 41.
+- **Checked in the cloud container (Linux, Node 22; the repository pins Node 24):**
+  - typecheck clean;
+  - full suite 1,152 passed, 2 skipped, 13 failed: the same 13 container-only failures in `csvImport`, `excel`, `liveSession`, `localConnect` and `pdfPageNotice`;
+  - eval 2/2 and the web build pass.
+  - `net-sampler.ps1` couldn't be run there (no PowerShell). Its query handling is checked by a static test only.
+  - **Nothing was built, installed or launched;** the Windows workflow was not triggered and no `uat/windows-upgrade/…` branch exists.
+- **State:** PR #120 stays a draft. No packaging, merge or release.
+
+## Earlier on 30 November — the four review findings on the hosted Windows scripts fixed at `2327b44`
 
 - **Scope:** the workflow, the `desktop/uat/` scripts, regression tests and this file only. No application code; the application on PR #120 is still `001c4c6`.
 - **Finding 1, checkouts and commits:** the workflow uses three separate clean checkouts.
@@ -36,7 +69,7 @@
   - full suite 1,139 passed, 2 skipped, 13 failed. They are the same 13 tests in the same five files (`csvImport`, `excel`, `liveSession`, `localConnect`, `pdfPageNotice`) that fail there without this work: Node 22, `xlsx` unreachable and stubbed, that container's Chromium;
   - eval 2/2 and the web build pass.
   - **Nothing was built, installed or launched;** no `uat/windows-upgrade/…` branch exists. CI on this push is the reference.
-- **State:** PR #120 stays a draft. No packaging, merge or release.
+- **State then:** PR #120 stays a draft. No packaging, merge or release.
 
 ## Earlier on 30 November — `001c4c6` passed independent review; hosted Windows scripts first added at `116837e` (superseded in part above)
 
@@ -270,11 +303,11 @@ Keep this file to the latest checkpoint, rules and next command (roughly 100 lin
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.
 
-## Next pickup (saved 30 November 2026, after the four findings were fixed)
+## Next pickup (saved 30 November 2026, after the re-review issues of `2327b44` were fixed)
 
 ### 1. Re-review the hosted-run scripts (read-only)
 
-Review this commit's `.github/workflows/desktop-upgrade-uat.yml`, `desktop/uat/`, `tests/uatHarness.test.ts`, `tests/uatUpgradeWorkspace.test.ts` and the fixture. Check the four findings above, and also:
+Review this commit's `desktop/uat/`, `tests/uatHarness.test.ts`, `tests/uatUpgradeWorkspace.test.ts` and the fixture, with `.github/workflows/desktop-upgrade-uat.yml` (unchanged since `2327b44`). Check the three re-review issues and the four earlier findings above, and also:
 - the triggers: never on a pull request or ordinary push;
 - the GitHub-hosted-only guards in the workflow and the driver;
 - that installers are never uploaded;

@@ -28,6 +28,9 @@ export function analyzeSamples(input: {
   heartbeats: number;
   connectionRows: number;
   samplerErrors: { at: number; detail: string }[];
+  failedQueries: { at: number; detail: string }[];
+  phasesWithoutSamples: string[];
+  problems: string[];
   earlyExit: { at: string; code: number | null } | null;
   gaps: Gap[];
   external: Connection[];
@@ -35,3 +38,4 @@ export function analyzeSamples(input: {
   coverageComplete: boolean;
   statement: string;
 };
+export function coverageChecks(a: ReturnType<typeof analyzeSamples>): { name: string; pass: boolean | null; detail: string }[];

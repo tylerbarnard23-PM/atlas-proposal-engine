@@ -38,7 +38,9 @@ if (process.platform !== "win32" || process.env.GITHUB_ACTIONS !== "true" || pro
 
 const { default: puppeteer } = await import("puppeteer-core");
 const { createRunner, FatalPhaseError, throwIfStopped } = await import("./phaseRunner.mjs");
-const { analyzeSamples } = await import("./networkCoverage.mjs");
+const { analyzeSamples, coverageChecks } = await import("./networkCoverage.mjs");
+const { runUpgradePlan } = await import("./upgradePlan.mjs");
+const { exitCodeFor, renderSummary } = await import("./report.mjs");
 const { canonical, stageChecks } = await import("./workspaceCompare.mjs");
 
 // --- Arguments and constants ----------------------------------------------------------------------------------
@@ -172,9 +174,12 @@ async function waitFor(fn, ms, { every = 500, signal } = {}) {
 let phaseDataDirs = new Set();
 let phaseLabels = new Set();
 function preserveEvidence(ph, info) {
-  const dir = join(OUT, "failures", ph);
+  const { attachments = {}, dataDirs = [], ...summary } = info;
+  const dir = join(OUT, "failures", ph.replace(/[^\w.-]+/g, "-"));
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "failure.json"), JSON.stringify(info, null, 2) + "\n");
+  writeFileSync(join(dir, "failure.json"), JSON.stringify(summary, null, 2) + "\n");
+  for (const [name, text] of Object.entries(attachments)) writeFileSync(join(dir, name), String(text), "utf8");
+  for (const d of dataDirs) phaseDataDirs.add(d);
   writeFileSync(join(dir, "tasklist.txt"), spawnSync("tasklist", ["/V"], { encoding: "utf8" }).stdout ?? "");
   for (const label of phaseLabels) for (const f of readdirSync(OUT).filter((n) => n.startsWith(label))) cpSync(join(OUT, f), join(dir, f));
   for (const data of phaseDataDirs) {
@@ -388,10 +393,7 @@ async function stopSampler(testedPhases) {
     note("network sampler had to be ended after the stop request");
   }
   const a = analyzeSamples({ csv: existsSync(samplerCsv) ? readFileSync(samplerCsv, "utf8") : "", phases: testedPhases, sampler: samplerState, maxGapMs: SAMPLER_GAP_MS });
-  check("network sampler ran until asked to stop", !a.earlyExit, a.earlyExit ?? "");
-  check("network sampling covered every tested phase", a.gaps.length === 0, a.gaps.slice(0, 5).map((g) => `${g.phase}: ${g.ms} ms from ${g.from}`).join("; "));
-  check("no external TCP connection observed while sampling", a.readable && !a.externalObserved, a.statement);
-  if (a.samplerErrors.length) note(`network sampler recorded ${a.samplerErrors.length} failed pass(es)`);
+  for (const c of coverageChecks(a)) record(phase, c.name, c.pass, c.detail);
   writeFileSync(join(OUT, "network-coverage.json"), JSON.stringify(a, null, 2) + "\n");
   return a;
 }
@@ -406,27 +408,32 @@ const facts = {
   fixtureSha256: createHash("sha256").update(fixtureText, "utf8").digest("hex"),
 };
 const data = newDataDir("data");
-let savedBy013 = null;
-let upgradedCopy = null;
+/**
+ * Shared by the steps and the plan's prerequisite (upgradePlan.mjs): the workspace 0.1.3 saved, the fixture it was
+ * given, each phase's failed checks, the data folder (kept as evidence if the prerequisite fails), and a copy of the
+ * data folder after the upgrade.
+ */
+const ctx = {
+  savedBy013: null,
+  fixture: fixtureText,
+  failedChecks: (ph) => results.filter((r) => r.phase === ph && r.pass === false).map((r) => r.name),
+  dataDirs: [data],
+  upgradedCopy: null,
+};
 
 check("no Stratovell installed or running beforehand", !existsSync(INSTALL_DIR) && ownedProcesses().length === 0, INSTALL_DIR);
 check("no default profile beforehand", !existsSync(DEFAULT_PROFILE), DEFAULT_PROFILE);
 await startSampler();
 
-await runner.run(
-  "install-0.1.3",
-  async (signal) => {
+const steps = {
+  install013: async (signal) => {
     await install(OLD.installer, signal);
     const cmp = compareTrees(OLD.unpacked, INSTALL_DIR, [/^Uninstall Stratovell\.exe$/]);
     if (!check("installed files match the 0.1.3 build", cmp.ok, { files: cmp.files, missing: cmp.missing.slice(0, 5), different: cmp.different.slice(0, 5), extra: cmp.extra.slice(0, 5) })) throw new FatalPhaseError("the installed 0.1.3 doesn't match its build");
     check("not launched by the installer", (await waitFor(() => stratovellRunning(), 10_000, { signal })) === null);
   },
-  { ms: INSTALL_MS + 120_000 }
-);
 
-await runner.run(
-  "prepare-0.1.3",
-  async (signal) => {
+  prepare013: async (signal) => {
     const app = launch(data, "prepare-0.1.3");
     const s = await connect(app, FIRST_LAUNCH_MS, signal);
     const info = await appInfo(s.page);
@@ -448,32 +455,24 @@ await runner.run(
       if (final.pdf) savePdf(`0.1.3-v${v.version}-final.pdf`, final.pdf);
     }
     await closeApp(app, s);
-    savedBy013 = readSaved(data);
-    keepStage("1-before-upgrade", savedBy013);
-    recordStage("0.1.3 against the fixture", fixtureText, savedBy013);
+    ctx.savedBy013 = readSaved(data);
+    keepStage("1-before-upgrade", ctx.savedBy013);
+    recordStage("0.1.3 against the fixture", fixtureText, ctx.savedBy013);
     check("default profile still unused", !existsSync(DEFAULT_PROFILE));
   },
-  { ms: PHASE_MS }
-);
 
-await runner.run(
-  "upgrade-to-0.1.4",
-  async (signal) => {
+  upgrade014: async (signal) => {
     const before = tree(data);
     await install(NEW.installer, signal);
     const cmp = compareTrees(NEW.unpacked, INSTALL_DIR, [/^Uninstall Stratovell\.exe$/]);
     if (!check("installed files match the 0.1.4 build byte for byte", cmp.ok, { files: cmp.files, missing: cmp.missing.slice(0, 5), different: cmp.different.slice(0, 5), extra: cmp.extra.slice(0, 5) })) throw new FatalPhaseError("the installed 0.1.4 doesn't match its build");
     check("not launched by the installer", (await waitFor(() => stratovellRunning(), 10_000, { signal })) === null);
     check("the data folder wasn't touched by the upgrade", sameTree(before, tree(data)));
-    upgradedCopy = copyDataDir(data, "data-after-upgrade");
+    ctx.upgradedCopy = copyDataDir(data, "data-after-upgrade");
   },
-  { ms: INSTALL_MS + 120_000 }
-);
 
-await runner.run(
-  "first-launch-0.1.4",
-  async (signal) => {
-    if (!savedBy013) throw new Error("there is no workspace saved by 0.1.3 to compare with");
+  firstLaunch014: async (signal) => {
+    if (!ctx.savedBy013) throw new Error("there is no workspace saved by 0.1.3 to compare with");
     const app = launch(data, "first-launch-0.1.4");
     const s = await connect(app, FIRST_LAUNCH_MS, signal);
     const info = await appInfo(s.page);
@@ -483,7 +482,7 @@ await runner.run(
     check("the upgraded workspace opened, with no load problem or recovery", !info.firstRun && info.loadProblem === null && info.recovery === null, { firstRun: info.firstRun, loadProblem: info.loadProblem, recovery: info.recovery });
     // Every request below uses the versions as the upgraded app read them back, never the fixture's copies.
     const { v1, v2 } = await versionsFromApp(s.page);
-    check("the read-back versions equal what 0.1.3 saved, every field", canonical([v1, v2]) === canonical(JSON.parse(savedBy013).state.snapshots.filter((x) => x.version <= 2)));
+    check("the read-back versions equal what 0.1.3 saved, every field", canonical([v1, v2]) === canonical(JSON.parse(ctx.savedBy013).state.snapshots.filter((x) => x.version <= 2)));
     throwIfStopped(signal);
     const review = await reviewText(s);
     check("Review & present lists both fingerprints", review.includes(v1.fingerprint) && review.includes(v2.fingerprint));
@@ -523,15 +522,11 @@ await runner.run(
     await closeApp(app, s);
     const afterFirst = readSaved(data);
     keepStage("2-after-first-launch", afterFirst);
-    recordStage("after 0.1.4's first launch", savedBy013, afterFirst);
+    recordStage("after 0.1.4's first launch", ctx.savedBy013, afterFirst);
     check("default profile still unused", !existsSync(DEFAULT_PROFILE));
   },
-  { ms: PHASE_MS }
-);
 
-await runner.run(
-  "relaunch-0.1.4",
-  async (signal) => {
+  relaunch014: async (signal) => {
     const app = launch(data, "relaunch-0.1.4");
     const s = await connect(app, LAUNCH_MS, signal);
     const info = await appInfo(s.page);
@@ -540,19 +535,15 @@ await runner.run(
     await closeApp(app, s);
     const afterRelaunch = readSaved(data);
     keepStage("3-after-relaunch", afterRelaunch);
-    recordStage("after 0.1.4's relaunch", savedBy013, afterRelaunch);
+    recordStage("after 0.1.4's relaunch", ctx.savedBy013, afterRelaunch);
   },
-  { ms: PHASE_MS }
-);
 
-await runner.run(
-  "recovery-from-previous-copy",
-  async (signal) => {
+  recovery014: async (signal) => {
     // The current file is unreadable and the previous copy is readable: the app recovers from it and keeps the bad file.
-    if (!upgradedCopy || !savedBy013) throw new Error("no upgraded data folder to start from");
-    const dir = copyDataDir(upgradedCopy, "data-recovery-previous");
+    if (!ctx.upgradedCopy || !ctx.savedBy013) throw new Error("no upgraded data folder to start from");
+    const dir = copyDataDir(ctx.upgradedCopy, "data-recovery-previous");
     writeFileSync(savedFile(dir), "{ not a workspace", "utf8");
-    writeFileSync(join(dir, "workspace", "workspace.previous.json"), savedBy013, "utf8");
+    writeFileSync(join(dir, "workspace", "workspace.previous.json"), ctx.savedBy013, "utf8");
     const app = launch(dir, "recovery-previous-0.1.4");
     const s = await connect(app, LAUNCH_MS, signal);
     const info = await appInfo(s.page);
@@ -560,14 +551,10 @@ await runner.run(
     check("the unreadable file was kept aside", !!info.recovery?.movedAside && existsSync(join(info.recovery.movedAside, "workspace.json")), info.recovery?.movedAside);
     await versionsFromApp(s.page);
     await closeApp(app, s);
-    recordStage("after recovery from the previous copy", savedBy013, readSaved(dir));
+    recordStage("after recovery from the previous copy", ctx.savedBy013, readSaved(dir));
   },
-  { ms: PHASE_MS }
-);
 
-await runner.run(
-  "unreadable-workspace",
-  async (signal) => {
+  unreadable014: async (signal) => {
     // Every saved copy is unreadable: the app says so, pauses saving and changes nothing on disk (Codex finding A, #118).
     const dir = join(WORK, "data-unreadable");
     rmSync(dir, { recursive: true, force: true });
@@ -582,8 +569,9 @@ await runner.run(
     await closeApp(app, s);
     check("nothing in the workspace folder changed", sameTree(before, tree(join(dir, "workspace"))));
   },
-  { ms: PHASE_MS }
-);
+};
+
+await runUpgradePlan({ runner, steps, ctx, limits: { install: INSTALL_MS + 120_000, phase: PHASE_MS } });
 
 phase = "after";
 const network = await stopSampler(runner.phases.filter((p) => p.start !== null));
@@ -597,25 +585,7 @@ facts.halted = runner.halted;
 facts.phases = runner.phases.map((p) => ({ ...p, start: p.start && new Date(p.start).toISOString(), end: p.end && new Date(p.end).toISOString() }));
 facts.network = { statement: network.statement, externalObserved: network.externalObserved, coverageComplete: network.coverageComplete };
 writeFileSync(join(OUT, "results.json"), JSON.stringify({ ...facts, passed: checks.length - failed.length, failed: failed.length, results }, null, 2) + "\n");
-const phases = [...new Set(results.map((r) => r.phase))];
-const md = [
-  `# Private UAT ${OLD.version} -> ${NEW.version}: installed upgrade on a GitHub-hosted Windows runner`,
-  "",
-  `- **Application sources:** 0.1.3 \`${OLD.commit}\`; 0.1.4 \`${NEW.commit}\`. **Test scripts:** \`${HARNESS_COMMIT}\`.`,
-  `- **Installers (not uploaded):** ${facts.installers.old.file} \`${facts.installers.old.sha256}\`; ${facts.installers.new.file} \`${facts.installers.new.sha256}\``,
-  `- Runner image ${facts.runner.os ?? "?"} ${facts.runner.version ?? ""}. Fictional workspace SHA-256 \`${facts.fixtureSha256}\`. Hidden windows, --disable-gpu, the test provider, isolated data folders, a watchdog per phase.`,
-  `- **Network:** ${network.statement}`,
-  runner.halted ? `- **HALTED after ${runner.halted.phase}:** ${runner.halted.reason}. Later phases were not run; evidence is in failures/.` : "- Every phase ran.",
-  `- **${checks.length - failed.length} of ${checks.length} checks passed.**`,
-  "",
-  "| Phase | Status | Passed | Failed |",
-  "|---|---|---|---|",
-  ...phases.map((p) => `| ${p} | ${runner.phases.find((x) => x.name === p)?.status ?? ""} | ${checks.filter((r) => r.phase === p && r.pass).length} | ${checks.filter((r) => r.phase === p && !r.pass).length} |`),
-  "",
-  ...(failed.length ? ["## Failed", "", ...failed.map((r) => `- [${r.phase}] ${r.name}${r.detail ? `: ${r.detail}` : ""}`), ""] : []),
-  "Not covered: the owner's hands-on UAT, a visible window, Settings restore flows (headless tests only), signing and SmartScreen, uninstall, a real Claude request, and the Gateway's own hardware.",
-  "",
-].join("\n");
+const md = renderSummary({ facts, results, phases: runner.phases, halted: runner.halted, network });
 saveText("SUMMARY.md", md);
 console.log(`\n${md}`);
-if (failed.length) process.exitCode = 1;
+process.exitCode = exitCodeFor(results);

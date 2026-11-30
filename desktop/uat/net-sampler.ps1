@@ -3,8 +3,10 @@
 # User-mode only: it lists connections with Get-NetTCPConnection. It installs no driver and starts no packet
 # capture (no pktmon, no netsh trace). Run only by desktop/uat/upgrade-uat.mjs on a GitHub-hosted Windows runner.
 #
-# Every pass writes a heartbeat row, so the driver can prove the sampler was looking during each tested phase
-# (desktop/uat/networkCoverage.mjs). A failed pass writes an error row and the sampler carries on.
+# A heartbeat row is written only after a successful pass: the process list and the connection query both worked.
+# "Nothing found" is a success (no Stratovell process, or a process with no TCP connection: both queries report
+# ObjectNotFound). Any other error is a failed query: an error row is written instead of a heartbeat, and the
+# sampler carries on. desktop/uat/networkCoverage.mjs fails coverage on any failed query.
 
 param(
   [Parameter(Mandatory = $true)][string]$Out,
@@ -13,16 +15,30 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+
+function Test-NotFound($err) {
+  return $err.CategoryInfo.Category -eq 'ObjectNotFound'
+}
+
 "time,kind,pid,local,localPort,remote,remotePort,state" | Set-Content -Path $Out -Encoding utf8
 while (-not (Test-Path -LiteralPath $StopFile)) {
   $now = (Get-Date).ToUniversalTime().ToString('o')
   try {
-    $ids = @(Get-Process -Name 'Stratovell' -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
+    $ids = @()
+    try {
+      $ids = @(Get-Process -Name 'Stratovell' -ErrorAction Stop | ForEach-Object { $_.Id })
+    } catch {
+      if (-not (Test-NotFound $_)) { throw }
+    }
     $rows = @()
     if ($ids.Count -gt 0) {
-      $rows = @(Get-NetTCPConnection -OwningProcess $ids -ErrorAction SilentlyContinue | ForEach-Object {
-        "$now,tcp,$($_.OwningProcess),$($_.LocalAddress),$($_.LocalPort),$($_.RemoteAddress),$($_.RemotePort),$($_.State)"
-      })
+      try {
+        $rows = @(Get-NetTCPConnection -OwningProcess $ids -ErrorAction Stop | ForEach-Object {
+          "$now,tcp,$($_.OwningProcess),$($_.LocalAddress),$($_.LocalPort),$($_.RemoteAddress),$($_.RemotePort),$($_.State)"
+        })
+      } catch {
+        if (-not (Test-NotFound $_)) { throw }
+      }
     }
     $rows += "$now,heartbeat,$($ids.Count),,,,,"
     $rows | Add-Content -Path $Out -Encoding utf8

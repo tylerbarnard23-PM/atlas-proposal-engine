@@ -14,6 +14,7 @@ export interface FailureEvidence {
   stillRunning: string[];
   codeFinished: boolean;
   at: string;
+  [extra: string]: unknown;
 }
 export interface RunnerDeps {
   record: (phase: string, name: string, pass: boolean | null, detail?: unknown) => unknown;
@@ -26,6 +27,12 @@ export interface RunnerDeps {
   drainMs?: number;
   log?: (s: string) => void;
 }
+export interface GateResult {
+  ok: boolean;
+  detail?: string;
+  reasons?: string[];
+  evidence?: Record<string, unknown>;
+}
 export interface PhaseRecord {
   name: string;
   status: string;
@@ -34,6 +41,7 @@ export interface PhaseRecord {
 }
 export function createRunner(deps: RunnerDeps): {
   run(name: string, fn: (signal: AbortSignal) => unknown, opts: { ms: number }): Promise<{ status: string; reason?: string | null }>;
+  gate(name: string, evaluate: () => GateResult | Promise<GateResult>): Promise<GateResult>;
   readonly phases: PhaseRecord[];
   readonly halted: { phase: string; reason: string } | null;
 };

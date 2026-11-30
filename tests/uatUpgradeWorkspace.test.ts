@@ -77,7 +77,7 @@ describe("the fictional workspace saved by 0.1.3, opened by this branch (0.1.4)"
     expect(store(m).snapshots).toEqual((JSON.parse(SAVED) as { state: { snapshots: ApprovedSnapshot[] } }).state.snapshots);
   });
 
-  it("saves the working workspace back as 0.1.3 saved it: accounts, holdings, recommendations and versions", async () => {
+  it("saves the whole workspace back as 0.1.3 saved it, every part", async () => {
     const m = await opened();
     const ls = (globalThis as unknown as { window: { localStorage: Storage } }).window.localStorage;
     ls.removeItem("atlas-proposal-engine");
@@ -86,7 +86,9 @@ describe("the fictional workspace saved by 0.1.3, opened by this branch (0.1.4)"
     expect(resaved).not.toBeNull();
     const { stageChecks } = await import("../desktop/uat/workspaceCompare.mjs");
     const checks = stageChecks("0.1.4 resave", SAVED, resaved!);
-    expect(checks.map((c) => c.name)).toEqual(["accounts", "holdings", "recommendations", "approved versions", "store version"].map((p) => `0.1.4 resave: ${p} unchanged`));
+    // Every part of the saved state has its own check (re-review of 2327b44: the full workspace, not four parts).
+    const parts = Object.keys((JSON.parse(SAVED) as { state: object }).state).sort();
+    expect(checks.map((c) => c.name)).toEqual([...parts, "store version"].map((p) => `0.1.4 resave: ${p} unchanged`));
     expect(checks.filter((c) => !c.pass)).toEqual([]);
   });
 
