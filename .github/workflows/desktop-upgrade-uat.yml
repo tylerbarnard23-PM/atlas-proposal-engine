@@ -1,0 +1,212 @@
+# Private UAT 0.1.3 -> 0.1.4 (#119, PR #120): builds both unsigned installers and tests the installed upgrade on a
+# GitHub-hosted Windows runner, with fictional data only. Installer and Electron testing stays off the owner's
+# computer (the Gateway) after two incidents there (24 and 29 November 2026).
+#
+# Three separate clean checkouts:
+#   old      the 0.1.3 application source, OLD_REF (PR #117 head)        -> builds 0.1.3
+#   new      the 0.1.4 application source, APP_REF (reviewed on PR #120) -> builds 0.1.4
+#   harness  the commit this workflow runs from: the test scripts, the fixture and their tests only
+# The harness commit may differ from APP_REF only in test scripts, tests, the fixture and docs: checked below.
+#
+# It never runs on a pull request or on an ordinary push. It starts only when the owner chooses to:
+#   - by pushing the reviewed PR #120 head to a branch named uat/windows-upgrade/<anything>, or
+#   - by "Run workflow" (workflow_dispatch), once this file is on the default branch.
+# Either way it builds, installs and launches Stratovell, so start it only on the owner's instruction.
+#
+# Nothing is published: the installers are hashed and deleted with the runner, never uploaded. The artifact holds
+# results, logs, saved workspaces, network samples, failure evidence and PDFs of the fictional workspace. No secret
+# or API key is used.
+
+name: Desktop upgrade UAT (hosted Windows)
+
+on:
+  workflow_dispatch:
+    inputs:
+      expected_head:
+        description: "The reviewed test-script commit this run must use (full SHA). The run stops if the checkout differs."
+        required: true
+        type: string
+  push:
+    branches: ["uat/windows-upgrade/**"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-upgrade-uat
+  cancel-in-progress: false
+
+env:
+  OLD_REF: 6e87cb5ccc7c528dab38cd9f7b47e0e68f3518bb # PR #117 head: the 0.1.3 application source
+  APP_REF: 001c4c6fc2f6f87db354a83d0d77fa4652cb4e04 # PR #120, independently reviewed: the 0.1.4 application source
+  OLD_VERSION: "0.1.3"
+  NEW_VERSION: "0.1.4"
+  # 0.1.3 as built on 27 November (PR #117 checkpoint). Compared for information; builds may not be reproducible.
+  RECORDED_OLD_SHA256: be0af605226ef422f2845db7e016143d1ce06c186c4db36570d6e53c9f2f5c40
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  upgrade:
+    name: Build 0.1.3 and 0.1.4, test the installed upgrade
+    if: ${{ github.repository == 'tylerbarnard23-PM/atlas-proposal-engine' }}
+    runs-on: windows-2025
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Refuse anything but a GitHub-hosted runner
+        run: |
+          if ($env:RUNNER_ENVIRONMENT -ne 'github-hosted') { throw "This workflow runs only on a GitHub-hosted runner." }
+
+      - name: Check out the test scripts (harness)
+        uses: actions/checkout@v4
+        with:
+          path: harness
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check out the 0.1.3 application source (old)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.OLD_REF }}
+          path: old
+          persist-credentials: false
+
+      - name: Check out the 0.1.4 application source (new)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.APP_REF }}
+          path: new
+          persist-credentials: false
+
+      - name: Confirm the three commits
+        id: commits
+        env:
+          EXPECTED_HEAD: ${{ inputs.expected_head }}
+        run: |
+          $harness = git -C harness rev-parse HEAD
+          $old = git -C old rev-parse HEAD
+          $new = git -C new rev-parse HEAD
+          if ($old -ne $env:OLD_REF) { throw "The 0.1.3 checkout is $old, expected $env:OLD_REF" }
+          if ($new -ne $env:APP_REF) { throw "The 0.1.4 checkout is $new, expected $env:APP_REF" }
+          if ($env:EXPECTED_HEAD -and $harness -ne $env:EXPECTED_HEAD) { throw "The test scripts are $harness, but this run was asked to use $env:EXPECTED_HEAD" }
+          git -C harness merge-base --is-ancestor $env:APP_REF HEAD
+          if ($LASTEXITCODE -ne 0) { throw "The test-script commit doesn't descend from $env:APP_REF" }
+          $changed = @(git -C harness diff --name-only $env:APP_REF HEAD)
+          $allowed = '^(docs/|tests/|desktop/uat/|\.github/workflows/desktop-upgrade-uat\.yml$)'
+          $app = @($changed | Where-Object { $_ -notmatch $allowed })
+          if ($app.Count) { throw "The test-script commit changes application files since ${env:APP_REF}: $($app -join ', ')" }
+          "harness=$harness" >> $env:GITHUB_OUTPUT
+          "old=$old" >> $env:GITHUB_OUTPUT
+          "new=$new" >> $env:GITHUB_OUTPUT
+          @(
+            "- 0.1.3 application source: ``$old``",
+            "- 0.1.4 application source: ``$new``",
+            "- Test scripts: ``$harness`` ($($changed.Count) files changed since the 0.1.4 source, none of them application code)"
+          ) | Add-Content $env:GITHUB_STEP_SUMMARY
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            old/package-lock.json
+            new/package-lock.json
+            harness/package-lock.json
+
+      - name: Install dependencies (old, new, harness)
+        run: |
+          foreach ($d in 'old', 'new', 'harness') {
+            Push-Location $d
+            npm ci --no-audit --no-fund
+            if ($LASTEXITCODE -ne 0) { throw "npm ci failed in $d" }
+            Pop-Location
+          }
+
+      - name: Harness and fixture tests
+        working-directory: harness
+        env:
+          TZ: UTC
+        run: npx vitest run tests/uatUpgradeWorkspace.test.ts tests/uatHarness.test.ts
+
+      - name: Check the generator still runs against the 0.1.3 code
+        env:
+          TZ: UTC
+        run: |
+          $copy = 'old/tests/zz-uat-generate.test.ts'
+          Copy-Item harness/desktop/uat/generate-0.1.3-workspace.vitest.ts $copy
+          $env:UAT_WORKSPACE_OUT = Join-Path $env:RUNNER_TEMP 'regenerated/workspace.json'
+          try {
+            Push-Location old
+            npx vitest run tests/zz-uat-generate.test.ts
+            if ($LASTEXITCODE -ne 0) { throw "The generator failed against the 0.1.3 code" }
+          } finally {
+            Pop-Location
+            Remove-Item $copy
+          }
+
+      - name: Both application checkouts are clean before building
+        run: |
+          foreach ($d in 'old', 'new') {
+            $dirty = git -C $d status --porcelain
+            if ($dirty) { throw "The $d checkout isn't clean: $dirty" }
+          }
+
+      - name: Build 0.1.3 (unsigned, private UAT) from the old checkout
+        working-directory: old
+        env:
+          STRATOVELL_DESKTOP_VERSION: ${{ env.OLD_VERSION }}
+        run: npm run desktop:build
+
+      - name: Build 0.1.4 (unsigned, private UAT) from the new checkout
+        working-directory: new
+        env:
+          STRATOVELL_DESKTOP_VERSION: ${{ env.NEW_VERSION }}
+        run: npm run desktop:build
+
+      - name: Static checks
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'uat-results'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $status = "Final PDF can't be issued from this version"
+          node harness/desktop/uat/static-check.mjs --build "old/dist-desktop/$env:OLD_VERSION" --version $env:OLD_VERSION --commit "${{ steps.commits.outputs.old }}" --out "$out/static-$env:OLD_VERSION.json" --absent-text $status --recorded-sha256 $env:RECORDED_OLD_SHA256
+          $a = $LASTEXITCODE
+          node harness/desktop/uat/static-check.mjs --build "new/dist-desktop/$env:NEW_VERSION" --version $env:NEW_VERSION --commit "${{ steps.commits.outputs.new }}" --out "$out/static-$env:NEW_VERSION.json" --expect-text $status
+          if ($a -ne 0 -or $LASTEXITCODE -ne 0) { throw "A static check failed: nothing is installed." }
+
+      - name: Install 0.1.3, upgrade to 0.1.4 and check the installed application
+        working-directory: harness
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP 'uat-results'
+          node desktop/uat/upgrade-uat.mjs `
+            --old-installer "../old/dist-desktop/$env:OLD_VERSION/Stratovell-Setup-$env:OLD_VERSION-x64-unsigned-UAT.exe" `
+            --old-unpacked "../old/dist-desktop/$env:OLD_VERSION/win-unpacked" `
+            --old-commit "${{ steps.commits.outputs.old }}" `
+            --new-installer "../new/dist-desktop/$env:NEW_VERSION/Stratovell-Setup-$env:NEW_VERSION-x64-unsigned-UAT.exe" `
+            --new-unpacked "../new/dist-desktop/$env:NEW_VERSION/win-unpacked" `
+            --new-commit "${{ steps.commits.outputs.new }}" `
+            --harness-commit "${{ steps.commits.outputs.harness }}" `
+            --fixture tests/fixtures/uat-0.1.3/workspace.json `
+            --out $out
+          $code = $LASTEXITCODE
+          if (Test-Path "$out/SUMMARY.md") { Get-Content "$out/SUMMARY.md" | Add-Content $env:GITHUB_STEP_SUMMARY }
+          exit $code
+
+      - name: End any process the run left behind
+        if: always()
+        run: |
+          foreach ($n in 'Stratovell.exe', 'Uninstall Stratovell.exe', 'Un_A.exe', 'Au_.exe') { taskkill /IM $n /T /F 2>$null }
+          Get-Process | Where-Object { $_.ProcessName -like 'Stratovell-Setup-*' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          exit 0
+
+      - name: Upload results (no installers)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: desktop-upgrade-uat-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/uat-results
+            !${{ runner.temp }}/uat-results/work
+          retention-days: 30
+          if-no-files-found: warn
