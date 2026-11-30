@@ -1,10 +1,48 @@
 # Handoff
 
-## Current checkpoint — 30 November 2026 (later): `001c4c6` passed independent review; the hosted Windows upgrade scripts are ready, not run
+## Current checkpoint — 30 November 2026 (latest): the four review findings on the hosted Windows scripts are fixed; awaiting re-review, not run
+
+- **Scope:** the workflow, the `desktop/uat/` scripts, regression tests and this file only. No application code; the application on PR #120 is still `001c4c6`.
+- **Finding 1, checkouts and commits:** the workflow uses three separate clean checkouts.
+  - `old` at `6e87cb5` builds 0.1.3.
+  - `new` at `001c4c6` (`APP_REF`, the reviewed application) builds 0.1.4.
+  - `harness` is the commit the workflow runs from, and runs the scripts and tests. The run stops if the harness commit doesn't descend from `001c4c6`, or changes any file outside `docs/`, `tests/`, `desktop/uat/` or this workflow.
+  - The run stops if either application checkout isn't clean before its build.
+  - The three SHAs go to the step summary, `results.json` and `SUMMARY.md`, with both installer hashes.
+- **Finding 2, the saved working workspace:** [`desktop/uat/workspaceCompare.mjs`](../desktop/uat/workspaceCompare.mjs) compares accounts, holdings, recommendations, approved versions and the store version, part by part.
+  - It compares what 0.1.3 saved with the same file after 0.1.4's first launch, after the relaunch, and after recovery. Each stage's file is kept in `workspaces/`.
+  - Every PDF is requested with the versions read back from the running app. Those must match the fixture's ids and fingerprints, and, after the upgrade, every field 0.1.3 saved.
+  - The headless test now also checks that 0.1.4's code saves the fixture back unchanged. The same was probed against 0.1.3's code.
+- **Finding 3, overruns and failed installs:** [`desktop/uat/phaseRunner.mjs`](../desktop/uat/phaseRunner.mjs).
+  - A phase that overruns, fails to install or throws gets a stop signal, which its steps check. The running processes are listed, then every owned process (the app, the installers and the NSIS uninstaller copies) is ended. The run waits for the phase's code to finish, for a limited time.
+  - The evidence is kept in `failures/<phase>/`: `failure.json`, a `tasklist`, the phase's logs, its data folders and the network samples so far.
+  - The run **halts** on an overrun, a failed or mismatched installation, phase code still running, or a process that survives. Every later phase is then recorded as "not run".
+  - The installer now runs asynchronously, with its own timeout and process-tree kill.
+- **Finding 4, the network sampler:**
+  - The sampler writes a heartbeat on every pass and records failed passes rather than exiting.
+  - [`desktop/uat/networkCoverage.mjs`](../desktop/uat/networkCoverage.mjs) reports an early exit, any gap longer than 5 s in a tested phase (from its start to its end), and every external TCP connection.
+  - Its one-line statement says whether any external connection was observed during sampling. When coverage was incomplete, it says "none" covers only the sampled periods.
+  - The run waits for the first heartbeat before the first phase.
+- **Regression tests:** [`tests/uatHarness.test.ts`](../tests/uatHarness.test.ts), 23 tests, with fakes, so nothing is launched:
+  - a lost holding while the approved versions survive (the requested case); changed, reordered and unreadable workspaces;
+  - an overrun with evidence and the next phase never started; phase code still running after the stop; a fatal install failure; a process that survives the kill; an ordinary failure that doesn't halt; leftovers after a normal phase;
+  - an early sampler exit, a coverage gap, a phase with no heartbeat, an external connection, an unreadable sample file;
+  - the driver refusing to run outside a GitHub-hosted Windows runner;
+  - the workflow's checkouts, commits, triggers and uploads.
+  - [`tests/uatUpgradeWorkspace.test.ts`](../tests/uatUpgradeWorkspace.test.ts) has 5 tests.
+- **Checked in a cloud container (Linux, Node 22; the repository pins Node 24):**
+  - typecheck clean;
+  - the 28 harness and fixture tests pass;
+  - full suite 1,139 passed, 2 skipped, 13 failed. They are the same 13 tests in the same five files (`csvImport`, `excel`, `liveSession`, `localConnect`, `pdfPageNotice`) that fail there without this work: Node 22, `xlsx` unreachable and stubbed, that container's Chromium;
+  - eval 2/2 and the web build pass.
+  - **Nothing was built, installed or launched;** no `uat/windows-upgrade/…` branch exists. CI on this push is the reference.
+- **State:** PR #120 stays a draft. No packaging, merge or release.
+
+## Earlier on 30 November — `001c4c6` passed independent review; hosted Windows scripts first added at `116837e` (superseded in part above)
 
 - **Independent review of `001c4c6`: passed**, as reported by the owner on 30 November. No review comment for it is on PR #120; add a link here if one is posted. The application code on PR #120 is unchanged since `001c4c6`.
 - **Added in this commit (scripts, a test and a fictional fixture; no application code):**
-  - [`.github/workflows/desktop-upgrade-uat.yml`](../.github/workflows/desktop-upgrade-uat.yml): builds unsigned 0.1.3 (from `6e87cb5`) and 0.1.4 (from the commit under test) on a GitHub-hosted `windows-2025` runner, runs the static checks, then the installed upgrade. **It never runs on a pull request or an ordinary push.** It starts only on a push to a `uat/windows-upgrade/**` branch, or by "Run workflow" once the file is on the default branch, where the reviewed SHA must be given. It uploads results, logs, network samples and PDFs of fictional data, **never the installers**. Its permissions are read-only, and it uses no secret or API key.
+  - [`.github/workflows/desktop-upgrade-uat.yml`](../.github/workflows/desktop-upgrade-uat.yml): builds unsigned 0.1.3 (from `6e87cb5`) and 0.1.4 (at `116837e`: from the commit under test; now from `001c4c6`, see above) on a GitHub-hosted `windows-2025` runner, runs the static checks, then the installed upgrade. **It never runs on a pull request or an ordinary push.** It starts only on a push to a `uat/windows-upgrade/**` branch, or by "Run workflow" once the file is on the default branch, where the reviewed SHA must be given. It uploads results, logs, network samples and PDFs of fictional data, **never the installers**. Its permissions are read-only, and it uses no secret or API key.
   - [`desktop/uat/upgrade-uat.mjs`](../desktop/uat/upgrade-uat.mjs): the installed-app driver. It refuses to start anywhere but a GitHub-hosted Windows runner (`RUNNER_ENVIRONMENT=github-hosted`). Every launch is hidden, with `--disable-gpu`, the labelled test provider, an explicit data folder and a watchdog per phase. It closes the app with a close message, not a forced end. Phases:
     1. install 0.1.3 silently, per-user;
     2. open the fictional workspace in 0.1.3: both versions present, both final PDFs issue;
@@ -29,7 +67,7 @@
   - The Windows scripts were syntax-checked, and the static check was run against a fake folder only.
   - **Nothing was built, installed or launched.** The workflow wasn't linted with `actionlint` (it couldn't be installed there). CI on this push is the reference.
 - **Not covered by the hosted run:** the owner's hands-on UAT, a visible window, the Settings restore flows of #118 (headless tests only), signing and SmartScreen, uninstall, a real Claude request, and the Gateway's own hardware.
-- **State:** PR #120 stays a draft. No installer has been built or run. No packaging, merge or release.
+- **State then:** PR #120 stays a draft. No installer has been built or run. No packaging, merge or release.
 
 ## Earlier on 30 November — recovery after the Gateway crash; 0.1.4 installed-app testing incomplete
 
@@ -232,28 +270,27 @@ Keep this file to the latest checkpoint, rules and next command (roughly 100 lin
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.
 
-## Next pickup (saved 30 November 2026, after the review passed)
+## Next pickup (saved 30 November 2026, after the four findings were fixed)
 
-### 1. Review the hosted-run scripts (read-only)
+### 1. Re-review the hosted-run scripts (read-only)
 
-Review this commit's `.github/workflows/desktop-upgrade-uat.yml`, `desktop/uat/` and `tests/uatUpgradeWorkspace.test.ts` with its fixture before anything runs. In particular check:
+Review this commit's `.github/workflows/desktop-upgrade-uat.yml`, `desktop/uat/`, `tests/uatHarness.test.ts`, `tests/uatUpgradeWorkspace.test.ts` and the fixture. Check the four findings above, and also:
 - the triggers: never on a pull request or ordinary push;
 - the GitHub-hosted-only guards in the workflow and the driver;
 - that installers are never uploaded;
-- that every launch is hidden, uses `--disable-gpu`, the test provider and an explicit data folder, and has a watchdog;
-- the expected outcomes for versions 1 and 2.
+- that every launch is hidden, uses `--disable-gpu`, the test provider and an explicit data folder, and runs under the phase watchdog.
 
 ### 2. Run it on GitHub's hosted Windows runner (only on the owner's instruction)
 
-- **Start it:** push the reviewed PR #120 head to a new branch named `uat/windows-upgrade/<date>` (for example `git push origin <reviewed-sha>:refs/heads/uat/windows-upgrade/2026-12-01`). Alternatively, once the workflow file is on the default branch, use "Run workflow" with that SHA as `expected_head`. **Never on the Gateway:** no local build, install or launch of either version.
-- **The run:** about 1–2 hours on `windows-2025`.
-  1. Clean checkouts and `npm ci`.
-  2. The headless fixture test and the generator against `6e87cb5`.
+- **Start it:** push the reviewed test-script commit to a new branch named `uat/windows-upgrade/<date>` (for example `git push origin <reviewed-sha>:refs/heads/uat/windows-upgrade/2026-12-01`). Alternatively, once the workflow file is on the default branch, use "Run workflow" with that SHA as `expected_head`. The 0.1.4 application is always built from `001c4c6`, whatever the test-script commit. **Never on the Gateway:** no local build, install or launch of either version.
+- **The run:** about 1.5–2.5 hours on `windows-2025`.
+  1. Three clean checkouts and `npm ci`.
+  2. The harness and fixture tests, and the generator against `6e87cb5`.
   3. Both unsigned builds, then their static checks. The 0.1.3 hash is compared with `be0af605…` for information.
   4. The installed upgrade.
-  5. A results artifact `desktop-upgrade-uat-<run id>`: `SUMMARY.md`, `results.json`, static-check JSON, app logs, network samples and fictional PDFs. No installers.
+  5. A results artifact `desktop-upgrade-uat-<run id>`: `SUMMARY.md`, `results.json`, static-check JSON, `network-coverage.json` and samples, the saved workspaces by stage, app logs, any `failures/<phase>/` evidence and fictional PDFs. No installers.
 - **Afterwards:**
-  - Post a summary comment on PR #120 with the run link, both installer hashes, pass/fail counts by phase and any failure, and record it here.
+  - Post a summary comment on PR #120 with the run link, the three SHAs, both installer hashes, pass/fail counts by phase, the network statement and any failure or halt, and record it here.
   - Record failures; fix nothing silently. A failed check is a finding to review, not something to tune the script around.
   - Delete the `uat/windows-upgrade/…` branch only when the owner says so.
 - **Limit:** the runner's hardware isn't the Gateway's. A pass there doesn't show the Gateway is safe, and doesn't replace the owner's hands-on UAT on a second, clean computer.

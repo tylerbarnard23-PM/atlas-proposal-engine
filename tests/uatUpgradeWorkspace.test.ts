@@ -63,7 +63,8 @@ async function post(v: ApprovedSnapshot, variant: "draft" | "final") {
 }
 const meeting = (m: M, v: ApprovedSnapshot) => textOf(m.renderToStaticMarkup(m.ProposalPdfTemplate(m.snapshotTemplateProps(v, { variant: "final", presentation: "meeting", timeZone: "UTC" }))));
 
-describe("the fictional workspace saved by 0.1.3, opened by this branch (0.1.4)", () => {
+// The first test loads the app's modules cold, which can take longer than the default 5 s on a busy machine.
+describe("the fictional workspace saved by 0.1.3, opened by this branch (0.1.4)", { timeout: 30_000 }, () => {
   it("is the committed fixture its manifest names", async () => {
     const { createHash } = await import("node:crypto");
     expect(createHash("sha256").update(SAVED, "utf8").digest("hex")).toBe(MANIFEST.sha256);
@@ -74,6 +75,19 @@ describe("the fictional workspace saved by 0.1.3, opened by this branch (0.1.4)"
     expect(store(m).snapshots.map((s: ApprovedSnapshot) => ({ id: s.id, version: s.version, fingerprint: s.fingerprint }))).toEqual(MANIFEST.versions);
     // Append-only: every field of each version is as 0.1.3 saved it.
     expect(store(m).snapshots).toEqual((JSON.parse(SAVED) as { state: { snapshots: ApprovedSnapshot[] } }).state.snapshots);
+  });
+
+  it("saves the working workspace back as 0.1.3 saved it: accounts, holdings, recommendations and versions", async () => {
+    const m = await opened();
+    const ls = (globalThis as unknown as { window: { localStorage: Storage } }).window.localStorage;
+    ls.removeItem("atlas-proposal-engine");
+    store(m).setHasHydrated(true); // any change makes persist write the whole workspace again
+    const resaved = ls.getItem("atlas-proposal-engine");
+    expect(resaved).not.toBeNull();
+    const { stageChecks } = await import("../desktop/uat/workspaceCompare.mjs");
+    const checks = stageChecks("0.1.4 resave", SAVED, resaved!);
+    expect(checks.map((c) => c.name)).toEqual(["accounts", "holdings", "recommendations", "approved versions", "store version"].map((p) => `0.1.4 resave: ${p} unchanged`));
+    expect(checks.filter((c) => !c.pass)).toEqual([]);
   });
 
   it("still issues version 1, with no blocked status", async () => {
