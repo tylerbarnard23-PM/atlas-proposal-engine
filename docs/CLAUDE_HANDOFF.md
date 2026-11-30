@@ -1,6 +1,37 @@
 # Handoff
 
-## Current checkpoint — 30 November 2026: recovery after the Gateway crash; PR #120 at `001c4c6` awaits independent review; 0.1.4 installed-app testing incomplete
+## Current checkpoint — 30 November 2026 (later): `001c4c6` passed independent review; the hosted Windows upgrade scripts are ready, not run
+
+- **Independent review of `001c4c6`: passed**, as reported by the owner on 30 November. No review comment for it is on PR #120; add a link here if one is posted. The application code on PR #120 is unchanged since `001c4c6`.
+- **Added in this commit (scripts, a test and a fictional fixture; no application code):**
+  - [`.github/workflows/desktop-upgrade-uat.yml`](../.github/workflows/desktop-upgrade-uat.yml): builds unsigned 0.1.3 (from `6e87cb5`) and 0.1.4 (from the commit under test) on a GitHub-hosted `windows-2025` runner, runs the static checks, then the installed upgrade. **It never runs on a pull request or an ordinary push.** It starts only on a push to a `uat/windows-upgrade/**` branch, or by "Run workflow" once the file is on the default branch, where the reviewed SHA must be given. It uploads results, logs, network samples and PDFs of fictional data, **never the installers**. Its permissions are read-only, and it uses no secret or API key.
+  - [`desktop/uat/upgrade-uat.mjs`](../desktop/uat/upgrade-uat.mjs): the installed-app driver. It refuses to start anywhere but a GitHub-hosted Windows runner (`RUNNER_ENVIRONMENT=github-hosted`). Every launch is hidden, with `--disable-gpu`, the labelled test provider, an explicit data folder and a watchdog per phase. It closes the app with a close message, not a forced end. Phases:
+    1. install 0.1.3 silently, per-user;
+    2. open the fictional workspace in 0.1.3: both versions present, both final PDFs issue;
+    3. upgrade silently to 0.1.4: installed files match the build, the data folder is unchanged;
+    4. first launch of 0.1.4: version and source shown; versions unchanged in every field; version 1 shows no status and still issues; version 2's meeting view and draft copy say it can't be issued, and why; its final PDF is refused (422, "Approved actions can be carried out as entered"); a second launch hands over to the open window;
+    5. relaunch;
+    6. recovery from the previous copy;
+    7. an unreadable workspace: load problem reported, saving paused, nothing on disk changed;
+    8. a clean exit after every launch, and the default profile never used.
+  - [`desktop/uat/static-check.mjs`](../desktop/uat/static-check.mjs) (read-only build checks: build record and commit, contents, no excluded material or links, unsigned, the new status text present in 0.1.4 and absent from 0.1.3) and [`desktop/uat/net-sampler.ps1`](../desktop/uat/net-sampler.ps1) (lists Stratovell's TCP connections with `Get-NetTCPConnection`; no driver, no packet capture).
+  - **The fictional workspace:** [`tests/fixtures/uat-0.1.3/`](../tests/fixtures/uat-0.1.3/workspace.manifest.json), saved by 0.1.3's own code with [`desktop/uat/generate-0.1.3-workspace.vitest.ts`](../desktop/uat/generate-0.1.3-workspace.vitest.ts), which runs only inside a `6e87cb5` checkout.
+    - One USD account: equity fund USD 754,040, bond fund USD 200,000, cash USD 45,960 with a USD 5,000 reserve.
+    - **Version 1:** a USD 30,000 bond purchase from cash.
+    - **Version 2:** a USD −800,000 "rebalance" of the equity fund that funds a USD 800,000 bond purchase.
+    - 0.1.3's own route issued both final PDFs.
+  - [`tests/uatUpgradeWorkspace.test.ts`](../tests/uatUpgradeWorkspace.test.ts) (4 tests, also run by CI): this branch's code opens that workspace. Both versions are unchanged in every field, version 1 issues, and version 2 is refused with the reason on its cover. Version 1 also issued at every clock tried up to 30 June 2027, so the hosted run has no deadline.
+- **Checked in a cloud container (Linux, Node 22; the repository pins Node 24):**
+  - typecheck clean;
+  - full suite 1,115 passed, 2 skipped, 13 failed. The same 13 fail without this commit: they come from that container (Node 22, the `xlsx` package unreachable and stubbed, its Chromium), not from the change;
+  - extraction eval 2/2 and the web build pass.
+  - The generator ran against `6e87cb5`.
+  - The Windows scripts were syntax-checked, and the static check was run against a fake folder only.
+  - **Nothing was built, installed or launched.** The workflow wasn't linted with `actionlint` (it couldn't be installed there). CI on this push is the reference.
+- **Not covered by the hosted run:** the owner's hands-on UAT, a visible window, the Settings restore flows of #118 (headless tests only), signing and SmartScreen, uninstall, a real Claude request, and the Gateway's own hardware.
+- **State:** PR #120 stays a draft. No installer has been built or run. No packaging, merge or release.
+
+## Earlier on 30 November — recovery after the Gateway crash; 0.1.4 installed-app testing incomplete
 
 - **Saved from a cloud session.** The Gateway (the owner's Windows computer, which built and tested every installer so far) was not used. Nothing here was re-run on it.
 - **PR #120, verified on GitHub on 30 November:** head `001c4c6fc2f6f87db354a83d0d77fa4652cb4e04` on `feat/allocation-proposal`, still a draft, base PR #117 at `6e87cb5`. It is the only application commit after the 29 November checkpoint below (`1837711`, then the docs-only `457fa98`).
@@ -8,7 +39,7 @@
   - **Files:** `src/app/api/proposals/[id]/generate-pdf/route.ts`, `src/engines/approvedSnapshot.ts`, `src/pdf/styles/pdfStyles.ts`, `src/pdf/templates/ProposalPdfTemplate.tsx`, `tests/approvedSnapshot.test.ts`, and the committed [`tests/versionIssuanceStatus.test.ts` at `001c4c6`](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/blob/001c4c6fc2f6f87db354a83d0d77fa4652cb4e04/tests/versionIssuanceStatus.test.ts).
   - **CI on `001c4c6`:** [run 46294047742 passed](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/46294047742): 67 files, 1,124 tests passed, 2 private-PDF tests skipped (1,126 in total), extraction eval 2/2 and the build.
   - **Local results for `001c4c6`:** none survive.
-  - **Not yet independently reviewed.** The pickup is at the end of this file.
+  - **Independent review:** passed (see the checkpoint above).
 - **The incident (29 November, after that CI run passed):** the Gateway stopped with a Windows kernel error during the private-UAT **0.1.4** installed-app test.
   - The owner reset the Gateway with a local wipe and a Windows reinstall. It **is working again**. Local data was not recoverable.
   - **The test was interrupted at the first-launch step:** the first start of the installed 0.1.4, which the harness ran hidden, with `--disable-gpu`, a watchdog and one isolated copy of the 0.1.3 UAT data, while a network sampler was running.
@@ -18,7 +49,7 @@
     - 0.1.4 was built unsigned from `001c4c6` after CI passed, and passed 49 of 49 static checks.
     - A 0.1.3 preparation passed 10 of 10 on a copy of the 0.1.3 UAT data. In it, 0.1.3 approved an $800,000 rebalance against a $754,040 holding.
     - The silent per-user upgrade to 0.1.4 passed 10 of 10.
-- **0.1.4 installed-app testing is incomplete.** No launch, recovery, smoke or issuance check of 0.1.4 counts as done. The 0.1.4 build no longer exists.
+- **0.1.4 installed-app testing is incomplete.** No launch, recovery, smoke or issuance check of 0.1.4 counts as done. The 0.1.4 build no longer exists. (Still true: the hosted run above hasn't happened.)
 - **Rule from now on: no installer or Electron testing on the Gateway.** That covers building or running installers, launching the desktop app (packaged or unpacked) and the installed-app harness. It runs on a hosted Windows machine (plan at the end) or, for the owner's hands-on UAT, on a second, clean computer.
 - **The last good installed-app record is the [0.1.3 UAT checkpoint on PR #117](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/117#issuecomment-7223289932).** 0.1.3 was built from `6e87cb5` (131,674,848 bytes, SHA-256 `be0af605226ef422f2845db7e016143d1ce06c186c4db36570d6e53c9f2f5c40`), upgraded from 0.1.2, and passed 78 of 78 hidden, `--disable-gpu` checks on the Gateway, with #118 confirmed fixed.
 - **Local-only files are unavailable unless a backup is verified.** Every local path this file mentions points to the Gateway before its reset. Treat these as gone until the owner restores a backup and its contents are checked:
@@ -28,7 +59,7 @@
   - the stash, worktrees, `.claude/launch.json`, browser data, and any recordings or voiceover packages kept on the Gateway;
   - `tests/fixtures/private/`, so the two private-PDF tests skip locally too until it is restored.
 - **Safe in Git:** PR #120 at `001c4c6`, PR #117 at `6e87cb5` (the desktop source, the 0.1.0–0.1.3 records in its comments), every pushed branch and these docs.
-- **State:** PR #120 stays a draft. No packaging, merge or release.
+- **State then:** PR #120 stays a draft. No packaging, merge or release.
 
 ## Earlier on 29 November — #119 (draft PR #120): both open items fixed, awaiting independent re-review
 
@@ -201,55 +232,29 @@ Keep this file to the latest checkpoint, rules and next command (roughly 100 lin
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.
 
-## Next pickup (saved 30 November 2026)
+## Next pickup (saved 30 November 2026, after the review passed)
 
-### 1. Independent review of `001c4c6` (read-only; any environment, no Electron)
+### 1. Review the hosted-run scripts (read-only)
 
-```text
-Review PR #120 (draft, branch feat/allocation-proposal, issue #119) at
-001c4c6fc2f6f87db354a83d0d77fa4652cb4e04. First confirm the PR head is still
-that SHA and the PR is still a draft; if the head moved, stop and report it.
+Review this commit's `.github/workflows/desktop-upgrade-uat.yml`, `desktop/uat/` and `tests/uatUpgradeWorkspace.test.ts` with its fixture before anything runs. In particular check:
+- the triggers: never on a pull request or ordinary push;
+- the GitHub-hosted-only guards in the workflow and the driver;
+- that installers are never uploaded;
+- that every launch is hidden, uses `--disable-gpu`, the test provider and an explicit data folder, and has a watchdog;
+- the expected outcomes for versions 1 and 2.
 
-Scope: the one application commit 1837711..001c4c6 (457fa98 is docs only).
-Files: src/app/api/proposals/[id]/generate-pdf/route.ts,
-src/engines/approvedSnapshot.ts, src/pdf/styles/pdfStyles.ts,
-src/pdf/templates/ProposalPdfTemplate.tsx, tests/approvedSnapshot.test.ts,
-tests/versionIssuanceStatus.test.ts.
+### 2. Run it on GitHub's hosted Windows runner (only on the owner's instruction)
 
-Check that:
-- the meeting view, the draft copy and the final-PDF route reach the same
-  "can this version be issued" answer from the route's own gate on the
-  version's frozen inputs, with no second calculation path;
-- frozen figures, fingerprints and the approved-version record are unchanged;
-- a version approved under the earlier below-zero rule (see "Item 2" of the
-  29 November checkpoint) shows as not issuable, with its reason, and the
-  final-PDF route still refuses it in both paths;
-- the cover notice, approval date and advisor wording are accurate, and
-  "checks are rerun" does not overstate what is rechecked;
-- the tests would fail without the change.
-
-Run: npm run typecheck; TZ=UTC npx vitest run; TZ=UTC npm run eval;
-npm run build. Report passed and skipped counts separately (the two
-private-PDF tests skip without tests/fixtures/private/). Compare with CI run
-46294047742 (1,124 passed, 2 skipped).
-
-Post findings, most severe first, as one comment on PR #120. Do not push,
-merge, package, release or launch the desktop app. Do not use the Gateway
-for any installer or Electron step.
-```
-
-### 2. Rebuild and test the 0.1.3 → 0.1.4 upgrade on a hosted Windows machine (after step 1 passes, and on the owner's instruction)
-
-- **Where:** a hosted, disposable Windows machine, such as a GitHub-hosted `windows-latest` runner or a cloud Windows VM. **Never the Gateway.** Adding a workflow or script for this is its own reviewed commit; nothing for it exists yet.
-- **Data:** fictional only. Use the built-in sample and the labelled test provider, with no API key, no real client data and no Anthropic request. The original 0.1.3 UAT data is gone, so a new isolated data folder is created on the machine.
-- **Steps:**
-  1. From clean checkouts, build **0.1.3** from `6e87cb5` and **0.1.4** from the reviewed PR #120 head. Both stay unsigned, for private UAT. Record each size and SHA-256. Compare the 0.1.3 hash with `be0af605…` on PR #117, and record a mismatch rather than assume the builds are reproducible.
-  2. Run the static checks on both installers.
-  3. Install 0.1.3 silently, per-user. Create the fictional workspace in one isolated data folder. It needs an approved version that should still issue, and one approved under the earlier below-zero rule (the $800,000-against-$754,040 case). Copy the folder, with file hashes, and keep the original untouched.
-  4. Upgrade silently, per-user, to 0.1.4. Check the installed files against the build and confirm the data folder is unchanged.
-  5. Do the first launch and the later phases: hidden window, `--disable-gpu`, watchdog, the copied data folder only. Cover launch and version display, data preservation, issuance status (the good version issues; the below-zero version shows the reason in its meeting view and its final PDF is refused), the recovery phases repeated from the 0.1.3 run, smoke to a final PDF, and a clean exit.
-  6. Use a network check that only lists connections, with no packet-capture driver, and expect no non-loopback address.
-- **The harness is rewritten from scratch.** `uat014.cjs` and `copy-data.cjs` are lost. Review the new harness before it runs.
-- **Evidence stays off local disks:** the logs, hashes and results go up as run artifacts and a summary comment on PR #120.
-- **Limit:** a hosted machine has different hardware from the Gateway. A pass there doesn't show the Gateway is safe, and doesn't replace the owner's hands-on UAT on a second, clean computer.
-- **Still needs the owner's explicit instruction:** packaging for release, signing, publication, merge and deployment.
+- **Start it:** push the reviewed PR #120 head to a new branch named `uat/windows-upgrade/<date>` (for example `git push origin <reviewed-sha>:refs/heads/uat/windows-upgrade/2026-12-01`). Alternatively, once the workflow file is on the default branch, use "Run workflow" with that SHA as `expected_head`. **Never on the Gateway:** no local build, install or launch of either version.
+- **The run:** about 1–2 hours on `windows-2025`.
+  1. Clean checkouts and `npm ci`.
+  2. The headless fixture test and the generator against `6e87cb5`.
+  3. Both unsigned builds, then their static checks. The 0.1.3 hash is compared with `be0af605…` for information.
+  4. The installed upgrade.
+  5. A results artifact `desktop-upgrade-uat-<run id>`: `SUMMARY.md`, `results.json`, static-check JSON, app logs, network samples and fictional PDFs. No installers.
+- **Afterwards:**
+  - Post a summary comment on PR #120 with the run link, both installer hashes, pass/fail counts by phase and any failure, and record it here.
+  - Record failures; fix nothing silently. A failed check is a finding to review, not something to tune the script around.
+  - Delete the `uat/windows-upgrade/…` branch only when the owner says so.
+- **Limit:** the runner's hardware isn't the Gateway's. A pass there doesn't show the Gateway is safe, and doesn't replace the owner's hands-on UAT on a second, clean computer.
+- **Still needs the owner's explicit instruction:** starting the run, packaging for release, signing, publication, merge and deployment.

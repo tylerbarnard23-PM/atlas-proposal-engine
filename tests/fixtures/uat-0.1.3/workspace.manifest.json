@@ -1,0 +1,22 @@
+{
+  "generatedBy": "desktop/uat/generate-0.1.3-workspace.vitest.ts in a 6e87cb5 checkout",
+  "approvedAt": "2026-11-30T15:00:00.000Z",
+  "storeVersion": 11,
+  "sha256": "9c4c68afcb354e249e1302590ddfd4b254af2a8617d00882cc9a97a88f63a725",
+  "versions": [
+    {
+      "id": "ver_umauqkxr9uo0",
+      "version": 1,
+      "fingerprint": "0cecd87925214547"
+    },
+    {
+      "id": "ver_aqukmqa19uo0",
+      "version": 2,
+      "fingerprint": "15a7cad9c6842bf3"
+    }
+  ],
+  "expected": {
+    "ver_umauqkxr9uo0": "issues in 0.1.3 and 0.1.4",
+    "ver_aqukmqa19uo0": "issues in 0.1.3; refused in 0.1.4 (an investment can't go below zero)"
+  }
+}
