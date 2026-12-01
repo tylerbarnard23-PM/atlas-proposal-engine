@@ -285,7 +285,7 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
     expect(t).toMatch(/Approved actions, in order/);
     expect(t).toMatch(/1 Fund sleeve: buy USD 40,000 of Equity Manager A — Core Equity \(rev 1\)/);
     expect(t).toMatch(/Managed Account Story \(synthetic\): eligible cash Cash awaiting allocation, reserve \$5,000(\.00)?; after the approved actions \$5,000(\.00)?\./);
-    expect(t).toMatch(/Readiness at approval: (\d+) of \1 checks passed\./);
+    expect(t).toMatch(/Readiness checks, rerun on this version's frozen inputs when this document was viewed or exported: (\d+) of \1 pass\./);
     expect(t).toContain(v1.fingerprint);
     expect(t).not.toMatch(/NaN|undefined/);
   });
@@ -720,7 +720,10 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     const base = { ...v, inputs };
     return { ...base, fingerprint: m.snapshotFingerprint(base) };
   };
-  const sha = async (x: string) => (await import("crypto")).createHash("sha256").update(x).digest("hex");
+  // The one intended change since the hashes were recorded (#119, UAT 0.1.4): the readiness sentence says the checks
+  // are rerun when viewed or exported. It is put back before hashing, so everything else stays byte-identical.
+  const asRecorded = (x: string) => x.replace(/Readiness checks, rerun on this version&#x27;s frozen inputs when this document was viewed or exported: (\d+) of (\d+) pass\./g, "Readiness at approval: $1 of $2 checks passed.");
+  const sha = async (x: string) => (await import("crypto")).createHash("sha256").update(asRecorded(x)).digest("hex");
 
   it("a version approved before the brief is byte-identical to before: the same fingerprint and the same markup (hashes recorded on the reviewed code)", async () => {
     // client and proposal IDs come from Math.random: seeded, so this version is the one the reviewed code (c9a4ac6;

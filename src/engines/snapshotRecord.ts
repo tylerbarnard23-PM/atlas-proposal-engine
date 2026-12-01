@@ -1,6 +1,7 @@
 import type { ApprovedSnapshot, SnapshotResults, WorkingDraft } from "@/domain/types";
 import { evaluateDesk } from "./allocationDesk";
 import { normalizeHoldings } from "./normalizationEngine";
+import type { EvaluatorOptions } from "./proposalEngine";
 
 // D3: what identifies an approved version and what it computes. Kept apart
 // from the store and the backup so both (and the PDF route) check a version
@@ -45,7 +46,7 @@ export function snapshotDraft(s: Pick<ApprovedSnapshot, "approvedAt" | "alternat
  * Allocation desk's approved view over the version's scope). Recomputed on
  * restore and by the PDF route, so a stored result can't drift from its inputs.
  */
-export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "alternative" | "inputs">): SnapshotResults {
+export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "alternative" | "inputs">, evaluator: EvaluatorOptions = {}): SnapshotResults {
   const { inputs } = s;
   const reportingCurrency = inputs.client.proposalOutputCurrency;
   const d = evaluateDesk({
@@ -55,6 +56,7 @@ export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "altern
     draft: snapshotDraft(s),
     fx: { reportingCurrency, rates: inputs.fxRates },
     view: "approved",
+    evaluator,
   });
   const byClass = (k: "current" | "proposed") =>
     d.rows
@@ -71,9 +73,17 @@ export function snapshotResults(s: Pick<ApprovedSnapshot, "approvedAt" | "altern
   };
 }
 
+const sameResults = (s: ApprovedSnapshot, evaluator?: EvaluatorOptions) => canonicalJson(snapshotResults(s, evaluator)) === canonicalJson(s.results);
+
+/**
+ * Whether this version's results come from before investments were kept at zero or more: they match only that rule.
+ * Such a version stays on record and is shown as approved; readiness refuses to issue it.
+ */
+export const approvedBeforeZeroFloor = (s: ApprovedSnapshot) => !sameResults(s) && sameResults(s, { allowBelowZero: true });
+
 /** Why a stored version doesn't match its own contents, or null when it does. */
 export function snapshotIntegrity(s: ApprovedSnapshot): string | null {
   if (snapshotFingerprint(s) !== s.fingerprint) return `Approved version ${s.version}'s contents don't match its fingerprint.`;
-  if (canonicalJson(snapshotResults(s)) !== canonicalJson(s.results)) return `Approved version ${s.version}'s results don't match its inputs.`;
+  if (!sameResults(s) && !sameResults(s, { allowBelowZero: true })) return `Approved version ${s.version}'s results don't match its inputs.`;
   return null;
 }

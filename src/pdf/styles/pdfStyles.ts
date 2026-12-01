@@ -110,6 +110,11 @@ export const PDF_BASE_CSS = `
   h2.pdf-section { font-family: Georgia, "Times New Roman", serif; font-weight: 400; font-size: 22pt; line-height: 1.15; margin: 0 0 0.18in; color: var(--ink-900); }
   .pdf-eyebrow { font-size: 8pt; text-transform: uppercase; letter-spacing: 0.16em; color: var(--gold-500); font-weight: 600; }
   .pdf-eyebrow.on-dark { color: var(--gold-300); }
+  /* A long status would cross the decorative rule, so a blocked cover drops it. */
+  .pdf-cover:has(.pdf-issuance-blocked)::after { display: none; }
+  .pdf-issuance-blocked { background: #FBF5E8; color: #4A3606; border: 2px solid #D4B45A; border-radius: 6pt; padding: 8pt 10pt; margin-bottom: 0.2in; font-size: 8.5pt; line-height: 1.4; }
+  .pdf-issuance-blocked > strong { display: block; font-size: 11pt; margin-bottom: 3pt; }
+  .pdf-issuance-blocked ul { margin: 4pt 0 0; padding-left: 14pt; list-style: disc; }
   .pdf-cover-eyebrow { color: rgba(255,255,255,0.7); font-size: 9pt; text-transform: uppercase; letter-spacing: 0.18em; font-weight: 600; }
   .pdf-cover-meta { font-size: 9pt; color: rgba(255,255,255,0.85); }
   .pdf-cover-firm { font-family: Georgia, "Times New Roman", serif; font-size: 14pt; color: rgba(255,255,255,0.92); letter-spacing: 0.02em; }

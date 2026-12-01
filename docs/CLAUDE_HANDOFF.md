@@ -1,6 +1,27 @@
 # Handoff
 
-## Current checkpoint — 23 November 2026: PR #112 (#111) released as `1f17770` and production-verified (keyless smoke 62/62; desktop UAT prepared, owner feedback pending); the #113 PR (hosted Claude connectivity, Saved examples): two Codex findings fixed 24 November, awaiting Codex re-review; hosted services not set up; mobile work parked
+## Current checkpoint — 1 December 2026: "Prepare allocation proposal" ported to the hosted web app (draft PR from `feat/web-hosted-allocation`, awaiting Codex review)
+
+- **Branch:** `feat/web-hosted-allocation`, from `main` at `831612c`. Not merged and not deployed. Production is unchanged (still hosted mode at `831612c`, as below).
+- **Impact note (posted before any edit):** [#119 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/119#issuecomment-7314402086).
+- **Port:** the application changes `6e87cb5..001c4c6` from PR #120 (independently reviewed at `001c4c6`).
+  - Every file applied except `src/store/useStore.ts`, which had two conflicts. In both, #117's desktop-only `restoreBackup` sat next to the new `reviewAllocationStrategy`. I kept `reviewAllocationStrategy` and main's own restore path.
+  - Main's browser `localStorage` persistence and web PDF renderer are unchanged. No desktop or Electron code came across.
+  - Four ported tests called #117's `store.restoreBackup`; they now use main's Settings path, `restoreWorkspace(restoredState(…))`.
+- **Hosted wiring:**
+  - `/api/copilot` in hosted mode passes `task: "allocation_proposal"` to `hostedAnalysis`, which runs it inside the user's own admitted, metered run. The gate is unchanged: GitHub sign-in, the encrypted per-user key, one session per user, the allowance and same-origin writes.
+  - A scripted request carrying the task is refused (409 `task_unavailable`), so a script never stands in for Claude's allocation advice.
+  - On the page, until the visitor's own analysis is ready, the action is shown disabled with the reason (`hostedAllocationNote`). Signed-out visitors keep the labelled scripted example.
+- **Tests:** `tests/hostedAllocation.test.ts` (8) and a new case in `tests/hostedUi.test.ts`. They use the real hosted handlers on PGlite, a fake GitHub, fictional holdings, and a recording stand-in for Anthropic that answers with the test provider; the isolated test-provider configuration is tested too. They cover:
+  - signed out, no session, after Stop, and cross-origin: each refused, with no key decrypted and no provider call;
+  - a proposed mix, a justified hold and a clarifying question;
+  - private discovery notes never sent;
+  - preview → explicit Add → approval → version → final PDF with the version's fingerprint, the holdings unchanged throughout, and the below-zero sale refused with 422.
+- **Cloud browser and PDF evidence:** [docs/evidence/web-hosted-allocation-2026-12-01](evidence/web-hosted-allocation-2026-12-01/README.md), 27 of 27 checks.
+- **Found, not changed:** with this container's Inter font, the PDF's tabular figures (`tnum`) come out as Private Use Area text codes (U+E071–U+E07A). They render correctly but don't copy or search as digits. This predates the branch.
+- **Not done:** a real Anthropic call (needs the owner's approval), merge and deployment. PRs #117 and #120 stay open; Windows upgrade testing stays paused (see PR #120).
+
+## Previous checkpoint — 23 November 2026: PR #112 (#111) released as `1f17770` and production-verified (keyless smoke 62/62; desktop UAT prepared, owner feedback pending); the #113 PR (hosted Claude connectivity, Saved examples): two Codex findings fixed 24 November, awaiting Codex re-review; hosted services not set up; mobile work parked
 
 - **D4 released:** PR #82 merged pinned to the reviewed head `b46eb576da9866d3f200ba6490d2197bdce21c01` as **`3738588056b9351308d03374ce5fbf0e9587ada7`** (16 November 2026, 15:19 UTC).
   - Main CI [run 43895100169](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/runs/43895100169) passed: 724 passed, 2 private-PDF skips, eval 2/2, typecheck and build.

@@ -242,7 +242,10 @@ export function previewRecommendation(input: {
     const here = (a: Holding[], b: Holding[]) => changesHere(a, b, linked, funding);
     if (here(current, withoutThis.holdings) || here(alone.holdings, withThis.holdings)) {
       const touching = otherApproved.filter((r) => here(current, applyRecommendationsToProposed(current, [r], accounts, fx).holdings));
-      const scenario = compare(current, withThis.holdings, linked.id, accounts, fx, currentShortfalls, !withThis.unresolved.some((u) => u.recommendationId === rec.id));
+      // Fine alone, but too large after the actions saved before it.
+      const tooLarge = withThis.blocked.find((b) => b.cause === "below_zero" && b.recommendationIds.includes(rec.id));
+      if (tooLarge) warnings.push({ kind: "funding", message: `With the other approved recommendations, ${tooLarge.reason}`, blocksFinal: true });
+      const scenario = compare(current, withThis.holdings, linked.id, accounts, fx, currentShortfalls, !tooLarge && !withThis.unresolved.some((u) => u.recommendationId === rec.id));
       const a = valueAt(withThis.holdings, linked.id);
       const b = valueAt(withoutThis.holdings, linked.id);
       combined = {

@@ -1,0 +1,141 @@
+{
+  "origin": "http://hosted.localhost:3975",
+  "provider": "isolated test provider (COPILOT_LIVE_PROVIDER=fake)",
+  "results": [
+    {
+      "name": "signed out: the badge says scripted demonstration, Claude not connected",
+      "pass": true,
+      "detail": "Scripted demonstration · Claude is not connected"
+    },
+    {
+      "name": "signed out: Prepare allocation proposal is disabled",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "signed out: it says what's needed and that the scripted example doesn't prepare one",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "connected: the badge names the test provider, not Claude",
+      "pass": true,
+      "detail": "Test provider · atlas-test-provider"
+    },
+    {
+      "name": "original holdings unchanged before the run",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the preview shows a proposed mix",
+      "pass": true,
+      "detail": "propose"
+    },
+    {
+      "name": "preview only: nothing is in the workspace yet",
+      "pass": true,
+      "detail": "0 recommendations"
+    },
+    {
+      "name": "original holdings unchanged after the preview",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the run was counted once in the user's own session (test provider: no spend)",
+      "pass": true,
+      "detail": "{\"runs\":1,\"requests\":4,\"attempts\":4,\"spentUsd\":0,\"retainedUsd\":0,\"committedUsd\":0}"
+    },
+    {
+      "name": "Add puts the drafts in the workspace, unapproved",
+      "pass": true,
+      "detail": "4 added"
+    },
+    {
+      "name": "original holdings unchanged after Add",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "bulk approval excludes the test-provider examples",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "original holdings unchanged after approval",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "a saved version",
+      "pass": true,
+      "detail": "version 1, fingerprint 718dc2cb4ef1932d"
+    },
+    {
+      "name": "original holdings unchanged after the version",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the final PDF is a real PDF",
+      "pass": true,
+      "detail": "430659 bytes, 21 pages"
+    },
+    {
+      "name": "the final PDF carries the saved version's fingerprint",
+      "pass": true,
+      "detail": "718dc2cb4ef1932d"
+    },
+    {
+      "name": "the final PDF shows no blocked status",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the final PDF shows the approved proposed mix",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the final PDF doesn't present it as Claude's advice",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "original holdings unchanged after the final PDF",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the meeting view of the saved version shows the same full fingerprint",
+      "pass": true,
+      "detail": "718dc2cb4ef1932d"
+    },
+    {
+      "name": "the below-zero sale is refused by the final-PDF route (422)",
+      "pass": true,
+      "detail": "422 {\"error\":\"Final PDF blocked by readiness checks: Proposed trades are funded; Approved actions can be carried out as entered.\",\"failing\":[\"Proposed trades are funded\",\"Approved actions can be carried out as entered\"]}"
+    },
+    {
+      "name": "a version approved under the earlier rule is refused too (422)",
+      "pass": true,
+      "detail": "422 {\"error\":\"Final PDF blocked: approved version 1 no longer passes readiness checks now (Proposed trades are funded; Approved actions can be carried out as entered). Its inputs aren't refreshed; approve a new version.\",\"failing\":[\"Proposed tr"
+    },
+    {
+      "name": "stopped: Prepare allocation proposal is disabled again",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "stopped: the session reports no further runs available",
+      "pass": true,
+      "detail": "{\"status\":\"stopped\",\"used\":{\"runs\":1,\"requests\":4,\"attempts\":4,\"spentUsd\":0,\"retainedUsd\":0,\"committedUsd\":0}}"
+    },
+    {
+      "name": "signed out again: the scripted demonstration is shown",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}
