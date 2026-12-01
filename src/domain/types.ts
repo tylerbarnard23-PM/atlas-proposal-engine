@@ -473,8 +473,13 @@ export type RecommendationStatus =
  * An advisor's edit keeps the kind and records when it was edited.
  */
 export interface RecommendationOrigin {
-  kind: "claude" | "advisor" | "example" | "unrecorded";
-  source?: "scripted_demo" | "test_provider" | "sample_workspace";
+  /**
+   * #123 (Codex review of #125): "connector" means returned through Use in Claude to a client registered with Claude's
+   * own connector callback. Stratovell can't verify which model, if any, wrote it, so it is never "claude".
+   */
+  kind: "claude" | "advisor" | "example" | "unrecorded" | "connector";
+  /** "test_client": returned through the connector by a client that isn't Claude (a local loopback test client). */
+  source?: "scripted_demo" | "test_provider" | "sample_workspace" | "test_client";
   models?: string[];
   promptVersion?: string;
   editedByAdvisorAt?: string;

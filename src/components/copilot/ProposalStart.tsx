@@ -25,7 +25,7 @@ export interface ProposalStartProps {
   onPrepare: () => void;
   preparing: boolean;
   /** What this page's last result leads to: review the draft, answer its question, or approve what was added. */
-  after: { review?: { onReview: () => void }; question?: { text: string; href: string }; added?: { pending: number; href: string } };
+  after: { review?: { onReview: () => void }; question?: { text: string; href: string; viaConnector?: boolean }; added?: { pending: number; href: string } };
   /** The quiet fictional-sample link: run the labelled scripted example here, or open the sample first. */
   sample: { inPlace: boolean; onRun: () => void };
   /** The brief, analysis inputs and technical details, shown when expanded. */
@@ -58,7 +58,12 @@ export function ProposalStart(p: ProposalStartProps) {
 
   const primary =
     step.key === "claude" ? (
-      <Link href="/use-in-claude" className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
+      <Link
+        href={`/use-in-claude${p.question.trim() ? `?q=${encodeURIComponent(p.question.trim())}` : ""}`}
+        onClick={() => savePendingQuestion(p.question)}
+        className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800"
+        data-testid="proposal-primary"
+      >
         {step.label}
       </Link>
     ) : step.key === "connect" ? (

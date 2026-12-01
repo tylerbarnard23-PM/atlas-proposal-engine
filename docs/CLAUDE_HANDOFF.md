@@ -8,10 +8,20 @@
   - A share is bound to the browser (hash of a random owner key in `localStorage`), sealed with the credential keys, and deleted on expiry (24 hours), Stop sharing or refresh-token revocation.
   - Claude's tool calls replay the web path's allocation tools (`session.ts`), with the same checks and one decision per share.
   - The decision comes back to `/copilot` as the same preview; Add, approval, version and PDF are unchanged.
-  - Drafts are labelled Claude's only when the code went to Claude's callback. Claude doesn't report the model, so the origin records "model not reported by Claude" and its label says "through Use in Claude".
+  - Labels follow what Stratovell can verify: "Returned via connector · model unverified" when the code went to Claude's callback, "Test client example" otherwise; never "Claude draft".
 - **UI:** `/use-in-claude` (set-up steps, the MCP address, this browser's shares). On `/copilot` the primary action is **Continue in Claude** for anyone not on the API-key path, and **Review proposal** when a draft is back. The landing card shows availability.
-- **Evidence:** [docs/evidence/use-in-claude-2026-12-01](evidence/use-in-claude-2026-12-01/README.md), 44 of 44 browser checks. Claude was stood in for by a scripted loopback test client, labelled as one. Tests: `tests/connector.test.ts` (22), including review → Add → approve → version → final PDF for a returned draft.
-- **Next:** Codex review of both draft PRs. A real Claude conversation needs a public HTTPS deployment with the connector switched on, which the owner approves separately; so does any directory submission. No merge, deployment or real Anthropic call without the owner's approval.
+- **Evidence (`c4a4964`, superseded for labels and links):** [docs/evidence/use-in-claude-2026-12-01](evidence/use-in-claude-2026-12-01/README.md), 44 of 44 browser checks. Claude was stood in for by a scripted loopback test client, labelled as one. Tests: `tests/connector.test.ts` (22), including review → Add → approve → version → final PDF for a returned draft.
+- **Codex fixes (impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7325023208)), all with regression tests:**
+  - **Scope:** a share holds only the active alternative's effective scope, its member actions and those accounts' holdings; an empty scope is refused.
+  - **Nested allowlists:** unreviewed brief text stays in the browser.
+  - **Engagement metadata:** sealed, and without the alternative's name.
+  - **Import completeness:** carried as "Statement N", so the connector blocks trade sizing exactly as the web path does.
+  - **Review links:** each share has its own, `/copilot?share=<id>`; the page checks owner, engagement, alternative, sample and staleness (`shareStateFor`).
+  - **Tokens:** `client_id` and `redirect_uri` are required at code exchange; only the originating client may refresh.
+  - **Labels:** a new origin kind `connector` ("Returned via connector · model unverified") and source `test_client`, additive in v11.
+  - **Continue in Claude:** copies the address and opens Claude's Connectors page, with a fallback, and carries the question.
+  - Evidence: [codex-fixes-125-2026-12-01](evidence/codex-fixes-125-2026-12-01/README.md), 32 of 32.
+- **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
 
 ## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`
 

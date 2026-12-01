@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
-import { connectorInputs } from "@/copilot/connectorInputs";
+import { SHARED_ALTERNATIVE_NAME, connectorInputs } from "@/copilot/connectorInputs";
 import { CopilotRequestSchema } from "@/copilot/snapshot";
 import type { AgentContext } from "@/copilot/context";
 import { COPILOT_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
@@ -70,13 +70,17 @@ async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
 
 const mcpUrl = (cfg: ConnectorConfig) => `${cfg.origin}/api/mcp`;
 const aad = (grantId: string) => `connector:${grantId}`;
-const sealJson = (ring: KeyRing, value: unknown, grantId: string, part: "inputs" | "calls" | "draft") => seal(ring, JSON.stringify(value), aad(grantId), part);
-function openJson<T>(ring: KeyRing, s: Sealed | null, grantId: string, part: "inputs" | "calls" | "draft"): T | null {
+type Part = "inputs" | "calls" | "draft" | "engagement";
+const sealJson = (ring: KeyRing, value: unknown, grantId: string, part: Part) => seal(ring, JSON.stringify(value), aad(grantId), part);
+function openJson<T>(ring: KeyRing, s: Sealed | null, grantId: string, part: Part): T | null {
   if (!s) return null;
   const text = openSealed(ring, s, aad(grantId), part);
   return text == null ? null : (JSON.parse(text) as T);
 }
 const sameOrigin = (req: Request, cfg: ConnectorConfig) => req.headers.get("origin") === cfg.origin;
+const parsed = <T>(v: T | string) => (typeof v === "string" ? (JSON.parse(v) as T) : v);
+/** Where the advisor reviews one share's draft (Codex review of #125, finding 4): an opaque share id, checked in their browser. */
+export const reviewUrl = (cfg: Pick<ConnectorConfig, "origin">, grantId: string) => `${cfg.origin}/copilot?share=${encodeURIComponent(grantId)}`;
 const OWNER_KEY = /^[A-Za-z0-9_-]{43}$/;
 const s256 = (verifier: string) => createHash("sha256").update(verifier, "ascii").digest("base64url");
 
@@ -184,6 +188,8 @@ const Decision = AuthParams.extend({
   owner_key: z.string().regex(OWNER_KEY).optional(),
   inputs: CopilotRequestSchema.shape.snapshot.optional(),
   engagement: CopilotRequestSchema.shape.context.optional(),
+  /** The consent page's tab was in the fictional sample: the review link then leads back into the sample. */
+  from_sample: z.boolean().optional(),
 });
 
 /**
@@ -216,18 +222,21 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
     back.searchParams.set("error", "access_denied");
     return json({ redirect: back.href });
   }
-  if (!p.owner_key || !p.inputs || !p.engagement) return json({ error: "Choose the engagement and approve what is shared first." }, 400);
-  // The server keeps only the minimum inputs, whatever arrived.
+  if (!p.owner_key || !p.inputs || !p.engagement || !p.inputs.workingDraft) return json({ error: "Choose the engagement and approve what is shared first." }, 400);
+  // The server keeps only the minimum inputs, whatever arrived: the same scope rule and allowlists as the preview.
   const inputs = connectorInputs(p.inputs as never);
-  const engagement = p.engagement as AgentContext;
+  // The alternative's own name stays in the browser, whatever arrived.
+  const engagement = { ...(p.engagement as AgentContext), alternativeName: SHARED_ALTERNATIVE_NAME, fromSample: p.from_sample === true };
   if (inputs.client.id !== engagement.clientId || inputs.workingDraft.id !== engagement.alternativeId) return json({ error: "The engagement and its inputs don't match. Reload the page and try again." }, 400);
+  if (inputs.accounts.length === 0) return json({ error: "The active proposal's scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first." }, 400);
   const now = deps.now();
   const grantId = `grant_${randomToken().slice(0, 24)}`;
   const code = randomToken();
   await c.sql.transaction(async (tx) => {
     await tx.query(
       "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9)",
-      [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(engagement), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
+      // The engagement (with the alternative's own name) is sealed like the inputs: nothing identifying is stored in the clear.
+      [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(sealJson(c.ring, engagement, grantId, "engagement")), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
     );
     await tx.query("insert into stratovell_connector_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, expires_at) values ($1, $2, $3, $4, $5, $6)", [sha256(code), grantId, p.client_id, p.redirect_uri, p.code_challenge, new Date(now.getTime() + CODE_SECONDS * 1000).toISOString()]);
   });
@@ -268,12 +277,14 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
   if (!p) return oauthError("invalid_request", "Send the token request as a form.");
   const now = deps.now();
   if (p.grant_type === "authorization_code") {
+    // RFC 6749 §4.1.3: a public client identifies itself and repeats the return address it used (Codex review of #125).
     if (!p.code || !p.code_verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(p.code_verifier)) return oauthError("invalid_request", "code and a PKCE code_verifier are required.");
+    if (!p.client_id || !p.redirect_uri) return oauthError("invalid_request", "client_id and redirect_uri are required.");
     return c.sql.transaction(async (tx) => {
       // Single use: the code is deleted as it is read, whatever happens next.
       const row = (await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>("delete from stratovell_connector_codes where code_hash = $1 returning grant_id, client_id, redirect_uri, code_challenge, expires_at", [sha256(p.code)])).rows[0];
       if (!row || new Date(row.expires_at) <= now) return oauthError("invalid_grant", "The authorization code is invalid, used or expired.");
-      if ((p.client_id && p.client_id !== row.client_id) || (p.redirect_uri && p.redirect_uri !== row.redirect_uri)) return oauthError("invalid_grant", "The authorization code was issued to another client or return address.");
+      if (p.client_id !== row.client_id || p.redirect_uri !== row.redirect_uri) return oauthError("invalid_grant", "The authorization code was issued to another client or return address.");
       if (s256(p.code_verifier) !== row.code_challenge) return oauthError("invalid_grant", "The PKCE code verifier doesn't match.");
       const grant = (await tx.query<{ expires_at: string | Date }>("select expires_at from stratovell_connector_grants where id = $1", [row.grant_id])).rows[0];
       if (!grant) return oauthError("invalid_grant", "This share was stopped or has expired.");
@@ -281,13 +292,16 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
     });
   }
   if (p.grant_type === "refresh_token") {
-    if (!p.refresh_token) return oauthError("invalid_request", "refresh_token is required.");
+    if (!p.refresh_token || !p.client_id) return oauthError("invalid_request", "refresh_token and client_id are required.");
     return c.sql.transaction(async (tx) => {
-      const row = (await tx.query<{ grant_id: string }>("delete from stratovell_connector_tokens where token_hash = $1 and kind = 'refresh' and expires_at > $2 returning grant_id", [sha256(p.refresh_token), now.toISOString()])).rows[0];
-      if (!row) return oauthError("invalid_grant", "The refresh token is invalid, used or expired.");
-      const grant = (await tx.query<{ client_id: string; expires_at: string | Date }>("select client_id, expires_at from stratovell_connector_grants where id = $1", [row.grant_id])).rows[0];
-      if (!grant || (p.client_id && p.client_id !== grant.client_id)) return oauthError("invalid_grant", "This share was stopped, has expired, or belongs to another client.");
-      return json(await issueTokens(tx, row.grant_id, new Date(grant.expires_at), now), 200, CORS);
+      // The originating client only: checked before the token is used, so another client can't spend it.
+      const row = (await tx.query<{ grant_id: string; client_id: string; expires_at: string | Date }>(
+        "select t.grant_id, g.client_id, g.expires_at from stratovell_connector_tokens t join stratovell_connector_grants g on g.id = t.grant_id where t.token_hash = $1 and t.kind = 'refresh' and t.expires_at > $2 for update of t",
+        [sha256(p.refresh_token), now.toISOString()]
+      )).rows[0];
+      if (!row || row.client_id !== p.client_id) return oauthError("invalid_grant", "The refresh token is invalid, used, expired, or belongs to another client.");
+      await tx.query("delete from stratovell_connector_tokens where token_hash = $1", [sha256(p.refresh_token)]);
+      return json(await issueTokens(tx, row.grant_id, new Date(row.expires_at), now), 200, CORS);
     });
   }
   return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
@@ -313,7 +327,7 @@ export interface ShareView {
   id: string;
   clientName: string;
   claude: boolean;
-  engagement: AgentContext;
+  engagement: AgentContext & { fromSample?: boolean };
   createdAt: string;
   expiresAt: string;
   hasDraft: boolean;
@@ -329,14 +343,14 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
   if (!sameOrigin(req, c.cfg)) return json({ error: "Use this from Stratovell itself." }, 403);
   const read = await readBodyLimited(req, 4_000);
   if (!read.ok) return json({ error: "Send a small JSON object." }, 400);
-  let parsed;
+  let body;
   try {
-    parsed = OwnerBody.safeParse(JSON.parse(read.text));
+    body = OwnerBody.safeParse(JSON.parse(read.text));
   } catch {
     return json({ error: "Send a small JSON object." }, 400);
   }
-  if (!parsed.success) return json({ error: "Send a small JSON object." }, 400);
-  const { action, owner_key, grant_id } = parsed.data;
+  if (!body.success) return json({ error: "Send a small JSON object." }, 400);
+  const { action, owner_key, grant_id } = body.data;
   const owner = sha256(owner_key);
   if (action === "list") {
     const rows = (
@@ -349,7 +363,7 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
       id: r.id,
       clientName: r.client_name,
       claude: isClaudeCallback(r.redirect_uri),
-      engagement: typeof r.engagement === "string" ? JSON.parse(r.engagement) : r.engagement,
+      engagement: openJson<AgentContext>(c.ring, parsed(r.engagement as unknown as Sealed | string), r.id, "engagement")!,
       createdAt: new Date(r.created_at).toISOString(),
       expiresAt: new Date(r.expires_at).toISOString(),
       hasDraft: !!r.has_draft,
@@ -361,10 +375,11 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
     return json({ stopped: gone === 1 });
   }
-  const row = (await c.sql.query<{ draft: Sealed | string | null }>("select draft from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
-  if (!row) return json({ error: "No such share in this browser." }, 404);
-  const draft = openJson(c.ring, typeof row.draft === "string" ? JSON.parse(row.draft) : row.draft, grant_id, "draft");
-  return json({ result: draft });
+  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; expires_at: string | Date }>("select draft, engagement, expires_at from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
+  if (!row) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
+  const draft = openJson(c.ring, parsed(row.draft), grant_id, "draft");
+  const engagement = openJson<AgentContext>(c.ring, parsed(row.engagement), grant_id, "engagement");
+  return json({ result: draft, engagement, expiresAt: new Date(row.expires_at).toISOString() });
 }
 
 // --- MCP (Streamable HTTP, JSON responses) -------------------------------------------------------------------------
@@ -440,20 +455,21 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           )
         ).rows[0];
         if (!g || new Date(g.expires_at) <= now) return rpcResult(m.id, { content: [{ type: "text", text: "This share was stopped or has expired. Ask the advisor to share the engagement again from Stratovell." }], isError: true });
-        const parse = <T>(v: T | string) => (typeof v === "string" ? (JSON.parse(v) as T) : v);
-        const inputs = openJson<Inputs>(c.ring, parse(g.inputs), grantId, "inputs");
-        const calls = openJson<RecordedCall[]>(c.ring, parse(g.calls), grantId, "calls");
+        const inputs = openJson<Inputs>(c.ring, parsed(g.inputs), grantId, "inputs");
+        const calls = openJson<RecordedCall[]>(c.ring, parsed(g.calls), grantId, "calls");
         if (!inputs || !calls) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
         // The grant's own clock, so every replay reads the inputs as they were shared.
         const r = callTool(inputs, calls, name, args, new Date(g.created_at));
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
         if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args }], grantId, "calls")), grantId]);
         if (r.decided) {
-          const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement: parse(g.engagement) });
+          const engagement = openJson<AgentContext>(c.ring, parsed(g.engagement as unknown as Sealed | string), grantId, "engagement");
+          if (!engagement) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
+          const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement });
           await tx.query("update stratovell_connector_grants set draft = $1 where id = $2", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), grantId]);
           content.push({
             type: "text",
-            text: `Saved for the advisor's review in Stratovell (${c.cfg.origin}/copilot, in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,
+            text: `Saved for the advisor's review in Stratovell: ${reviewUrl(c.cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,
           });
         }
         return rpcResult(m.id, { content, isError: r.isError });

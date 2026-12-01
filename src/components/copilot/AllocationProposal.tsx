@@ -44,7 +44,14 @@ export function AllocationProposal(props: {
   const [chosen, setChosen] = React.useState<Set<string>>(() => new Set(feasible.map((g) => g.id)));
   const legsOf = (ids: Set<string>) => result.drafts.filter((d) => a.groups.some((g) => ids.has(g.id) && g.legIds.includes(d.id)));
   const strategy = result.drafts.find((d) => d.id === a.strategyDraftId) ?? null;
-  const judgment = result.mode === "live" && result.provider?.name === "anthropic" ? "Claude's judgment" : "the test provider's scripted example (not a model)";
+  const judgment =
+    result.mode === "live" && result.provider?.name === "anthropic"
+      ? "Claude's judgment"
+      : result.provider?.name === "connector"
+        ? "the judgment returned via connector (model unverified)"
+        : result.provider?.name === "test_client"
+          ? "the connector test client's scripted example (not a model)"
+          : "the test provider's scripted example (not a model)";
 
   // The engine on the live workspace: the recorded mix, the proposal, and what the selected groups produce.
   const inputs = React.useMemo(

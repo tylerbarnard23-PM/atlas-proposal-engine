@@ -317,7 +317,7 @@ describe("the consent page: checking a request creates nothing; only the advisor
     const sealed = typeof g.inputs === "string" ? JSON.parse(g.inputs) : g.inputs;
     const text = open(keyRingFrom(RING), sealed, `connector:${grantId}`, "inputs")!;
     expect(text).toContain("Fictional Equity Fund");
-    for (const never of [PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName, "Fictional allocation-proposal fixture", "advisorDiscoveryNotes", "sourceDocuments"]) expect(text, never).not.toContain(never);
+    for (const never of [PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName, "Fictional allocation-proposal fixture", "advisorDiscoveryNotes", "fileName\":\"fictional"]) expect(text, never).not.toContain(never);
     const stored = JSON.parse(text);
     expect(stored).toEqual(body.inputs);
     expect(stored.accounts.map((a: { name: string }) => a.name)).toEqual(["Account 1"]);
@@ -336,23 +336,31 @@ describe("tokens: single-use PKCE codes, short-lived access, rotated refresh", (
       return { verifier, code: new URL(((await res.json()) as { redirect: string }).redirect).searchParams.get("code")! };
     };
     const a = await approve();
-    const wrong = await token({ grant_type: "authorization_code", code: a.code, code_verifier: pkce().verifier, client_id: id });
+    const wrong = await token({ grant_type: "authorization_code", code: a.code, code_verifier: pkce().verifier, client_id: id, redirect_uri: CLAUDE_CB });
     expect(wrong.status).toBe(400);
     expect(await wrong.json()).toMatchObject({ error: "invalid_grant" });
     // A failed attempt still uses the code up.
-    expect((await token({ grant_type: "authorization_code", code: a.code, code_verifier: a.verifier, client_id: id })).status).toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: a.code, code_verifier: a.verifier, client_id: id, redirect_uri: CLAUDE_CB })).status).toBe(400);
 
     const b = await approve();
-    expect((await token({ grant_type: "authorization_code", code: b.code, code_verifier: b.verifier, client_id: "mcp_other" })).status).toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: b.code, code_verifier: b.verifier, client_id: "mcp_other", redirect_uri: CLAUDE_CB })).status).toBe(400);
     const c = await approve();
-    expect((await token({ grant_type: "authorization_code", code: c.code, code_verifier: c.verifier, redirect_uri: "https://claude.com/api/mcp/auth_callback" })).status).toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: c.code, code_verifier: c.verifier, client_id: id, redirect_uri: "https://claude.com/api/mcp/auth_callback" })).status).toBe(400);
+    // Codex review of #125, finding 5 (RFC 6749 §4.1.3): client_id and redirect_uri are required, and a request
+    // missing either is refused without using the code up.
+    const f = await approve();
+    const noClient = await token({ grant_type: "authorization_code", code: f.code, code_verifier: f.verifier, redirect_uri: CLAUDE_CB });
+    expect(noClient.status).toBe(400);
+    expect(await noClient.json()).toMatchObject({ error: "invalid_request" });
+    expect((await token({ grant_type: "authorization_code", code: f.code, code_verifier: f.verifier, client_id: id })).status).toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: f.code, code_verifier: f.verifier, client_id: id, redirect_uri: CLAUDE_CB })).status).toBe(200);
 
     const d = await approve();
     const ok = await token({ grant_type: "authorization_code", code: d.code, code_verifier: d.verifier, client_id: id, redirect_uri: CLAUDE_CB });
     expect(ok.status).toBe(200);
     const t = (await ok.json()) as Tokens;
     expect(t).toMatchObject({ token_type: "Bearer", expires_in: 3600, scope: "stratovell.allocation" });
-    expect((await token({ grant_type: "authorization_code", code: d.code, code_verifier: d.verifier, client_id: id })).status, "reused").toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: d.code, code_verifier: d.verifier, client_id: id, redirect_uri: CLAUDE_CB })).status, "reused").toBe(400);
     // Tokens are stored as hashes only.
     const raw = await rowsText("stratovell_connector_tokens");
     expect(raw).not.toContain(t.access_token);
@@ -360,7 +368,7 @@ describe("tokens: single-use PKCE codes, short-lived access, rotated refresh", (
 
     const e = await approve();
     advance(301_000);
-    expect((await token({ grant_type: "authorization_code", code: e.code, code_verifier: e.verifier, client_id: id })).status, "expired").toBe(400);
+    expect((await token({ grant_type: "authorization_code", code: e.code, code_verifier: e.verifier, client_id: id, redirect_uri: CLAUDE_CB })).status, "expired").toBe(400);
   });
 
   it("refresh tokens rotate: the old one stops working; the access token never outlives the share", async () => {
@@ -371,9 +379,10 @@ describe("tokens: single-use PKCE codes, short-lived access, rotated refresh", (
     const t2 = (await r1.json()) as Tokens;
     expect(t2.refresh_token).not.toBe(tokens.refresh_token);
     expect((await token({ grant_type: "refresh_token", refresh_token: tokens.refresh_token, client_id: clientId })).status).toBe(400);
-    // Presented by another client, a refresh token is refused (and used up, like any refused token).
+    // Codex review of #125, finding 5: only the originating client may refresh, and another client can't use it up.
     expect((await token({ grant_type: "refresh_token", refresh_token: t2.refresh_token, client_id: "mcp_other" })).status).toBe(400);
-    expect((await token({ grant_type: "refresh_token", refresh_token: t2.refresh_token, client_id: clientId })).status).toBe(400);
+    expect((await token({ grant_type: "refresh_token", refresh_token: t2.refresh_token })).status).toBe(400);
+    expect((await token({ grant_type: "refresh_token", refresh_token: t2.refresh_token, client_id: clientId })).status).toBe(200);
   });
 
   it("near the end of a share, a refreshed access token expires with it", async () => {
@@ -420,7 +429,8 @@ describe("the MCP endpoint", () => {
     expect(early.body?.result?.isError).toBe(true);
     const { proposed } = await claudeProposes(tokens.access_token);
     expect(proposed.body?.result?.isError, textsOf(proposed).join()).toBe(false);
-    expect(textsOf(proposed)[1]).toMatch(/Saved for the advisor's review in Stratovell \(https:\/\/stratovell\.test\/copilot/);
+    // Codex review of #125, finding 4: the chat's link opens this share's own proposal.
+    expect(textsOf(proposed)[1]).toContain(`Saved for the advisor's review in Stratovell: https://stratovell.test/copilot?share=${grantId} (open it in the browser they shared from)`);
     const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
     expect(again.body?.result?.isError).toBe(true);
     // The first decision is the one kept.
@@ -517,18 +527,19 @@ describe("the advisor's shares: only the browser that shared sees, reads or stop
 });
 
 describe("the returned draft, end to end: review → explicit Add → approval → saved version → final PDF", () => {
-  it("Claude's draft comes back labelled as Claude's, is added to the engagement it was shared from, and issues a final PDF; holdings never change", async () => {
+  it("a draft returned via Claude's connector is labelled as returned via connector (model unverified), is added to the engagement it was shared from, and issues a final PDF; holdings never change", async () => {
     const m = await fictional();
     const original = holdingsOf(m);
     const { tokens, grantId, owner: key } = await connect(m);
     await claudeProposes(tokens.access_token);
     const r = (await owner("draft", key, grantId)).body.result!;
-    expect(r).toMatchObject({ mode: "live", status: "completed", task: "allocation_proposal", provider: { name: "anthropic", requestedModel: expect.stringMatching(/Use in Claude/) } });
+    // Codex review of #125, finding 5: a registered callback doesn't establish authorship: never "Claude's", never Anthropic's.
+    expect(r).toMatchObject({ status: "completed", task: "allocation_proposal", provider: { name: "connector", actualModels: [] } });
+    expect(r.answer).toMatch(/^\*\*Returned via connector · model unverified\.\*\*/);
     expect(r.provider?.promptVersion).toMatch(/\+connector-2026-12-01$/);
-    // Claude's, through Use in Claude: the model that answered isn't reported, and the label says so.
-    const { originLabel, USE_IN_CLAUDE_MODEL } = await import("@/engines/recommendationOrigin");
-    expect(r.drafts.every((d) => d.origin?.kind === "claude" && d.origin.models?.[0] === USE_IN_CLAUDE_MODEL)).toBe(true);
-    expect(originLabel(r.drafts[0])).toMatchObject({ label: "Claude draft", detail: expect.stringMatching(/your own Claude conversation, through Use in Claude.*isn't reported/) });
+    const { originLabel, versionOrigins, versionOriginsText } = await import("@/engines/recommendationOrigin");
+    expect(r.drafts.every((d) => d.origin?.kind === "connector" && !d.origin.models && !d.origin.source)).toBe(true);
+    expect(originLabel(r.drafts[0])).toMatchObject({ label: "Returned via connector · model unverified", detail: expect.stringMatching(/can't verify which model wrote it/) });
     expect(r.allocation?.outcome).toBe("propose");
     expect(r.drafts.length).toBeGreaterThan(0);
     expect(r.drafts.every((d) => !d.approvedByAdvisor && !d.includeInPdf && d.status === "needs_review")).toBe(true);
@@ -545,6 +556,9 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     const v = store(m).approveVersion("Fictional approval of the mix returned from Claude.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     expect(store(m).snapshots.map((s: ApprovedSnapshot) => s.id)).toEqual([v.snapshot.id]);
+    // The saved version keeps where its actions came from, distinct from Claude's and from examples.
+    expect(versionOrigins(v.snapshot)).toMatchObject({ connector: chosen.length, claude: 0, example: 0 });
+    expect(versionOriginsText(versionOrigins(v.snapshot))).toBe(`${chosen.length} drafts returned via connector (model unverified)`);
     const final = await pdf({ snapshot: JSON.parse(JSON.stringify(v.snapshot)) });
     expect(final.status, JSON.stringify(final.failing)).toBe(200);
     expect(textOf(final.html)).toContain(v.snapshot.fingerprint);
@@ -573,8 +587,11 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     await claudeProposes(tokens.access_token);
     const r = (await owner("draft", key, grantId)).body.result!;
     expect(r.mode).toBe("test");
-    expect(r.answer).toMatch(/Test example \(not Claude\)/);
-    expect(r.provider?.name).toBe("test");
-    expect(r.drafts.every((d) => JSON.stringify(d.origin).includes("test"))).toBe(true);
+    expect(r.answer).toMatch(/Test client example \(not Claude\)/);
+    expect(r.provider?.name).toBe("test_client");
+    expect(r.drafts.every((d) => d.origin?.kind === "example" && d.origin.source === "test_client")).toBe(true);
+    const { originLabel, exampleKind } = await import("@/engines/recommendationOrigin");
+    expect(originLabel(r.drafts[0]).label).toBe("Test client example (not Claude)");
+    expect(exampleKind(r.drafts[0])).toBe("test"); // kept with the test examples, never approved in bulk
   });
 });

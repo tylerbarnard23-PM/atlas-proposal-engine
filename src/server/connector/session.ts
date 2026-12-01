@@ -4,7 +4,8 @@ import { checkFigures } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
 import { CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
-import { USE_IN_CLAUDE_MARK, USE_IN_CLAUDE_MODEL, runOrigin } from "@/engines/recommendationOrigin";
+import { USE_IN_CLAUDE_MARK } from "@/engines/recommendationOrigin";
+import type { RecommendationOrigin } from "@/domain/types";
 import type { WorkingDraft } from "@/domain/types";
 
 // #123: one Claude conversation's tool calls through "Use in Claude". Each MCP request is separate, so every call
@@ -59,16 +60,18 @@ export function callTool(inputs: Inputs, calls: RecordedCall[], name: string, ar
 
 /**
  * The draft as Stratovell shows it for review: the web path's result shape, bound to the engagement as the advisor
- * shared it (its full-workspace context), labelled Claude's only when the code went to Claude's own callback.
+ * shared it (its full-workspace context). Labelled from what Stratovell can verify (Codex review of #125, finding 5):
+ * returned to a client registered with Claude's own connector callback ("connector", model unverified), or to a test
+ * client that isn't Claude ("test_client"). A callback address doesn't establish authorship, so it is never "claude".
  */
 export function connectorResult(ctx: CopilotContext, o: { claude: boolean; engagement: AgentContext }): CopilotResult {
   const a = ctx.allocation;
   const addable = !!a && a.outcome !== "ask";
-  const origin = o.claude ? runOrigin({ provider: "anthropic", models: [USE_IN_CLAUDE_MODEL], promptVersion: CONNECTOR_PROMPT_VERSION }) : runOrigin({ provider: "test" });
+  const origin: RecommendationOrigin = o.claude ? { kind: "connector", promptVersion: CONNECTOR_PROMPT_VERSION } : { kind: "example", source: "test_client" };
   const drafts = addable ? ctx.drafts : [];
   const answer = o.claude
-    ? "Prepared in your Claude conversation through Use in Claude, from the inputs you shared. Review it here: nothing is added or approved until you choose."
-    : "**Test example (not Claude).** Returned through the connector by a test client, not Claude, from the inputs you shared. Nothing is added or approved until you choose.";
+    ? "**Returned via connector · model unverified.** Returned through Use in Claude from a conversation connected with Claude's own connector, using the inputs you shared. Stratovell can't verify which model wrote it. Nothing is added or approved until you choose."
+    : "**Test client example (not Claude).** Returned through the connector by a scripted test client, not Claude, from the inputs you shared. No model wrote it. Nothing is added or approved until you choose.";
   const cardTexts = a ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? ""] : [];
   return {
     mode: o.claude ? "live" : "test",
@@ -83,9 +86,9 @@ export function connectorResult(ctx: CopilotContext, o: { claude: boolean; engag
     task: "allocation_proposal",
     ...(a ? { allocation: { ...a, addable } } : {}),
     provider: {
-      name: o.claude ? "anthropic" : "test",
-      requestedModel: o.claude ? "your Claude chat, via Use in Claude" : TEST_PROVIDER_MODEL,
-      actualModels: o.claude ? [USE_IN_CLAUDE_MODEL] : [],
+      name: o.claude ? "connector" : "test_client",
+      requestedModel: o.claude ? "not reported (Use in Claude)" : "connector test client",
+      actualModels: [],
       fallbackUsed: false,
       promptVersion: CONNECTOR_PROMPT_VERSION,
       toolsVersion: TOOLS_VERSION,

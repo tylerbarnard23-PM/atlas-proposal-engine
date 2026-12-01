@@ -77,7 +77,8 @@ export interface CopilotResult {
   /** #119: the run's task, and its allocation decision when one was returned (a preview; its drafts are in `drafts`). */
   task?: CopilotTask;
   allocation?: AllocationRunView;
-  provider?: { name: "anthropic" | "test"; requestedModel: string; actualModels: string[]; fallbackUsed: boolean; promptVersion: string; toolsVersion: string };
+  /** #123: "connector" (returned through Use in Claude, model unverified) and "test_client" (a connector test client). */
+  provider?: { name: "anthropic" | "test" | "connector" | "test_client"; requestedModel: string; actualModels: string[]; fallbackUsed: boolean; promptVersion: string; toolsVersion: string };
   usage?: CopilotUsage;
   stopReason?: string;
 }

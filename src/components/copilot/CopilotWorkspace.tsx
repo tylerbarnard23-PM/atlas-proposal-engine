@@ -28,7 +28,8 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
-import { listShares, shareDraft } from "@/components/connector/useConnector";
+import { openShare } from "@/components/connector/useConnector";
+import { shareStateFor, type ShareState } from "@/components/connector/shareState";
 import { questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
@@ -301,28 +302,35 @@ export function CopilotWorkspace({
   // #123: the hosted page leads with one card and one primary action (ProposalStart); the panel keeps its compact layout.
   const hostedPage = mode?.mode === "hosted" && !panel;
   const reviewReady = !!(result?.allocation && result.allocation.addable && !stale);
-  // #123: a draft Claude returned through Use in Claude for this engagement comes back here, into the same preview.
-  // Only this browser's shares (its owner key) are read; nothing replaces an answer already on the page.
+  // #123 (Codex review of #125, finding 4): a draft returned through Use in Claude opens from its own review link,
+  // /copilot?share=<id>, never by guessing. The server checks this browser's owner key; the page then checks that the
+  // share is for the engagement and alternative open here and says plainly when it isn't, or was stopped or expired.
   const clientId = state.client.id;
+  const alternativeId = state.workingDraft.id;
+  const setActiveDraft = useAtlasStore((s) => s.setActiveDraft);
   // A draft the advisor discarded here isn't shown again in this view (the share itself stays until stopped or expired).
   const discardedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
+  const [shareId] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("share") : null));
+  const [share, setShare] = React.useState<ShareState | null>(shareId ? { state: "loading" } : null);
   React.useEffect(() => {
-    if (!hostedPage || result || loading) return;
+    if (!hostedPage || !shareId || discardedShares.current.has(shareId)) return;
     let live = true;
     const look = () => {
-      listShares()
-        .then(async (shares) => {
-          const share = shares.find((x) => x.hasDraft && x.engagement.clientId === clientId && !discardedShares.current.has(x.id));
-          const r = share ? await shareDraft(share.id) : null;
-          if (live && share && r?.allocation) {
-            setFromShare(share.id);
-            setResult((cur) => cur ?? r);
-            setSelected(new Set(r.drafts.map((d) => d.id)));
-            setAsked(ALLOCATION_QUESTION);
-          }
+      if (discardedShares.current.has(shareId)) return;
+      openShare(shareId)
+        .then((r) => {
+          if (!live) return;
+          const next = shareStateFor(r, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
+          setShare(next);
+          if (next.state !== "ok" || !r?.result) return;
+          const found = r.result;
+          setFromShare(shareId);
+          setResult((cur) => cur ?? found);
+          setSelected(new Set(found.drafts.map((d) => d.id)));
+          setAsked(ALLOCATION_QUESTION);
         })
-        .catch(() => {});
+        .catch(() => live && setShare({ state: "gone" }));
     };
     look();
     window.addEventListener("focus", look);
@@ -330,7 +338,9 @@ export function CopilotWorkspace({
       live = false;
       window.removeEventListener("focus", look);
     };
-  }, [hostedPage, result, loading, clientId]);
+    // state.alternatives is read for the message only; the check reruns when the client or the active alternative changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostedPage, shareId, clientId, alternativeId]);
   // Codex review of #124, finding 3: the next step after a result stays visible. Adding changes the workspace (so the
   // preview itself goes stale, as any edit makes it), but what was added still needs approval; a clarifying question
   // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
@@ -338,7 +348,7 @@ export function CopilotWorkspace({
   const askNow = result?.allocation?.outcome === "ask" && result.allocation.question && !stale ? result.allocation.question : null;
   const after = {
     ...(reviewReady ? { review: { onReview: review } } : {}),
-    ...(askNow ? { question: { text: askNow.text, href: questionHref(askNow.text, result?.allocation?.objectiveRefs) } } : {}),
+    ...(askNow ? { question: { text: askNow.text, href: questionHref(askNow.text, result?.allocation?.objectiveRefs), viaConnector: !!fromShare } } : {}),
     ...(addedPendingIds.length ? { added: { pending: addedPendingIds.length, href: reviewHref(addedPendingIds) } } : {}),
   };
   function review() {
@@ -347,6 +357,17 @@ export function CopilotWorkspace({
 
   return (
     <div className="space-y-3">
+      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0)) && (
+        <ShareNotice
+          share={share}
+          shareId={shareId}
+          stale={share.state === "ok" && !!result && stale && addedHere.size === 0}
+          onSwitch={(id) => {
+            setActiveDraft(id);
+            setShare({ state: "loading" });
+          }}
+        />
+      )}
       {hostedPage && mode && (
         <ProposalStart
           info={mode.hosted}
@@ -579,16 +600,78 @@ export function CopilotWorkspace({
   );
 }
 
+function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void }) {
+  const back = `/copilot?share=${encodeURIComponent(shareId)}`;
+  const link = "font-medium text-navy-700 underline underline-offset-2";
+  const body =
+    share.state === "loading" ? (
+      "Opening the proposal you chose…"
+    ) : share.state === "gone" ? (
+      <>
+        This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. <Link href="/use-in-claude" className={link}>See your shares</Link>.
+      </>
+    ) : share.state === "waiting" ? (
+      "No proposal has come back from Claude for this share yet. Ask Claude to continue in your conversation; this page checks again when you return to it."
+    ) : share.state === "in_sample" ? (
+      <>
+        This proposal was prepared from the fictional sample.{" "}
+        <Link href={`/sample/open?next=${encodeURIComponent(back)}`} className={link} data-testid="share-open-sample">
+          Open the sample to review it
+        </Link>
+        ; your own engagement stays saved, untouched.
+      </>
+    ) : share.state === "outside_sample" ? (
+      <>
+        This proposal was prepared from your own engagement, not the sample. <Link href="/sample/return" className={link}>Leave the sample</Link>, then open this link again.
+      </>
+    ) : share.state === "other_engagement" ? (
+      "This proposal is for another engagement than the one open in this browser now, so nothing was loaded."
+    ) : share.state === "other_alternative" ? (
+      share.exists ? (
+        <>
+          This proposal is for another alternative of this engagement.{" "}
+          <button type="button" className={link} onClick={() => onSwitch(share.alternativeId)} data-testid="share-switch-alternative">
+            Switch to that alternative
+          </button>{" "}
+          to review it.
+        </>
+      ) : (
+        "This proposal is for an alternative that is no longer in this engagement, so nothing was loaded."
+      )
+    ) : stale ? (
+      "This engagement changed after you shared it, so this proposal can't be added. Share it again from Claude to continue."
+    ) : (
+      "The proposal returned through Use in Claude for this engagement. Review it below; nothing is added or approved until you choose."
+    );
+  const quiet = share.state === "ok" && !stale;
+  return (
+    <p
+      role="status"
+      className={cn("rounded-md px-3 py-2 text-[13px]", quiet ? "bg-slatey-50 text-ink-700" : "bg-gold-50 text-ink-800 ring-1 ring-inset ring-gold-200")}
+      data-testid="share-status"
+      data-state={share.state === "ok" && stale ? "stale" : share.state}
+    >
+      {body}
+    </p>
+  );
+}
+
 // Who wrote this answer, from the run itself: only a live Anthropic run is Claude's.
 function AnswerOrigin({ result }: { result: CopilotResult }) {
   const claude = result.mode === "live" && result.provider?.name === "anthropic";
+  // #123: returned through Use in Claude: the source is the connector; the model can't be verified.
+  const connector = result.provider?.name === "connector";
   const text = claude
     ? `Claude's analysis (${result.provider!.actualModels.join(", ") || result.provider!.requestedModel}), checked against Stratovell's engine results. Recommendations stay drafts until you review and approve them.`
-    : result.mode === "demo"
+    : connector
+      ? "Returned via connector · model unverified: from a conversation connected through Use in Claude, checked against Stratovell's engine results. Stratovell can't verify which model wrote it. Recommendations stay drafts until you review and approve them."
+      : result.provider?.name === "test_client"
+        ? "Test client example (not Claude): returned through the connector by a scripted test client. No model wrote this."
+        : result.mode === "demo"
       ? "Scripted example: a fixed script over the engine tools. It is not Claude's analysis of this client."
       : "Test provider example: a deterministic stand-in for a model. No model wrote this.";
   return (
-    <p className={cn("text-[13px]", claude ? "text-navy-700" : "rounded bg-gold-50 px-2 py-1 text-ink-800")} data-testid="copilot-answer-origin" data-origin={claude ? "claude" : "example"}>
+    <p className={cn("text-[13px]", claude || connector ? "text-navy-700" : "rounded bg-gold-50 px-2 py-1 text-ink-800")} data-testid="copilot-answer-origin" data-origin={claude ? "claude" : connector ? "connector" : "example"}>
       {text}
     </p>
   );

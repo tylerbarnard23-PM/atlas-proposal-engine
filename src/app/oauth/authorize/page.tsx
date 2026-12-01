@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { copilotRequest } from "@/copilot/request";
-import { CONNECTOR_NEVER_SHARED, connectorInputs, connectorPreview } from "@/copilot/connectorInputs";
+import { CONNECTOR_NEVER_SHARED, SHARED_ALTERNATIVE_NAME, connectorInputs, connectorPreview } from "@/copilot/connectorInputs";
 import { ownerKey } from "@/components/connector/useConnector";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
@@ -43,8 +43,11 @@ function Consent() {
   }, [params]);
 
   const request = React.useMemo(() => copilotRequest(state, ""), [state]);
+  // Everything that leaves the browser on Share: the minimum inputs, and a reference to the engagement (its ids and
+  // content fingerprint, without the alternative's own name) that brings the draft back to it.
   const inputs = React.useMemo(() => connectorInputs(request.snapshot), [request]);
-  const preview = connectorPreview(inputs);
+  const engagement = React.useMemo(() => ({ ...request.context, alternativeName: SHARED_ALTERNATIVE_NAME }), [request]);
+  const preview = connectorPreview(inputs, request.snapshot);
   // Codex review of #124/#125: fictional only when this tab is in the sample, never judged by a client ID.
   const isSample = SAMPLE_MODE;
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/oauth/authorize";
@@ -59,7 +62,7 @@ function Consent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, inputs, engagement: request.context } : {}) }),
+        body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, inputs, engagement, from_sample: isSample } : {}) }),
       });
       const data = (await res.json()) as { redirect?: string; error?: string };
       if (!res.ok || !data.redirect) throw new Error(data.error ?? "That didn't work. Nothing was shared.");
@@ -104,11 +107,11 @@ function Consent() {
             <section className="rounded-md ring-1 ring-inset ring-ink-100 bg-white p-4 space-y-2" data-testid="connector-engagement">
               <h2 className="text-[14px] font-semibold text-ink-900">Engagement</h2>
               <p className="text-[14px] text-ink-700">
-                <strong>{isSample ? "The fictional sample household" : state.client.fullName || "An unnamed client"}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.scope}
+                <strong>{isSample ? "The fictional sample household" : state.client.fullName || "An unnamed client"}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in its scope
               </p>
               {!isSample && (
                 <p className="text-[13px] text-ink-600">
-                  Want to try it with fictional data first? <Link href={`/sample/open?next=${encodeURIComponent(here)}`} className="underline" data-testid="connector-use-sample">Use the fictional sample instead</Link> (this engagement is set aside and comes back with Return).
+                  Want to try it with fictional data first? <Link href={`/sample/open?next=${encodeURIComponent(here)}`} className="underline" data-testid="connector-use-sample">Use the fictional sample instead</Link> (this engagement stays saved here, untouched).
                 </p>
               )}
             </section>
@@ -117,15 +120,27 @@ function Consent() {
               <h2 className="text-[14px] font-semibold text-ink-900">What Claude will receive</h2>
               <ul className="text-[14px] text-ink-700 list-disc pl-5 space-y-1">
                 <li>
-                  The reviewed client brief: {preview.briefAnswers} answers, {preview.briefReviewed} reviewed (answers only; the client isn&apos;t named).
+                  The reviewed client brief: {preview.briefShared} recorded answer{preview.briefShared === 1 ? "" : "s"} with their review status
+                  {preview.analysisNote ? ", your note for the analysis" : ""}
+                  {preview.restrictedSecurities ? `, ${preview.restrictedSecurities} restricted securit${preview.restrictedSecurities === 1 ? "y" : "ies"} on file` : ""}. The client isn&apos;t named.
+                  {preview.briefWithheld.length > 0 && <> Not shared until reviewed: the text of {preview.briefWithheld.join(" and ")}.</>}
+                </li>
+                <li data-testid="connector-preview-accounts">
+                  Only the accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}.
                 </li>
                 <li>
-                  {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in scope, as {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}.
+                  {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them: asset names, classes, values in their currencies, dates and the kind of source
+                  {preview.holdingRestrictions ? `, and ${preview.holdingRestrictions} holding restriction${preview.holdingRestrictions === 1 ? "" : "s"} as entered` : ""}. Reporting currency {preview.reportingCurrency}.
                 </li>
                 <li>
-                  {preview.holdings} holding{preview.holdings === 1 ? "" : "s"}: asset names, classes, values in their currencies, dates and the kind of source. Reporting currency {preview.reportingCurrency}.
+                  This proposal&apos;s targets and its {preview.actions} action{preview.actions === 1 ? "" : "s"} (amounts only), and exchange rates. Other alternatives aren&apos;t shared.
                 </li>
-                <li>Exchange rates, and this working draft&apos;s scope, actions and targets.</li>
+                {preview.statements.length > 0 && (
+                  <li>
+                    Whether each imported statement was read completely ({preview.statements.map((d) => `${d.label}: ${d.complete ? "complete" : "incomplete or unknown"}`).join("; ")}), never the statement or its file name.
+                  </li>
+                )}
+                <li>A reference to this engagement (its ids and a fingerprint of its contents, not its names), so the draft comes back to it. Stored encrypted.</li>
               </ul>
               <h3 className="text-[13px] font-semibold text-ink-900 pt-1">Never shared</h3>
               <p className="text-[13px] text-ink-700" data-testid="connector-never">
@@ -137,13 +152,18 @@ function Consent() {
               <details className="text-[12px]">
                 <summary className="cursor-pointer text-ink-700">Show the exact data</summary>
                 <pre className="mt-2 max-h-64 overflow-auto rounded bg-slatey-50 p-2 text-[11px]" data-testid="connector-exact">
-                  {JSON.stringify(inputs, null, 1)}
+                  {JSON.stringify({ inputs, engagement }, null, 1)}
                 </pre>
               </details>
             </section>
 
             <div className="flex flex-wrap gap-2">
-              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy} onClick={() => decide("approve")} data-testid="connector-share">
+              {preview.emptyScope && (
+                <p className="w-full text-[13px] text-negative-600" data-testid="connector-empty-scope">
+                  This proposal&apos;s scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first.
+                </p>
+              )}
+              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy || preview.emptyScope} onClick={() => decide("approve")} data-testid="connector-share">
                 Share with {check.client.claude ? "Claude" : check.client.name}
               </button>
               <button type="button" className={`${btn} bg-white text-ink-900 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50`} disabled={busy} onClick={() => decide("deny")} data-testid="connector-deny">

@@ -3,11 +3,21 @@
 import * as React from "react";
 import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
+import type { AgentContext } from "@/copilot/context";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
 
 export const OWNER_KEY_STORAGE = "stratovell-connector-owner";
+
+/** Claude's own page for adding a custom connector. */
+export const CLAUDE_CONNECTORS_URL = "https://claude.ai/customize/connectors";
+
+/** What to ask Claude, with the advisor's own question when there is one. */
+export function claudePrompt(question: string | null): string {
+  const q = question?.trim();
+  return q ? `Prepare an allocation proposal with Stratovell for the engagement I shared. Also: ${q}` : "Prepare an allocation proposal with Stratovell for the engagement I shared.";
+}
 
 function storage(): Storage | null {
   try {
@@ -68,6 +78,14 @@ async function ownerCall<T>(body: Record<string, unknown>): Promise<T | null> {
 
 export const listShares = async () => (await ownerCall<{ shares: ShareView[] }>({ action: "list" }))?.shares ?? [];
 export const shareDraft = async (grantId: string) => (await ownerCall<{ result: CopilotResult | null }>({ action: "draft", grant_id: grantId }))?.result ?? null;
+
+/** One share as its review link opens it (null: stopped, expired, or not made from this browser). */
+export interface OpenedShare {
+  result: CopilotResult | null;
+  engagement: AgentContext & { fromSample?: boolean };
+  expiresAt: string;
+}
+export const openShare = async (grantId: string) => (await ownerCall<OpenedShare>({ action: "draft", grant_id: grantId })) ?? null;
 export const stopSharing = async (grantId: string) => !!(await ownerCall<{ stopped: boolean }>({ action: "revoke", grant_id: grantId }))?.stopped;
 
 /** This browser's shares (refreshable). Empty when none, or when Use in Claude isn't available. */

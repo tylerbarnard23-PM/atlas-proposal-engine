@@ -28,7 +28,7 @@ export interface AfterResult {
   /** A current, addable draft is waiting to be reviewed and added. */
   review?: boolean;
   /** A current clarifying question: answer it where the brief is recorded. */
-  question?: { text: string };
+  question?: { text: string; viaConnector?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -43,7 +43,7 @@ export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): st
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
   if (r.question)
-    return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then prepare the proposal again.` };
+    return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then ${r.question.viaConnector ? "share the engagement with Claude again to continue" : "prepare the proposal again"}.` };
   if (r.added && r.added.pending > 0) {
     const n = r.added.pending;
     return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.` };

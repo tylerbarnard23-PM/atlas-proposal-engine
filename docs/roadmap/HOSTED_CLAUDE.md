@@ -64,7 +64,9 @@ Owner setup, after the database, schema and encryption key above (none of it don
 2. Set `STRATOVELL_CONNECTOR=1` and redeploy. GitHub sign-in isn't needed for the connector.
 3. In a Claude account, add the custom connector with `<origin>/api/mcp`. Then connect, share the fictional sample, and ask for an allocation proposal. That is the real-Claude check this repository's evidence couldn't make.
 
-Limits: shares last 24 hours, with 30 tool calls each. Shares are tied to the browser that made them, so clearing site data loses access to them; they still expire. Only Claude's two callbacks can register on a public site. Claude doesn't report which model answered, so drafts record "model not reported by Claude".
+Scope: a share holds only the active alternative's investment scope (as the allocation desk resolves it), its member actions and those accounts' holdings; unreviewed brief text, notes and names stay in the browser. Drafts are labelled "Returned via connector · model unverified" (from Claude's callback) or "Test client example" (any other client); each has its own review link, `/copilot?share=<id>`.
+
+Limits: shares last 24 hours, with 30 tool calls each. Shares are tied to the browser that made them, so clearing site data loses access to them; they still expire. Only Claude's two callbacks can register on a public site. Claude doesn't report which model answered, so Stratovell never labels these drafts as Claude's own.
 
 ## Local check (no services, no provider)
 - Build with `npm run build`.

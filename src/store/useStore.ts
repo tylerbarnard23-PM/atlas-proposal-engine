@@ -721,7 +721,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Whatever the draft says, it joins unapproved and out of the PDF. Its
         // origin is the one the server stamped from the run (Claude, a script or
         // the test provider); one without such an origin is never Claude's or the advisor's.
-        const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example") ? d.origin : { kind: "unrecorded" as const });
+        const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example" || d.origin.kind === "connector") ? d.origin : { kind: "unrecorded" as const });
         get().addDraftEdit(fresh.map((d) => ({ ...d, origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
         return { ok: true, added: fresh.map((d) => d.id), skipped };
       },

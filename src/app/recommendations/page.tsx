@@ -101,14 +101,23 @@ function Inner() {
   function onApproveAll() {
     const pending = bulk.eligible;
     if (pending.length === 0) return;
+    const fromConnector = pending.filter((r) => originOf(r).kind === "connector").length;
     const fromClaude = pending.filter((r) => originOf(r).kind === "claude").length;
+    const fromAdvisor = pending.length - fromClaude - fromConnector;
     const left = [
       bulk.unknownPending.length ? `${bulk.unknownPending.length} with origin not recorded` : "",
       bulk.needsSize.length ? `${bulk.needsSize.length} that need${bulk.needsSize.length === 1 ? "s" : ""} an explicit size first` : "",
     ].filter(Boolean);
     const ok = confirm(
       `Approve the ${pending.length} eligible pending recommendation${pending.length === 1 ? "" : "s"}${view === "draft" ? ` in "${draft.name}"` : ""} and include ${pending.length === 1 ? "it" : "them"} in the PDF?` +
-        (fromClaude === pending.length ? `\n\n${fromClaude === 1 ? "It is a Claude draft" : "They are Claude drafts"}.` : fromClaude ? `\n\n${fromClaude} of these ${fromClaude === 1 ? "is a Claude draft" : "are Claude drafts"}; the rest are advisor-authored.` : `\n\n${pending.length === 1 ? "It is" : "They are"} advisor-authored.`) +
+        (fromClaude === pending.length
+          ? `\n\n${fromClaude === 1 ? "It is a Claude draft" : "They are Claude drafts"}.`
+          : fromClaude
+            ? `\n\n${fromClaude} of these ${fromClaude === 1 ? "is a Claude draft" : "are Claude drafts"}${fromAdvisor ? "; the rest are advisor-authored" : ""}.`
+            : fromAdvisor === pending.length
+              ? `\n\n${pending.length === 1 ? "It is" : "They are"} advisor-authored.`
+              : "") +
+        (fromConnector ? `\n\n${fromConnector} of ${fromConnector === 1 ? "them was" : "them were"} returned via connector (Use in Claude): the model that wrote ${fromConnector === 1 ? "it" : "them"} is unverified.` : "") +
         (left.length ? `\n\nNot included: ${left.join(" and ")}. Review those on their own cards.` : "") +
         "\n\nExamples (prewritten, scripted or test) are never approved in bulk: approve one on its own card if you mean to use it." +
         "\n\nApproved recommendations reshape the Before / After allocation and appear in the client proposal. You can unapprove any of them afterwards."

@@ -1,0 +1,162 @@
+[
+ {
+  "name": "desktop: Try a sample proposal opens the fictional proposal, with Try it in Claude on the banner",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: Claude setup leads with one action, in the first screen",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: it opens Claude's Connectors page in a new tab and copies Stratovell's address",
+  "pass": true,
+  "detail": "{\"opened\":\"https://claude.ai/customize/connectors\",\"copied\":\"http://connector.localhost:3976/api/mcp\"}"
+ },
+ {
+  "name": "desktop: the page says to leave the advanced OAuth fields empty (Stratovell registers Claude itself)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: consent names the fictional sample and lists only the accounts in the proposal's scope",
+  "pass": true,
+  "detail": "Only the accounts in this proposal's scope: Account 1 (brokerage, USD), Account 2 (ira_traditional, USD), Account 3 (ira"
+ },
+ {
+  "name": "desktop: the chat's reply carries this share's own review link",
+  "pass": true,
+  "detail": "http://connector.localhost:3976/copilot?share=grant_zEaJ1v08_Lp9911vZzBeB9gN"
+ },
+ {
+  "name": "desktop: no warning when the link opened normally",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: the link opens that proposal, labelled a test client example; its question leads, in the first screen",
+  "pass": true,
+  "detail": "Test client example (not Claude): returned through the conne"
+ },
+ {
+  "name": "desktop: Answer the question opens Client objectives at that question",
+  "pass": true,
+  "detail": "/client-objectives#dq-objectives"
+ },
+ {
+  "name": "phone: Try a sample proposal opens the fictional proposal, with Try it in Claude on the banner",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: Claude setup leads with one action, in the first screen",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: it opens Claude's Connectors page in a new tab and copies Stratovell's address",
+  "pass": true,
+  "detail": "{\"opened\":\"https://claude.ai/customize/connectors\",\"copied\":\"http://connector.localhost:3976/api/mcp\"}"
+ },
+ {
+  "name": "phone: the page says to leave the advanced OAuth fields empty (Stratovell registers Claude itself)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: consent names the fictional sample and lists only the accounts in the proposal's scope",
+  "pass": true,
+  "detail": "Only the accounts in this proposal's scope: Account 1 (brokerage, USD), Account 2 (ira_traditional, USD), Account 3 (ira"
+ },
+ {
+  "name": "phone: the chat's reply carries this share's own review link",
+  "pass": true,
+  "detail": "http://connector.localhost:3976/copilot?share=grant_7BSuSvBwbfTThwmOcwpoY4t-"
+ },
+ {
+  "name": "phone: no warning when the link opened normally",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: the link opens that proposal, labelled a test client example; its question leads, in the first screen",
+  "pass": true,
+  "detail": "Test client example (not Claude): returned through the conne"
+ },
+ {
+  "name": "phone: Answer the question opens Client objectives at that question",
+  "pass": true,
+  "detail": "/client-objectives#dq-objectives"
+ },
+ {
+  "name": "returning advisor: consent names their own engagement and lists only its accounts in scope",
+  "pass": true,
+  "detail": "Only the accounts in this proposal's scope: Account 1 (brokerage, USD)."
+ },
+ {
+  "name": "their link opens that proposal: Review proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Add puts the drafts in the working draft, unapproved and labelled test client examples; Review and approve leads on",
+  "pass": true,
+  "detail": "4"
+ },
+ {
+  "name": "the advisor's own engagement is byte for byte the same after working in the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "outside the sample, the sample's link says so and offers to open the sample, loading nothing",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Open the sample brings the advisor back to that specific proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "and again after opening the sample's proposal from its link",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Use in Claude lists each share with its own Review proposal link",
+  "pass": true,
+  "detail": "[\"/copilot?share=grant_lcmiE0rbycgmxPwYdCbnNo8l\",\"/copilot?share=grant_2WxduIRNMTGV3vBKms4fVBEo\",\"/copilot?share=grant_eeY3F2lcVyRknXamE4WMsjEF\"]"
+ },
+ {
+  "name": "a stopped share's link says it was stopped or expired, and loads nothing",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "its tokens stop working",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "the other share's link still opens its own proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "after a change to the engagement, the link shows the proposal as stale: share again to continue",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Continue in Claude carries the visitor's question into the prompt to copy into Claude",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "when copying is blocked, Claude still opens and the address is selected for copying by hand",
+  "pass": true,
+  "detail": "http://connector.localhost:3976/api/mcp"
+ }
+]

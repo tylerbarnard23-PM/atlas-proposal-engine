@@ -2,18 +2,21 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Copy, MessageSquare } from "lucide-react";
+import { Copy, ExternalLink, MessageSquare } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
-import { stopSharing, useConnectorStatus, useShares } from "@/components/connector/useConnector";
+import { CLAUDE_CONNECTORS_URL, claudePrompt, stopSharing, useConnectorStatus, useShares } from "@/components/connector/useConnector";
+import { savePendingQuestion } from "@/components/copilot/pendingQuestion";
 import { useAtlasStore } from "@/store/useStore";
 
-// #123: Use in Claude, the advisor's side. How to add Stratovell to Claude, what a share holds, and this browser's
-// shares (review a returned draft, or stop sharing). Nothing here uploads anything: sharing happens only on the
-// consent page Claude opens, after the advisor approves.
+// #123: Use in Claude, the advisor's side. One action copies the connector's address and opens Claude's Connectors
+// page; the steps say what to choose there (Stratovell registers Claude itself, so the advanced OAuth fields stay
+// empty); the advisor's question is kept and offered as a prompt for the chat; and this browser's shares each open
+// their own proposal. Nothing here uploads anything: sharing happens only on the consent page, after the advisor
+// approves.
 
 export default function UseInClaudePage() {
   return (
@@ -23,11 +26,38 @@ export default function UseInClaudePage() {
   );
 }
 
+async function copy(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function Inner() {
   const status = useConnectorStatus();
   const { shares, refresh } = useShares(!!status?.available);
   const clientId = useAtlasStore((s) => s.client.id);
-  const [copied, setCopied] = React.useState(false);
+  const workingDraft = useAtlasStore((s) => s.workingDraft);
+  const alternatives = useAtlasStore((s) => s.alternatives);
+  const drafts = [workingDraft, ...alternatives];
+  const [question] = React.useState(() => new URLSearchParams(window.location.search).get("q"));
+  React.useEffect(() => {
+    if (question) savePendingQuestion(question); // kept in this tab for Stratovell AI too
+  }, [question]);
+  const [addressCopy, setAddressCopy] = React.useState<"idle" | "copied" | "failed">("idle");
+  const [promptCopied, setPromptCopied] = React.useState(false);
+  const fallback = React.useRef<HTMLInputElement>(null);
+  const prompt = claudePrompt(question);
+
+  async function openClaude() {
+    // Opened first, in the click itself, so no browser blocks it; the copy follows.
+    window.open(CLAUDE_CONNECTORS_URL, "_blank", "noopener");
+    const ok = await copy(status?.mcpUrl ?? "");
+    setAddressCopy(ok ? "copied" : "failed");
+    if (!ok) requestAnimationFrame(() => fallback.current?.select());
+  }
 
   return (
     <>
@@ -48,38 +78,57 @@ function Inner() {
           <>
             <Card>
               <CardBody className="space-y-4" data-testid="use-in-claude-steps">
+                <div className="space-y-2">
+                  <Button size="lg" iconLeft={<ExternalLink className="h-4 w-4" />} onClick={openClaude} data-testid="use-in-claude-open">
+                    Copy the address and open Claude
+                  </Button>
+                  <p className="text-[13px] text-ink-600" data-testid="use-in-claude-copy-state" data-state={addressCopy}>
+                    {addressCopy === "copied"
+                      ? "Copied. In Claude, choose Add custom connector and paste it."
+                      : addressCopy === "failed"
+                        ? "Your browser didn't allow copying. Select the address below and copy it yourself."
+                        : "Opens Claude's Connectors page in a new tab and copies Stratovell's address, ready to paste."}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input
+                      ref={fallback}
+                      readOnly
+                      value={status.mcpUrl ?? ""}
+                      onFocus={(e) => e.currentTarget.select()}
+                      aria-label="Stratovell's connector address"
+                      className="min-w-0 flex-1 rounded bg-slatey-50 px-2 py-1.5 text-[13px] font-mono ring-1 ring-inset ring-ink-100"
+                      data-testid="use-in-claude-url"
+                    />
+                    <Button size="sm" variant="secondary" iconLeft={<Copy className="h-3.5 w-3.5" />} onClick={() => copy(status.mcpUrl ?? "").then((ok) => setAddressCopy(ok ? "copied" : "failed"))}>
+                      Copy
+                    </Button>
+                  </div>
+                </div>
                 <ol className="space-y-3 text-[14px] text-ink-800 list-decimal pl-5">
                   <li>
-                    In Claude on the web, open <strong>Settings → Connectors</strong> and choose <strong>Add custom connector</strong>. Name it Stratovell and paste this address:
-                    <div className="mt-2 flex flex-wrap items-center gap-2">
-                      <code className="rounded bg-slatey-50 px-2 py-1 text-[13px]" data-testid="use-in-claude-url">
-                        {status.mcpUrl}
-                      </code>
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        iconLeft={<Copy className="h-3.5 w-3.5" />}
-                        onClick={() => {
-                          navigator.clipboard?.writeText(status.mcpUrl ?? "").then(() => setCopied(true), () => setCopied(false));
-                        }}
-                      >
-                        {copied ? "Copied" : "Copy"}
-                      </Button>
-                    </div>
+                    In Claude&apos;s Connectors page, choose <strong>Add custom connector</strong>. Name it Stratovell and paste the address. Leave <strong>Advanced settings</strong> (OAuth Client ID and Secret) empty: Stratovell registers Claude itself.
                     <span className="block text-[12px] text-ink-500 mt-1">On a Claude Team or Enterprise plan, an owner may need to add it for your organization first.</span>
                   </li>
                   <li>
-                    Choose <strong>Connect</strong>. Claude opens Stratovell in this browser: choose the engagement, check what will be shared, and choose <strong>Share with Claude</strong>. Signing in to Claude alone shares nothing.
+                    Choose <strong>Connect</strong>. Claude opens Stratovell in this browser: check the engagement and what will be shared, and choose <strong>Share with Claude</strong>. Signing in to Claude alone shares nothing.
+                  </li>
+                  <li data-testid="use-in-claude-prompt-step">
+                    In a Claude conversation, turn on Stratovell and ask:
+                    <span className="mt-1 flex flex-wrap items-start gap-2">
+                      <em className="flex-1 min-w-0 rounded bg-slatey-50 px-2 py-1 text-[13px] not-italic" data-testid="use-in-claude-prompt">
+                        {prompt}
+                      </em>
+                      <Button size="sm" variant="secondary" iconLeft={<Copy className="h-3.5 w-3.5" />} onClick={() => copy(prompt).then(setPromptCopied)} data-testid="use-in-claude-copy-prompt">
+                        {promptCopied ? "Copied" : "Copy prompt"}
+                      </Button>
+                    </span>
                   </li>
                   <li>
-                    In a Claude conversation, turn on Stratovell and ask: <em>&ldquo;Prepare an allocation proposal with Stratovell.&rdquo;</em>
-                  </li>
-                  <li>
-                    Come back to <Link href="/copilot" className="underline">Stratovell AI</Link>: <strong>Review proposal</strong> shows Claude&apos;s draft. Add what you choose, approve it, and issue the PDF here.
+                    Claude&apos;s reply includes a <strong>Review</strong> link for this proposal. Open it in this browser to review the draft, add what you choose, approve it and issue the PDF here.
                   </li>
                 </ol>
                 <div className="rounded-md bg-slatey-50 px-3 py-2 text-[13px] text-ink-700" data-testid="use-in-claude-data">
-                  <strong>Shared only when you approve:</strong> the reviewed client brief and the holdings in scope, by asset class and amount, with accounts as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
+                  <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
                 </div>
               </CardBody>
             </Card>
@@ -93,25 +142,30 @@ function Inner() {
                   <p className="text-[13px] text-ink-600">Nothing is shared from this browser.</p>
                 ) : (
                   <ul className="divide-y divide-ink-100">
-                    {shares.map((s) => (
-                      <li key={s.id} className="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-testid="use-in-claude-share">
-                        <span className="font-medium text-ink-900">{s.claude ? "Claude" : `${s.clientName} (test client)`}</span>
-                        <span className="text-ink-600">
-                          {s.engagement.clientId === clientId ? "this engagement" : "another engagement"} · &ldquo;{s.engagement.alternativeName}&rdquo; · until {new Date(s.expiresAt).toLocaleString()}
-                        </span>
-                        <span className={s.hasDraft ? "text-positive-600" : "text-ink-500"}>{s.hasDraft ? "Draft returned" : "No draft yet"}</span>
-                        <span className="ml-auto flex gap-2">
-                          {s.hasDraft && s.engagement.clientId === clientId && (
-                            <Link href="/copilot" className="inline-flex items-center rounded-md bg-navy-900 px-3 h-8 text-white" data-testid="use-in-claude-review">
-                              Review proposal
-                            </Link>
-                          )}
-                          <Button size="sm" variant="secondary" onClick={() => stopSharing(s.id).then(refresh)} data-testid="use-in-claude-stop">
-                            Stop sharing
-                          </Button>
-                        </span>
-                      </li>
-                    ))}
+                    {shares.map((s) => {
+                      const here = s.engagement.clientId === clientId;
+                      const alternative = here ? drafts.find((d) => d.id === s.engagement.alternativeId)?.name : undefined;
+                      return (
+                        <li key={s.id} className="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-testid="use-in-claude-share" data-share={s.id}>
+                          <span className="font-medium text-ink-900">{s.claude ? "Claude" : `${s.clientName} (test client)`}</span>
+                          <span className="text-ink-600">
+                            {s.engagement.fromSample ? "the fictional sample" : here ? "this engagement" : "another engagement"}
+                            {alternative ? ` · “${alternative}”` : ""} · until {new Date(s.expiresAt).toLocaleString()}
+                          </span>
+                          <span className={s.hasDraft ? "text-positive-600" : "text-ink-500"}>{s.hasDraft ? "Draft returned" : "No draft yet"}</span>
+                          <span className="ml-auto flex gap-2">
+                            {s.hasDraft && (
+                              <Link href={`/copilot?share=${encodeURIComponent(s.id)}`} className="inline-flex items-center rounded-md bg-navy-900 px-3 h-8 text-white" data-testid="use-in-claude-review">
+                                Review proposal
+                              </Link>
+                            )}
+                            <Button size="sm" variant="secondary" onClick={() => stopSharing(s.id).then(refresh)} data-testid="use-in-claude-stop">
+                              Stop sharing
+                            </Button>
+                          </span>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
               </CardBody>

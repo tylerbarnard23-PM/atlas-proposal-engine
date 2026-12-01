@@ -327,7 +327,7 @@ describe("3b. origins in backups and approved versions", () => {
     if (!v.ok) throw new Error(v.failing.join("; "));
     const frozen = v.snapshot.inputs.recommendations.find((x) => x.id === r.drafts[0].id)!;
     expect(frozen.origin?.kind).toBe("claude");
-    expect(m.versionOrigins(v.snapshot)).toEqual({ claude: 1, claudeEdited: 0, advisor: 0, example: 0, unrecorded: 0 });
+    expect(m.versionOrigins(v.snapshot)).toEqual({ claude: 1, claudeEdited: 0, advisor: 0, example: 0, unrecorded: 0, connector: 0 });
     expect(m.snapshotStatus(v.snapshot, store(m) as never, NOW)).toEqual({ kind: "matches" });
     // The final-PDF route's strict check accepts it.
     expect(m.checkSnapshot(JSON.parse(JSON.stringify(v.snapshot))).ok).toBe(true);

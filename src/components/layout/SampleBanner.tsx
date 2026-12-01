@@ -35,7 +35,7 @@ export function SampleBanner() {
           </span>
         ) : (
           <>
-            <span className="text-ink-600">
+            <span className="hidden sm:inline text-ink-600">
               Walk through it:{" "}
               {STEPS.map(([label, href], i) => (
                 <React.Fragment key={href}>
@@ -46,6 +46,9 @@ export function SampleBanner() {
                 </React.Fragment>
               ))}
             </span>
+            <Link href="/use-in-claude" className="font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-use-in-claude">
+              Try it in Claude
+            </Link>
             <Link href="/sample/return" className="ml-auto font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-leave">
               {own ? `Return to ${own}` : "Start your own engagement"}
             </Link>
