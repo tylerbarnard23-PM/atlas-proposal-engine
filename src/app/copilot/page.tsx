@@ -10,6 +10,7 @@ import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { PortfolioChecks, findingQuestion } from "@/components/insights/PortfolioChecks";
 import { cn } from "@/utils/cn";
 import type { Insight } from "@/domain/types";
+import { takePendingQuestion } from "@/components/copilot/pendingQuestion";
 
 export default function CopilotPage() {
   return (
@@ -34,8 +35,14 @@ function Inner() {
   // switching never unmounts the conversation: its answer, preview selections and any request in flight survive.
   const params = useSearchParams();
   const view: View = params?.get("view") === "checks" ? "checks" : "analysis";
-  // A contextual entry point (?q=) prefills the question once; it never runs by itself.
-  const [initialQuestion] = React.useState(() => params?.get("q") ?? "");
+  // A contextual entry point (?q=) prefills the question once; it never runs by itself. #123: a question kept through
+  // sign-in (this tab only) comes back the same way; a link's own ?q= wins.
+  const [initialQuestion] = React.useState(() => {
+    const kept = takePendingQuestion();
+    return params?.get("q") ?? kept ?? "";
+  });
+  // #123: the hosted page leads with one card; the brief and details sit inside it.
+  const hosted = mode?.mode === "hosted";
   // A finding replaces only the question in the box; the earlier answer stays, tied to its own question.
   const [prefill, setPrefill] = React.useState<{ text: string; seq: number } | null>(null);
 
@@ -58,7 +65,11 @@ function Inner() {
       <PageHeader
         eyebrow="Advisory · AI-assisted"
         title="Stratovell AI"
-        description="The advisor records the client's objectives. Stratovell checks the portfolio data and calculates possible changes. Claude analyzes that information and prepares recommendations for your review and approval: drafts are a preview until you add them, and adding never approves anything."
+        description={
+          hosted
+            ? "Claude drafts; you review, add and approve. Nothing reaches a proposal until you approve it."
+            : "The advisor records the client's objectives. Stratovell checks the portfolio data and calculates possible changes. Claude analyzes that information and prepares recommendations for your review and approval: drafts are a preview until you add them, and adding never approves anything."
+        }
         actions={mode && <ModeBadge mode={mode.mode} model={mode.model} live={mode.live} hosted={mode.hosted} />}
       />
       <div role="tablist" aria-label="Stratovell AI views" className="mb-4 flex gap-1 border-b border-ink-100 max-w-4xl">
@@ -81,9 +92,11 @@ function Inner() {
         ))}
       </div>
       <div role="tabpanel" id="panel-analysis" aria-labelledby="tab-analysis" hidden={view !== "analysis"}>
-        <div className="max-w-4xl mb-4">
-          <ClientBriefPanel variant="compact" />
-        </div>
+        {!hosted && (
+          <div className="max-w-4xl mb-4">
+            <ClientBriefPanel variant="compact" />
+          </div>
+        )}
         <Card className="max-w-4xl">
           <CardBody>
             <CopilotWorkspace initialQuestion={initialQuestion} prefill={prefill} />

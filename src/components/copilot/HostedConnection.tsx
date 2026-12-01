@@ -34,16 +34,12 @@ async function post(url: string, body: unknown): Promise<{ ok: boolean; data: Re
   return { ok: res.ok, data };
 }
 
-const usd = (n: number) => `USD ${n.toFixed(2)}`;
+export const usd = (n: number) => `USD ${n.toFixed(2)}`;
 
-export function HostedConnection({ info, onChanged, lastRun = null, compact = false }: { info: HostedInfo | null; onChanged: () => void; lastRun?: LiveRunInfo | null; compact?: boolean }) {
+/** #123: one way to call the hosted endpoints, shared by Settings and the Stratovell AI page. */
+export function useHostedAction(onChanged: () => void) {
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [key, setKey] = React.useState("");
-  const [devName, setDevName] = React.useState("");
-  const [allowance, setAllowance] = React.useState(info?.ceilings ?? { minutes: 30, runs: 3, requests: 10, usd: 5 });
-  const [confirmed, setConfirmed] = React.useState(false);
-
   async function act(url: string, body: unknown, after?: () => void) {
     setBusy(true);
     setError(null);
@@ -58,6 +54,136 @@ export function HostedConnection({ info, onChanged, lastRun = null, compact = fa
       onChanged();
     }
   }
+  return { busy, error, act };
+}
+type Action = ReturnType<typeof useHostedAction>;
+
+/** Sign-in choices: GitHub, and the local test sign-in where this server allows it. `before` runs before leaving for GitHub. */
+export function HostedSignInOptions({ info, action, githubLabel = "Sign in with GitHub to use Claude", before }: { info: HostedInfo; action: Action; githubLabel?: string; before?: () => void }) {
+  const [devName, setDevName] = React.useState("");
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      {info.signIn.github && (
+        <a href="/api/auth/github/start" data-testid="hosted-signin-github" onClick={() => before?.()}>
+          <Button iconLeft={<LogIn className="h-4 w-4" />}>{githubLabel}</Button>
+        </a>
+      )}
+      {info.signIn.dev && (
+        <form
+          className="flex items-end gap-2"
+          onSubmit={(e) => {
+            e.preventDefault();
+            action.act("/api/auth/dev-signin", { login: devName });
+          }}
+        >
+          <div>
+            <Label htmlFor="dev-login">Local test sign-in (this computer only)</Label>
+            <Input id="dev-login" value={devName} onChange={(e) => setDevName(e.target.value)} placeholder="test-advisor" autoComplete="off" data-testid="hosted-dev-login" />
+          </div>
+          <Button type="submit" variant="secondary" disabled={action.busy || !devName.trim()} data-testid="hosted-dev-signin">
+            Sign in for testing
+          </Button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+/** The masked API key field: the key is sent once to be encrypted on the server and never kept in the page. */
+export function HostedKeyForm({ info, action }: { info: HostedInfo; action: Action }) {
+  const [key, setKey] = React.useState("");
+  const replacing = !!info.connection && info.connection.status !== "none";
+  return (
+    <>
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          action.act("/api/copilot/hosted/connection", { action: "save", key }, () => setKey(""));
+          // The typed key leaves the page's memory as soon as it is sent.
+          setKey("");
+        }}
+      >
+        <div className="min-w-[240px] flex-1">
+          <Label htmlFor="hosted-key">{replacing ? "Replace with a new key" : "Connect Claude: paste your API key"}</Label>
+          <Input
+            id="hosted-key"
+            type="password"
+            value={key}
+            onChange={(e) => setKey(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+            placeholder="From the Claude Console (console.anthropic.com)"
+            data-testid="hosted-key-input"
+          />
+        </div>
+        <Button type="submit" disabled={action.busy || !key.trim()} iconLeft={<KeyRound className="h-4 w-4" />} data-testid="hosted-key-save">
+          {replacing ? "Replace key" : "Save key"}
+        </Button>
+        {replacing && (
+          <Button
+            type="button"
+            variant="danger"
+            disabled={action.busy}
+            data-testid="hosted-disconnect"
+            onClick={() => {
+              if (confirm("Disconnect Claude?\n\nYour saved key is deleted from this site and any session in progress stops. Its usage counters are kept.")) action.act("/api/copilot/hosted/connection", { action: "disconnect" });
+            }}
+          >
+            Disconnect
+          </Button>
+        )}
+      </form>
+      <p className="text-2xs text-ink-500">Saved encrypted on this site&apos;s server and never shown again. Saving doesn&apos;t contact Anthropic; your first analysis does.</p>
+    </>
+  );
+}
+
+/** The session's allowance, confirmed in full before it starts. */
+export function HostedSessionStart({ info, action }: { info: HostedInfo; action: Action }) {
+  const [allowance, setAllowance] = React.useState(info.ceilings ?? { minutes: 30, runs: 3, requests: 10, usd: 5 });
+  const [confirmed, setConfirmed] = React.useState(false);
+  return (
+    <div className="space-y-2" data-testid="hosted-start">
+      <p className="text-ink-600">A session limits what analyses can use: each request is reserved at its worst case before it is sent. The USD figure is an estimate-based guard, not a billing cap.</p>
+      <div className="flex flex-wrap gap-3">
+        {(["minutes", "runs", "requests", "usd"] as const).map((k) => (
+          <div key={k} className="w-28">
+            <Label htmlFor={`allow-${k}`}>{k === "usd" ? "USD guard" : k[0].toUpperCase() + k.slice(1)}</Label>
+            <Input
+              id={`allow-${k}`}
+              type="number"
+              min={k === "usd" ? info.minimumUsd : 1}
+              max={info.ceilings[k]}
+              step={k === "usd" ? 0.01 : 1}
+              value={allowance[k]}
+              onChange={(e) => setAllowance((a) => ({ ...a, [k]: Number(e.target.value) }))}
+            />
+          </div>
+        ))}
+      </div>
+      <label className="inline-flex items-start gap-2">
+        <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="hosted-allowance-confirm" />
+        <span>
+          I confirm this allowance for my own API key: at most {allowance.runs} analyses, {allowance.requests} requests and an estimated {usd(allowance.usd)}, within {allowance.minutes} minutes.
+        </span>
+      </label>
+      <div>
+        <Button
+          disabled={action.busy || !confirmed || (info.provider !== "fake" && !(info.connection?.status === "saved" || info.connection?.status === "verified"))}
+          onClick={() => action.act("/api/copilot/hosted/session", { action: "start", allowance }, () => setConfirmed(false))}
+          data-testid="hosted-start-session"
+        >
+          Start session
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export function HostedConnection({ info, onChanged, lastRun = null, compact = false }: { info: HostedInfo | null; onChanged: () => void; lastRun?: LiveRunInfo | null; compact?: boolean }) {
+  const action = useHostedAction(onChanged);
+  const { busy, error, act } = action;
 
   if (!info) return <p className="text-[13px] text-ink-500">Checking the AI connection…</p>;
 
@@ -92,30 +218,7 @@ export function HostedConnection({ info, onChanged, lastRun = null, compact = fa
       {info.available && !info.user && (
         <div className="space-y-2" data-testid="hosted-signin">
           <p className="text-ink-700">To analyze a portfolio with Claude, sign in and connect your own Anthropic API key. Without signing in you can still run the scripted example.</p>
-          <div className="flex flex-wrap items-end gap-2">
-            {info.signIn.github && (
-              <a href="/api/auth/github/start" data-testid="hosted-signin-github">
-                <Button iconLeft={<LogIn className="h-4 w-4" />}>Sign in with GitHub to use Claude</Button>
-              </a>
-            )}
-            {info.signIn.dev && (
-              <form
-                className="flex items-end gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  act("/api/auth/dev-signin", { login: devName });
-                }}
-              >
-                <div>
-                  <Label htmlFor="dev-login">Local test sign-in (this computer only)</Label>
-                  <Input id="dev-login" value={devName} onChange={(e) => setDevName(e.target.value)} placeholder="test-advisor" autoComplete="off" data-testid="hosted-dev-login" />
-                </div>
-                <Button type="submit" variant="secondary" disabled={busy || !devName.trim()} data-testid="hosted-dev-signin">
-                  Sign in for testing
-                </Button>
-              </form>
-            )}
-          </div>
+          <HostedSignInOptions info={info} action={action} />
         </div>
       )}
 
@@ -131,48 +234,7 @@ export function HostedConnection({ info, onChanged, lastRun = null, compact = fa
               </Badge>
             </div>
             {info.connection && <p className="text-ink-600">{info.connection.message}</p>}
-            {!compact && (
-              <form
-                className="flex flex-wrap items-end gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  act("/api/copilot/hosted/connection", { action: "save", key }, () => setKey(""));
-                  // The typed key leaves the page's memory as soon as it is sent.
-                  setKey("");
-                }}
-              >
-                <div className="min-w-[260px] flex-1">
-                  <Label htmlFor="hosted-key">{info.connection && info.connection.status !== "none" ? "Replace with a new key" : "Connect Claude: paste your API key"}</Label>
-                  <Input
-                    id="hosted-key"
-                    type="password"
-                    value={key}
-                    onChange={(e) => setKey(e.target.value)}
-                    autoComplete="off"
-                    spellCheck={false}
-                    placeholder="From the Claude Console (console.anthropic.com)"
-                    data-testid="hosted-key-input"
-                  />
-                </div>
-                <Button type="submit" disabled={busy || !key.trim()} iconLeft={<KeyRound className="h-4 w-4" />} data-testid="hosted-key-save">
-                  {info.connection && info.connection.status !== "none" ? "Replace key" : "Save key"}
-                </Button>
-                {info.connection && info.connection.status !== "none" && (
-                  <Button
-                    type="button"
-                    variant="danger"
-                    disabled={busy}
-                    data-testid="hosted-disconnect"
-                    onClick={() => {
-                      if (confirm("Disconnect Claude?\n\nYour saved key is deleted from this site and any session in progress stops. Its usage counters are kept.")) act("/api/copilot/hosted/connection", { action: "disconnect" });
-                    }}
-                  >
-                    Disconnect
-                  </Button>
-                )}
-              </form>
-            )}
-            {!compact && <p className="text-2xs text-ink-500">Saved encrypted on this site&apos;s server and never shown again. Saving doesn&apos;t contact Anthropic; your first analysis does.</p>}
+            {!compact && <HostedKeyForm info={info} action={action} />}
           </section>
 
           <section className="space-y-2" aria-labelledby="hosted-session-h">
@@ -222,42 +284,7 @@ export function HostedConnection({ info, onChanged, lastRun = null, compact = fa
                 Stop session
               </Button>
             ) : (
-              !compact && (
-                <div className="space-y-2" data-testid="hosted-start">
-                  <p className="text-ink-600">A session limits what analyses can use: each request is reserved at its worst case before it is sent. The USD figure is an estimate-based guard, not a billing cap.</p>
-                  <div className="flex flex-wrap gap-3">
-                    {(["minutes", "runs", "requests", "usd"] as const).map((k) => (
-                      <div key={k} className="w-28">
-                        <Label htmlFor={`allow-${k}`}>{k === "usd" ? "USD guard" : k[0].toUpperCase() + k.slice(1)}</Label>
-                        <Input
-                          id={`allow-${k}`}
-                          type="number"
-                          min={k === "usd" ? info.minimumUsd : 1}
-                          max={info.ceilings[k]}
-                          step={k === "usd" ? 0.01 : 1}
-                          value={allowance[k]}
-                          onChange={(e) => setAllowance((a) => ({ ...a, [k]: Number(e.target.value) }))}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                  <label className="inline-flex items-start gap-2">
-                    <input type="checkbox" className="mt-0.5" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} data-testid="hosted-allowance-confirm" />
-                    <span>
-                      I confirm this allowance for my own API key: at most {allowance.runs} analyses, {allowance.requests} requests and an estimated {usd(allowance.usd)}, within {allowance.minutes} minutes.
-                    </span>
-                  </label>
-                  <div>
-                    <Button
-                      disabled={busy || !confirmed || (info.provider !== "fake" && !(info.connection?.status === "saved" || info.connection?.status === "verified"))}
-                      onClick={() => act("/api/copilot/hosted/session", { action: "start", allowance }, () => setConfirmed(false))}
-                      data-testid="hosted-start-session"
-                    >
-                      Start session
-                    </Button>
-                  </div>
-                </div>
-              )
+              !compact && <HostedSessionStart info={info} action={action} />
             )}
             {compact && s?.status !== "active" && (
               <p className="text-ink-600">

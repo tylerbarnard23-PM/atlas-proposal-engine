@@ -1,0 +1,226 @@
+import { describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { HostedInfo } from "@/server/hosted/hosted";
+
+// #123: the first visit (the public introduction) and the hosted Stratovell AI page's first screen. Fictional data.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+vi.hoisted(() => {
+  const data = new Map<string, string>();
+  (globalThis as { window?: unknown }).window = {
+    localStorage: { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k), clear: () => data.clear(), key: () => null, length: 0 },
+    location: { search: "", href: "http://localhost/", pathname: "/", hash: "" },
+    history: { pushState() {}, replaceState() {} },
+    addEventListener() {},
+    removeEventListener() {},
+    dispatchEvent() {
+      return true;
+    },
+  };
+});
+
+const SRC = path.join(__dirname, "..", "src");
+const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+
+describe("the public introduction at /", () => {
+  it("is server-rendered with the product story, Try a sample proposal and both Claude options", async () => {
+    const src = fs.readFileSync(path.join(SRC, "app", "page.tsx"), "utf8");
+    expect(src).not.toMatch(/^"use client"/m); // a server component: crawlers get the content
+    const { default: Landing } = await import("@/app/page");
+    const html = renderToStaticMarkup(React.createElement(Landing));
+    const t = text(html);
+    expect(t).toMatch(/From a client's goals and holdings to a proposal you approve\./);
+    expect(html).toContain('data-testid="try-sample"');
+    expect(t).toContain("Try a sample proposal");
+    for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
+    expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
+    expect(t).toMatch(/In Stratovell, with your Claude Console API key/);
+    expect(t).toMatch(/Use in Claude, with your Claude plan/);
+    expect(html).toMatch(/data-testid="connector-status"[^>]*>Not available yet/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*data-testid="use-in-claude"/);
+    expect(t).toMatch(/Never shared: your private discovery notes, original statements, or names and account numbers\./);
+  });
+
+  it("holds no workspace data: no sample client, advisor or firm from the app, and the resume action waits for the browser", async () => {
+    const { default: Landing } = await import("@/app/page");
+    const html = renderToStaticMarkup(React.createElement(Landing));
+    const { SEED_CLIENT, SEED_ADVISOR } = await import("@/data/seedClient");
+    for (const s of [SEED_CLIENT.fullName, SEED_CLIENT.preferredName!, SEED_ADVISOR.name, SEED_ADVISOR.email]) expect(html).not.toContain(s);
+    expect(html).not.toContain('data-testid="resume-engagement"');
+  });
+
+  it("is indexable with public metadata; app pages are not", async () => {
+    const { metadata } = await import("@/app/page");
+    expect(metadata.robots).toEqual({ index: true, follow: true });
+    expect(metadata.alternates?.canonical).toBe("/");
+    expect(metadata.openGraph).toMatchObject({ type: "website", siteName: "Stratovell" });
+    const { PUBLIC_DESCRIPTION } = await import("@/domain/publicSite");
+    expect(metadata.description).toBe(PUBLIC_DESCRIPTION);
+    expect(PUBLIC_DESCRIPTION).toMatch(/fictional household/);
+    const layout = await import("@/app/layout");
+    expect(layout.metadata.robots).toEqual({ index: false, follow: false });
+    expect(String(layout.metadata.metadataBase)).toBe("https://atlas-proposal-engine.vercel.app/");
+  });
+
+  it("robots.txt and the sitemap list only the public page; the API is never crawled", async () => {
+    const robots = (await import("@/app/robots")).default();
+    expect(robots.rules).toEqual([{ userAgent: "*", allow: "/", disallow: ["/api/"] }]);
+    expect(robots.sitemap).toBe("https://atlas-proposal-engine.vercel.app/sitemap.xml");
+    expect((await import("@/app/sitemap")).default().map((e) => e.url)).toEqual(["https://atlas-proposal-engine.vercel.app/"]);
+  });
+
+  it("the public origin is the production address unless an https origin is configured", async () => {
+    const { publicOrigin } = await import("@/domain/publicSite");
+    expect(publicOrigin({}).href).toBe("https://atlas-proposal-engine.vercel.app/");
+    expect(publicOrigin({ STRATOVELL_PUBLIC_ORIGIN: "https://stratovell.example/path" }).href).toBe("https://stratovell.example/");
+    expect(publicOrigin({ STRATOVELL_PUBLIC_ORIGIN: "http://hosted.localhost:3975" }).href).toBe("https://atlas-proposal-engine.vercel.app/");
+  });
+
+  it("the dashboard moved to /dashboard; the introduction and the sample pages sit outside the app shell", async () => {
+    const { NAV } = await import("@/components/layout/Sidebar");
+    expect(NAV.find((n) => n.label === "Dashboard")?.href).toBe("/dashboard");
+    expect(NAV.some((n) => n.href === "/")).toBe(false);
+    expect(fs.existsSync(path.join(SRC, "app", "dashboard", "page.tsx"))).toBe(true);
+    const shell = fs.readFileSync(path.join(SRC, "components", "layout", "AppShell.tsx"), "utf8");
+    expect(shell).toMatch(/pathname === "\/" \|\| pathname\?\.startsWith\("\/sample\/"\)/);
+    expect(fs.readFileSync(path.join(SRC, "components", "layout", "Sidebar.tsx"), "utf8")).not.toMatch(/href="\/"/);
+  });
+});
+
+const session = (over: Partial<NonNullable<HostedInfo["session"]>> = {}) =>
+  ({ status: "active", message: "", provider: "anthropic", id: "s", armedAt: null, expiresAt: null, limits: { minutes: 30, runs: 3, requests: 10, usd: 5, activeRuns: 1 }, used: { runs: 0, requests: 0, attempts: 0, spentUsd: 0, retainedUsd: 0, committedUsd: 0 }, remaining: { runs: 3, requests: 10, usd: 5 }, runInProgress: false, nextRequestUsd: 0.42, history: [], ...over }) as NonNullable<HostedInfo["session"]>;
+const conn = (status: string) => ({ status, label: status, message: "", savedAt: null, verifiedAt: null }) as NonNullable<HostedInfo["connection"]>;
+const info = (over: Partial<HostedInfo> = {}): HostedInfo => ({
+  available: true,
+  message: null,
+  provider: "anthropic",
+  model: "claude-opus-5-5",
+  signIn: { github: true, dev: false },
+  user: { login: "advisor-a", provider: "github" },
+  connection: conn("saved"),
+  session: session(),
+  ceilings: { minutes: 30, runs: 3, requests: 10, usd: 5 },
+  minimumUsd: 2.71,
+  ...over,
+});
+
+describe("the hosted Stratovell AI page's one primary action", () => {
+  it("follows the advisor's state: connect, add the key, set a spending limit, prepare, review", async () => {
+    const { proposalStep, CONNECT_NOTE } = await import("@/components/copilot/proposalStep");
+    const cases: [string, HostedInfo | null, string, string | null][] = [
+      ["checking", null, "checking", null],
+      ["unavailable", info({ available: false, message: "Claude isn't connected on this site yet." }), "unavailable", null],
+      ["signed out", info({ user: null, connection: null, session: null }), "connect", "Connect with an API key"],
+      ["no key", info({ connection: conn("none"), session: null }), "key", "Add your API key"],
+      ["rejected key", info({ connection: conn("rejected") }), "key", "Add your API key"],
+      ["unreadable key", info({ connection: conn("unreadable") }), "key", "Add your API key"],
+      ["no session", info({ session: null }), "limit", "Set a spending limit"],
+      ["unarmed", info({ session: session({ status: "unarmed" }) }), "limit", "Set a spending limit"],
+      ["stopped", info({ session: session({ status: "stopped" }) }), "limit", "Set a spending limit"],
+      ["expired", info({ session: session({ status: "expired" }) }), "limit", "Set a spending limit"],
+      ["exhausted", info({ session: session({ status: "exhausted" }) }), "limit", "Set a spending limit"],
+      ["in progress", info({ session: session({ runInProgress: true }) }), "busy", "Preparing…"],
+      ["ready", info(), "prepare", "Prepare proposal"],
+      ["test provider", info({ provider: "fake", connection: conn("none") }), "prepare", "Prepare proposal (test provider)"],
+    ];
+    for (const [name, h, key, label] of cases) expect(proposalStep(h), name).toMatchObject({ key, label });
+    expect(proposalStep(info({ user: null })).note).toBe(CONNECT_NOTE);
+    expect(CONNECT_NOTE).toMatch(/sign in with GitHub.*Anthropic API key.*billed to your Anthropic account.*spending limit/);
+    expect(proposalStep(info({ session: session({ status: "stopped" }) })).note).toMatch(/^Your last session was stopped\./);
+    // A draft back takes precedence once signed in, even when the session has ended; never before sign-in.
+    expect(proposalStep(info(), { review: true })).toMatchObject({ key: "review", label: "Review proposal" });
+    expect(proposalStep(info({ session: session({ status: "expired" }) }), { review: true }).key).toBe("review");
+    expect(proposalStep(info({ user: null }), { review: true }).key).toBe("connect");
+  });
+
+  it("a question survives sign-in in this tab only, and is taken back once", async () => {
+    const { savePendingQuestion, takePendingQuestion, PENDING_QUESTION_KEY } = await import("@/components/copilot/pendingQuestion");
+    const data = new Map<string, string>();
+    const s = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    savePendingQuestion("  Which holdings have the most concentration risk?  ", s);
+    expect(data.get(PENDING_QUESTION_KEY)).toBe("Which holdings have the most concentration risk?");
+    expect(takePendingQuestion(s)).toBe("Which holdings have the most concentration risk?");
+    expect(takePendingQuestion(s)).toBeNull();
+    savePendingQuestion("x".repeat(3000), s);
+    expect(takePendingQuestion(s)).toHaveLength(2000);
+    savePendingQuestion("   ", s);
+    expect(data.has(PENDING_QUESTION_KEY)).toBe(false);
+    const page = fs.readFileSync(path.join(SRC, "app", "copilot", "page.tsx"), "utf8");
+    expect(page).toMatch(/takePendingQuestion\(\)/);
+    expect(page).toMatch(/params\?\.get\("q"\) \?\? kept/);
+  });
+
+  async function card(h: HostedInfo | null, extra: Partial<import("@/components/copilot/ProposalStart").ProposalStartProps> = {}) {
+    const { ProposalStart } = await import("@/components/copilot/ProposalStart");
+    return renderToStaticMarkup(
+      React.createElement(ProposalStart, {
+        info: h,
+        onChanged: () => {},
+        clientName: "Fictional Allocation Client",
+        scope: { count: 1, total: 1, text: "1 account: Fictional Taxable Account" },
+        question: "Which holdings have the most concentration risk?",
+        onPrepare: () => {},
+        preparing: false,
+        review: null,
+        sample: { inPlace: true, onRun: () => {} },
+        details: React.createElement("p", null, "details"),
+        ...extra,
+      })
+    );
+  }
+
+  it("a signed-out visitor sees the heading, the client once, Connect with an API key with its one-line note, and a quiet sample", async () => {
+    const html = await card(info({ user: null, connection: null, session: null }));
+    const t = text(html);
+    expect(t).toMatch(/Create a proposal with Claude/);
+    expect(html.match(/Fictional Allocation Client/g)).toHaveLength(1);
+    expect(t).toMatch(/Fictional Allocation Client · 1 account included/);
+    expect(html).toMatch(/data-testid="proposal-primary"[^>]*>[^<]*Connect with an API key|data-testid="proposal-primary"[\s\S]{0,400}Connect with an API key/);
+    expect(t).toMatch(/You'll sign in with GitHub, then add your own Anthropic API key/);
+    expect(t).not.toMatch(/Sign in with GitHub to use Claude/); // credentials are explained before any sign-in button
+    expect(html).toMatch(/data-testid="proposal-sample"[^>]*>See a fictional sample answer \(no sign-in\)/);
+    expect(t).toMatch(/Use in Claude with your Claude plan: not available yet/);
+    expect(html).toMatch(/<details[^>]*data-testid="proposal-details"/);
+  });
+
+  it("the client line counts the included accounts; the names are in the details", async () => {
+    const { includedAccounts } = await import("@/components/copilot/ProposalStart");
+    expect(includedAccounts({ count: 14, total: 14 })).toBe("All 14 accounts included");
+    expect(includedAccounts({ count: 2, total: 14 })).toBe("2 of 14 accounts included");
+    expect(includedAccounts({ count: 1, total: 1 })).toBe("1 account included");
+    expect(includedAccounts({ count: 0, total: 3 })).toBe("No accounts included");
+  });
+
+  it("the sample link opens the fictional sample first when this browser holds the advisor's own client", async () => {
+    const html = await card(info({ user: null }), { sample: { inPlace: false, onRun: () => {} } });
+    const link = html.match(/<a[^>]*data-testid="proposal-sample"[^>]*>/)?.[0] ?? "";
+    expect(link).toContain('href="/sample/open?next=/copilot"');
+  });
+
+  it("each setup step is done in place: the key form, then the spending limit", async () => {
+    const key = await card(info({ connection: conn("none"), session: null }));
+    expect(key).toContain('data-testid="hosted-key-input"');
+    expect(key).toMatch(/type="password"/);
+    const limit = await card(info({ session: null }));
+    expect(limit).toContain('data-testid="hosted-start"');
+    expect(limit).toContain('data-testid="hosted-allowance-confirm"');
+  });
+
+  it("ready: Prepare proposal is primary, with the data-sharing and cost summary beside it", async () => {
+    const html = await card(info());
+    expect(html).toMatch(/data-testid="proposal-primary"[\s\S]{0,600}Prepare proposal/);
+    const t = text(html);
+    expect(t).toMatch(/never your private discovery notes, names or original statements/);
+    expect(t).toMatch(/estimated USD 0\.42; this session has 3 analyses and USD 5\.00 left\. Nothing is added or approved until you choose\./);
+    expect(html).toContain('data-testid="hosted-stop"');
+  });
+
+  it("a returned draft: Review proposal is primary", async () => {
+    const html = await card(info(), { review: { onReview: () => {} } });
+    expect(html).toMatch(/data-step="review"/);
+    expect(html).toMatch(/data-testid="proposal-primary"[\s\S]{0,600}Review proposal/);
+  });
+});

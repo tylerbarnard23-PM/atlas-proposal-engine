@@ -4,6 +4,7 @@ import * as React from "react";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
+import { SampleBanner } from "./SampleBanner";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
 
 export default function AppShell({ children }: { children: React.ReactNode }) {
@@ -13,11 +14,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   if (pathname?.startsWith("/proposal-pdf") || pathname?.startsWith("/proposal-print") || pathname?.startsWith("/meeting/")) {
     return <>{children}</>;
   }
+  // #123: the public introduction and the page that leaves the sample have their own layout.
+  if (pathname === "/" || pathname?.startsWith("/sample/")) return <>{children}</>;
   return (
     <div className="flex min-h-screen bg-canvas text-ink-900">
       <Sidebar />
       <div className="flex-1 flex flex-col min-w-0">
         <Topbar />
+        <SampleBanner />
         <main className="flex-1 px-6 py-6 lg:px-10 lg:py-8 max-w-[1500px] w-full mx-auto">{children}</main>
         <footer
           role="contentinfo"

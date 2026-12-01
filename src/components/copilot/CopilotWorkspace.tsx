@@ -26,6 +26,9 @@ import type { CopilotMode, CopilotResult, RunStatus } from "@/copilot/agent";
 import type { RunAs } from "@/copilot/snapshot";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { AllocationProposal } from "./AllocationProposal";
+import { ProposalStart } from "./ProposalStart";
+import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
+import { SAMPLE_CLIENT_ID } from "@/engines/sampleSession";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -294,9 +297,39 @@ export function CopilotWorkspace({
   const liveBlocked = (mode?.mode === "live" && !liveReady(mode.live)) || (mode?.mode === "hosted" && run?.runAs !== "scripted_example" && !hostedReady(mode.hosted));
   // #113: on the hosted site the scripted example stays a separate action next to the user's own analysis.
   const scriptedToo = mode?.mode === "hosted" && run?.runAs !== "scripted_example";
+  // #123: the hosted page leads with one card and one primary action (ProposalStart); the panel keeps its compact layout.
+  const hostedPage = mode?.mode === "hosted" && !panel;
+  const reviewReady = !!(result?.allocation && result.allocation.addable && !stale);
+  function review() {
+    if ([...addedHere].some((id) => state.recommendations.some((r) => r.id === id))) window.location.assign("/recommendations");
+    else document.getElementById("allocation-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
     <div className="space-y-3">
+      {hostedPage && mode && (
+        <ProposalStart
+          info={mode.hosted}
+          onChanged={mode.refresh}
+          clientName={state.client.fullName}
+          scope={scope}
+          question={question}
+          onPrepare={() => run && ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal")}
+          preparing={loading && asked === ALLOCATION_QUESTION}
+          review={reviewReady ? { onReview: review } : null}
+          sample={{ inPlace: state.client.id === SAMPLE_CLIENT_ID, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
+          details={
+            <>
+              <ClientBriefPanel variant="compact" />
+              <AnalysisInputs hostedOrLive />
+              <p className="text-2xs text-ink-500" data-testid="proposal-technical">
+                {MODE_HINT.hosted} {mode.model ? `Model: ${mode.model}.` : ""}
+              </p>
+            </>
+          }
+        />
+      )}
+      {!hostedPage && (
       <div className="rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-100 px-3 py-2 text-[13px] text-ink-700" data-testid="copilot-context">
         <div className={cn("flex gap-x-6 gap-y-1", panel ? "flex-col" : "flex-wrap")}>
           <span>
@@ -316,25 +349,31 @@ export function CopilotWorkspace({
           </div>
         )}
       </div>
+      )}
 
       {panel && <BriefLine />}
 
-      {run?.note && (
+      {run?.note && !hostedPage && (
         <div role="note" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="copilot-not-claude">
           {run.note}
         </div>
       )}
 
-      {mode?.mode === "hosted" && (
+      {mode?.mode === "hosted" && !hostedPage && (
         <div className="rounded-md ring-1 ring-inset ring-ink-100 bg-white px-3 py-3" data-testid="hosted-card">
           <HostedConnection info={mode.hosted} onChanged={mode.refresh} lastRun={lastRun} compact={panel} />
         </div>
       )}
-      {!panel && <AnalysisInputs hostedOrLive={mode?.mode === "hosted" || mode?.mode === "live"} />}
+      {!panel && !hostedPage && <AnalysisInputs hostedOrLive={mode?.mode === "hosted" || mode?.mode === "live"} />}
       {mode?.mode === "live" && mode.live && <ConnectClaude live={mode.live} local={mode.local} onChanged={mode.refresh} />}
       {mode?.mode === "live" && <LiveSessionBar live={mode.live ?? { available: false, reasons: ["Live session status couldn't be read."], provider: null, session: null }} lastRun={lastRun} onChanged={mode.refresh} />}
 
       <div className="space-y-2">
+        {hostedPage && (
+          <h3 className="pt-1 text-[13px] font-semibold text-ink-700" data-testid="copilot-question-heading">
+            Or ask about this client
+          </h3>
+        )}
         <Textarea
           rows={3}
           value={question}
@@ -362,7 +401,7 @@ export function CopilotWorkspace({
           <span className="text-2xs text-ink-500">Nothing runs until you choose {run?.label ?? "Analyze portfolio"}. Ctrl+Enter also runs it.</span>
         </div>
         {/* #119: one advisor workflow from the reviewed brief and the selected accounts; not offered by the scripted demo. */}
-        {run && run.runAs !== "scripted_example" && (
+        {run && run.runAs !== "scripted_example" && !hostedPage && (
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="secondary"
@@ -381,7 +420,7 @@ export function CopilotWorkspace({
         )}
         {/* #119 on the hosted site: until the visitor's own analysis is ready, the action is shown but can't run.
             The scripted example never prepares an allocation proposal, so it is never offered as one. */}
-        {run && run.runAs === "scripted_example" && mode?.mode === "hosted" && (
+        {run && run.runAs === "scripted_example" && mode?.mode === "hosted" && !hostedPage && (
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" disabled iconLeft={<LayoutGrid className="h-4 w-4" />} data-testid="prepare-allocation">
               Prepare allocation proposal
@@ -417,6 +456,7 @@ export function CopilotWorkspace({
       {result && (
         <div className="space-y-3">
           {result.allocation ? (
+            <div id="allocation-review" className="scroll-mt-4">
             <AllocationProposal
               result={result as CopilotResult & { allocation: AllocationRunView }}
               stale={stale}
@@ -429,6 +469,7 @@ export function CopilotWorkspace({
               }}
               note={note}
             />
+            </div>
           ) : result.task === "allocation_proposal" ? (
             <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-missing">
               No allocation decision was returned, so nothing can be added. The answer below says what happened; prepare it again or ask a question.

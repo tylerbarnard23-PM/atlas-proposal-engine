@@ -112,8 +112,10 @@ describe("hosted mode on the page", () => {
     }
     // The disabled action sits in the page source next to its note; the enabled one only runs a non-scripted run.
     const src = fs.readFileSync(path.join(__dirname, "..", "src", "components", "copilot", "CopilotWorkspace.tsx"), "utf8");
-    expect(src).toMatch(/run\.runAs === "scripted_example" && mode\?\.mode === "hosted"[\s\S]{0,200}<Button variant="secondary" disabled[\s\S]{0,120}data-testid="prepare-allocation"/);
-    expect(src).toMatch(/run && run\.runAs !== "scripted_example" && \([\s\S]{0,200}ask\(ALLOCATION_QUESTION, run\.runAs, "allocation_proposal"\)/);
+    // In the compact panel the two branches stay; #123: on the hosted page the card (ProposalStart) holds the one action.
+    expect(src).toMatch(/run\.runAs === "scripted_example" && mode\?\.mode === "hosted" && !hostedPage && \([\s\S]{0,200}<Button variant="secondary" disabled[\s\S]{0,120}data-testid="prepare-allocation"/);
+    expect(src).toMatch(/run && run\.runAs !== "scripted_example" && !hostedPage && \([\s\S]{0,200}ask\(ALLOCATION_QUESTION, run\.runAs, "allocation_proposal"\)/);
+    expect(src).toMatch(/<ProposalStart[\s\S]{0,400}onPrepare=\{\(\) => run && ask\(ALLOCATION_QUESTION, run\.runAs, "allocation_proposal"\)\}/);
   });
 
   it("the empty Recommendations wording follows the hosted state and never says no analysis has run", async () => {

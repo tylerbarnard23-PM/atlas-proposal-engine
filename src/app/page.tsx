@@ -1,331 +1,217 @@
-"use client";
-
 import * as React from "react";
-import { FxNotice } from "@/components/market-data/FxNotice";
-import { ImportNotice } from "@/components/import/ImportNotice";
-import { useAtlasStore } from "@/store/useStore";
-import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
-import { useFxNow } from "@/hooks/useFxNow";
-import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
-import { KpiCard } from "@/components/ui/KpiCard";
-import { PageHeader, SectionDivider } from "@/components/ui/Section";
-import { AllocationBars } from "@/components/charts/AllocationBars";
-import { AllocationDonut } from "@/components/charts/AllocationDonut";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { ClientOnly } from "@/components/layout/ClientOnly";
-import { formatCurrency, formatPercent } from "@/utils/formatting";
-import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
-import { coverageLabel, formatTotal, valuationSummary } from "@/engines/valuationTotals";
-import { ValuationNotice, ValuedOnlyTag } from "@/components/valuation/ValuationNotice";
-import { dataQualityScore } from "@/engines/dataQualityEngine";
-import { BASIS_LABEL, describeValueDates, provenanceCounts, valueDateSummary, type ValueBasis } from "@/engines/valuationProvenance";
-import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
-import { ReadinessChecklist } from "@/components/proposal/ReadinessChecklist";
-import { ReadinessBanner } from "@/components/proposal/ReadinessBanner";
-import { summarizeAllocation } from "@/engines/insightEngine";
+import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, FileSignature } from "lucide-react";
+import { ArrowRight, BadgeCheck, Bot, ClipboardList, FileText, Globe, KeyRound, Layers, MessageSquare, ShieldCheck } from "lucide-react";
+import { LandingActions } from "@/components/landing/LandingActions";
+import { DEMO_DISCLAIMER } from "@/domain/legal";
+import { PUBLIC_DESCRIPTION, PUBLIC_TITLE } from "@/domain/publicSite";
 
-export default function DashboardPage() {
+// #123: the public introduction at the site's starting address. Server-rendered and indexable; it holds only public
+// product information and clearly labelled fictional figures. A visitor's engagement stays in their browser: the only
+// part of this page that reads it is LandingActions, after load, to offer Resume.
+
+export const metadata: Metadata = {
+  title: PUBLIC_TITLE,
+  description: PUBLIC_DESCRIPTION,
+  alternates: { canonical: "/" },
+  robots: { index: true, follow: true },
+  openGraph: { type: "website", url: "/", siteName: "Stratovell", title: PUBLIC_TITLE, description: PUBLIC_DESCRIPTION },
+  twitter: { card: "summary_large_image", title: PUBLIC_TITLE, description: PUBLIC_DESCRIPTION },
+};
+
+/** The illustrative example on this page: fictional, fixed and labelled as such. */
+const EXAMPLE = {
+  household: "a fictional household",
+  goals: [
+    ["Primary objective", "Preserve wealth"],
+    ["Liquidity", "USD 50,000 withdrawal within a year"],
+    ["Willingness to accept losses", "Moderate"],
+    ["Time horizon", "10 years"],
+  ],
+  holdings: [
+    ["Equity fund", "USD 350,000", "70%"],
+    ["Core bond fund", "USD 125,000", "25%"],
+    ["Cash", "USD 25,000", "5%"],
+  ],
+  mix: [
+    ["Equity", "70%", "60%"],
+    ["Fixed income", "25%", "30%"],
+    ["Cash", "5%", "10%"],
+  ],
+};
+
+const STEPS = [
+  { icon: ClipboardList, title: "Review the client's goals and holdings", body: "Record the client's objectives, liquidity needs and risk, and review them. Import statements or enter holdings; every value keeps its source and date." },
+  { icon: Bot, title: "Consider Claude's proposed allocation", body: "Claude proposes a mix from the reviewed goals, or explains why the current mix should stay, or asks the question that decides it. Stratovell's engines check every figure and every trade." },
+  { icon: BadgeCheck, title: "Approve what the client should see", body: "Nothing is added or approved for you. You choose the trades, approve them, and freeze an approved version with its own fingerprint." },
+  { icon: FileText, title: "Issue the proposal", body: "The final PDF is issued from the approved version, after the same readiness checks, so what you present is exactly what you approved." },
+];
+
+const card = "rounded-lg bg-paper ring-1 ring-ink-100 shadow-card";
+
+export default function LandingPage() {
   return (
-    <ClientOnly>
-      <DashboardInner />
-    </ClientOnly>
-  );
-}
-
-function DashboardInner() {
-  const client = useAtlasStore((s) => s.client);
-  const advisor = useAtlasStore((s) => s.advisor);
-  const accounts = useAtlasStore((s) => s.accounts);
-  const recommendations = useAtlasStore((s) => s.recommendations);
-  const disclosures = useAtlasStore((s) => s.disclosures);
-  const fxRates = useAtlasStore((s) => s.fxRates);
-  const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
-  const fxConfirmation = useAtlasStore((s) => s.fxConfirmation);
-  const workingDraft = useAtlasStore((s) => s.workingDraft);
-  const alternatives = useAtlasStore((s) => s.alternatives);
-  const drafts = React.useMemo(() => [workingDraft, ...alternatives], [workingDraft, alternatives]);
-  const now = useFxNow();
-  const { holdings, insights, reportingCurrency } = useNormalizedHoldings();
-
-  const nw = valuationSummary(holdings);
-  const allByClass = summarizeAllocation(holdings, (h) => ASSET_CLASS_LABELS[h.assetClass] ?? "Other").slice(0, 8);
-  const allByCountry = summarizeAllocation(holdings, (h) => h.country ?? "Unknown").slice(0, 6);
-  const allByCurrency = summarizeAllocation(holdings, (h) => h.currency).slice(0, 6);
-
-  const issues = holdings.flatMap((h) => h.dataQuality);
-  const dq = dataQualityScore(issues);
-  const stale = holdings.filter((h) => h.priceFreshness === "stale").length;
-  // What each value is based on: the valuation the resolver uses (R18).
-  const basisCounts = provenanceCounts(holdings);
-  const valueDates = describeValueDates(valueDateSummary(holdings));
-  const unverifiedCount = holdings.filter((h) => h.advisorVerification === "unverified").length;
-  const currencies = new Set(holdings.map((h) => h.currency)).size;
-  const countries = new Set(holdings.map((h) => h.country).filter(Boolean)).size;
-  const classes = new Set(holdings.map((h) => h.assetClass)).size;
-
-  const readiness = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
-  const readyCount = readiness.filter((r) => r.passed).length;
-
-  return (
-    <>
-      <PageHeader
-        eyebrow="Engagement Dashboard"
-        title={client.householdName ?? client.fullName}
-        description={`${client.investmentObjective}`}
-        actions={
-          <>
-            <Link href="/import-center">
-              <Button variant="secondary" iconRight={<ArrowRight className="h-4 w-4" />}>Add data</Button>
-            </Link>
-            <Link href="/proposal-builder">
-              <Button iconRight={<ArrowRight className="h-4 w-4" />}>Open proposal</Button>
-            </Link>
-          </>
-        }
-      />
-
-      <ReadinessBanner checks={readiness} className="mb-6" />
-      <ValuationNotice summary={nw} reportingCurrency={reportingCurrency} className="mb-6" />
-      <ImportNotice className="mb-6" />
-      <FxNotice className="mb-6" />
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
-        <KpiCard
-          label={nw.net.status === "partial" ? "Net Worth (valued holdings only)" : "Net Worth"}
-          value={formatTotal(nw.net, reportingCurrency, { compact: true })}
-          hint={
-            nw.complete
-              ? `Gross ${formatTotal(nw.assets, reportingCurrency, { compact: true })} · Liabilities ${formatCurrency(Math.abs(nw.liabilities.value ?? 0), reportingCurrency, { compact: true })}`
-              : `${coverageLabel(nw)} · see the note above`
-          }
-          tone="navy"
-        />
-        <KpiCard
-          label="Accounts under review"
-          value={accounts.length}
-          hint={`${holdings.length} holdings · ${classes} asset classes`}
-        />
-        <KpiCard
-          label="Currencies / Countries"
-          value={`${currencies} / ${countries}`}
-          hint={`Reporting in ${reportingCurrency}`}
-        />
-        <KpiCard
-          label="Data quality score"
-          value={`${dq}`}
-          hint={`${issues.length} flag(s) across portfolio`}
-          tone={dq >= 90 ? "positive" : dq >= 70 ? "warning" : "negative"}
-        />
-      </div>
-
-      <SectionDivider>Portfolio Picture</SectionDivider>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Asset Allocation</CardTitle>
-              <div className="flex gap-1.5">
-                <ValuedOnlyTag summary={nw} />
-                <Badge tone="navy">By Asset Class</Badge>
-              </div>
+    <div className="min-h-screen bg-canvas text-ink-900">
+      <header className="bg-navy-950 text-white">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6 py-5 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-2.5">
+            <div className="h-8 w-8 rounded-md bg-navy-800 text-gold-300 flex items-center justify-center font-serif text-base">S</div>
+            <span className="font-serif text-lg">Stratovell</span>
+          </div>
+          <nav aria-label="Site" className="flex items-center gap-5 text-[14px] text-white/80">
+            <a href="#how-it-works" className="hover:text-white">How it works</a>
+            <a href="#claude" className="hover:text-white">Claude</a>
+          </nav>
+        </div>
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 pt-10 pb-16 grid gap-10 lg:grid-cols-[1.15fr_1fr] items-start">
+          <div className="space-y-6">
+            <p className="text-2xs uppercase tracking-widest text-gold-300 font-semibold">Wealth proposals for advisors</p>
+            <h1 className="font-serif text-4xl sm:text-5xl leading-[1.1]">From a client&apos;s goals and holdings to a proposal you approve.</h1>
+            <p className="text-[17px] leading-relaxed text-white/85 max-w-xl">
+              Stratovell helps an advisor review a client&apos;s objectives and holdings, consider an allocation Claude proposes, and issue a proposal only after the advisor has approved it.
+            </p>
+            <LandingActions />
+          </div>
+          <figure className="rounded-lg bg-white text-ink-900 p-5 shadow-card space-y-4" aria-labelledby="example-caption">
+            <figcaption id="example-caption" className="text-2xs uppercase tracking-widest text-ink-500 font-semibold">
+              Illustrative example · fictional figures · not advice
+            </figcaption>
+            <div>
+              <h2 className="text-[13px] font-semibold text-ink-700 mb-1.5">Proposed mix for {EXAMPLE.household}</h2>
+              <table className="w-full text-[14px] tabular" data-testid="landing-example-mix">
+                <thead>
+                  <tr className="text-left text-ink-500 text-[12px]">
+                    <th className="font-medium py-1">Asset class</th>
+                    <th className="font-medium py-1">Today</th>
+                    <th className="font-medium py-1">Proposed</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {EXAMPLE.mix.map(([c, now, next]) => (
+                    <tr key={c} className="border-t border-ink-100">
+                      <td className="py-1.5">{c}</td>
+                      <td className="py-1.5">{now}</td>
+                      <td className="py-1.5 font-semibold">{next}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-          </CardHeader>
-          <CardBody>
-            <AllocationBars rows={allByClass} currency={reportingCurrency} />
-          </CardBody>
-        </Card>
+            <p className="text-[13px] text-ink-600">
+              Why: the withdrawal is due within a year, so its amount moves to cash now; a moderate willingness to accept losses fits less equity. The advisor reviews this, chooses the trades and approves them before any proposal is issued.
+            </p>
+          </figure>
+        </section>
+      </header>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Currency Exposure</CardTitle>
-              <ValuedOnlyTag summary={nw} />
-            </div>
-          </CardHeader>
-          <CardBody>
-            <AllocationDonut data={allByCurrency} currency={reportingCurrency} />
-            <div className="mt-2 grid grid-cols-2 gap-y-1 text-[12px]">
-              {allByCurrency.map((c) => (
-                <React.Fragment key={c.label}>
-                  <div className="text-ink-700">{c.label}</div>
-                  <div className="text-right text-ink-500 tabular">{formatPercent(c.pct, 1)}</div>
-                </React.Fragment>
-              ))}
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Country Exposure</CardTitle>
-              <ValuedOnlyTag summary={nw} />
-            </div>
-          </CardHeader>
-          <CardBody>
-            <AllocationBars rows={allByCountry} currency={reportingCurrency} />
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Valuation Sources</CardTitle>
-          </CardHeader>
-          <CardBody>
-            {BASIS_SHOWN.filter((b) => ALWAYS_SHOWN.has(b) || basisCounts[b] > 0).map((b) => (
-              <SourceLine key={b} label={BASIS_LABEL[b]} value={basisCounts[b]} count={holdings.length} tone={b === "mock" && basisCounts[b] ? "warning" : "default"} />
-            ))}
-            <SourceLine label="Labelled out of date" value={stale} count={holdings.length} tone={stale ? "warning" : "default"} />
-            <SourceLine label="Unverified by advisor" value={unverifiedCount} count={holdings.length} tone={unverifiedCount ? "warning" : "default"} />
-            {valueDates && <p className="text-2xs text-ink-500 mt-2 leading-relaxed">{valueDates}</p>}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Proposal Readiness</CardTitle>
-              <Badge tone={readyCount === readiness.length ? "positive" : "warning"}>
-                {readyCount}/{readiness.length}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardBody>
-            {/* Outstanding items first, so what blocks the PDF is visible without scrolling. */}
-            <ReadinessChecklist
-              compact
-              checks={[...readiness.filter((r) => !r.passed), ...readiness.filter((r) => r.passed)].slice(0, 6)}
-            />
-            <div className="mt-3 flex gap-2">
-              <Link href="/proposal-builder">
-                <Button size="sm" variant="secondary" iconLeft={<FileSignature className="h-3.5 w-3.5" />}>Open builder</Button>
-              </Link>
-              <Link href="/pdf-preview">
-                <Button size="sm" iconLeft={<ShieldCheck className="h-3.5 w-3.5" />}>Preview PDF</Button>
-              </Link>
-            </div>
-          </CardBody>
-        </Card>
-      </div>
-
-      <SectionDivider>Advisor Review Queue</SectionDivider>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle>Portfolio checks</CardTitle>
-              <Link href="/copilot?view=checks" className="text-[12px] font-medium text-navy-700 hover:underline">
-                Open
-              </Link>
-            </div>
-          </CardHeader>
-          <CardBody>
-            {insights.slice(0, 5).map((i) => (
-              <div key={i.id} className="border-b border-ink-100 last:border-b-0 py-2 first:pt-0 last:pb-0">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="text-[13px] font-medium text-ink-900 truncate">{i.title}</div>
-                  <Badge tone={i.severity === "critical" ? "negative" : i.severity === "warning" ? "warning" : "neutral"}>
-                    {i.severity}
-                  </Badge>
+      <main>
+        <section id="how-it-works" className="mx-auto max-w-6xl px-4 sm:px-6 py-14 space-y-8">
+          <div className="max-w-2xl space-y-2">
+            <h2 className="font-serif text-3xl">How a proposal comes together</h2>
+            <p className="text-ink-600">The same four steps the sample walks through, with a fictional client.</p>
+          </div>
+          <ol className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+            {STEPS.map((s, i) => (
+              <li key={s.title} className={`${card} p-5 space-y-2`}>
+                <div className="flex items-center gap-2 text-navy-700">
+                  <s.icon className="h-5 w-5" aria-hidden />
+                  <span className="text-2xs uppercase tracking-widest font-semibold">Step {i + 1}</span>
                 </div>
-                <div className="text-2xs text-ink-500 mt-0.5">{i.category}</div>
-              </div>
+                <h3 className="font-semibold text-[15px]">{s.title}</h3>
+                <p className="text-[14px] text-ink-600 leading-relaxed">{s.body}</p>
+              </li>
             ))}
-            {insights.length === 0 && <div className="text-sm text-ink-500">No checks flag anything with the current data.</div>}
-          </CardBody>
-        </Card>
+          </ol>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className={`${card} p-5`}>
+              <h3 className="font-semibold text-[15px] mb-2">The fictional client&apos;s goals</h3>
+              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[14px]">
+                {EXAMPLE.goals.map(([k, v]) => (
+                  <React.Fragment key={k}>
+                    <dt className="text-ink-500">{k}</dt>
+                    <dd>{v}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </div>
+            <div className={`${card} p-5`}>
+              <h3 className="font-semibold text-[15px] mb-2">Their holdings</h3>
+              <table className="w-full text-[14px] tabular">
+                <tbody>
+                  {EXAMPLE.holdings.map(([n, v, p]) => (
+                    <tr key={n} className="border-t border-ink-100 first:border-0">
+                      <td className="py-1.5">{n}</td>
+                      <td className="py-1.5 text-right">{v}</td>
+                      <td className="py-1.5 text-right text-ink-500">{p}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Pending Recommendations</CardTitle>
-          </CardHeader>
-          <CardBody>
-            {recommendations.slice(0, 5).map((r) => (
-              <div key={r.id} className="border-b border-ink-100 last:border-b-0 py-2 first:pt-0 last:pb-0">
-                <div className="text-[13px] font-medium text-ink-900 truncate">{r.title}</div>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <Badge
-                    tone={
-                      r.status === "approved"
-                        ? "positive"
-                        : r.status === "needs_review"
-                        ? "warning"
-                        : "neutral"
-                    }
-                  >
-                    {r.status.replace("_", " ")}
-                  </Badge>
-                  <span className="text-2xs text-ink-500">{r.priority} priority</span>
+        <section id="claude" className="bg-paper border-y border-ink-100">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 space-y-8">
+            <div className="max-w-2xl space-y-2">
+              <h2 className="font-serif text-3xl">Two ways to work with Claude</h2>
+              <p className="text-ink-600">Either way, Claude&apos;s proposal is a draft. It reaches a client only after you review and approve it in Stratovell.</p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <article className={`${card} p-6 space-y-3`} data-testid="claude-in-site">
+                <div className="flex items-center gap-2 text-navy-700">
+                  <KeyRound className="h-5 w-5" aria-hidden />
+                  <h3 className="font-semibold text-[16px] text-ink-900">In Stratovell, with your Claude Console API key</h3>
                 </div>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle>Source Documents</CardTitle>
-          </CardHeader>
-          <CardBody>
-            {sourceDocuments.length === 0 && (
-              <div className="text-sm text-ink-500">
-                No source documents uploaded yet. Visit the Import Center to add CSV, Excel, PDF, or screenshot data.
-              </div>
-            )}
-            {sourceDocuments.slice(0, 5).map((d) => (
-              <div key={d.id} className="border-b border-ink-100 last:border-b-0 py-2 first:pt-0 last:pb-0">
-                <div className="text-[13px] font-medium text-ink-900 truncate">{d.fileName}</div>
-                <div className="flex items-center gap-2 mt-0.5">
-                  <Badge tone="neutral">{d.sourceType}</Badge>
-                  <Badge tone={d.extractionStatus === "verified" ? "positive" : "navy"}>
-                    {d.extractionStatus.replace("_", " ")}
-                  </Badge>
+                <p className="text-[14px] text-ink-600 leading-relaxed">
+                  Available now. Sign in with GitHub, connect your own Anthropic API key from the Claude Console, and start a session with your own spending limit. The analysis runs inside Stratovell and is billed to your Console account.
+                </p>
+                <Link href="/copilot" className="inline-flex items-center gap-1.5 text-[14px] font-medium text-navy-700 hover:text-navy-900">
+                  Open Stratovell AI <ArrowRight className="h-4 w-4" aria-hidden />
+                </Link>
+              </article>
+              <article className={`${card} p-6 space-y-3`} data-testid="claude-connector">
+                <div className="flex items-center gap-2 text-navy-700">
+                  <MessageSquare className="h-5 w-5" aria-hidden />
+                  <h3 className="font-semibold text-[16px] text-ink-900">Use in Claude, with your Claude plan</h3>
+                  <span className="ml-auto rounded-full bg-gold-50 px-2.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-gold-700 ring-1 ring-inset ring-gold-200" data-testid="connector-status">
+                    Not available yet
+                  </span>
                 </div>
-              </div>
-            ))}
-          </CardBody>
-        </Card>
-      </div>
-    </>
-  );
-}
+                <p className="text-[14px] text-ink-600 leading-relaxed">
+                  For advisors who already use Claude: add Stratovell as a connector in Claude and work in your Claude conversation, with no GitHub account or API key. You choose the engagement, see exactly what will be shared and approve it first. Claude&apos;s draft comes back to Stratovell for your review, approval and the final PDF.
+                </p>
+                <ul className="text-[13px] text-ink-600 space-y-1 list-disc pl-5">
+                  <li>Shared only with your approval: the reviewed objectives and the holdings in scope, by asset class and amount.</li>
+                  <li>Never shared: your private discovery notes, original statements, or names and account numbers.</li>
+                  <li>The conversation takes place in Claude, under your Claude account.</li>
+                </ul>
+                <button type="button" disabled className="inline-flex items-center gap-2 rounded-md bg-slatey-100 px-4 h-9 text-[14px] text-ink-500 cursor-not-allowed" data-testid="use-in-claude">
+                  Use in Claude (coming soon)
+                </button>
+              </article>
+            </div>
+          </div>
+        </section>
 
-// Every basis in use; statement, manual and mock always, so a zero is visible too.
-const BASIS_SHOWN: ValueBasis[] = ["statement", "advisor_entered", "manual", "override", "approved", "legacy_market_data", "mock"];
-const ALWAYS_SHOWN = new Set<ValueBasis>(["statement", "manual", "mock"]);
+        <section className="mx-auto max-w-6xl px-4 sm:px-6 py-14 grid gap-4 md:grid-cols-3">
+          {[
+            { icon: ShieldCheck, title: "You approve, not the software", body: "Drafts stay drafts until you add and approve them. Approved versions are frozen and fingerprinted." },
+            { icon: Layers, title: "Checked by Stratovell's engines", body: "Trades are funded from holdings already owned. A sale larger than a position is refused, in the app and at issuance." },
+            { icon: Globe, title: "Multi-currency by design", body: "Values keep their own currency, source and date; exchange rates are explicit and dated." },
+          ].map((f) => (
+            <div key={f.title} className="space-y-2">
+              <f.icon className="h-5 w-5 text-navy-700" aria-hidden />
+              <h3 className="font-semibold text-[15px]">{f.title}</h3>
+              <p className="text-[14px] text-ink-600 leading-relaxed">{f.body}</p>
+            </div>
+          ))}
+        </section>
+      </main>
 
-function SourceLine({
-  label,
-  value,
-  count,
-  tone = "default",
-}: {
-  label: string;
-  value: number;
-  count: number;
-  tone?: "default" | "warning";
-}) {
-  const pct = count > 0 ? (value / count) * 100 : 0;
-  return (
-    <div className="flex items-center justify-between py-1.5 border-b border-ink-100 last:border-b-0">
-      <div className="flex items-center gap-2">
-        <span
-          className={`inline-block h-2 w-2 rounded-full ${tone === "warning" ? "bg-warning-500" : "bg-navy-500"}`}
-        />
-        <span className="text-[13px] text-ink-700">{label}</span>
-      </div>
-      <div className="text-[13px] tabular text-ink-700">
-        <span className="font-medium">{value}</span>
-        <span className="text-ink-400"> / {count}</span>
-        <span className="text-ink-400 text-2xs ml-2">{pct.toFixed(0)}%</span>
-      </div>
+      <footer className="border-t border-ink-100 bg-paper">
+        <p className="mx-auto max-w-6xl px-4 sm:px-6 py-6 text-2xs leading-relaxed text-ink-500">{DEMO_DISCLAIMER}</p>
+      </footer>
     </div>
   );
 }
