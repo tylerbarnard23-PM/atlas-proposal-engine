@@ -62,4 +62,57 @@ export const MIGRATIONS: Migration[] = [
       "create index stratovell_live_session_archive_user on stratovell_live_session_archive (user_id)",
     ],
   },
+  {
+    // #123: "Use in Claude", the remote MCP connector. One exception to "no workspace in the database": a grant holds
+    // the minimum analysis inputs the advisor previewed and explicitly approved for Claude (src/copilot/connectorInputs.ts),
+    // and the draft Claude returns, both sealed with AES-256-GCM under STRATOVELL_CREDENTIAL_KEYS and bound to the
+    // grant. A grant expires after 24 hours and is deleted, with its tokens and draft, on expiry or revocation.
+    // Codes and tokens are stored as SHA-256 hashes only. Nothing here identifies the advisor beyond the hash of a
+    // random key their browser holds.
+    id: "0002_connector",
+    statements: [
+      // OAuth clients registered dynamically (RFC 7591): only their redirect URIs and display name.
+      `create table stratovell_connector_clients (
+        client_id text primary key,
+        client_name text not null,
+        redirect_uris jsonb not null,
+        created_at timestamptz not null
+      )`,
+      // A share: the advisor's browser (owner key hash), the engagement it is about, and the sealed inputs and draft.
+      `create table stratovell_connector_grants (
+        id text primary key,
+        owner_hash text not null,
+        client_id text not null references stratovell_connector_clients (client_id) on delete cascade,
+        redirect_uri text not null,
+        engagement jsonb not null,
+        inputs jsonb not null,
+        calls jsonb not null default '[]'::jsonb,
+        draft jsonb,
+        created_at timestamptz not null,
+        expires_at timestamptz not null
+      )`,
+      "create index stratovell_connector_grants_owner on stratovell_connector_grants (owner_hash)",
+      // A single-use authorization code (5 minutes), bound to its client, redirect URI, PKCE challenge and grant.
+      `create table stratovell_connector_codes (
+        code_hash text primary key,
+        grant_id text not null references stratovell_connector_grants (id) on delete cascade,
+        client_id text not null,
+        redirect_uri text not null,
+        code_challenge text not null,
+        expires_at timestamptz not null
+      )`,
+      // Access tokens (1 hour) and rotating refresh tokens (until the grant expires), bound to one grant.
+      `create table stratovell_connector_tokens (
+        token_hash text primary key,
+        grant_id text not null references stratovell_connector_grants (id) on delete cascade,
+        kind text not null check (kind in ('access', 'refresh')),
+        expires_at timestamptz not null
+      )`,
+      "create index stratovell_connector_tokens_grant on stratovell_connector_tokens (grant_id)",
+    ],
+  },
 ];
+
+/** The migrations each feature needs: the API-key path doesn't wait for the connector's, nor the reverse. */
+export const HOSTED_MIGRATIONS = ["0001_hosted_claude"] as const;
+export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector"] as const;

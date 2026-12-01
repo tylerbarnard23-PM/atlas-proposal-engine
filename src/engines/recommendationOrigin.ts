@@ -51,6 +51,14 @@ export const ALLOCATION_TASK_PREFIX = "allocation-task-";
  */
 export const draftedInAllocationTask = (r: Pick<Recommendation, "origin">) => !!r.origin?.promptVersion?.includes(`+${ALLOCATION_TASK_PREFIX}`);
 
+/**
+ * #123: Use in Claude. Drafts Claude prepares in the advisor's own Claude conversation carry this in their prompt
+ * version. Claude doesn't tell Stratovell which model answered, so their origin names USE_IN_CLAUDE_MODEL instead.
+ */
+export const USE_IN_CLAUDE_MARK = "+connector-";
+export const USE_IN_CLAUDE_MODEL = "model not reported by Claude";
+export const viaUseInClaude = (o: Pick<RecommendationOrigin, "kind" | "promptVersion">) => o.kind === "claude" && !!o.promptVersion?.includes(USE_IN_CLAUDE_MARK);
+
 /** The origin of an AI run's drafts, from the provider that actually answered. */
 export function runOrigin(run: { provider: "anthropic" | "test" | "scripted"; models?: string[]; promptVersion?: string }): RecommendationOrigin {
   if (run.provider === "anthropic") return { kind: "claude", models: [...(run.models ?? [])], promptVersion: run.promptVersion };
@@ -113,7 +121,9 @@ export function originLabel(r: Pick<Recommendation, "id" | "origin" | "sourceIns
     case "claude":
       return {
         label: `Claude draft${edited}`,
-        detail: `Prepared by Claude${o.models?.length ? ` (${o.models.join(", ")})` : ""} in Stratovell AI from this client's brief and portfolio data. It needs your review and approval like any other recommendation.`,
+        detail: viaUseInClaude(o)
+          ? "Prepared by Claude in your own Claude conversation, through Use in Claude, from the inputs you shared (which model answered isn't reported to Stratovell). It needs your review and approval like any other recommendation."
+          : `Prepared by Claude${o.models?.length ? ` (${o.models.join(", ")})` : ""} in Stratovell AI from this client's brief and portfolio data. It needs your review and approval like any other recommendation.`,
         tone: "navy",
       };
     case "advisor":

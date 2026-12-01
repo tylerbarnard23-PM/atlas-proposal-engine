@@ -29,6 +29,7 @@ import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { SAMPLE_CLIENT_ID } from "@/engines/sampleSession";
+import { listShares, shareDraft } from "@/components/connector/useConnector";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -300,6 +301,36 @@ export function CopilotWorkspace({
   // #123: the hosted page leads with one card and one primary action (ProposalStart); the panel keeps its compact layout.
   const hostedPage = mode?.mode === "hosted" && !panel;
   const reviewReady = !!(result?.allocation && result.allocation.addable && !stale);
+  // #123: a draft Claude returned through Use in Claude for this engagement comes back here, into the same preview.
+  // Only this browser's shares (its owner key) are read; nothing replaces an answer already on the page.
+  const clientId = state.client.id;
+  // A draft the advisor discarded here isn't shown again in this view (the share itself stays until stopped or expired).
+  const discardedShares = React.useRef(new Set<string>());
+  const [fromShare, setFromShare] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    if (!hostedPage || result || loading) return;
+    let live = true;
+    const look = () => {
+      listShares()
+        .then(async (shares) => {
+          const share = shares.find((x) => x.hasDraft && x.engagement.clientId === clientId && !discardedShares.current.has(x.id));
+          const r = share ? await shareDraft(share.id) : null;
+          if (live && share && r?.allocation) {
+            setFromShare(share.id);
+            setResult((cur) => cur ?? r);
+            setSelected(new Set(r.drafts.map((d) => d.id)));
+            setAsked(ALLOCATION_QUESTION);
+          }
+        })
+        .catch(() => {});
+    };
+    look();
+    window.addEventListener("focus", look);
+    return () => {
+      live = false;
+      window.removeEventListener("focus", look);
+    };
+  }, [hostedPage, result, loading, clientId]);
   function review() {
     if ([...addedHere].some((id) => state.recommendations.some((r) => r.id === id))) window.location.assign("/recommendations");
     else document.getElementById("allocation-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -464,6 +495,7 @@ export function CopilotWorkspace({
               addedHere={addedHere}
               onAdd={(ids) => addSelected(new Set(ids))}
               onDiscard={() => {
+                if (fromShare) discardedShares.current.add(fromShare);
                 setResult(null);
                 setNote({ tone: "info", text: "Discarded — nothing added." });
               }}
@@ -493,6 +525,7 @@ export function CopilotWorkspace({
               }
               onAdd={() => addSelected()}
               onDiscard={() => {
+                if (fromShare) discardedShares.current.add(fromShare);
                 setResult(null);
                 setNote({ tone: "info", text: "Discarded — nothing added." });
               }}

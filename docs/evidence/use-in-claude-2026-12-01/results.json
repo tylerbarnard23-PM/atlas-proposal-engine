@@ -1,0 +1,222 @@
+[
+ {
+  "name": "Use in Claude is available on this server, with its MCP address",
+  "pass": true,
+  "detail": "{\"available\":true,\"mcpUrl\":\"http://connector.localhost:3976/api/mcp\",\"grantHours\":24}"
+ },
+ {
+  "name": "OAuth metadata: PKCE S256 only, public clients, dynamic registration",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Protected-resource metadata names the MCP endpoint and this authorization server",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "The MCP endpoint without a token: 401 with WWW-Authenticate naming the resource metadata",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Registration refuses a return address that is neither Claude's nor a local loopback",
+  "pass": true,
+  "detail": "{\"error\":\"invalid_redirect_uri\",\"error_description\":\"Redirect URIs must be Claude's connector callbacks or, on this local check, a loopback address.\"}"
+ },
+ {
+  "name": "Landing: the Use in Claude card says Available and links to the set-up page",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Use in Claude page: the MCP address to paste, and what is and isn't shared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Use in Claude page, fresh browser: nothing is shared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "/copilot, fresh: Continue in Claude is the primary action, in the first screen",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "/copilot, fresh: the note says no GitHub account and no API key",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "/copilot, fresh: Connect with an API key is still offered",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "/copilot, fresh, phone: Continue in Claude in the first screen",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Consent, Claude's request: names Claude and claude.ai",
+  "pass": true,
+  "detail": "Claude (claude.ai) asks to work on one engagement from this browser, in your Claude conversation."
+ },
+ {
+  "name": "Consent: warns to continue only after choosing Connect in your own Claude account",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Consent: shows the engagement held in this browser, and offers the fictional sample instead",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Consent: lists what is never shared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Consent, exact data: no private note, client name, account name or advisor details; accounts as Account N",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "name": "Opening the consent page creates no owner key in the browser",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Don't share: back to Claude's callback with access_denied and the state, no code",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Share: back to the client with a code and the state",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "The code is exchanged with the PKCE verifier for a Bearer token pair",
+  "pass": true,
+  "detail": "{\"status\":200,\"expires_in\":3600}"
+ },
+ {
+  "name": "MCP initialize: Stratovell, with the allocation task's instructions",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "MCP tools/list: the web path's allocation tools",
+  "pass": true,
+  "detail": "[\"get_portfolio_overview\",\"list_insights\",\"get_holding\",\"simulate_recommendation\",\"check_proposal_readiness\",\"get_scope_overview\",\"simulate_scope_change\",\"propose_allocation\"]"
+ },
+ {
+  "name": "A decision before reading the brief and scope is refused",
+  "pass": true,
+  "detail": "Invalid input: headline Too small: expected string to have >=3 characters; rationale Too small: expected string to have >=10 characters"
+ },
+ {
+  "name": "propose_allocation: accepted, and the result points the advisor back to Stratovell for review",
+  "pass": true,
+  "detail": "Saved for the advisor's review in Stratovell (http://connector.localhost:3976/copilot, in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal."
+ },
+ {
+  "name": "Nothing the client received names the client, the accounts or the advisor, or carries the private note",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "name": "Only one decision per share",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Use in Claude lists the share as a test client's, with its draft returned",
+  "pass": true,
+  "detail": "Fictional MCP test client (test client) · this engagement · “Working draft” · until 12/2/2026, 8:00:36 PM · Draft returned · Review proposal · Stop sharing"
+ },
+ {
+  "name": "Stratovell AI: Review proposal is the primary action once the draft is back",
+  "pass": true,
+  "detail": "Review proposal"
+ },
+ {
+  "name": "The returned draft is labelled a test example, never Claude's",
+  "pass": true,
+  "detail": "Test provider example: a deterministic stand-in for a model. No model wrote this."
+ },
+ {
+  "name": "The Review step's note doesn't claim the draft is Claude's",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "The decision shows the proposed groups for review",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Nothing was added to the engagement before the advisor chose to",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Add: the drafts join the working draft unapproved and out of the PDF, labelled as the test provider's",
+  "pass": true,
+  "detail": "[[\"rebalance\",null,\"example\"],[\"reduce\",25000,\"example\"],[\"reduce\",25000,\"example\"],[\"increase\",25000,\"example\"]]"
+ },
+ {
+  "name": "Observed holdings are unchanged",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Recommendations shows them as test examples awaiting approval",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Another browser lists nothing",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Another browser can't read the draft (404) or stop the share",
+  "pass": true,
+  "detail": "{\"draft\":{\"status\":404,\"body\":{\"error\":\"No such share in this browser.\"}},\"revoke\":{\"status\":200,\"body\":{\"stopped\":false}}}"
+ },
+ {
+  "name": "The owner endpoint refuses another site (403)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "An oversale is not feasible: the engines refuse to sell more than the position holds",
+  "pass": true,
+  "detail": "Linked replacement not applied: the sale of USD 400,000 of Fictional Equity Fund is more than its USD 300,000 value in the draft."
+ },
+ {
+  "name": "Stop sharing removes the shares from this browser",
+  "pass": true,
+  "detail": "2 stopped"
+ },
+ {
+  "name": "After Stop sharing, both tokens are refused (401)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "After Stop sharing, the refresh token is refused",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Consent, phone: Share and Don't share both available",
+  "pass": true,
+  "detail": ""
+ }
+]

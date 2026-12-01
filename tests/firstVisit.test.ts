@@ -130,10 +130,19 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     expect(proposalStep(info({ user: null })).note).toBe(CONNECT_NOTE);
     expect(CONNECT_NOTE).toMatch(/sign in with GitHub.*Anthropic API key.*billed to your Anthropic account.*spending limit/);
     expect(proposalStep(info({ session: session({ status: "stopped" }) })).note).toMatch(/^Your last session was stopped\./);
-    // A draft back takes precedence once signed in, even when the session has ended; never before sign-in.
+    // A draft back takes precedence, even when the session has ended. #123 part 2: a draft returned through Use in
+    // Claude needs no sign-in here, so it takes precedence for a signed-out visitor too.
     expect(proposalStep(info(), { review: true })).toMatchObject({ key: "review", label: "Review proposal" });
     expect(proposalStep(info({ session: session({ status: "expired" }) }), { review: true }).key).toBe("review");
-    expect(proposalStep(info({ user: null }), { review: true }).key).toBe("connect");
+    expect(proposalStep(info({ user: null }), { review: true }).key).toBe("review");
+    // With Use in Claude available: Continue in Claude leads for anyone not on the API-key path; that path is kept.
+    const { CLAUDE_NOTE } = await import("@/components/copilot/proposalStep");
+    expect(proposalStep(info({ user: null, connection: null, session: null }), { connector: true })).toMatchObject({ key: "claude", label: "Continue in Claude", note: CLAUDE_NOTE });
+    expect(proposalStep(null, { connector: true }).key).toBe("claude");
+    expect(proposalStep(info({ available: false, message: "x", user: null }), { connector: true }).key).toBe("claude");
+    expect(CLAUDE_NOTE).toMatch(/no GitHub account and no API key/);
+    expect(proposalStep(info({ session: null }), { connector: true }).key).toBe("limit");
+    expect(proposalStep(info(), { connector: true }).key).toBe("prepare");
   });
 
   it("a question survives sign-in in this tab only, and is taken back once", async () => {

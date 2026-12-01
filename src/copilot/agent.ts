@@ -18,8 +18,8 @@ export const TOOLS_VERSION = "claude-led-2026-11-28-allocation";
 export type CopilotTask = "allocation_proposal";
 /** Marks the allocation task in the user turn; the test provider keys its scripted plan off it. */
 export const ALLOCATION_TASK_MARKER = "[Task: Prepare allocation proposal]";
-const ALLOCATION_TASK = `${ALLOCATION_TASK_MARKER}
-Prepare one allocation decision for the active alternative's investment scope and return it with propose_allocation, exactly once.
+/** #123: the allocation task's instructions without the marker, for the Use in Claude connector's instructions. */
+export const ALLOCATION_TASK_TEXT = `Prepare one allocation decision for the active alternative's investment scope and return it with propose_allocation, exactly once.
 1. Read get_portfolio_overview (the client brief) and get_scope_overview (the scope's recorded mix and positions).
 2. Decide from the reviewed brief, not from portfolio checks alone:
    - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and up to four funded implementation groups that use holdings already owned in scope;
@@ -28,6 +28,8 @@ Prepare one allocation decision for the active alternative's investment scope an
    client_basis lists each reviewed client answer the decision rests on: question (its id) and supports (how it supports the decision); Stratovell quotes the answer itself. Cite only answers the brief shows as reviewed; anything changed or not reviewed stays unknown.
 3. Your weights are your judgment, separate from the advisor's own targets; the engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result.
 Then answer the advisor briefly: the decision, the figures the tool returned, any infeasible group or gap, and what the advisor should review next.`;
+const ALLOCATION_TASK = `${ALLOCATION_TASK_MARKER}
+${ALLOCATION_TASK_TEXT}`;
 
 /**
  * Who produced an answer: the scripted demo planner (no model), the

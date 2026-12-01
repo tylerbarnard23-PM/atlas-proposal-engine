@@ -56,6 +56,16 @@ None of this has been done, and each step is the owner's decision.
 
    A real Claude run spends the signed-in user's own money and needs that user's explicit choice. The owner's USD 5 live-take allowance is a separate approval and remains unapproved.
 
+## Use in Claude (#123): the advisor's own Claude chat, no API key
+A remote MCP connector (`/api/mcp`, OAuth 2.1 with PKCE). An advisor adds it in Claude under Settings → Connectors → Add custom connector. Their browser shares one engagement's minimum inputs on Stratovell's consent page, and Claude's draft returns to Stratovell AI for review. Stratovell calls no model and holds no key for this. Design and data rules: the [#123 impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616); evidence: [use-in-claude-2026-12-01](../evidence/use-in-claude-2026-12-01/README.md).
+
+Owner setup, after the database, schema and encryption key above (none of it done; each step is the owner's decision):
+1. Run `npm run hosted:migrate` again, which adds `0002_connector`. Until then the connector reports itself unavailable, and the API-key path keeps working.
+2. Set `STRATOVELL_CONNECTOR=1` and redeploy. GitHub sign-in isn't needed for the connector.
+3. In a Claude account, add the custom connector with `<origin>/api/mcp`. Then connect, share the fictional sample, and ask for an allocation proposal. That is the real-Claude check this repository's evidence couldn't make.
+
+Limits: shares last 24 hours, with 30 tool calls each. Shares are tied to the browser that made them, so clearing site data loses access to them; they still expire. Only Claude's two callbacks can register on a public site. Claude doesn't report which model answered, so drafts record "model not reported by Claude".
+
 ## Local check (no services, no provider)
 - Build with `npm run build`.
 - Create a PGlite folder and apply the schema. The evidence scripts include a `prepare-db.mjs`.

@@ -1,0 +1,468 @@
+import { createHash } from "node:crypto";
+import { z } from "zod";
+import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
+import { connectorInputs } from "@/copilot/connectorInputs";
+import { CopilotRequestSchema } from "@/copilot/snapshot";
+import type { AgentContext } from "@/copilot/context";
+import { COPILOT_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
+import type { Env } from "@/server/hosted/config";
+import { keyRingFrom, open as openSealed, randomToken, seal, sha256, type KeyRing, type Sealed } from "@/server/hosted/crypto";
+import { schemaReady, sqlFor, type Sql, type SqlTx } from "@/server/hosted/db";
+import { CONNECTOR_MIGRATIONS } from "@/server/hosted/migrations";
+import { connectorReadiness, isClaudeCallback, redirectAllowed, type ConnectorConfig } from "./config";
+import { CONNECTOR_TOOLS, callTool, connectorResult, replay, type Inputs, type RecordedCall } from "./session";
+
+// #123: "Use in Claude", a remote MCP connector for Claude on the web, authorized with OAuth 2.1 (PKCE S256, dynamic
+// client registration, RFC 8414/9728 metadata). The advisor's browser holds the engagement; the consent page
+// (/oauth/authorize) is where they choose it, preview the minimum inputs and explicitly share them, and only that
+// click uploads anything. A share (grant) is bound to the advisor's browser (the hash of a random owner key) and the
+// engagement, expires after 24 hours, and is deleted with its tokens and draft on expiry or revocation. Claude's tool
+// calls run the web path's allocation tools (session.ts); a validated decision waits, sealed, for the advisor's review
+// in Stratovell. Stratovell itself calls no model and holds no API key here.
+
+export interface ConnectorDeps {
+  env: Env;
+  now: () => Date;
+  openSql: (databaseUrl: string) => Promise<Sql>;
+}
+export const defaultConnectorDeps = (): ConnectorDeps => ({ env: process.env, now: () => new Date(), openSql: sqlFor });
+
+export const GRANT_HOURS = 24;
+export const ACCESS_SECONDS = 3600;
+export const CODE_SECONDS = 300;
+export const SCOPE = "stratovell.allocation";
+const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
+const UNAVAILABLE = "Use in Claude isn't available on this site right now.";
+
+const NO_STORE = { "cache-control": "no-store" };
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-session-id", "access-control-allow-methods": "GET, POST, OPTIONS" };
+const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
+const oauthError = (error: string, description: string, status = 400) => json({ error, error_description: description }, status, CORS);
+
+type Ctx = { ok: true; cfg: ConnectorConfig; sql: Sql; ring: KeyRing };
+type Refusal = { ok: false; status: number; error: string };
+
+const reported = new Set<string>();
+async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
+  const ready = connectorReadiness(deps.env);
+  if (!ready.ok) {
+    const key = ready.reasons.join("|");
+    if (!reported.has(key) && deps.env.STRATOVELL_CONNECTOR === "1") {
+      reported.add(key);
+      console.warn(`[stratovell connector] unavailable: ${ready.reasons.join(" ")}`);
+    }
+    return { ok: false, status: 503, error: UNAVAILABLE };
+  }
+  try {
+    const sql = await deps.openSql(ready.config.databaseUrl);
+    if (!(await schemaReady(sql, CONNECTOR_MIGRATIONS))) return { ok: false, status: 503, error: UNAVAILABLE };
+    const ring = keyRingFrom(deps.env.STRATOVELL_CREDENTIAL_KEYS);
+    // Expired shares go, with their codes, tokens and drafts (cascade); so do expired codes and tokens.
+    const now = deps.now().toISOString();
+    await sql.query("delete from stratovell_connector_grants where expires_at <= $1", [now]);
+    await sql.query("delete from stratovell_connector_codes where expires_at <= $1", [now]);
+    await sql.query("delete from stratovell_connector_tokens where expires_at <= $1", [now]);
+    return { ok: true, cfg: ready.config, sql, ring };
+  } catch {
+    return { ok: false, status: 503, error: UNAVAILABLE };
+  }
+}
+
+const mcpUrl = (cfg: ConnectorConfig) => `${cfg.origin}/api/mcp`;
+const aad = (grantId: string) => `connector:${grantId}`;
+const sealJson = (ring: KeyRing, value: unknown, grantId: string, part: "inputs" | "calls" | "draft") => seal(ring, JSON.stringify(value), aad(grantId), part);
+function openJson<T>(ring: KeyRing, s: Sealed | null, grantId: string, part: "inputs" | "calls" | "draft"): T | null {
+  if (!s) return null;
+  const text = openSealed(ring, s, aad(grantId), part);
+  return text == null ? null : (JSON.parse(text) as T);
+}
+const sameOrigin = (req: Request, cfg: ConnectorConfig) => req.headers.get("origin") === cfg.origin;
+const OWNER_KEY = /^[A-Za-z0-9_-]{43}$/;
+const s256 = (verifier: string) => createHash("sha256").update(verifier, "ascii").digest("base64url");
+
+// --- Status and metadata -------------------------------------------------------------------------------------------
+
+/** GET /api/connector: whether Use in Claude is available here, and its MCP address. No data, no secret. */
+export async function handleConnectorStatus(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  return json(c.ok ? { available: true, mcpUrl: mcpUrl(c.cfg), grantHours: GRANT_HOURS } : { available: false, mcpUrl: null, message: c.error });
+}
+
+/** GET /.well-known/oauth-authorization-server (RFC 8414). */
+export async function handleAuthServerMetadata(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status, CORS);
+  const o = c.cfg.origin;
+  return json(
+    {
+      issuer: o,
+      authorization_endpoint: `${o}/oauth/authorize`,
+      token_endpoint: `${o}/api/oauth/token`,
+      registration_endpoint: `${o}/api/oauth/register`,
+      revocation_endpoint: `${o}/api/oauth/revoke`,
+      response_types_supported: ["code"],
+      grant_types_supported: ["authorization_code", "refresh_token"],
+      code_challenge_methods_supported: ["S256"],
+      token_endpoint_auth_methods_supported: ["none"],
+      scopes_supported: [SCOPE],
+    },
+    200,
+    CORS
+  );
+}
+
+/** GET /.well-known/oauth-protected-resource (RFC 9728): the MCP endpoint and its authorization server. */
+export async function handleProtectedResourceMetadata(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status, CORS);
+  return json({ resource: mcpUrl(c.cfg), authorization_servers: [c.cfg.origin], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "Stratovell" }, 200, CORS);
+}
+
+// --- Dynamic client registration (RFC 7591) ------------------------------------------------------------------------
+
+export async function handleRegister(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status, CORS);
+  const read = await readBodyLimited(req, 16_000);
+  if (!read.ok) return oauthError("invalid_client_metadata", "Send a small JSON object.");
+  let body: Record<string, unknown>;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return oauthError("invalid_client_metadata", "Send a small JSON object.");
+  }
+  const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris : [];
+  if (uris.length === 0 || uris.length > 5 || !uris.every((u) => redirectAllowed(u, c.cfg)))
+    return oauthError("invalid_redirect_uri", c.cfg.local ? "Redirect URIs must be Claude's connector callbacks or, on this local check, a loopback address." : "Only Claude's connector callbacks can be registered.");
+  const name = typeof body.client_name === "string" && body.client_name.trim() ? body.client_name.trim().slice(0, 100) : "An MCP client";
+  const clientId = `mcp_${randomToken().slice(0, 24)}`;
+  await c.sql.query("insert into stratovell_connector_clients (client_id, client_name, redirect_uris, created_at) values ($1, $2, $3, $4)", [clientId, name, JSON.stringify(uris), deps.now().toISOString()]);
+  return json(
+    { client_id: clientId, client_id_issued_at: Math.floor(deps.now().getTime() / 1000), client_name: name, redirect_uris: uris, token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: SCOPE },
+    201,
+    CORS
+  );
+}
+
+// --- Authorization: the consent page's checks and the advisor's decision -------------------------------------------
+
+const AuthParams = z.object({
+  response_type: z.literal("code").optional(),
+  client_id: z.string().min(1).max(200),
+  redirect_uri: z.string().min(1).max(500),
+  state: z.string().max(1000).optional(),
+  code_challenge: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/),
+  code_challenge_method: z.literal("S256"),
+  resource: z.string().max(500).optional(),
+  scope: z.string().max(200).optional(),
+});
+type AuthParamsT = z.infer<typeof AuthParams>;
+
+async function checkClient(sql: SqlTx, cfg: ConnectorConfig, p: AuthParamsT): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const row = (await sql.query<{ client_name: string; redirect_uris: string[] | string }>("select client_name, redirect_uris from stratovell_connector_clients where client_id = $1", [p.client_id])).rows[0];
+  if (!row) return { ok: false, error: "This connection request names an app Stratovell doesn't know. Start again from Claude." };
+  const uris = typeof row.redirect_uris === "string" ? (JSON.parse(row.redirect_uris) as string[]) : row.redirect_uris;
+  if (!uris.includes(p.redirect_uri) || !redirectAllowed(p.redirect_uri, cfg)) return { ok: false, error: "This connection request's return address isn't registered. Start again from Claude." };
+  if (p.resource && p.resource !== mcpUrl(cfg) && p.resource !== cfg.origin) return { ok: false, error: "This connection request is for another service." };
+  return { ok: true, name: row.client_name };
+}
+
+/** GET /api/oauth/authorize?…: validates a request for the consent page. Reads only: nothing is created or uploaded. */
+export async function handleAuthorizeCheck(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status);
+  const parsed = AuthParams.safeParse(Object.fromEntries(new URL(req.url).searchParams));
+  if (!parsed.success) return json({ error: "This connection request is incomplete or uses an unsupported method (PKCE S256 is required). Start again from Claude." }, 400);
+  const client = await checkClient(c.sql, c.cfg, parsed.data);
+  if (!client.ok) return json({ error: client.error }, 400);
+  const claude = isClaudeCallback(parsed.data.redirect_uri);
+  return json({ client: { name: client.name, claude, returnHost: new URL(parsed.data.redirect_uri).host }, grantHours: GRANT_HOURS });
+}
+
+const Decision = AuthParams.extend({
+  decision: z.enum(["approve", "deny"]),
+  owner_key: z.string().regex(OWNER_KEY).optional(),
+  inputs: CopilotRequestSchema.shape.snapshot.optional(),
+  engagement: CopilotRequestSchema.shape.context.optional(),
+});
+
+/**
+ * POST /api/oauth/authorize (from the consent page only): the advisor's explicit choice. Approve uploads the minimum
+ * inputs they previewed, as a share bound to their browser and the engagement, and returns Claude's redirect with a
+ * single-use code. Deny returns Claude's redirect with access_denied. Nothing is stored for a denial.
+ */
+export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status);
+  if (!sameOrigin(req, c.cfg)) return json({ error: "Approve the connection from this site's own page." }, 403);
+  const read = await readBodyLimited(req, COPILOT_MAX_BODY_BYTES);
+  if (!read.ok) return json({ error: read.tooLarge ? "This engagement is too large to share in one go." : "Send JSON." }, read.tooLarge ? 413 : 400);
+  let body: unknown;
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return json({ error: "Send JSON." }, 400);
+  }
+  const tooLarge = shapeProblem(body, SHAPE_LIMITS);
+  if (tooLarge) return json({ error: tooLarge }, 400);
+  const parsed = Decision.safeParse(body);
+  if (!parsed.success) return json({ error: "This connection request is incomplete. Start again from Claude." }, 400);
+  const p = parsed.data;
+  const client = await checkClient(c.sql, c.cfg, p);
+  if (!client.ok) return json({ error: client.error }, 400);
+  const back = new URL(p.redirect_uri);
+  if (p.state !== undefined) back.searchParams.set("state", p.state);
+  if (p.decision === "deny") {
+    back.searchParams.set("error", "access_denied");
+    return json({ redirect: back.href });
+  }
+  if (!p.owner_key || !p.inputs || !p.engagement) return json({ error: "Choose the engagement and approve what is shared first." }, 400);
+  // The server keeps only the minimum inputs, whatever arrived.
+  const inputs = connectorInputs(p.inputs as never);
+  const engagement = p.engagement as AgentContext;
+  if (inputs.client.id !== engagement.clientId || inputs.workingDraft.id !== engagement.alternativeId) return json({ error: "The engagement and its inputs don't match. Reload the page and try again." }, 400);
+  const now = deps.now();
+  const grantId = `grant_${randomToken().slice(0, 24)}`;
+  const code = randomToken();
+  await c.sql.transaction(async (tx) => {
+    await tx.query(
+      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9)",
+      [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(engagement), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
+    );
+    await tx.query("insert into stratovell_connector_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, expires_at) values ($1, $2, $3, $4, $5, $6)", [sha256(code), grantId, p.client_id, p.redirect_uri, p.code_challenge, new Date(now.getTime() + CODE_SECONDS * 1000).toISOString()]);
+  });
+  back.searchParams.set("code", code);
+  return json({ redirect: back.href, grantId });
+}
+
+// --- Tokens ----------------------------------------------------------------------------------------------------------
+
+async function formOrJson(req: Request): Promise<Record<string, string> | null> {
+  const read = await readBodyLimited(req, 16_000);
+  if (!read.ok) return null;
+  const type = req.headers.get("content-type") ?? "";
+  try {
+    if (type.includes("application/json")) {
+      const o = JSON.parse(read.text) as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]));
+    }
+    return Object.fromEntries(new URLSearchParams(read.text));
+  } catch {
+    return null;
+  }
+}
+
+async function issueTokens(tx: SqlTx, grantId: string, grantExpires: Date, now: Date) {
+  const access = randomToken();
+  const refresh = randomToken();
+  const accessExpires = new Date(Math.min(now.getTime() + ACCESS_SECONDS * 1000, grantExpires.getTime()));
+  await tx.query("insert into stratovell_connector_tokens (token_hash, grant_id, kind, expires_at) values ($1, $2, 'access', $3), ($4, $2, 'refresh', $5)", [sha256(access), grantId, accessExpires.toISOString(), sha256(refresh), grantExpires.toISOString()]);
+  return { access_token: access, token_type: "Bearer", expires_in: Math.max(1, Math.floor((accessExpires.getTime() - now.getTime()) / 1000)), refresh_token: refresh, scope: SCOPE };
+}
+
+/** POST /api/oauth/token: authorization_code (PKCE S256, single-use code) or refresh_token (rotated). */
+export async function handleToken(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: "temporarily_unavailable", error_description: c.error }, c.status, CORS);
+  const p = await formOrJson(req);
+  if (!p) return oauthError("invalid_request", "Send the token request as a form.");
+  const now = deps.now();
+  if (p.grant_type === "authorization_code") {
+    if (!p.code || !p.code_verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(p.code_verifier)) return oauthError("invalid_request", "code and a PKCE code_verifier are required.");
+    return c.sql.transaction(async (tx) => {
+      // Single use: the code is deleted as it is read, whatever happens next.
+      const row = (await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>("delete from stratovell_connector_codes where code_hash = $1 returning grant_id, client_id, redirect_uri, code_challenge, expires_at", [sha256(p.code)])).rows[0];
+      if (!row || new Date(row.expires_at) <= now) return oauthError("invalid_grant", "The authorization code is invalid, used or expired.");
+      if ((p.client_id && p.client_id !== row.client_id) || (p.redirect_uri && p.redirect_uri !== row.redirect_uri)) return oauthError("invalid_grant", "The authorization code was issued to another client or return address.");
+      if (s256(p.code_verifier) !== row.code_challenge) return oauthError("invalid_grant", "The PKCE code verifier doesn't match.");
+      const grant = (await tx.query<{ expires_at: string | Date }>("select expires_at from stratovell_connector_grants where id = $1", [row.grant_id])).rows[0];
+      if (!grant) return oauthError("invalid_grant", "This share was stopped or has expired.");
+      return json(await issueTokens(tx, row.grant_id, new Date(grant.expires_at), now), 200, CORS);
+    });
+  }
+  if (p.grant_type === "refresh_token") {
+    if (!p.refresh_token) return oauthError("invalid_request", "refresh_token is required.");
+    return c.sql.transaction(async (tx) => {
+      const row = (await tx.query<{ grant_id: string }>("delete from stratovell_connector_tokens where token_hash = $1 and kind = 'refresh' and expires_at > $2 returning grant_id", [sha256(p.refresh_token), now.toISOString()])).rows[0];
+      if (!row) return oauthError("invalid_grant", "The refresh token is invalid, used or expired.");
+      const grant = (await tx.query<{ client_id: string; expires_at: string | Date }>("select client_id, expires_at from stratovell_connector_grants where id = $1", [row.grant_id])).rows[0];
+      if (!grant || (p.client_id && p.client_id !== grant.client_id)) return oauthError("invalid_grant", "This share was stopped, has expired, or belongs to another client.");
+      return json(await issueTokens(tx, row.grant_id, new Date(grant.expires_at), now), 200, CORS);
+    });
+  }
+  return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
+}
+
+/** POST /api/oauth/revoke (RFC 7009): a refresh token ends its whole share; an access token only itself. Always 200. */
+export async function handleRevoke(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status, CORS);
+  const p = await formOrJson(req);
+  if (p?.token) {
+    const row = (await c.sql.query<{ grant_id: string; kind: string }>("delete from stratovell_connector_tokens where token_hash = $1 returning grant_id, kind", [sha256(p.token)])).rows[0];
+    if (row?.kind === "refresh") await c.sql.query("delete from stratovell_connector_grants where id = $1", [row.grant_id]);
+  }
+  return new Response(null, { status: 200, headers: { ...NO_STORE, ...CORS } });
+}
+
+// --- The advisor's own shares (from their browser) ----------------------------------------------------------------
+
+const OwnerBody = z.object({ action: z.enum(["list", "draft", "revoke"]), owner_key: z.string().regex(OWNER_KEY), grant_id: z.string().max(100).optional() });
+
+export interface ShareView {
+  id: string;
+  clientName: string;
+  claude: boolean;
+  engagement: AgentContext;
+  createdAt: string;
+  expiresAt: string;
+  hasDraft: boolean;
+}
+
+/**
+ * POST /api/connector {action, owner_key, grant_id}: list this browser's shares, fetch a returned draft, or stop
+ * sharing. Only the browser holding the owner key sees or ends its shares.
+ */
+export async function handleOwner(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status);
+  if (!sameOrigin(req, c.cfg)) return json({ error: "Use this from Stratovell itself." }, 403);
+  const read = await readBodyLimited(req, 4_000);
+  if (!read.ok) return json({ error: "Send a small JSON object." }, 400);
+  let parsed;
+  try {
+    parsed = OwnerBody.safeParse(JSON.parse(read.text));
+  } catch {
+    return json({ error: "Send a small JSON object." }, 400);
+  }
+  if (!parsed.success) return json({ error: "Send a small JSON object." }, 400);
+  const { action, owner_key, grant_id } = parsed.data;
+  const owner = sha256(owner_key);
+  if (action === "list") {
+    const rows = (
+      await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date; has_draft: boolean }>(
+        "select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc",
+        [owner]
+      )
+    ).rows;
+    const shares: ShareView[] = rows.map((r) => ({
+      id: r.id,
+      clientName: r.client_name,
+      claude: isClaudeCallback(r.redirect_uri),
+      engagement: typeof r.engagement === "string" ? JSON.parse(r.engagement) : r.engagement,
+      createdAt: new Date(r.created_at).toISOString(),
+      expiresAt: new Date(r.expires_at).toISOString(),
+      hasDraft: !!r.has_draft,
+    }));
+    return json({ shares });
+  }
+  if (!grant_id) return json({ error: "Name the share." }, 400);
+  if (action === "revoke") {
+    const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
+    return json({ stopped: gone === 1 });
+  }
+  const row = (await c.sql.query<{ draft: Sealed | string | null }>("select draft from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
+  if (!row) return json({ error: "No such share in this browser." }, 404);
+  const draft = openJson(c.ring, typeof row.draft === "string" ? JSON.parse(row.draft) : row.draft, grant_id, "draft");
+  return json({ result: draft });
+}
+
+// --- MCP (Streamable HTTP, JSON responses) -------------------------------------------------------------------------
+
+type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: Record<string, unknown> };
+const rpcResult = (id: Rpc["id"], result: unknown) => ({ jsonrpc: "2.0", id: id ?? null, result });
+const rpcError = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "2.0", id: id ?? null, error: { code, message } });
+
+export const CONNECTOR_INSTRUCTIONS = `Stratovell (Use in Claude): the advisor shared one engagement's minimum analysis inputs from Stratovell, with names and private notes removed. Help them prepare an allocation proposal with these tools.
+${ALLOCATION_TASK_TEXT}
+When propose_allocation succeeds, the draft waits in Stratovell: tell the advisor to open Stratovell AI in the browser they shared from to review it, add what they choose and approve it before any proposal is issued. Nothing is added, approved or issued from this conversation.`;
+
+function unauthorized(cfg: ConnectorConfig, description: string) {
+  return new Response(JSON.stringify({ error: "invalid_token", error_description: description }), {
+    status: 401,
+    headers: { "content-type": "application/json", ...NO_STORE, ...CORS, "www-authenticate": `Bearer resource_metadata="${cfg.origin}/.well-known/oauth-protected-resource", error="invalid_token", error_description="${description}"` },
+  });
+}
+
+export async function handleMcp(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps);
+  if (!c.ok) return json({ error: c.error }, c.status, CORS);
+  const auth = req.headers.get("authorization") ?? "";
+  const token = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(auth)?.[1];
+  if (!token) return unauthorized(c.cfg, "Connect Stratovell in Claude first.");
+  const now = deps.now();
+  const t = (await c.sql.query<{ grant_id: string }>("select grant_id from stratovell_connector_tokens where token_hash = $1 and kind = 'access' and expires_at > $2", [sha256(token), now.toISOString()])).rows[0];
+  if (!t) return unauthorized(c.cfg, "The access token is invalid or expired, or the share was stopped.");
+  const read = await readBodyLimited(req, 200_000);
+  if (!read.ok) return json(rpcError(null, -32700, "The request is too large or unreadable."), 400, CORS);
+  let body: Rpc | Rpc[];
+  try {
+    body = JSON.parse(read.text);
+  } catch {
+    return json(rpcError(null, -32700, "Parse error."), 400, CORS);
+  }
+  const messages = Array.isArray(body) ? body : [body];
+  const out: unknown[] = [];
+  for (const m of messages) {
+    if (m.id === undefined || m.id === null) continue; // notifications (initialized, cancelled) need no answer
+    out.push(await answer(c, t.grant_id, m, now));
+  }
+  if (out.length === 0) return new Response(null, { status: 202, headers: { ...NO_STORE, ...CORS } });
+  return json(Array.isArray(body) ? out : out[0], 200, CORS);
+}
+
+async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unknown> {
+  switch (m.method) {
+    case "initialize": {
+      const asked = typeof m.params?.protocolVersion === "string" ? m.params.protocolVersion : "";
+      return rpcResult(m.id, {
+        protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+        capabilities: { tools: { listChanged: false } },
+        serverInfo: { name: "stratovell", title: "Stratovell", version: "1.0.0" },
+        instructions: CONNECTOR_INSTRUCTIONS,
+      });
+    }
+    case "ping":
+      return rpcResult(m.id, {});
+    case "tools/list":
+      return rpcResult(m.id, {
+        tools: CONNECTOR_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema, annotations: { readOnlyHint: t.name !== "propose_allocation", openWorldHint: false } })),
+      });
+    case "tools/call": {
+      const name = typeof m.params?.name === "string" ? m.params.name : "";
+      const args = (m.params?.arguments ?? {}) as unknown;
+      return c.sql.transaction(async (tx) => {
+        // One call at a time per share: the row is locked while the call runs and its record is saved.
+        const g = (
+          await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date }>(
+            "select inputs, calls, draft, engagement, redirect_uri, created_at, expires_at from stratovell_connector_grants where id = $1 for update",
+            [grantId]
+          )
+        ).rows[0];
+        if (!g || new Date(g.expires_at) <= now) return rpcResult(m.id, { content: [{ type: "text", text: "This share was stopped or has expired. Ask the advisor to share the engagement again from Stratovell." }], isError: true });
+        const parse = <T>(v: T | string) => (typeof v === "string" ? (JSON.parse(v) as T) : v);
+        const inputs = openJson<Inputs>(c.ring, parse(g.inputs), grantId, "inputs");
+        const calls = openJson<RecordedCall[]>(c.ring, parse(g.calls), grantId, "calls");
+        if (!inputs || !calls) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
+        // The grant's own clock, so every replay reads the inputs as they were shared.
+        const r = callTool(inputs, calls, name, args, new Date(g.created_at));
+        const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
+        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args }], grantId, "calls")), grantId]);
+        if (r.decided) {
+          const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement: parse(g.engagement) });
+          await tx.query("update stratovell_connector_grants set draft = $1 where id = $2", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), grantId]);
+          content.push({
+            type: "text",
+            text: `Saved for the advisor's review in Stratovell (${c.cfg.origin}/copilot, in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,
+          });
+        }
+        return rpcResult(m.id, { content, isError: r.isError });
+      });
+    }
+    default:
+      return rpcError(m.id, -32601, `Method not found: ${m.method ?? "(none)"}`);
+  }
+}
+
+/** What a share's tool context looks like now (tests and diagnostics). */
+export { replay as replayShare };

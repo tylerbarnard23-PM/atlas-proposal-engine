@@ -15,7 +15,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     return <>{children}</>;
   }
   // #123: the public introduction and the page that leaves the sample have their own layout.
-  if (pathname === "/" || pathname?.startsWith("/sample/")) return <>{children}</>;
+  if (pathname === "/" || pathname?.startsWith("/sample/") || pathname?.startsWith("/oauth/")) return <>{children}</>;
   return (
     <div className="flex min-h-screen bg-canvas text-ink-900">
       <Sidebar />

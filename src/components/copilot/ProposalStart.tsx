@@ -6,7 +6,8 @@ import { ArrowRight, LayoutGrid, LogOut, Square } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction, usd } from "./HostedConnection";
-import { proposalStep } from "./proposalStep";
+import { CONNECT_NOTE, proposalStep } from "./proposalStep";
+import { useConnectorStatus } from "@/components/connector/useConnector";
 import { savePendingQuestion } from "./pendingQuestion";
 
 // #123: the hosted Stratovell AI page's first screen. One card, one primary action that follows the advisor's state
@@ -41,7 +42,8 @@ export function includedAccounts(scope: { count: number; total: number }): strin
 
 export function ProposalStart(p: ProposalStartProps) {
   const action = useHostedAction(p.onChanged);
-  const step = proposalStep(p.info, { review: !!p.review });
+  const connector = useConnectorStatus();
+  const step = proposalStep(p.info, { review: !!p.review, connector: !!connector?.available });
   const [connectOpen, setConnectOpen] = React.useState(false);
   const info = p.info;
   const s = info?.session;
@@ -55,7 +57,11 @@ export function ProposalStart(p: ProposalStartProps) {
   }
 
   const primary =
-    step.key === "connect" ? (
+    step.key === "claude" ? (
+      <Link href="/use-in-claude" className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
+        {step.label}
+      </Link>
+    ) : step.key === "connect" ? (
       <Button size="lg" onClick={connect} data-testid="proposal-primary">
         {step.label}
       </Button>
@@ -90,6 +96,21 @@ export function ProposalStart(p: ProposalStartProps) {
         <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
           {step.note}
         </p>
+        {step.key === "claude" && info?.available && !connectOpen && (
+          <p className="text-[13px] text-ink-600" data-testid="proposal-secondary">
+            Prefer your own Anthropic API key?{" "}
+            <button type="button" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" onClick={connect} data-testid="proposal-secondary-connect">
+              Connect with an API key
+            </button>{" "}
+            (GitHub sign-in; analyses billed to your Anthropic account).
+          </p>
+        )}
+        {step.key === "claude" && connectOpen && info && (
+          <>
+            <p className="text-[13px] text-ink-600">{CONNECT_NOTE}</p>
+            <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />
+          </>
+        )}
         {step.key === "connect" && connectOpen && info && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
         {step.key === "key" && info && <HostedKeyForm info={info} action={action} />}
         {step.key === "limit" && info && <HostedSessionStart info={info} action={action} />}
@@ -118,9 +139,19 @@ export function ProposalStart(p: ProposalStartProps) {
             Try a fictional sample (no sign-in)
           </Link>
         )}
-        <span className="text-ink-500" data-testid="proposal-use-in-claude">
-          Use in Claude with your Claude plan: <Link href="/#claude" className="underline underline-offset-2">not available yet</Link>
-        </span>
+        {step.key !== "claude" && (
+          <span className="text-ink-500" data-testid="proposal-use-in-claude">
+            {connector?.available ? (
+              <>
+                Or <Link href="/use-in-claude" className="underline underline-offset-2">continue in Claude</Link> with your Claude plan
+              </>
+            ) : (
+              <>
+                Use in Claude with your Claude plan: <Link href="/#claude" className="underline underline-offset-2">not available yet</Link>
+              </>
+            )}
+          </span>
+        )}
         {info?.user && (
           <span className="ml-auto inline-flex flex-wrap items-center gap-2 text-ink-500">
             Signed in as {info.user.login}

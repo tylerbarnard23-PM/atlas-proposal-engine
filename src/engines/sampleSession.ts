@@ -153,5 +153,5 @@ export function keepCurrentWorkspace(storage: StorageLike): void {
 
 /** Where /sample/open goes afterwards: a path in this app only, never another site. */
 export function safeNext(raw: string | null): string {
-  return raw && /^\/(?!\/)[\w\-/?=&%.+]*$/.test(raw) && !raw.includes("\\") ? raw : "/dashboard";
+  return raw && /^\/(?!\/)[\w\-/?=&%.+~:]*$/.test(raw) && !raw.includes("\\") ? raw : "/dashboard";
 }

@@ -1,6 +1,19 @@
 # Handoff
 
-## Current checkpoint — 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page) in a draft PR from `feat/first-visit-sample`; part 2 (Use in Claude connector) next
+## Current checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
+
+- **Part 2 impact note** (posted before editing): [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616). Off unless `STRATOVELL_CONNECTOR=1` with an https origin, Postgres and credential keys (`src/server/connector/config.ts`); needs `npm run hosted:migrate` for `0002_connector`. The API-key path checks only its own migration.
+- **What it is:** a remote MCP server at `/api/mcp` with OAuth 2.1 (PKCE S256, dynamic registration restricted to Claude's callbacks, RFC 8414/9728 metadata, RFC 7009 revocation) in `src/server/connector/`.
+  - The consent page `/oauth/authorize` is where the advisor's browser shares one engagement's minimum inputs (`src/copilot/connectorInputs.ts`: an allowlist; no names, private notes, advisor details, institutions, account numbers or source documents).
+  - A share is bound to the browser (hash of a random owner key in `localStorage`), sealed with the credential keys, and deleted on expiry (24 hours), Stop sharing or refresh-token revocation.
+  - Claude's tool calls replay the web path's allocation tools (`session.ts`), with the same checks and one decision per share.
+  - The decision comes back to `/copilot` as the same preview; Add, approval, version and PDF are unchanged.
+  - Drafts are labelled Claude's only when the code went to Claude's callback. Claude doesn't report the model, so the origin records "model not reported by Claude" and its label says "through Use in Claude".
+- **UI:** `/use-in-claude` (set-up steps, the MCP address, this browser's shares). On `/copilot` the primary action is **Continue in Claude** for anyone not on the API-key path, and **Review proposal** when a draft is back. The landing card shows availability.
+- **Evidence:** [docs/evidence/use-in-claude-2026-12-01](evidence/use-in-claude-2026-12-01/README.md), 44 of 44 browser checks. Claude was stood in for by a scripted loopback test client, labelled as one. Tests: `tests/connector.test.ts` (22), including review → Add → approve → version → final PDF for a returned draft.
+- **Next:** Codex review of both draft PRs. A real Claude conversation needs a public HTTPS deployment with the connector switched on, which the owner approves separately; so does any directory submission. No merge, deployment or real Anthropic call without the owner's approval.
+
+## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`
 
 - **Base:** `main` at `3ad03cb` (#121 merged; production serves it). Impact notes on #123, posted before editing: [part 1](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7322566356), [Stratovell AI page addendum](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7322732640).
 - **First visit:**
@@ -16,7 +29,6 @@
   - A `?q=` question survives GitHub sign-in in the tab's `sessionStorage`.
   - The key, sign-in and session controls were factored out of `HostedConnection.tsx` and are shared with Settings (towards #122). The server's checks are unchanged.
 - **Evidence:** [docs/evidence/first-visit-2026-12-01](evidence/first-visit-2026-12-01/README.md), 48 of 48 browser checks. Tests: `tests/sampleSession.test.ts`, `tests/firstVisit.test.ts`, and an updated `tests/hostedUi.test.ts` (intended: the two old allocation branches now apply to the panel only).
-- **Next:** part 2, the **Use in Claude** remote MCP connector, in its own draft PR with its own impact note. A real Claude chat demonstration is a separate milestone from the automated test-provider run. No merge, deployment or real Anthropic call without the owner's approval.
 
 ## Earlier on 1 December 2026: "Prepare allocation proposal" ported to the hosted web app (draft PR from `feat/web-hosted-allocation`, awaiting Codex review)
 

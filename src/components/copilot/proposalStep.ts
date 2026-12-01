@@ -3,7 +3,7 @@ import type { HostedInfo } from "@/server/hosted/hosted";
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
 
-export type ProposalStepKey = "checking" | "unavailable" | "connect" | "key" | "limit" | "busy" | "prepare" | "review";
+export type ProposalStepKey = "checking" | "unavailable" | "claude" | "connect" | "key" | "limit" | "busy" | "prepare" | "review";
 
 export interface ProposalStep {
   key: ProposalStepKey;
@@ -13,6 +13,7 @@ export interface ProposalStep {
   note: string;
 }
 
+export const CLAUDE_NOTE = "Work on the proposal in your Claude conversation, with your Claude plan: no GitHub account and no API key. You choose the engagement and approve what is shared first.";
 export const CONNECT_NOTE = "You'll sign in with GitHub, then add your own Anthropic API key from the Claude Console. Analyses are billed to your Anthropic account, within a spending limit you set.";
 
 /** A key that can run analyses (the test provider needs none). */
@@ -21,14 +22,16 @@ export function usableKey(h: HostedInfo): boolean {
 }
 
 /**
- * The next step for the hosted advisor. `review`: a proposal draft is back from this page's last run (a preview not
- * yet added, or added and waiting for approval), which takes precedence once connected.
+ * The next step for the hosted advisor. `review`: a proposal draft is back (from this page's last run, or from Claude
+ * through Use in Claude), which takes precedence. `connector`: Use in Claude is available, so a visitor who hasn't
+ * started the API-key path is offered Continue in Claude first (#123); one who has keeps that path.
  */
-export function proposalStep(h: HostedInfo | null | undefined, opts: { review?: boolean } = {}): ProposalStep {
+export function proposalStep(h: HostedInfo | null | undefined, opts: { review?: boolean; connector?: boolean } = {}): ProposalStep {
+  if (opts.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
+  if (opts.connector && !h?.user) return { key: "claude", label: "Continue in Claude", note: CLAUDE_NOTE };
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };
   if (!h.available) return { key: "unavailable", label: null, note: h.message ?? "Claude isn't connected on this site yet." };
   if (!h.user) return { key: "connect", label: "Connect with an API key", note: CONNECT_NOTE };
-  if (opts.review) return { key: "review", label: "Review proposal", note: "Claude's draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
   if (!usableKey(h)) {
     const why = h.connection?.status === "rejected" ? "Your saved key was rejected by Anthropic. " : h.connection?.status === "unreadable" ? "Your saved key can't be read any more. " : "";
     return { key: "key", label: "Add your API key", note: `${why}Paste a key from the Claude Console. It is saved encrypted on this site and never shown again; saving it doesn't contact Anthropic.` };
