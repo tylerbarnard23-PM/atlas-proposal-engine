@@ -95,6 +95,27 @@ describe("hosted mode on the page", () => {
     expect(signedIn).toContain("an estimate-based guard, not a billing cap");
   });
 
+  it("#119: until the visitor's own analysis is ready, Prepare allocation proposal says what's missing and never offers the scripted example as one", async () => {
+    const { hostedAllocationNote } = await import("@/components/copilot/CopilotWorkspace");
+    const none = { status: "none", label: "", message: "", savedAt: null, verifiedAt: null } as const;
+    for (const [h, says] of [
+      [info({ available: false }), /Claude isn't connected on this site/],
+      [info({ user: null, connection: null, session: null }), /^Sign in, connect your own Anthropic API key and start a session/],
+      [info({ connection: none }), /^Connect your own Anthropic API key/],
+      [info({ session: null }), /^Start a session \(with your spending limit\)/],
+      [info({ session: session({ status: "stopped" }) }), /^Start a session/],
+      [info({ session: session({ runInProgress: true }) }), /already running/],
+    ] as const) {
+      const note = hostedAllocationNote(h);
+      expect(note).toMatch(says);
+      expect(note).toMatch(/The scripted example doesn't prepare one\.$/);
+    }
+    // The disabled action sits in the page source next to its note; the enabled one only runs a non-scripted run.
+    const src = fs.readFileSync(path.join(__dirname, "..", "src", "components", "copilot", "CopilotWorkspace.tsx"), "utf8");
+    expect(src).toMatch(/run\.runAs === "scripted_example" && mode\?\.mode === "hosted"[\s\S]{0,200}<Button variant="secondary" disabled[\s\S]{0,120}data-testid="prepare-allocation"/);
+    expect(src).toMatch(/run && run\.runAs !== "scripted_example" && \([\s\S]{0,200}ask\(ALLOCATION_QUESTION, run\.runAs, "allocation_proposal"\)/);
+  });
+
   it("the empty Recommendations wording follows the hosted state and never says no analysis has run", async () => {
     const { emptyRecommendationsCopy } = await import("@/components/recommendations/EmptyRecommendations");
     const { analysisRun } = await import("@/components/copilot/CopilotWorkspace");

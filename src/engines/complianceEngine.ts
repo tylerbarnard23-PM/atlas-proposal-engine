@@ -19,6 +19,9 @@ import { describeImportIssue, importIssues, type ImportIssue } from "./importCom
 import { openCurrencyReviews } from "./recommendationAmounts";
 import { describeFreshness, fxFreshness, type FxFreshness } from "./fxPolicy";
 import { unreviewedSleeveTerms } from "./strategyProposals";
+import { strategiesNeedingReview } from "./allocationBasis";
+import { executionProblems } from "./allocationDesk";
+import { approvedLegProblems } from "./allocationProposal";
 
 export interface ReadinessInputs {
   client: ClientProfile;
@@ -49,6 +52,15 @@ export interface ReadinessInputs {
   approvedAlternatives?: string[];
   /** D2a: approved sleeve purchases whose minimum wasn't supplied and has no recorded advisor review. */
   unreviewedSleeveTerms?: { title: string; manager: string; name: string }[];
+  /** #119: approved allocation strategies, and those whose material facts changed since the decision or last re-review. */
+  allocationReview?: { approved: number; stale: { title: string; changes: string[] }[] };
+  /**
+   * #119 (re-review finding 1): approved position changes, and why any can't be carried out as entered
+   * (executionProblems over the approved actions in saved order). Absent: not checked.
+   */
+  execution?: { actions: number; problems: string[] };
+  /** #119: approved actions from an allocation proposal, and why any is no longer eligible (approvedLegProblems). */
+  allocationLegs?: { checked: number; problems: string[] };
 }
 
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
@@ -191,6 +203,44 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
   });
   // D2a: an unsupplied strategy minimum is reviewed by the advisor before the
   // final PDF; the review is recorded as such, never as verified eligibility.
+  // #119 (re-review finding 1): the approved actions, replayed in saved order by the shared evaluator, must each be
+  // what it applies: a sale beyond the position at that point (say, one that only fitted beside an unapproved
+  // purchase) is refused here, so a version and the final PDF (both routes) never present it as done.
+  if (inp.execution && inp.execution.actions > 0) {
+    checks.push({
+      code: "actions_executable",
+      label: "Approved actions can be carried out as entered",
+      passed: inp.execution.problems.length === 0,
+      detail: inp.execution.problems.length > 0 ? `${inp.execution.problems.join(" ")} Change or unapprove that action, or approve the action it depends on.` : undefined,
+    });
+  }
+  // #119: approved actions from an allocation proposal stay eligible against the facts being issued (retained,
+  // locked up, restricted, closed out or out of scope since). Re-reviewing the strategy doesn't clear this.
+  if (inp.allocationLegs && inp.allocationLegs.checked > 0) {
+    checks.push({
+      code: "allocation_eligible",
+      label: "Allocation actions still eligible",
+      passed: inp.allocationLegs.problems.length === 0,
+      detail:
+        inp.allocationLegs.problems.length > 0
+          ? `${inp.allocationLegs.problems.join(" ")} Unapprove or remove that action (a linked group as a whole), or correct what's recorded and review it again.`
+          : undefined,
+    });
+  }
+  // #119 (review finding 4): an approved allocation strategy is current only while the facts it was decided on
+  // (its scope, the reviewed brief, its holdings and values, the rates) are; otherwise the advisor re-reviews it.
+  if (inp.allocationReview && inp.allocationReview.approved > 0) {
+    const stale = inp.allocationReview.stale;
+    checks.push({
+      code: "allocation_current",
+      label: "Allocation strategies reviewed against current facts",
+      passed: stale.length === 0,
+      detail:
+        stale.length > 0
+          ? `${stale.map((s) => `"${s.title}": ${s.changes.join(", ")} changed since it was decided`).join("; ")}. Re-review it on Recommendations (with a note), or prepare a new allocation proposal.`
+          : undefined,
+    });
+  }
   const terms = inp.unreviewedSleeveTerms ?? [];
   checks.push({
     code: "strategy_terms",
@@ -279,6 +329,8 @@ export interface WorkspaceReadinessInputs {
   now?: Date;
   /** D2: the working draft and the other alternatives, to tell whether approvals mix them. */
   drafts?: WorkingDraft[];
+  /** #119: an approved version's frozen inputs (its approval reviewed what it froze; see strategyChanges). */
+  frozenVersion?: boolean;
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -293,10 +345,20 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   const approvedIds = new Set(approved.map((r) => r.id));
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
   return evaluateReadiness({
-    blockedUnits: proposed.blocked,
+    // An action that would take an investment below zero is reported by the executability check instead.
+    blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),
     approvedAlternatives,
     unreviewedSleeveTerms: unreviewedSleeveTerms(approved),
+    allocationReview: {
+      approved: approved.filter((r) => r.allocationStrategy).length,
+      stale: strategiesNeedingReview({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: ws.fxRates, reportingCurrency: fx.reportingCurrency, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }, { frozen: ws.frozenVersion }),
+    },
+    execution: {
+      actions: approved.filter((r) => r.relatedHoldingId).length,
+      problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
+    },
+    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),

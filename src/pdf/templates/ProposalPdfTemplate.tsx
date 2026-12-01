@@ -20,10 +20,12 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
-import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel } from "@/engines/proposalEngine";
+import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
+import { strategyResultRows } from "@/engines/allocationProposal";
+import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
 import { currentDisclosure } from "@/domain/disclosureLibrary";
 import { describeAmounts } from "@/engines/recommendationAmounts";
@@ -147,6 +149,8 @@ function PdfPieLegend({ data }: { data: AllocationSlice[] }) {
 }
 
 export interface ProposalPdfTemplateProps {
+  /** Set only for a stored version approved under an earlier evaluator rule (snapshotTemplateProps). */
+  evaluator?: EvaluatorOptions;
   client: ClientProfile;
   advisor: AdvisorProfile;
   accounts: Account[];
@@ -193,8 +197,10 @@ export interface SnapshotMeta {
   alternativeName: string;
   scopeAccountIds: string[] | null;
   inputBasis: DraftInputBasis;
-  /** The shared readiness on the version's inputs at its approval time. */
+  /** The shared readiness rerun on the version's frozen inputs when this document was viewed or exported. */
   readiness: ComplianceCheck[];
+  /** Set on a meeting view or draft copy when final issuance would refuse the version at `checkedAt`. */
+  blocked?: { checkedAt: string; reasons: { label: string; detail?: string }[] };
   presentation: SnapshotPresentation;
   /** When a document was issued from the version (issued and draft copies). */
   issuedAt?: string;
@@ -207,6 +213,30 @@ export function snapshotMarker(m: SnapshotMeta, timeZone?: string): string {
   const issued = m.issuedAt ? formatDateTime(m.issuedAt, { timeZone }) : "";
   if (m.presentation === "draft_copy") return `Draft copy of approved version ${m.version} (${approved}), generated ${issued}. Not a final document.`;
   return `Issued ${issued} from approved version ${m.version} (${approved}). Figures are as approved; nothing was refreshed.`;
+}
+
+/** At the top of the cover (page one, and the top of the meeting view): kept short enough to stay on that page. */
+function IssuanceBlocked({ meta, timeZone }: { meta: SnapshotMeta & Required<Pick<SnapshotMeta, "blocked">>; timeZone?: string }) {
+  const { checkedAt, reasons } = meta.blocked;
+  const shown = reasons.slice(0, 3);
+  const clip = (text: string) => (text.length > 320 ? `${text.slice(0, 319).trimEnd()}…` : text);
+  return (
+    <div className="pdf-issuance-blocked" role="note">
+      <strong>Final PDF can&apos;t be issued from this version</strong>
+      <div>
+        Checked {formatDateTime(checkedAt, { timeZone })} on its frozen inputs. Approved {formatDateTime(meta.approvedAt, { timeZone })} by {meta.approvedBy.name || "the advisor"}; its figures are shown as approved. To issue, correct the cause in the workspace and approve a new version.
+      </div>
+      <ul>
+        {shown.map((r) => (
+          <li key={r.label}>
+            <b>{r.label}.</b>
+            {r.detail ? ` ${clip(r.detail)}` : ""}
+          </li>
+        ))}
+      </ul>
+      {reasons.length > shown.length && <div>Also not passing: {reasons.slice(shown.length).map((r) => r.label).join("; ")}.</div>}
+    </div>
+  );
 }
 
 function summarize(holdings: Holding[], group: (h: Holding) => string) {
@@ -332,7 +362,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const fxStatus = fxFreshness({ holdings: props.holdings, accounts, recommendations, fxRates, reportingCurrency, confirmation: props.fxConfirmation ?? null, now });
   // Each rate's own source, not a blanket "ECB" (sources can be mixed).
   const fxSources = describeFxSources(fxStatus.inUse);
-  const proposed = applyRecommendationsToProposed(holdings, proposedRecs, accounts, fx);
+  const proposed = applyRecommendationsToProposed(holdings, proposedRecs, accounts, fx, props.evaluator);
   const proposedHoldings = proposed.holdings;
   const cashShortfalls = cashShortfallsOf(proposedHoldings, accounts, fx);
   // Approved recommendations left out of the proposed view for lack of an FX rate.
@@ -352,6 +382,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         draft: { id: snap.id, name: snap.alternativeName, scopeAccountIds: snap.scopeAccountIds, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: snap.inputBasis, model: props.modelPin ?? null, createdAt: snap.approvedAt, updatedAt: snap.approvedAt },
         fx,
         view: "approved",
+        evaluator: props.evaluator,
       })
     : null;
   const inScope = desk ? new Set(desk.scope.accountIds) : null;
@@ -445,6 +476,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   pages.push(
     <div className="pdf-cover" key="cover">
       <div>
+        {snap?.blocked && <IssuanceBlocked meta={{ ...snap, blocked: snap.blocked }} timeZone={props.timeZone} />}
         <div className="pdf-cover-eyebrow">Confidential Wealth Proposal</div>
         {logo && (
           <div style={{ display: "inline-flex", background: "white", borderRadius: 6, padding: "6pt 9pt", marginTop: "0.2in" }}>
@@ -649,7 +681,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           </ul>
         )}
         <p className="pdf-text" style={{ marginTop: 10 }}>
-          Readiness at approval: {passed} of {snap.readiness.length} checks passed{passed === snap.readiness.length ? "." : `; not passed: ${snap.readiness.filter((c) => !c.passed).map((c) => c.label).join("; ")}.`}
+          Readiness checks, rerun on this version&apos;s frozen inputs when this document was viewed or exported: {passed} of {snap.readiness.length} pass{passed === snap.readiness.length ? "." : `; not passing: ${snap.readiness.filter((c) => !c.passed).map((c) => c.label).join("; ")}.`}
         </p>
         <p className="pdf-text">
           This version is a local Stratovell record: later edits to the workspace or library don&apos;t change it, and a changed proposal needs a new approved version. It is not a tamper-proof record, and it records no client acknowledgement or implementation.
@@ -916,6 +948,76 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <span className={`pdf-pill ${r.priority === "high" ? "warn" : r.priority === "medium" ? "navy" : "neutral"}`}>{r.priority} priority</span>
             </div>
             <p className="pdf-text">{r.rationale}</p>
+            {/* #119: an allocation strategy beside what the approved actions achieve (the shared evaluator over its scope); never a target shown as achieved. */}
+            {r.allocationStrategy &&
+              (() => {
+                const st = r.allocationStrategy;
+                const result = evaluateDesk({
+                  holdings,
+                  accounts,
+                  recommendations: proposedRecs,
+                  draft: { id: `strategy_${r.id}`, name: "", scopeAccountIds: st.basis.scopeAccountIds, memberIds: [], targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
+                  fx,
+                  view: "approved",
+                  evaluator: props.evaluator,
+                });
+                const pctText = (n: number) => `${n.toFixed(1)}%`;
+                // Review finding 4: the strategy is compared on its own saved scope, named here, never on a different denominator.
+                const scopeNames = result.scope.accounts.map((x) => x.name).join(", ");
+                return (
+                  <div style={{ marginTop: 6 }}>
+                    <p className="pdf-text">
+                      <strong>{st.outcome === "maintain" ? "Maintain the current mix" : "Proposed mix"} (a strategy judgment approved by the advisor)</strong>
+                    </p>
+                    <table className="pdf-table">
+                      <thead>
+                        <tr>
+                          <th>Asset class</th>
+                          <th>When proposed</th>
+                          <th>Proposed mix</th>
+                          <th>Result of approved actions</th>
+                          <th>Not reached</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {strategyResultRows(st, result.rows).map((x) => (
+                          <tr key={x.assetClass}>
+                            <td>{x.label}</td>
+                            <td>{pctText(x.whenProposed)}</td>
+                            <td>{pctText(x.proposed)}</td>
+                            <td>{pctText(x.result)}</td>
+                            <td>{x.notImplementedPts === 0 ? "—" : `${Math.abs(x.notImplementedPts).toFixed(1)} pts ${x.notImplementedPts > 0 ? "short of" : "over"} the proposal`}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {st.clientBasis && st.clientBasis.length > 0 && (
+                      <ul className="pdf-text" style={{ marginTop: 4, paddingLeft: 16 }}>
+                        {st.clientBasis.map((b) => {
+                          // A quote is what the client said when the strategy was decided; if the brief this document
+                          // presents says something else now, both are shown, never the old answer as current.
+                          const now = describeAnswer(client, b.question);
+                          return (
+                            <li key={b.question}>
+                              <strong>{questionLabel(b.question)}:</strong> &ldquo;{b.said}&rdquo;
+                              {now == null ? <> (when proposed; the client brief now has no recorded answer)</> : now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null} — {b.supports}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                    {st.reviews && st.reviews.length > 0 && (
+                      <p className="pdf-text" style={{ marginTop: 4 }}>
+                        Re-reviewed by the advisor on {formatTimestampDate(st.reviews[st.reviews.length - 1].at, { timeZone: props.timeZone })} after facts it was decided on changed: {st.reviews[st.reviews.length - 1].note}
+                      </p>
+                    )}
+                    <p className="pdf-text" style={{ marginTop: 4 }}>
+                      Scope of this strategy: {scopeNames || "every investment account"}. Percent of that scope. The result is calculated from the approved actions only; a proposed weight is never shown as achieved.
+                      {result.unvalued.length > 0 ? " Some holdings in scope couldn't be valued, so the result covers valued holdings only." : ""}
+                    </p>
+                  </div>
+                );
+              })()}
             {/* Entered in another currency: the amount, its converted value and the rate used. */}
             {(() => {
               const amounts = describeAmounts(r, fx);

@@ -122,6 +122,25 @@ export interface UnresolvedConversion {
   reason: string;
 }
 
+/** What one action did to its holding, as the evaluator applied it, in the reporting currency. */
+export interface AppliedAction {
+  recommendationId: string;
+  holdingId: string;
+  /** The holding's value immediately before and after this action. */
+  before: number;
+  after: number;
+  /** The size of an amount- or percent-sized sale, which `before - after` can fall short of; null for anything else. */
+  saleRequested: number | null;
+}
+
+/**
+ * Only for a version approved before investments were kept at zero or more: its stored results are checked, and the
+ * version shown, as it was approved. Nothing new is evaluated this way, and readiness never passes such a version.
+ */
+export interface EvaluatorOptions {
+  allowBelowZero?: boolean;
+}
+
 export interface ProposedPortfolio {
   holdings: Holding[];
   /** Approved recommendations that couldn't be applied for lack of an FX rate. */
@@ -140,6 +159,8 @@ export interface BlockedUnit {
   recommendationIds: string[];
   accountId?: string;
   reason: string;
+  /** Set when the action itself would take an investment below zero; readiness reports it as not executable. */
+  cause?: "below_zero";
 }
 
 // Rate to convert 1 unit of `ccy` into the reporting currency, or null.
@@ -178,6 +199,11 @@ const valuationCurrencyOf = (h: MaybeNormalized): CurrencyCode =>
 // Multiple recs on the same holding compose in order. Recs with no
 // relatedHoldingId are advisory-only and don't shift the proposed allocation.
 //
+// An investment (not cash, not a liability) can't go below zero: an action
+// that would take it there, whatever its type, amount, percentage or target,
+// is left out whole, moves no cash and is reported in `blocked`. Within half
+// a cent of zero is an exit.
+//
 // Cash flow: every value change on an asset holding produces an offsetting
 // cash flow in the same account (sale → cash credit, purchase → cash debit).
 // Pay-down-debt on a liability uses cash from that account to retire debt.
@@ -188,8 +214,24 @@ export function applyRecommendationsToProposed(
   current: Holding[],
   approvedRecommendations: Recommendation[],
   accounts: Account[],
-  fx: FxContext
+  fx: FxContext,
+  options: EvaluatorOptions = {}
 ): ProposedPortfolio {
+  const { applied: _record, ...proposed } = applyAtomically(current, approvedRecommendations, accounts, fx, options);
+  void _record;
+  return proposed;
+}
+
+/**
+ * The same application, with the evaluator's record of what each action did: each applied action on a holding, in the
+ * order applied on that holding (saved order); none for one left out. For checks of the actions themselves.
+ */
+export function applyWithActionRecord(
+  current: Holding[],
+  approvedRecommendations: Recommendation[],
+  accounts: Account[],
+  fx: FxContext
+): ProposedPortfolio & { applied: AppliedAction[] } {
   return applyAtomically(current, approvedRecommendations, accounts, fx);
 }
 
@@ -200,11 +242,13 @@ function applyCore(
   current0: Holding[],
   approvedRecommendations: Recommendation[],
   accounts: Account[],
-  fx: FxContext
-): { holdings: Holding[]; unresolved: UnresolvedConversion[]; blocked: BlockedUnit[] } {
+  fx: FxContext,
+  options: EvaluatorOptions
+): ProposedPortfolio & { applied: AppliedAction[] } {
   const accountById = new Map(accounts.map((a) => [a.id, a] as const));
   const unresolved: UnresolvedConversion[] = [];
   const blockedCore: BlockedUnit[] = [];
+  const applied: AppliedAction[] = [];
   // Proposed investments: validated, then added as zero-valued lines the
   // purchase grows. They exist only in this result.
   const destinations = new Map<string, MaybeNormalized>();
@@ -348,27 +392,40 @@ function applyCore(
     let value = start;
     let cashOffset = 0; // cash this holding's actions move, in the reporting currency
     let paydown = 0;
+    const done: AppliedAction[] = []; // kept only if the holding's actions are applied
+    const refused = new Set<string>();
+    const investment = !options.allowBelowZero && !h.isLiability && h.assetClass !== "liability" && h.assetClass !== "cash";
 
     for (const rec of recs) {
       const before = value;
       const amounts = amountsById.get(rec.id)!;
-      value = applyRecToValue(value, amounts, !!h.isLiability);
+      const next = applyRecToValue(value, amounts, !!h.isLiability);
+      if (investment && next < Math.min(0, before) - 0.005) {
+        refused.add(rec.id);
+        blockedCore.push({ unitId: unitIdOf(rec), recommendationIds: [rec.id], accountId: h.accountId, reason: belowZeroReason(rec, h, before, next, fx.reportingCurrency), cause: "below_zero" });
+        continue;
+      }
+      // A conversion's rounding never leaves an exit a fraction below zero.
+      value = investment && before >= 0 && next < 0 ? 0 : next;
 
       // Record the cash side of this rec.
       const change = value - before;
       // A unit's sale must fit the position as it stands here: a clamped sale
       // would fund the unit's purchase with proceeds that don't exist.
-      if (isUnit(rec) && SALE.has(rec.type) && amounts.actionAmount != null && !h.isLiability) {
-        const raw = Math.abs(amounts.actionAmount);
-        const wanted = amounts.actionAmountUnit === "percent" ? Math.abs(before) * (raw / 100) : raw;
-        if (wanted - (before - value) > 0.005) {
-          blockedCore.push({
-            unitId: unitIdOf(rec),
-            recommendationIds: [rec.id],
-            accountId: h.accountId,
-            reason: `the sale of ${fx.reportingCurrency} ${amountText(wanted)} of ${h.assetName} is more than its ${fx.reportingCurrency} ${amountText(Math.max(0, before))} value in the draft.`,
-          });
-        }
+      const wanted =
+        SALE.has(rec.type) && amounts.actionAmount != null && !h.isLiability
+          ? amounts.actionAmountUnit === "percent"
+            ? Math.abs(before) * (Math.abs(amounts.actionAmount) / 100)
+            : Math.abs(amounts.actionAmount)
+          : null;
+      done.push({ recommendationId: rec.id, holdingId: h.id, before, after: value, saleRequested: amounts.proposedValue == null ? wanted : null });
+      if (isUnit(rec) && wanted != null && wanted - (before - value) > 0.005) {
+        blockedCore.push({
+          unitId: unitIdOf(rec),
+          recommendationIds: [rec.id],
+          accountId: h.accountId,
+          reason: `the sale of ${fx.reportingCurrency} ${amountText(wanted)} of ${h.assetName} is more than its ${fx.reportingCurrency} ${amountText(Math.max(0, before))} value in the draft.`,
+        });
       }
       if (h.isLiability) {
         // change is positive when paying down debt (moving toward 0).
@@ -380,7 +437,10 @@ function applyCore(
     }
 
     // Nothing moved: leave the holding exactly as it is.
-    if (value === start && cashOffset === 0 && paydown === 0) continue;
+    if (value === start && cashOffset === 0 && paydown === 0) {
+      applied.push(...done);
+      continue;
+    }
 
     // Writing the new value needs the rate of the currency it is valued in
     // (an approved value's own currency); a cash offset needs a valued cash
@@ -390,22 +450,25 @@ function applyCore(
     // A zero-valued approved holding can't be scaled, so its statement currency is needed too.
     if (h.proposalApprovedValue && start === 0 && vc !== h.currency) needed.push(h.currency);
     const blocked = cashOffset !== 0 ? offsetBlocker(h.accountId) : null;
+    // A refused action is already reported; the rest are what's left unapplied here.
+    const carried = recs.filter((r) => !refused.has(r.id));
     if (blocked?.kind === "funding") {
-      fundingBlock(recs, h.accountId, blocked.reason);
+      fundingBlock(carried, h.accountId, blocked.reason);
       continue;
     }
     if (blocked) {
-      unresolve(recs, h, blocked.currency);
+      unresolve(carried, h, blocked.currency);
       continue;
     }
     const missing = needed.find((c) => rateToReporting(fx, c) == null);
     if (missing) {
-      unresolve(recs, h, missing);
+      unresolve(carried, h, missing);
       continue;
     }
     startById.set(h.id, start);
+    applied.push(...done);
     if (cashOffset !== 0) bump(h.accountId, cashOffset);
-    if (paydown > 0) paydowns.push({ holding: h, recs, amount: paydown });
+    if (paydown > 0) paydowns.push({ holding: h, recs: carried, amount: paydown });
     newValueById.set(h.id, value);
   }
 
@@ -445,6 +508,7 @@ function applyCore(
         if (loanBlocked.kind === "funding") fundingBlock(p.recs, loanAccount, loanBlocked.reason);
         else unresolve(p.recs, p.holding, loanBlocked.currency);
         newValueById.delete(p.holding.id);
+        for (let i = applied.length - 1; i >= 0; i--) if (applied[i].holdingId === p.holding.id) applied.splice(i, 1);
         continue;
       }
       for (const [acct, draw] of draws) {
@@ -557,7 +621,7 @@ function applyCore(
 
   // A proposed investment nothing was bought into isn't part of the proposal.
   const kept = result.filter((h) => !(h.proposedOnly && !newValueById.has(h.id)));
-  return { holdings: kept, unresolved, blocked: blockedCore };
+  return { holdings: kept, applied, unresolved, blocked: blockedCore };
 }
 
 const unitIdOf = (r: Recommendation) => r.linked?.groupId ?? `unit:${r.id}`;
@@ -637,6 +701,13 @@ export function reserveStatus(holdings: Holding[], accounts: Account[]): Reserve
 
 const amountText = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 2 });
 
+/** Why an action that would take an investment below zero is left out: what it holds then, and what the action asks. */
+function belowZeroReason(rec: Recommendation, h: Holding, before: number, next: number, reportingCurrency: CurrencyCode): string {
+  const entered = rec.proposedValue ?? (rec.actionAmountUnit === "percent" ? undefined : rec.actionAmount);
+  const own = rec.currency && rec.currency !== reportingCurrency && entered != null ? ` (entered as ${rec.currency} ${amountText(entered)})` : "";
+  return `${h.assetName} holds ${reportingCurrency} ${amountText(before)} at that point, and this action${own} would take it to ${reportingCurrency} ${amountText(next)}. An investment can't go below zero, so the action isn't applied and frees no cash.`;
+}
+
 // D2 atomicity. A unit (a linked replacement, or a purchase of a proposed
 // investment) applies whole or not at all: it is left out, with its reason,
 // when it is incomplete, spans accounts, has a leg the core can't apply, or
@@ -644,7 +715,7 @@ const amountText = (n: number) => n.toLocaleString("en-US", { maximumFractionDig
 // one at a time (the latest in saved order first) and the rest re-evaluated.
 // Ordinary legacy actions are never dropped; a breach they cause is reported
 // by reserveStatus.
-function applyAtomically(current: Holding[], recs: Recommendation[], accounts: Account[], fx: FxContext): ProposedPortfolio {
+function applyAtomically(current: Holding[], recs: Recommendation[], accounts: Account[], fx: FxContext, options: EvaluatorOptions = {}): ProposedPortfolio & { applied: AppliedAction[] } {
   const blocked: BlockedUnit[] = [];
   const extraUnresolved: UnresolvedConversion[] = [];
   const holdingAccount = new Map(current.map((h) => [h.id, h.accountId] as const));
@@ -669,7 +740,7 @@ function applyAtomically(current: Holding[], recs: Recommendation[], accounts: A
   const order = [...units.keys()];
   for (let pass = 0; pass <= units.size; pass++) {
     const active = recs.filter((r) => !isUnit(r) || !drop.has(unitIdOf(r)));
-    const core = applyCore(current, active, accounts, fx);
+    const core = applyCore(current, active, accounts, fx, options);
     const failed = new Map<string, string>();
     // A legacy action the core couldn't fund (its account's funding rule) is
     // simply unapplied and reported; only units are dropped and re-evaluated.
@@ -717,10 +788,10 @@ function applyAtomically(current: Holding[], recs: Recommendation[], accounts: A
       block(offender, `${unitKind(legs)} not applied: it would leave the eligible cash in ${b.accountName} at ${left}, below its ${b.currency ?? ""} ${amountText(b.reserve)} reserve.`, b.accountId);
       continue;
     }
-    return { holdings: core.holdings, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...legacyBlocked] };
+    return { holdings: core.holdings, applied: core.applied, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...legacyBlocked] };
   }
-  const core = applyCore(current, recs.filter((r) => !isUnit(r)), accounts, fx);
-  return { holdings: core.holdings, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...core.blocked] };
+  const core = applyCore(current, recs.filter((r) => !isUnit(r)), accounts, fx, options);
+  return { holdings: core.holdings, applied: core.applied, unresolved: [...core.unresolved, ...extraUnresolved], blocked: [...blocked, ...core.blocked] };
 }
 
 

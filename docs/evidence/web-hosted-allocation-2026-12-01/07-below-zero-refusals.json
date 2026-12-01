@@ -1,0 +1,10 @@
+{
+  "workspace": {
+    "status": 422,
+    "body": "{\"error\":\"Final PDF blocked by readiness checks: Proposed trades are funded; Approved actions can be carried out as entered.\",\"failing\":[\"Proposed trades are funded\",\"Approved actions can be carried out as entered\"]}"
+  },
+  "archivedVersion": {
+    "status": 422,
+    "body": "{\"error\":\"Final PDF blocked: approved version 1 no longer passes readiness checks now (Proposed trades are funded; Approved actions can be carried out as entered). Its inputs aren't refreshed; approve a new version.\",\"failing\":[\"Proposed trades are funded\",\"Approved actions can be carried out as entered\"]}"
+  }
+}

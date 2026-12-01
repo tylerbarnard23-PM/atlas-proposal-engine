@@ -36,6 +36,9 @@ export function actualRun(mode: CopilotMode, env: Record<string, string | undefi
   return ready.ok && ready.provider === "fake" ? "test_provider" : "claude";
 }
 
+/** #119: the scripted demo has no allocation plan; it never stands in for one. */
+export const TASK_NOT_SCRIPTED = "Prepare allocation proposal runs with Claude or the labelled test provider, not the scripted demo. Nothing ran.";
+
 const RUN_MISMATCH: Record<RunAs, string> = {
   scripted_example: "Claude isn't connected on this server, so nothing ran. Choose Run the scripted example to see a labelled demonstration; it isn't Claude's analysis of this client.",
   test_provider: "This server answers with the test provider, not Claude, so nothing ran. Choose the test-provider run explicitly; its drafts are labelled as test examples.",
@@ -98,7 +101,11 @@ export async function handleCopilotPost(req: Request, deps: LiveDeps = defaultDe
     // The public preview: the labelled scripted example, for anyone. Everything else is the signed-in user's own
     // analysis through the hosted gate, which never substitutes the script or the test provider for Claude.
     const asked = parsed.value.runAs ?? "claude";
+    // #119: Prepare allocation proposal is the signed-in user's own analysis (Claude, or the labelled test provider
+    // on a test server) through the same gate. The scripted example never answers it, so it can never be shown as
+    // Claude's allocation advice; refused before any engine work, nothing is spent or counted.
     if (asked !== "scripted_example") return hostedAnalysis(req, hosted, parsed.value, asked);
+    if (parsed.value.task) return NextResponse.json({ error: TASK_NOT_SCRIPTED, code: "task_unavailable" }, { status: 409 });
     try {
       return NextResponse.json(runDemoCopilot(snapshot, question));
     } catch {
@@ -111,6 +118,9 @@ export async function handleCopilotPost(req: Request, deps: LiveDeps = defaultDe
   const runs = actualRun(mode, deps.env);
   const asked = parsed.value.runAs ?? "claude";
   if (asked !== runs) return NextResponse.json({ error: RUN_MISMATCH[runs], code: "run_mode_mismatch", runs }, { status: 409 });
+  const task = parsed.value.task;
+  // #119: the scripted demo has no allocation plan; it never stands in for one.
+  if (task && mode === "demo") return NextResponse.json({ error: TASK_NOT_SCRIPTED, code: "task_unavailable" }, { status: 409 });
   if (mode === "demo") {
     try {
       return NextResponse.json(runDemoCopilot(snapshot, question));
@@ -128,6 +138,7 @@ export async function handleCopilotPost(req: Request, deps: LiveDeps = defaultDe
           model: TEST_PROVIDER_MODEL,
           client: createTestProvider(),
           signal: req.signal,
+          task,
         })
       );
     } catch {
@@ -149,6 +160,7 @@ export async function handleCopilotPost(req: Request, deps: LiveDeps = defaultDe
       // The loop bounds retries itself (each one passes the gate), so the SDK's are off.
       client: run.client,
       signal: run.signal,
+      task,
     });
     status = result.status;
     report = await run.finish(status);

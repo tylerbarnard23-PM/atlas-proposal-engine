@@ -1,7 +1,7 @@
 import type { Account, AssetClass, CurrencyCode, DraftInputBasis, DraftInputRate, FxRate, Holding, Recommendation, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { normalizeHoldings, type NormalizedHolding } from "./normalizationEngine";
-import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, type BlockedUnit, type CashShortfall, type EvaluatorOptions, type FxContext, type ReserveStatus, type UnresolvedConversion } from "./proposalEngine";
 import { valueProvenance } from "./valuationProvenance";
 import { fxRatesInUse } from "./fxPolicy";
 
@@ -193,13 +193,14 @@ export function evaluateDesk(input: {
   draft: WorkingDraft;
   fx: FxContext;
   view: DeskView;
+  evaluator?: EvaluatorOptions;
 }): DeskResult {
   const { holdings, accounts, recommendations, draft, fx, view } = input;
   const names = new Map(accounts.map((a) => [a.id, a.name] as const));
   const accountName = (id: string) => names.get(id) ?? id;
   const inScope = new Set(scopeAccountIds(accounts, draft));
   const actions = deskActions(recommendations, draft, view);
-  const proposed = applyRecommendationsToProposed(holdings, actions, accounts, fx);
+  const proposed = applyRecommendationsToProposed(holdings, actions, accounts, fx, input.evaluator);
   const proposedById = new Map(proposed.holdings.map((h) => [h.id, h as MaybeValued] as const));
 
   const rowsByClass = new Map<AssetClass, { current: number; proposed: number }>();
@@ -486,7 +487,8 @@ export function previewDraftEdit(input: {
   };
 }
 
-const PURCHASE_TYPES = new Set<Recommendation["type"]>(["buy", "increase"]);
+export const PURCHASE_TYPES = new Set<Recommendation["type"]>(["buy", "increase"]);
+export const EXPLICIT_SALE = new Set<Recommendation["type"]>(["sell", "raise_cash", "reduce", "reduce_concentration"]);
 
 /**
  * D4: why adding these actions to the draft (last, in the given order) isn't
@@ -521,6 +523,9 @@ export function candidateProblems(input: {
   for (const u of after.unresolved) if (ids.has(u.recommendationId)) problems.push(`An exchange rate is missing (${u.currency}/${u.reportingCurrency}), so it can't be applied.`);
   const shortBefore = new Map(before.shortfalls.map((s) => [s.accountId, s.shortfall] as const));
   for (const s of after.shortfalls) if (s.shortfall > (shortBefore.get(s.accountId) ?? 0) + 0.005) problems.push(`It would leave a cash shortfall in ${s.accountName}.`);
+  // #119 (review findings 2 and re-review 1): an explicit amount must be what the evaluator can carry out, checked
+  // by the same replay readiness uses: the alternative's existing actions first, then these, in the order they run.
+  problems.push(...executionProblems({ holdings, accounts, fx, applied: deskActions(recommendations.filter((r) => !ids.has(r.id)), { ...draft, memberIds: draft.memberIds.filter((x) => !ids.has(x)) }, "draft"), actions: candidates }));
   const holdingAccount = new Map(holdings.map((h) => [h.id, h.accountId] as const));
   const buysInto = new Set(
     candidates.filter((c) => PURCHASE_TYPES.has(c.type)).map((c) => (c.destination && !c.relatedHoldingId ? c.destination.accountId : c.relatedHoldingId ? holdingAccount.get(c.relatedHoldingId) : c.relatedAccountId))
@@ -530,6 +535,42 @@ export function candidateProblems(input: {
     if (!r.breached || (breachedBefore.has(r.accountId) && !buysInto.has(r.accountId))) continue;
     const left = r.available == null ? "an unknown amount" : `${r.currency ?? ""} ${r.available.toLocaleString("en-US", { maximumFractionDigits: 2 })}`.trim();
     problems.push(`It would leave the eligible cash in ${r.accountName} at ${left}, below its ${r.reserveCurrency ?? ""} ${r.reserve.toLocaleString("en-US", { maximumFractionDigits: 2 })} reserve.`);
+  }
+  return [...new Set(problems)];
+}
+
+/**
+ * #119: whether actions can be carried out as entered. One run of the shared evaluator over `applied` (actions
+ * already in place, not checked) followed by `actions`, read from its own record of what each one did. The
+ * comparison therefore uses the evaluator's conversion (an amount entered in another currency is compared at the
+ * rate it is applied at) and its order (saved order on each holding; a linked group is left out whole or applied
+ * where its actions are saved, never moved). The evaluator cuts an ordinary sale off at the position's value; a
+ * sale of more than the position holds at that point is reported, never treated as done. A percentage up to 100
+ * (an exit sells what remains) is always within it, so a trim followed by an exit is fine. A unit the evaluator
+ * blocks or can't convert is reported by its own checks, not here. An action left out because it would take an
+ * investment below zero is reported here, with the evaluator's reason. Used by preview and Add (`candidateProblems`)
+ * and by readiness (the approved actions), so both apply one rule.
+ */
+export function executionProblems(input: { holdings: NormalizedHolding[]; accounts: Account[]; fx: FxContext; actions: Recommendation[]; applied?: Recommendation[] }): string[] {
+  const { holdings, accounts, fx } = input;
+  const amount = (ccy: string, n: number) => `${ccy} ${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  const run = applyWithActionRecord(holdings, [...(input.applied ?? []), ...input.actions], accounts, fx);
+  const problems: string[] = [];
+  for (const action of input.actions) {
+    // Left out by the evaluator because it would take an investment below zero (a linked group is reported as a unit).
+    for (const b of run.blocked) if (b.cause === "below_zero" && b.recommendationIds.includes(action.id)) problems.push(b.reason);
+    const at = run.applied.findIndex((x) => x.recommendationId === action.id);
+    const done = run.applied[at];
+    if (!done || done.saleRequested == null || done.saleRequested - (done.before - done.after) <= 0.005) continue;
+    const name = holdings.find((h) => h.id === done.holdingId)?.assetName ?? done.holdingId;
+    const entered =
+      action.currency && action.currency !== fx.reportingCurrency && action.actionAmount != null && action.actionAmountUnit !== "percent"
+        ? ` (entered as ${amount(action.currency, Math.abs(action.actionAmount))})`
+        : "";
+    const later = run.applied.slice(0, at).some((x) => x.holdingId === done.holdingId);
+    problems.push(
+      `Selling ${amount(fx.reportingCurrency, done.saleRequested)}${entered} of ${name} is more than the ${amount(fx.reportingCurrency, Math.max(0, done.before))} it holds at that point${later ? ", after the actions on it before this one" : ""}, so it can't be carried out as entered.`
+    );
   }
   return [...new Set(problems)];
 }

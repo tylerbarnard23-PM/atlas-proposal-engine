@@ -164,7 +164,7 @@ async function admitHostedRun(req: Request, ctx: Ctx, deps: HostedDeps): Promise
 }
 
 /** POST /api/copilot in hosted mode, after the body was parsed and its context checked. */
-export async function hostedAnalysis(req: Request, deps: HostedDeps, value: Pick<CopilotRequest, "question" | "snapshot">, asked: "claude" | "test_provider"): Promise<Response> {
+export async function hostedAnalysis(req: Request, deps: HostedDeps, value: Pick<CopilotRequest, "question" | "snapshot" | "task">, asked: "claude" | "test_provider"): Promise<Response> {
   const ctx = await contextOf(req, deps);
   if (!ctx.ok) return json({ error: ctx.error, code: ctx.code, live: null }, ctx.status);
   // Only what the user chose runs: the test provider never answers a Claude request, nor the reverse.
@@ -185,7 +185,8 @@ export async function hostedAnalysis(req: Request, deps: HostedDeps, value: Pick
   let status = "failed";
   let report: LiveRunReport | null = null;
   try {
-    const result = await runAgent(value.snapshot, value.question, { mode: "live", provider: run.provider === "fake" ? "test" : "anthropic", model: run.model, client: run.client, signal: run.signal });
+    // #119: the explicit task (Prepare allocation proposal) rides the same admitted, metered run: no other path.
+    const result = await runAgent(value.snapshot, value.question, { mode: "live", provider: run.provider === "fake" ? "test" : "anthropic", model: run.model, client: run.client, signal: run.signal, task: value.task });
     status = result.status;
     report = await run.finish(status);
     return json({ ...result, live: report });
