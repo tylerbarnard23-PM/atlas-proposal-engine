@@ -1,0 +1,117 @@
+[
+ {
+  "name": "desktop: Try a sample proposal opens the fictional proposal preview, labelled as the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: a first visit saves only the sample (no workspace of the visitor's is created)",
+  "pass": true,
+  "detail": "[\"stratovell-sample-session\",\"stratovell-sample-workspace\"]"
+ },
+ {
+  "name": "phone: Try a sample proposal opens the fictional proposal preview, labelled as the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: a first visit saves only the sample (no workspace of the visitor's is created)",
+  "pass": true,
+  "detail": "[\"stratovell-sample-session\",\"stratovell-sample-workspace\"]"
+ },
+ {
+  "name": "edited seeded household: the landing page offers to resume it by its own name",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "the sample opens fresh, not the edited household; the banner offers the way back to it",
+  "pass": true,
+  "detail": "Engagement · Blackwell Family Office · US · USD"
+ },
+ {
+  "name": "an edit in the sample is saved to the sample only; the edited household is byte for byte the same",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "Start a new client in the sample asks to leave the sample first, and does nothing when declined",
+  "pass": true,
+  "detail": "You're in the fictional sample. Starting a new client is for your own work, outside the sample.\n\nLeave the sample now?"
+ },
+ {
+  "name": "Return opens the edited household exactly as it was",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "the open sample tab says the sample was left elsewhere and that it still saves only to the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "an edit in the stale sample tab leaves the restored engagement byte for byte the same",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "an edit in the engagement tab is saved to the engagement",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "reloading the stale tab opens the engagement with its edit, outside the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: a draft back: Review proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop: after Add, Review and approve is the primary action, in the first screen",
+  "pass": true,
+  "detail": "4 actions are in the working draft, unapproved. Review and approve them on Recommendations before any proposal is issued."
+ },
+ {
+  "name": "desktop: it links to those actions on Recommendations",
+  "pass": true,
+  "detail": "/recommendations?view=draft&focus=rec_ai_873840953e0a994f,rec_ai_e0cf3ab8902672d6,rec_ai_b765aa17a526efd1,rec_ai_bb67eefaa12abb1c"
+ },
+ {
+  "name": "desktop: the advisor approves them on Recommendations",
+  "pass": true,
+  "detail": "[true,true,true,true]"
+ },
+ {
+  "name": "phone: a draft back: Review proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone: after Add, Review and approve is the primary action, in the first screen",
+  "pass": true,
+  "detail": "4 actions are in the working draft, unapproved. Review and approve them on Recommendations before any proposal is issued."
+ },
+ {
+  "name": "phone: it links to those actions on Recommendations",
+  "pass": true,
+  "detail": "/recommendations?view=draft&focus=rec_ai_873840953e0a994f,rec_ai_e0cf3ab8902672d6,rec_ai_b765aa17a526efd1,rec_ai_bb67eefaa12abb1c"
+ },
+ {
+  "name": "phone: the advisor approves them on Recommendations",
+  "pass": true,
+  "detail": "[true,true,true,true]"
+ },
+ {
+  "name": "a clarifying question: Answer the question is primary, quoting it",
+  "pass": true,
+  "detail": "The analysis needs one answer before it proposes a mix: “Please discuss \"Ability to absorb losses\" with the client and record it.” Record it in Client objectives, then prepare the proposal again."
+ },
+ {
+  "name": "it opens Client objectives at that question, below the top bar",
+  "pass": true,
+  "detail": "{\"y\":96,\"headerBottom\":56}"
+ }
+]

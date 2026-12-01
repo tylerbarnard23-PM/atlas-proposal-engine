@@ -79,7 +79,7 @@ function Question({ q, client, title, help, children }: { q: DiscoveryQuestionId
   const status = questionStatus(client, q);
   const reviewedAt = client.discovery?.answers[q]?.review?.reviewedAt;
   return (
-    <section aria-labelledby={`dq-${q}`} className="space-y-2" data-question={q} data-status={status}>
+    <section aria-labelledby={`dq-${q}`} className="space-y-2 scroll-mt-24" data-question={q} data-status={status}>
       <div className="flex flex-wrap items-center gap-2">
         <h3 id={`dq-${q}`} className="text-sm font-semibold text-ink-900">
           {title}

@@ -23,8 +23,8 @@ export interface ProposalStartProps {
   question: string;
   onPrepare: () => void;
   preparing: boolean;
-  /** A draft from this page's last run is waiting: where Review proposal goes. */
-  review: { onReview: () => void } | null;
+  /** What this page's last result leads to: review the draft, answer its question, or approve what was added. */
+  after: { review?: { onReview: () => void }; question?: { text: string; href: string }; added?: { pending: number; href: string } };
   /** The quiet fictional-sample link: run the labelled scripted example here, or open the sample first. */
   sample: { inPlace: boolean; onRun: () => void };
   /** The brief, analysis inputs and technical details, shown when expanded. */
@@ -41,7 +41,7 @@ export function includedAccounts(scope: { count: number; total: number }): strin
 
 export function ProposalStart(p: ProposalStartProps) {
   const action = useHostedAction(p.onChanged);
-  const step = proposalStep(p.info, { review: !!p.review });
+  const step = proposalStep(p.info, { review: !!p.after.review, question: p.after.question, added: p.after.added });
   const [connectOpen, setConnectOpen] = React.useState(false);
   const info = p.info;
   const s = info?.session;
@@ -64,9 +64,18 @@ export function ProposalStart(p: ProposalStartProps) {
         {p.preparing ? "Preparing…" : step.label}
       </Button>
     ) : step.key === "review" ? (
-      <Button size="lg" onClick={p.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
+      <Button size="lg" onClick={p.after.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
         {step.label}
       </Button>
+    ) : step.key === "answer" || step.key === "approve" ? (
+      <Link
+        href={(step.key === "answer" ? p.after.question?.href : p.after.added?.href) ?? "/recommendations"}
+        className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800"
+        data-testid="proposal-primary"
+      >
+        <ArrowRight className="h-4 w-4" aria-hidden />
+        {step.label}
+      </Link>
     ) : null;
 
   return (

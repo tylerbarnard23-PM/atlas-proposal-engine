@@ -2,18 +2,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { openSample, safeNext } from "@/engines/sampleSession";
+import { SAMPLE_HOME, openSample, safeNext } from "@/engines/sampleSession";
 import { useWorkspaceSummary } from "@/components/landing/useWorkspaceSummary";
 
 // #123: opens the fictional sample from inside the app (the Stratovell AI page's quiet sample link) when this browser
-// holds the advisor's own engagement. It explains what happens and opens nothing until the advisor chooses: the
-// engagement is parked first (src/engines/sampleSession.ts) and comes back with Return. Outside the app shell, and no
-// store action runs here, so nothing can write over the parked copy.
+// holds the advisor's own engagement. It explains what happens and opens nothing until the advisor chooses. The sample
+// lives under its own key (src/engines/sampleSession.ts), so the advisor's engagement stays saved, untouched.
 
 export default function OpenSamplePage() {
   const { summary, storage } = useWorkspaceSummary();
   const [error, setError] = React.useState<string | null>(null);
-  const [next, setNext] = React.useState("/dashboard");
+  const [next, setNext] = React.useState(SAMPLE_HOME);
   React.useEffect(() => setNext(safeNext(new URLSearchParams(window.location.search).get("next"))), []);
 
   function open() {
@@ -25,7 +24,7 @@ export default function OpenSamplePage() {
     window.location.replace(next);
   }
 
-  const own = summary && summary.saved && !summary.holdsSample ? summary.clientName ?? "your engagement" : null;
+  const own = summary?.saved ? summary.clientName ?? "your engagement" : null;
   return (
     <main className="min-h-screen bg-canvas flex items-start justify-center px-4 py-16">
       <div className="w-full max-w-lg rounded-lg bg-paper ring-1 ring-ink-100 shadow-card p-6 space-y-4" data-testid="sample-open">
@@ -34,7 +33,7 @@ export default function OpenSamplePage() {
           The sample is a fictional household with goals and holdings, so you can see how a proposal comes together without signing in.{" "}
           {own ? (
             <>
-              <strong>{own}</strong> stays saved in this browser: it is set aside while you explore, and <em>Return to {own}</em> brings it back exactly as it is.
+              <strong>{own}</strong> stays saved in this browser, untouched: the sample is kept separately, and <em>Return to {own}</em> takes you back to it.
             </>
           ) : (
             "Nothing you have saved is affected."

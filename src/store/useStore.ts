@@ -53,10 +53,27 @@ import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/e
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
 export const STORE_VERSION = 11;
+
+/**
+ * #123: whether this tab loaded in the fictional sample. Decided once, when the tab loads: a sample tab saves only to
+ * the sample's own key for as long as it stays open, even if the advisor leaves the sample in another tab, so it can
+ * never write over the advisor's workspace (src/engines/sampleSession.ts).
+ */
+export const SAMPLE_MODE: boolean = (() => {
+  if (typeof window === "undefined") return false;
+  try {
+    return workspaceKeyFor(window.localStorage) === SAMPLE_WORKSPACE_KEY;
+  } catch {
+    return false;
+  }
+})();
+/** The key this tab's workspace saves to. */
+export const ACTIVE_STORAGE_KEY = SAMPLE_MODE ? SAMPLE_WORKSPACE_KEY : STORAGE_KEY;
 
 export interface AtlasState {
   client: ClientProfile;
@@ -830,6 +847,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         set({ recommendations: s.recommendations.map((r) => (r.id === id ? { ...r, allocationStrategy: reviewed, updatedAt: now } : r)) });
       },
       restoreWorkspace: (next) => {
+        // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
+        if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
         const storage = typeof window !== "undefined" ? window.localStorage : undefined;
         const before = get();
         const savedBefore = storage?.getItem(STORAGE_KEY) ?? null;
@@ -862,7 +881,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       },
     }),
     {
-      name: STORAGE_KEY,
+      name: ACTIVE_STORAGE_KEY,
       onRehydrateStorage: () => (state) => {
         state?.setHasHydrated(true);
       },
