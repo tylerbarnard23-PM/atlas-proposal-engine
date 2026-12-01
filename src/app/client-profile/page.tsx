@@ -15,6 +15,7 @@ import { CURRENCIES } from "@/domain/currencyConfigs";
 import { hasMoneyAmounts, recommendationsInOtherCurrencies } from "@/engines/recommendationAmounts";
 import { clientBrief } from "@/engines/clientDiscovery";
 import { movedDiscoveryLink, OBJECTIVES_PATH } from "@/components/profile/objectivesLinks";
+import { leaveSampleFirst } from "@/components/layout/useSampleMode";
 
 export default function ClientProfilePage() {
   // #111: discovery moved to Client objectives; a link saved to its old anchor here still lands on it,
@@ -64,6 +65,7 @@ ${affected.length} recommendation${affected.length === 1 ? " has" : "s have"} am
   }
 
   function handleNewClient() {
+    if (leaveSampleFirst("Starting a new client")) return;
     if (
       confirm(
         "Start a new client?\n\n" +

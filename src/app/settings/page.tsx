@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { WorkspaceBackupPanel } from "@/components/settings/WorkspaceBackupPanel";
 import { AiConnectionPanel } from "@/components/settings/AiConnectionPanel";
+import { leaveSampleFirst } from "@/components/layout/useSampleMode";
 
 export default function SettingsPage() {
   return (
@@ -46,6 +47,7 @@ function Inner() {
             <Button
               variant="secondary"
               onClick={() => {
+                if (leaveSampleFirst("Starting a new client")) return;
                 if (
                   confirm(
                     "Start a new client?\n\nThis clears the client profile, accounts, holdings, recommendations, source documents and PDF history. Your firm & branding are kept. This can't be undone."
@@ -60,6 +62,7 @@ function Inner() {
             <Button
               variant="danger"
               onClick={() => {
+                if (leaveSampleFirst("Resetting everything")) return;
                 if (
                   confirm(
                     "Reset everything?\n\nThis clears the client and your firm & branding (firm name, advisor, logo, accent color), plus all accounts, holdings, recommendations, source documents and PDF history. This can't be undone."

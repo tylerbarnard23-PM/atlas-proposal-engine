@@ -6,7 +6,7 @@ import { Bot, Check, CircleAlert, CircleCheck, Eye, Send, Square, X } from "luci
 import { candidateProblems, evaluateDesk } from "@/engines/allocationDesk";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel } from "@/copilot/request";
-import { useAtlasStore } from "@/store/useStore";
+import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -28,8 +28,8 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
-import { SAMPLE_CLIENT_ID } from "@/engines/sampleSession";
 import { listShares, shareDraft } from "@/components/connector/useConnector";
+import { questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -331,9 +331,18 @@ export function CopilotWorkspace({
       window.removeEventListener("focus", look);
     };
   }, [hostedPage, result, loading, clientId]);
+  // Codex review of #124, finding 3: the next step after a result stays visible. Adding changes the workspace (so the
+  // preview itself goes stale, as any edit makes it), but what was added still needs approval; a clarifying question
+  // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
+  const addedPendingIds = [...addedHere].filter((id) => state.recommendations.some((r) => r.id === id && !r.approvedByAdvisor && r.status !== "excluded"));
+  const askNow = result?.allocation?.outcome === "ask" && result.allocation.question && !stale ? result.allocation.question : null;
+  const after = {
+    ...(reviewReady ? { review: { onReview: review } } : {}),
+    ...(askNow ? { question: { text: askNow.text, href: questionHref(askNow.text, result?.allocation?.objectiveRefs) } } : {}),
+    ...(addedPendingIds.length ? { added: { pending: addedPendingIds.length, href: reviewHref(addedPendingIds) } } : {}),
+  };
   function review() {
-    if ([...addedHere].some((id) => state.recommendations.some((r) => r.id === id))) window.location.assign("/recommendations");
-    else document.getElementById("allocation-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.getElementById("allocation-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   return (
@@ -347,8 +356,8 @@ export function CopilotWorkspace({
           question={question}
           onPrepare={() => run && ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal")}
           preparing={loading && asked === ALLOCATION_QUESTION}
-          review={reviewReady ? { onReview: review } : null}
-          sample={{ inPlace: state.client.id === SAMPLE_CLIENT_ID, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
+          after={after}
+          sample={{ inPlace: SAMPLE_MODE, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
           details={
             <>
               <ClientBriefPanel variant="compact" />

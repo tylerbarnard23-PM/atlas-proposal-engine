@@ -3,11 +3,10 @@
 import * as React from "react";
 import Link from "next/link";
 import { ClientOnly } from "@/components/layout/ClientOnly";
-import { useAtlasStore } from "@/store/useStore";
+import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { copilotRequest } from "@/copilot/request";
 import { CONNECTOR_NEVER_SHARED, connectorInputs, connectorPreview } from "@/copilot/connectorInputs";
 import { ownerKey } from "@/components/connector/useConnector";
-import { SAMPLE_CLIENT_ID } from "@/engines/sampleSession";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
 // so this is where the advisor sees which app is asking, chooses the engagement (the one held here, or the fictional
@@ -46,7 +45,8 @@ function Consent() {
   const request = React.useMemo(() => copilotRequest(state, ""), [state]);
   const inputs = React.useMemo(() => connectorInputs(request.snapshot), [request]);
   const preview = connectorPreview(inputs);
-  const isSample = state.client.id === SAMPLE_CLIENT_ID;
+  // Codex review of #124/#125: fictional only when this tab is in the sample, never judged by a client ID.
+  const isSample = SAMPLE_MODE;
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/oauth/authorize";
 
   async function decide(decision: "approve" | "deny") {

@@ -1,9 +1,11 @@
 import type { HostedInfo } from "@/server/hosted/hosted";
+import type { DiscoveryQuestionId } from "@/domain/types";
+import { QUESTIONS } from "@/engines/clientDiscovery";
 
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
 
-export type ProposalStepKey = "checking" | "unavailable" | "claude" | "connect" | "key" | "limit" | "busy" | "prepare" | "review";
+export type ProposalStepKey = "checking" | "unavailable" | "claude" | "connect" | "key" | "limit" | "busy" | "prepare" | "review" | "answer" | "approve";
 
 export interface ProposalStep {
   key: ProposalStepKey;
@@ -21,13 +23,43 @@ export function usableKey(h: HostedInfo): boolean {
   return h.provider === "fake" || h.connection?.status === "saved" || h.connection?.status === "verified";
 }
 
+/** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
+export interface AfterResult {
+  /** A current, addable draft is waiting to be reviewed and added. */
+  review?: boolean;
+  /** A current clarifying question: answer it where the brief is recorded. */
+  question?: { text: string };
+  /** Actions added from this page that still need the advisor's approval. */
+  added?: { pending: number };
+}
+
+/** Where a clarifying question is answered: the Client objectives question it names, else the first one it relies on. */
+export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): string {
+  const named = QUESTIONS.find((q) => text.toLowerCase().includes(q.label.toLowerCase()))?.id ?? refs[0];
+  return `/client-objectives${named ? `#dq-${named}` : ""}`;
+}
+
+/** The step a result on this page leads to, if any: review a current draft, answer its question, or approve what was added. */
+export function afterResultStep(r: AfterResult): ProposalStep | null {
+  if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
+  if (r.question)
+    return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then prepare the proposal again.` };
+  if (r.added && r.added.pending > 0) {
+    const n = r.added.pending;
+    return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.` };
+  }
+  return null;
+}
+
 /**
- * The next step for the hosted advisor. `review`: a proposal draft is back (from this page's last run, or from Claude
- * through Use in Claude), which takes precedence. `connector`: Use in Claude is available, so a visitor who hasn't
+ * The next step for the hosted advisor. A result takes precedence, from this page's last run or returned through Use
+ * in Claude (which needs no sign-in here): a current draft to review, its clarifying question, or the actions added
+ * from it that still need approval (afterResultStep). `connector`: Use in Claude is available, so a visitor who hasn't
  * started the API-key path is offered Continue in Claude first (#123); one who has keeps that path.
  */
-export function proposalStep(h: HostedInfo | null | undefined, opts: { review?: boolean; connector?: boolean } = {}): ProposalStep {
-  if (opts.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
+export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult & { connector?: boolean } = {}): ProposalStep {
+  const after = afterResultStep(opts);
+  if (after) return after;
   if (opts.connector && !h?.user) return { key: "claude", label: "Continue in Claude", note: CLAUDE_NOTE };
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };
   if (!h.available) return { key: "unavailable", label: null, note: h.message ?? "Claude isn't connected on this site yet." };

@@ -145,6 +145,38 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     expect(proposalStep(info(), { connector: true }).key).toBe("prepare");
   });
 
+  // Codex review of #124, finding 3: the next step after a result never disappears.
+  it("after a result: Review proposal, then Answer the question for a clarification, then Review and approve once added", async () => {
+    const { proposalStep, questionHref } = await import("@/components/copilot/proposalStep");
+    const ask = { text: 'Please discuss "Ability to absorb losses" with the client and record it.' };
+    expect(proposalStep(info(), { question: ask })).toMatchObject({ key: "answer", label: "Answer the question", note: expect.stringContaining("Ability to absorb losses") });
+    expect(proposalStep(info(), { question: ask }).note).toMatch(/Record it in Client objectives, then prepare the proposal again\.$/);
+    expect(questionHref(ask.text)).toBe("/client-objectives#dq-lossAbility");
+    expect(questionHref("Which should guide the allocation?", ["liquidity"])).toBe("/client-objectives#dq-liquidity");
+    expect(questionHref("Which should guide the allocation?")).toBe("/client-objectives");
+    // Adding makes the preview itself stale (the workspace changed), but what was added still needs approval.
+    expect(proposalStep(info(), { added: { pending: 3 } })).toMatchObject({ key: "approve", label: "Review and approve", note: expect.stringMatching(/^3 actions are in the working draft, unapproved\./) });
+    expect(proposalStep(info(), { added: { pending: 1 } }).note).toMatch(/^1 action is in the working draft/);
+    // Everything added is approved (or rejected): back to the ordinary next step.
+    expect(proposalStep(info(), { added: { pending: 0 } }).key).toBe("prepare");
+    // Precedence: a current draft first, then its question, then approval of what was added earlier.
+    expect(proposalStep(info(), { review: true, added: { pending: 2 } }).key).toBe("review");
+    expect(proposalStep(info(), { question: ask, added: { pending: 2 } }).key).toBe("answer");
+    // #123 part 2: a result returned through Use in Claude needs no sign-in here, so its next step comes first.
+    expect(proposalStep(info({ user: null }), { added: { pending: 2 } }).key).toBe("approve");
+    expect(proposalStep(info({ user: null }), { question: ask }).key).toBe("answer");
+  });
+
+  it("the page computes those steps from the result, the workspace and what was added here; unrelated edits still make an unadded preview stale", () => {
+    const page = fs.readFileSync(path.join(SRC, "components", "copilot", "CopilotWorkspace.tsx"), "utf8");
+    expect(page).toMatch(/const reviewReady = !!\(result\?\.allocation && result\.allocation\.addable && !stale\);/);
+    expect(page).toMatch(/const addedPendingIds = \[\.\.\.addedHere\]\.filter\(\(id\) => state\.recommendations\.some\(\(r\) => r\.id === id && !r\.approvedByAdvisor && r\.status !== "excluded"\)\);/);
+    expect(page).toMatch(/const askNow = result\?\.allocation\?\.outcome === "ask" && result\.allocation\.question && !stale/);
+    expect(page).toMatch(/href: reviewHref\(addedPendingIds\)/);
+    // The stale rule itself is unchanged: any change of client, alternative or input revision.
+    expect(page).toMatch(/const stale = result \? result\.context\.inputRevision !== context\.inputRevision \|\| result\.context\.alternativeId !== context\.alternativeId \|\| result\.context\.clientId !== context\.clientId : false;/);
+  });
+
   it("a question survives sign-in in this tab only, and is taken back once", async () => {
     const { savePendingQuestion, takePendingQuestion, PENDING_QUESTION_KEY } = await import("@/components/copilot/pendingQuestion");
     const data = new Map<string, string>();
@@ -173,7 +205,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
         question: "Which holdings have the most concentration risk?",
         onPrepare: () => {},
         preparing: false,
-        review: null,
+        after: {},
         sample: { inPlace: true, onRun: () => {} },
         details: React.createElement("p", null, "details"),
         ...extra,
@@ -228,8 +260,20 @@ describe("the hosted Stratovell AI page's one primary action", () => {
   });
 
   it("a returned draft: Review proposal is primary", async () => {
-    const html = await card(info(), { review: { onReview: () => {} } });
+    const html = await card(info(), { after: { review: { onReview: () => {} } } });
     expect(html).toMatch(/data-step="review"/);
     expect(html).toMatch(/data-testid="proposal-primary"[\s\S]{0,600}Review proposal/);
+  });
+
+  it("a clarifying question links to where it is answered; added actions link to their approval", async () => {
+    const q = await card(info(), { after: { question: { text: 'Please discuss "Ability to absorb losses" with the client and record it.', href: "/client-objectives#dq-lossAbility" } } });
+    expect(q).toMatch(/data-step="answer"/);
+    expect(q.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/client-objectives#dq-lossAbility"');
+    expect(text(q)).toMatch(/Answer the question/);
+    const { reviewHref } = await import("@/copilot/request");
+    const added = await card(info(), { after: { added: { pending: 2, href: reviewHref(["rec_a", "rec_b"]) } } });
+    expect(added).toMatch(/data-step="approve"/);
+    expect(added.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/recommendations?view=draft&amp;focus=rec_a,rec_b"');
+    expect(text(added)).toMatch(/Review and approve/);
   });
 });

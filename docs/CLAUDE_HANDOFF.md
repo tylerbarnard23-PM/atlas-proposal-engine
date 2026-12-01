@@ -19,16 +19,18 @@
 - **First visit:**
   - `/` is a server-rendered, indexable introduction (`src/app/page.tsx`): the product story, an illustrative fictional example, **Try a sample proposal**, **Resume** for a returning browser, and both Claude options (**Use in Claude** shown as not available yet).
   - The dashboard moved to `/dashboard`. App pages are `noindex`; `robots.txt` and the sitemap list only `/`; the Open Graph image is static product text.
-- **Sample without data loss (`src/engines/sampleSession.ts`):**
-  - Try a sample proposal parks the browser's saved workspace text under its own key and reads it back before the sample replaces it. A parked copy is never overwritten, and a failure changes nothing.
-  - **Return** (`/sample/return`, outside the app shell, no store action before the restore) puts it back byte for byte. If the workspace no longer holds the sample, it asks the advisor to choose instead of replacing it.
-  - `/sample/open` opens the sample from inside the app, only on an explicit click.
+- **Sample without data loss (`src/engines/sampleSession.ts`), redesigned after Codex's review of `b1f1f45`:**
+  - The sample lives under its own key, `stratovell-sample-workspace`. Each tab's store picks its key when it loads (`SAMPLE_MODE` in `useStore.ts`), so a sample tab, even one left open, writes only the sample.
+  - The advisor's key is never read, moved or replaced by the sample, and detection by the Blackwell client ID is gone. In the sample, Start a new client, Reset everything and Restore backup lead out of it first.
+  - Try a sample proposal opens `/pdf-preview`. The workstation chrome (which loads the store) is loaded only where shown, so `/` creates no workspace.
+  - An engagement parked by the earlier preview build is restored only on an explicit choice.
 - **Stratovell AI page (hosted):**
   - One card, **Create a proposal with Claude**. Its single primary action comes from `proposalStep`: Connect with an API key → Add your API key → Set a spending limit (each in place) → Prepare proposal → Review proposal.
   - Also on the card: a quiet fictional-sample link; the client and included accounts shown once, with expandable details; the data and cost summary beside Prepare.
   - A `?q=` question survives GitHub sign-in in the tab's `sessionStorage`.
   - The key, sign-in and session controls were factored out of `HostedConnection.tsx` and are shared with Settings (towards #122). The server's checks are unchanged.
-- **Evidence:** [docs/evidence/first-visit-2026-12-01](evidence/first-visit-2026-12-01/README.md), 48 of 48 browser checks. Tests: `tests/sampleSession.test.ts`, `tests/firstVisit.test.ts`, and an updated `tests/hostedUi.test.ts` (intended: the two old allocation branches now apply to the panel only).
+- **Codex fixes:** impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7325023208). After Add, **Review and approve** leads to the added actions; a clarifying question leads to **Answer the question** at that question in Client objectives. Evidence: [codex-fixes-124-2026-12-01](evidence/codex-fixes-124-2026-12-01/README.md), 23 of 23.
+- **Evidence (`b1f1f45`, superseded for the sample):** [docs/evidence/first-visit-2026-12-01](evidence/first-visit-2026-12-01/README.md), 48 of 48 browser checks. Tests: `tests/sampleSession.test.ts`, `tests/firstVisit.test.ts`, and an updated `tests/hostedUi.test.ts` (intended: the two old allocation branches now apply to the panel only).
 
 ## Earlier on 1 December 2026: "Prepare allocation proposal" ported to the hosted web app (draft PR from `feat/web-hosted-allocation`, awaiting Codex review)
 
