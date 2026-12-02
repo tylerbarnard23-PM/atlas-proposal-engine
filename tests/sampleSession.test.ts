@@ -235,6 +235,32 @@ describe("with the real store: tabs, edits and reloads", () => {
     expect(tabB2.useAtlasStore.getState().client.preferredName).toBe("Fictional edit in the engagement");
   });
 
+  it("Codex re-review of #124: a first visit records that nothing was saved before the store's own first save; a returning advisor's work is recognised", async () => {
+    const first = await tab();
+    expect(first.WORKSPACE_SAVED_AT_LOAD).toBe(false);
+    first.useAtlasStore.getState().setHasHydrated(true); // the store saves its seeded state as the page runs
+    expect(ls.getItem(STORAGE_KEY)).not.toBeNull();
+    expect(first.WORKSPACE_SAVED_AT_LOAD).toBe(false); // still false: decided before that save
+    // Start your own engagement then starts a blank client, not the seeded household.
+    first.useAtlasStore.getState().startNewClient();
+    const blank = first.useAtlasStore.getState().client;
+    expect(blank.id).not.toBe("cli_blackwell");
+    expect(blank.fullName).toBe("");
+    expect(first.useAtlasStore.getState().holdings).toEqual([]);
+    // A returning advisor: their saved work exists when the tab loads.
+    ls.clear();
+    await ownEngagement("Fictional Returning Client");
+    expect((await tab()).WORKSPACE_SAVED_AT_LOAD).toBe(true);
+    // In the sample, it describes the sample's own key, never the advisor's.
+    ls.clear();
+    await ownEngagement("Fictional Returning Client");
+    openSample(ls);
+    expect((await tab()).WORKSPACE_SAVED_AT_LOAD).toBe(false);
+    const page = (await import("node:fs")).readFileSync("src/app/sample/start-own/page.tsx", "utf8");
+    expect(page).toMatch(/if \(WORKSPACE_SAVED_AT_LOAD\) return setState\("saved"\);/);
+    expect(page).not.toMatch(/getItem\(/);
+  });
+
   it("an engagement tab left open while another tab opens the sample keeps saving the engagement; the sample saves separately", async () => {
     await ownEngagement("Fictional Returning Client");
     const engagementTab = await tab();

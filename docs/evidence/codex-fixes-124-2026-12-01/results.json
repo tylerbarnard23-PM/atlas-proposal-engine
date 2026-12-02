@@ -113,5 +113,40 @@
   "name": "it opens Client objectives at that question, below the top bar",
   "pass": true,
   "detail": "{\"y\":96,\"headerBottom\":56}"
+ },
+ {
+  "name": "desktop, first visit: the sample banner offers Start your own engagement",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "desktop, first visit: it lands on a blank client profile, never the fictional household",
+  "pass": true,
+  "detail": "{\"absentBefore\":true,\"client\":\"cli_tf5uqspb\",\"holdings\":0}"
+ },
+ {
+  "name": "phone, first visit: the sample banner offers Start your own engagement",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "phone, first visit: it lands on a blank client profile, never the fictional household",
+  "pass": true,
+  "detail": "{\"absentBefore\":true,\"client\":\"cli_p0zdcwj7\",\"holdings\":0}"
+ },
+ {
+  "name": "returning advisor: leaving the sample offers their own engagement, not a new client",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "returning advisor: Return opens their saved work, byte for byte",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "returning advisor: the start page reached directly keeps their saved work",
+  "pass": true,
+  "detail": ""
  }
 ]

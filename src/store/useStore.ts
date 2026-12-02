@@ -74,6 +74,19 @@ export const SAMPLE_MODE: boolean = (() => {
 })();
 /** The key this tab's workspace saves to. */
 export const ACTIVE_STORAGE_KEY = SAMPLE_MODE ? SAMPLE_WORKSPACE_KEY : STORAGE_KEY;
+/**
+ * #123 (Codex re-review of #124): whether this tab's key held a saved workspace when the tab loaded, read before the
+ * store hydrates (hydration saves the seeded state when nothing was saved). "Start your own engagement" uses it to tell a
+ * first-time visitor (a blank client) from a returning advisor (their saved work).
+ */
+export const WORKSPACE_SAVED_AT_LOAD: boolean = (() => {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(ACTIVE_STORAGE_KEY) != null;
+  } catch {
+    return false;
+  }
+})();
 
 export interface AtlasState {
   client: ClientProfile;

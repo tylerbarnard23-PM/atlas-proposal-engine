@@ -24,6 +24,7 @@ const inFirstScreen = async (page, testId) => {
   const vp = page.viewportSize();
   return !!box && box.y >= 0 && box.y + box.height <= vp.height;
 };
+const fullName = (page) => page.locator('div:has(> label:text-is("Full name")) input');
 const preferred = (page) => page.locator('div:has(> label:text-is("Preferred name")) input');
 const ls = (page, key) => page.evaluate((k) => localStorage.getItem(k), key);
 const keys = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => !k.startsWith("stratovell-storage-probe")).sort());
@@ -175,6 +176,44 @@ let browser;
     const header = await page.locator("header").first().boundingBox();
     check("it opens Client objectives at that question, below the top bar", !!box && !!header && box.y >= header.y + header.height && box.y < 400, box && { y: Math.round(box.y), headerBottom: Math.round(header.y + header.height) });
     await page.screenshot({ path: path.join(OUT, "c7-question-in-objectives.png") });
+    await ctx.close();
+  }
+
+  // Codex re-review of #124 (December 2): Start your own engagement, through the actual links, desktop and phone.
+  for (const [label, opts] of [["desktop", desktop], ["phone", phone]]) {
+    const { ctx, page } = await newCtx(opts);
+    await page.goto(`${ORIGIN}/`);
+    await page.getByTestId("try-sample").click();
+    await page.waitForURL(/\/pdf-preview$/);
+    await page.getByTestId("sample-leave").waitFor();
+    check(`${label}, first visit: the sample banner offers Start your own engagement`, (await page.getByTestId("sample-leave").innerText()).includes("Start your own engagement"));
+    await page.getByTestId("sample-leave").click();
+    await page.getByTestId("sample-start-own").waitFor();
+    const absent = (await ls(page, KEY)) === null;
+    await page.getByTestId("sample-start-own").click();
+    await page.waitForURL(/\/client-profile$/);
+    await fullName(page).waitFor();
+    const saved = JSON.parse((await ls(page, KEY)) ?? "{}").state ?? {};
+    check(`${label}, first visit: it lands on a blank client profile, never the fictional household`, absent && (await fullName(page).inputValue()) === "" && saved.client?.id !== "cli_blackwell" && saved.client?.fullName === "" && (saved.holdings ?? []).length === 0 && (await page.getByTestId("sample-banner").count()) === 0, { absentBefore: absent, client: saved.client?.id, holdings: (saved.holdings ?? []).length });
+    await page.screenshot({ path: path.join(OUT, `c8-start-own-blank-${label}.png`) });
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await newCtx(desktop, OWN);
+    await page.goto(`${ORIGIN}/`);
+    const own = await ls(page, KEY);
+    await page.getByTestId("try-sample").click();
+    await page.waitForURL(/\/pdf-preview$/);
+    await page.getByTestId("sample-leave").click();
+    await page.getByTestId("sample-return-restore").waitFor();
+    check("returning advisor: leaving the sample offers their own engagement, not a new client", (await page.getByTestId("sample-start-own").count()) === 0 && (await page.getByTestId("sample-return-restore").innerText()).includes(nameOf(OWN)));
+    await page.getByTestId("sample-return-restore").click();
+    await page.waitForURL(/\/dashboard$/);
+    check("returning advisor: Return opens their saved work, byte for byte", (await page.locator("header").first().innerText()).includes(nameOf(OWN)) && (await ls(page, KEY)) === own);
+    // Even reached directly, the start page never replaces saved work.
+    await page.goto(`${ORIGIN}/sample/start-own`);
+    await page.locator('[data-testid="sample-start-own-page"][data-state="saved"]').waitFor();
+    check("returning advisor: the start page reached directly keeps their saved work", JSON.parse(await ls(page, KEY)).state.client.fullName === nameOf(OWN));
     await ctx.close();
   }
 
