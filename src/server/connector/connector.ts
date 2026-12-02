@@ -405,17 +405,25 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     // draft cleared. The tokens, review link and expiry stay, so Claude's existing connector keeps working.
     const v = validatedShare(body.data);
     if (!v.ok) return json({ error: v.error }, v.status);
-    const updated = (
-      await c.sql.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null where id = $4 and owner_hash = $5 returning id", [
+    // Codex's review of ade5f00, finding 2: an update stays within the engagement the advisor first approved for this
+    // share: the same client, proposal (alternative), sample status and masking salt, checked against the stored share
+    // under a row lock, atomically with the update. Inputs and scope may change within it; anything else changes nothing.
+    return c.sql.transaction(async (tx) => {
+      const row = (await tx.query<{ engagement: Sealed | string }>("select engagement from stratovell_connector_grants where id = $1 and owner_hash = $2 for update", [grant_id, owner])).rows[0];
+      if (!row) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
+      const was = openJson<AgentContext & { fromSample?: boolean; shareSalt?: string }>(c.ring, parsed(row.engagement), grant_id, "engagement");
+      const now = v.engagement;
+      const same = !!was && was.clientId === now.clientId && was.alternativeId === now.alternativeId && !!was.fromSample === !!now.fromSample && (was.shareSalt ?? null) === (now.shareSalt ?? null);
+      if (!same) return json({ error: "This share is for another engagement or proposal, so the update wasn't sent through it. Nothing was changed." }, 409);
+      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null where id = $4 and owner_hash = $5", [
         JSON.stringify(sealJson(c.ring, v.inputs, grant_id, "inputs")),
-        JSON.stringify(sealJson(c.ring, v.engagement, grant_id, "engagement")),
+        JSON.stringify(sealJson(c.ring, now, grant_id, "engagement")),
         JSON.stringify(sealJson(c.ring, [], grant_id, "calls")),
         grant_id,
         owner,
-      ])
-    ).rows.length;
-    if (!updated) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
-    return json({ updated: true });
+      ]);
+      return json({ updated: true });
+    });
   }
   if (action === "revoke") {
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;

@@ -47,10 +47,12 @@ const pick = <T extends object>(o: T | undefined | null, keys: readonly string[]
 
 const CLIENT_KEYS = ["countryOfResidence", "taxResidency", "reportingCountry", "baseCurrency", "proposalOutputCurrency", "locale"] as const;
 const ACCOUNT_KEYS = ["type", "baseCurrency", "country", "asOf", "isLiabilityAccount", "createdAt", "updatedAt"] as const;
+// Codex's review of ade5f00, finding 1: free-text holding fields no tool reads (region, tax treatment) aren't shared; the
+// one that is (restrictions, which the engines enforce) is listed word for word on the consent page.
 const HOLDING_KEYS = [
-  "assetType", "assetClass", "subAssetClass", "country", "region", "currency", "quantity", "price",
+  "assetType", "assetClass", "subAssetClass", "country", "currency", "quantity", "price",
   "nativeMarketValue", "reportingMarketValue", "costBasis", "unrealizedGainLoss", "incomeYieldPct", "expenseRatioPct", "liquidity", "valuationDate",
-  "quoteType", "priceFreshness", "riskRating", "taxTreatment", "restrictions", "advisorVerification", "proposedOnly",
+  "quoteType", "priceFreshness", "riskRating", "restrictions", "advisorVerification", "proposedOnly",
   "isLiability", "createdAt", "updatedAt",
 ] as const;
 const REC_KEYS = [

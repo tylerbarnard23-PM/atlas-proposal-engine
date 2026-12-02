@@ -63,6 +63,9 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         <li>A reference to this engagement (share-only IDs and a fingerprint of its contents, no names), so the draft comes back to it. Stored encrypted.</li>
       </ul>
       <h3 className="text-[13px] font-semibold text-ink-900 pt-1">Free text shared, word for word</h3>
+      <p className="text-[12px] text-ink-600" data-testid="connector-free-text-note">
+        This is the only text written by you that is shared. Stratovell doesn&apos;t edit it, so if it mentions names or other personal details, those are shared too. Change it in Stratovell before sharing if needed.
+      </p>
       {preview.freeText.length === 0 ? (
         <p className="text-[13px] text-ink-700" data-testid="connector-free-text">None.</p>
       ) : (

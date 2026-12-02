@@ -251,3 +251,85 @@ describe("finding 3: the updated brief is shared again through the same share, w
     expect(store(m).acceptAgentDrafts(back.result.drafts, back.result.context)).toMatchObject({ ok: true });
   });
 });
+
+describe("Codex's review of ade5f00", () => {
+  it("finding 1: every user-entered string in the upload is in the consent's word-for-word list; unused free text isn't shared", async () => {
+    const m = await load(); // the seeded fictional household, with ordinary fictional holding data added below
+    const ws = store(m);
+    const target = ws.holdings.find((h) => !h.isLiability && h.assetClass === "fixed_income") ?? ws.holdings[0];
+    m.useAtlasStore.setState({
+      holdings: ws.holdings.map((h) => (h.id === target.id ? { ...h, taxTreatment: "Fictional: interest exempt from state tax for residents", region: "Fictional Pacific Northwest", restrictions: "Fictional: hold until the 2027 call date" } : h)),
+    });
+    store(m).setAnalysisNote?.("Fictional note for the analysis: focus on the planned withdrawal.");
+    const b = await build(m);
+    const text = JSON.stringify(b.inputs);
+    expect(text).not.toContain("interest exempt from state tax");
+    expect(text).not.toContain("Pacific Northwest");
+    // Walk every string the upload carries: each is structural (an ID, code, date, enum, hash or label) or listed.
+    const listed = new Set(b.preview.freeText.map((f) => f.text));
+    const structural = (k: string, v: string) =>
+      v === "" ||
+      /^(client|acc|h|rec|grp|dest|strat|alt)_[0-9a-f]{16}$/.test(v) ||
+      /^doc_\d+$/.test(v) ||
+      /^\d{4}-\d{2}-\d{2}([T ][\d:.]+Z?)?$/.test(v) ||
+      /^[A-Z]{2,3}$/.test(v) ||
+      /^[a-z][a-z0-9_]*$/.test(v) ||
+      /^[0-9a-f]{8,}$/.test(v) ||
+      /^[a-z]{2}-[A-Z]{2}$/.test(v) ||
+      /^(Account|Holding|Proposed investment|Strategy|Manager|Statement) \d+$/.test(v) ||
+      ["Client", "Active proposal", "Recorded action"].includes(v) ||
+      (k === "source" && /^[A-Za-z ]+$/.test(v)); // an exchange rate's provider (ECB, Manual…)
+    const unlisted: string[] = [];
+    const walk = (v: unknown, k = "") => {
+      if (typeof v === "string") {
+        if (!structural(k, v) && !listed.has(v.trim())) unlisted.push(`${k}=${v}`);
+      } else if (Array.isArray(v)) v.forEach((x) => walk(x, k));
+      else if (v && typeof v === "object") for (const [kk, x] of Object.entries(v)) walk(x, kk);
+    };
+    walk(b.inputs);
+    expect(unlisted).toEqual([]);
+    expect(b.preview.freeText).toEqual(expect.arrayContaining([{ what: expect.stringMatching(/^Restriction on Holding \d+$/), text: "Fictional: hold until the 2027 call date" }]));
+    const preview = (await import("node:fs")).readFileSync("src/components/connector/SharePreview.tsx", "utf8");
+    expect(preview).toMatch(/if it mentions names or other personal details, those are shared too/);
+  });
+
+  it("finding 2: an update stays within the engagement and proposal the advisor approved, even with two engagements in one browser", async () => {
+    const m = await load();
+    portfolio(m, "cash_and_caution");
+    const key = ownerKey();
+    const a = await share(m, key);
+    await propose(a.token);
+    const aDraft = (await owner({ action: "draft", owner_key: key, grant_id: a.grantId })).body.result;
+    expect(aDraft?.allocation?.outcome).toBe("propose");
+    // Within engagement A: a change of scope or inputs is a valid update (built, not yet sent).
+    store(m).setDiscoveryAnswer("otherConstraints", { text: "" });
+    store(m).recordDiscoveryReview();
+    const aUpdate = await build(m, a.salt);
+    // Another alternative of A, then a second engagement B in the same browser.
+    store(m).duplicateDraft("Fictional second proposal");
+    const aOtherProposal = await build(m, a.salt);
+    portfolio(m, "growth"); // a new fictional client, B
+    const b = await share(m, key);
+    const bBody = await build(m, b.salt);
+    const send = (grant: string, body: Record<string, unknown>) => owner({ action: "update", owner_key: key, grant_id: grant, ...body });
+
+    for (const [why, body] of [
+      ["engagement B through A's share", bBody.body],
+      ["another proposal of A", aOtherProposal.body],
+      ["A with a different salt", (await (async () => { const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask"); const { connectorShare } = await import("@/copilot/connectorInputs"); const s = newShareSalt(); return { inputs: connectorShare(aUpdate.request.snapshot, { salt: s }).inputs, engagement: shareEngagement(aUpdate.request.context, s, false), share_salt: s }; })())],
+      ["A as if from the sample", { ...aUpdate.body, from_sample: true }],
+    ] as const) {
+      const r = await send(a.grantId, body as Record<string, unknown>);
+      expect(r.status, why).toBe(409);
+      expect(r.body.error, why).toMatch(/another engagement or proposal/);
+    }
+    // A's share and its draft are untouched by every refused update.
+    const still = await owner({ action: "draft", owner_key: key, grant_id: a.grantId });
+    expect(still.body.result?.allocation?.outcome).toBe("propose");
+    expect(JSON.stringify(still.body.engagement)).toBe(JSON.stringify((await owner({ action: "draft", owner_key: key, grant_id: a.grantId })).body.engagement));
+    // B's own update goes through B's share; A's valid update goes through A's.
+    expect((await send(b.grantId, bBody.body)).status).toBe(200);
+    expect((await send(a.grantId, aUpdate.body)).status).toBe(200);
+    expect((await owner({ action: "draft", owner_key: key, grant_id: a.grantId })).body.result).toBeNull();
+  });
+});
