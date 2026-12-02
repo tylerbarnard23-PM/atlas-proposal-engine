@@ -2,20 +2,19 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { SAMPLE_MODE, STORAGE_KEY, useAtlasStore } from "@/store/useStore";
-import { browserStorage } from "@/components/landing/useWorkspaceSummary";
+import { SAMPLE_MODE, WORKSPACE_SAVED_AT_LOAD, useAtlasStore } from "@/store/useStore";
 
 // #123: "Start your own engagement" after leaving the sample. Reached by a full page load after the sample flag is
-// cleared, so this tab's store saves to the advisor's own key. It starts a blank client only when nothing of the
-// advisor's is saved in this browser; it never replaces a saved workspace.
+// cleared, so this tab's store saves to the advisor's own key. Whether the advisor has saved work is decided from what
+// the key held when the tab loaded (WORKSPACE_SAVED_AT_LOAD), before the store's hydration saves its seeded state (Codex
+// re-review of #124): a first-time visitor gets a blank client; a returning advisor's saved work is never replaced.
 
 export default function StartOwnPage() {
   const startNewClient = useAtlasStore((s) => s.startNewClient);
   const [state, setState] = React.useState<"checking" | "sample" | "saved" | "started">("checking");
   React.useEffect(() => {
-    const storage = browserStorage();
     if (SAMPLE_MODE) return setState("sample");
-    if (storage?.getItem(STORAGE_KEY) != null) return setState("saved");
+    if (WORKSPACE_SAVED_AT_LOAD) return setState("saved");
     startNewClient();
     setState("started");
     window.location.replace("/client-profile");

@@ -34,6 +34,7 @@
   - The advisor's key is never read, moved or replaced by the sample, and detection by the Blackwell client ID is gone. In the sample, Start a new client, Reset everything and Restore backup lead out of it first.
   - Try a sample proposal opens `/pdf-preview`. The workstation chrome (which loads the store) is loaded only where shown, so `/` creates no workspace.
   - An engagement parked by the earlier preview build is restored only on an explicit choice.
+  - Start your own engagement decides from `WORKSPACE_SAVED_AT_LOAD` (read before hydration saves the seed): a first visit gets a blank client (Codex re-review of `d0b3771`).
 - **Stratovell AI page (hosted):**
   - One card, **Create a proposal with Claude**. Its single primary action comes from `proposalStep`: Connect with an API key → Add your API key → Set a spending limit (each in place) → Prepare proposal → Review proposal.
   - Also on the card: a quiet fictional-sample link; the client and included accounts shown once, with expandable details; the data and cost summary beside Prepare.
