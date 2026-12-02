@@ -26,6 +26,16 @@ export function savePendingQuestion(q: string, s: SessionLike | null = session()
   }
 }
 
+/** The kept question, left in place (null when there is none): for a page that shows it without taking it. */
+export function peekPendingQuestion(s: SessionLike | null = session()): string | null {
+  try {
+    const q = s?.getItem(PENDING_QUESTION_KEY);
+    return q ? q.slice(0, MAX) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** The kept question, removed as it is read (null when there is none). */
 export function takePendingQuestion(s: SessionLike | null = session()): string | null {
   try {

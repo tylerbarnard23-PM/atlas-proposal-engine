@@ -75,11 +75,23 @@ async function check(params: Record<string, string>) {
   return (await C()).handleAuthorizeCheck(new Request(`${origin}/api/oauth/authorize?${new URLSearchParams(params)}`), deps());
 }
 /** What the consent page sends on Share: the minimum inputs and the full-workspace engagement, as the browser computes them. */
+/** What the consent page sends on Share, as the browser builds it: masked with a fresh salt (Codex re-review of #125). */
 async function consentBody(m: M) {
   const { copilotRequest } = await import("@/copilot/request");
   const { connectorInputs } = await import("@/copilot/connectorInputs");
+  const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
   const request = copilotRequest(store(m), "");
-  return { inputs: connectorInputs(request.snapshot), engagement: request.context };
+  const salt = newShareSalt();
+  return { inputs: connectorInputs(request.snapshot, { salt }), engagement: shareEngagement(request.context, salt, false), share_salt: salt };
+}
+/** A returned draft in this workspace's terms, as the review page maps it back before the advisor sees it. */
+async function localDraft(m: M, key: string, grantId: string) {
+  const o = (await owner("draft", key, grantId)).body as { result: Result; engagement: import("@/copilot/connectorMask").ShareEngagement };
+  const { unmaskShareResult } = await import("@/copilot/connectorMask");
+  const { copilotRequest } = await import("@/copilot/request");
+  const mapped = unmaskShareResult(o.result, o.engagement, copilotRequest(store(m), "").snapshot);
+  if (!mapped.ok) throw new Error(mapped.error);
+  return mapped.result as Result;
 }
 async function decide(body: Record<string, unknown>, from = origin) {
   return (await C()).handleAuthorizeDecision(new Request(`${origin}/api/oauth/authorize`, { method: "POST", headers: { "content-type": "application/json", origin: from }, body: JSON.stringify(body) }), deps());
@@ -306,20 +318,23 @@ describe("the consent page: checking a request creates nothing; only the advisor
     // Even if the browser sent more than the preview (a full snapshot), the server keeps only the minimum.
     const { copilotRequest } = await import("@/copilot/request");
     const full = copilotRequest(store(m), "").snapshot;
-    const res = await decide({ ...authParams(id, challenge), decision: "approve", owner_key: ownerKeyOf(), inputs: full, engagement: body.engagement });
+    const res = await decide({ ...authParams(id, challenge), decision: "approve", owner_key: ownerKeyOf(), inputs: full, engagement: copilotRequest(store(m), "").context });
     expect(res.status, await res.clone().text()).toBe(200);
     const { grantId } = (await res.json()) as { grantId: string };
     const raw = await rowsText("stratovell_connector_grants");
-    // Sealed at rest: not even asset names are readable in the table.
-    for (const plain of ["Fictional Equity Fund", PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email]) expect(raw, plain).not.toContain(plain);
+    // Sealed at rest: not even the share's labels are readable in the table.
+    for (const plain of ["Holding 1", "Fictional Equity Fund", PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email]) expect(raw, plain).not.toContain(plain);
     const { keyRingFrom, open } = await import("@/server/hosted/crypto");
     const g = (await sql.query<{ inputs: unknown }>("select inputs from stratovell_connector_grants where id = $1", [grantId])).rows[0];
     const sealed = typeof g.inputs === "string" ? JSON.parse(g.inputs) : g.inputs;
     const text = open(keyRingFrom(RING), sealed, `connector:${grantId}`, "inputs")!;
-    expect(text).toContain("Fictional Equity Fund");
-    for (const never of [PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName, "Fictional allocation-proposal fixture", "advisorDiscoveryNotes", "fileName\":\"fictional"]) expect(text, never).not.toContain(never);
+    // Even an unmasked upload keeps no names: holdings are labelled on the server too.
+    expect(text).toContain("Holding 1");
+    for (const never of ["Fictional Equity Fund", PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName, "Fictional allocation-proposal fixture", "advisorDiscoveryNotes", "fileName\":\"fictional"]) expect(text, never).not.toContain(never);
     const stored = JSON.parse(text);
-    expect(stored).toEqual(body.inputs);
+    const { connectorInputs } = await import("@/copilot/connectorInputs");
+    expect(stored).toEqual(JSON.parse(JSON.stringify(connectorInputs(full))));
+    expect(connectorInputs(body.inputs as never)).toEqual(body.inputs); // the server's re-check leaves a masked share as it is
     expect(stored.accounts.map((a: { name: string }) => a.name)).toEqual(["Account 1"]);
     // Sealed to this share: the same ciphertext under another share's id doesn't open.
     expect(open(keyRingFrom(RING), sealed, "connector:grant_other", "inputs")).toBeNull();
@@ -434,7 +449,7 @@ describe("the MCP endpoint", () => {
     const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
     expect(again.body?.result?.isError).toBe(true);
     // The first decision is the one kept.
-    const draft = (await owner("draft", key, grantId)).body.result!;
+    const draft = await localDraft(m, key, grantId);
     expect(draft.allocation?.outcome).toBe("propose");
   });
 
@@ -443,8 +458,9 @@ describe("the MCP endpoint", () => {
     const { tokens } = await connect(m);
     const { overview, scope, proposed } = await claudeProposes(tokens.access_token);
     const seen = [overview, scope, proposed].flatMap(textsOf).join("\n");
-    expect(seen).toContain("Fictional Equity Fund");
-    for (const never of [PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName]) expect(seen, never).not.toContain(never);
+    expect(seen).toContain("Holding 1");
+    // Codex re-review of #125: no names and no Stratovell IDs, only share-scoped ones.
+    for (const never of [PRIVATE_NOTE, CLIENT_NAME, ACCOUNT_NAME, ADVISOR.name, ADVISOR.email, ADVISOR.firmName, "Fictional Equity Fund", EQUITY, BONDS, "acc_alloc_taxable", store(m).client.id]) expect(seen, never).not.toContain(never);
   });
 
   it("an oversale is refused by the engines: a group selling more than the position holds isn't feasible and can't be added", async () => {
@@ -469,7 +485,7 @@ describe("the MCP endpoint", () => {
     expect(told.groups).toHaveLength(1);
     expect(told.groups[0]).toMatchObject({ feasible: false, not_feasible_reason: expect.any(String) });
     expect(told.mix.find((x) => x.asset_class === "equity")?.result_pct).toBe(70);
-    const draft = (await owner("draft", key, grantId)).body.result!;
+    const draft = await localDraft(m, key, grantId);
     const legs = draft.allocation!.groups.flatMap((g) => g.legIds);
     expect(draft.drafts.filter((d) => legs.includes(d.id) || d.relatedHoldingId === EQUITY)).toEqual([]);
   });
@@ -532,7 +548,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     const original = holdingsOf(m);
     const { tokens, grantId, owner: key } = await connect(m);
     await claudeProposes(tokens.access_token);
-    const r = (await owner("draft", key, grantId)).body.result!;
+    const r = await localDraft(m, key, grantId);
     // Codex review of #125, finding 5: a registered callback doesn't establish authorship: never "Claude's", never Anthropic's.
     expect(r).toMatchObject({ status: "completed", task: "allocation_proposal", provider: { name: "connector", actualModels: [] } });
     expect(r.answer).toMatch(/^\*\*Returned via connector · model unverified\.\*\*/);
@@ -570,7 +586,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     const m = await fictional();
     const { tokens, grantId, owner: key } = await connect(m);
     await claudeProposes(tokens.access_token);
-    const r = (await owner("draft", key, grantId)).body.result!;
+    const r = await localDraft(m, key, grantId);
     m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === BONDS ? { ...h, nativeMarketValue: 126_000 } : h)) });
     const refused = store(m).acceptAgentDrafts(r.drafts, r.context);
     expect(refused.ok).toBe(false);
@@ -585,7 +601,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     const listed = (await owner("list", key)).body.shares![0];
     expect(listed).toMatchObject({ claude: false, clientName: "Fictional MCP test client" });
     await claudeProposes(tokens.access_token);
-    const r = (await owner("draft", key, grantId)).body.result!;
+    const r = await localDraft(m, key, grantId);
     expect(r.mode).toBe("test");
     expect(r.answer).toMatch(/Test client example \(not Claude\)/);
     expect(r.provider?.name).toBe("test_client");

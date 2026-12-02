@@ -21,6 +21,15 @@
   - **Labels:** a new origin kind `connector` ("Returned via connector · model unverified") and source `test_client`, additive in v11.
   - **Continue in Claude:** copies the address and opens Claude's Connectors page, with a fallback, and carries the question.
   - Evidence: [codex-fixes-125-2026-12-01](evidence/codex-fixes-125-2026-12-01/README.md), 32 of 32.
+- **December 2 re-review fixes** (impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7349765995)):
+  - **Typed question:** kept in this tab (sessionStorage), never in a URL.
+  - **Shares send the reviewed brief only.** Unreviewed or changed answers are withheld and listed as unknown (`withheldFromShare`, projection-only). Restrictions on file stay.
+  - **Masking:** share-scoped IDs from a per-share salt, "Account N" and "Holding N" labels, and retain or restricted entries relabelled so the engines enforce them. The browser maps a draft back (`src/copilot/connectorMask.ts`) and recomputes a strategy's basis locally.
+  - **Free text on consent:** listed word for word.
+  - **Share the updated brief again** through the same share: owner action `update`, page `/use-in-claude/share`, and the continue link in Client objectives.
+  - **Setup:** names **Register automatically**.
+  - **Search parameters:** read with `useSearchParams`, so in-app links keep them.
+  - Evidence: [codex-fixes-125-2026-12-02](evidence/codex-fixes-125-2026-12-02/README.md), 20 of 20 (sample → question → answer → re-share → final PDF).
 - **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
 
 ## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`

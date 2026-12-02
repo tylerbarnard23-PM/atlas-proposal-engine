@@ -190,7 +190,26 @@ const Decision = AuthParams.extend({
   engagement: CopilotRequestSchema.shape.context.optional(),
   /** The consent page's tab was in the fictional sample: the review link then leads back into the sample. */
   from_sample: z.boolean().optional(),
+  /** The share's random salt: its IDs are share-scoped; the browser maps a returned draft back with it. */
+  share_salt: z.string().regex(/^[0-9a-f]{32}$/).optional(),
 });
+
+type ShareBody = { inputs?: unknown; engagement?: unknown; from_sample?: boolean; share_salt?: string };
+
+/**
+ * The share as the server keeps it, from what the consent page (or a re-share) sent: the same scope rule and allowlists
+ * as the preview, applied again, and an engagement reference without the alternative's name. Shared by the first
+ * Share and by "Share the update with Claude".
+ */
+function validatedShare(b: ShareBody): { ok: true; inputs: Inputs; engagement: AgentContext & { fromSample: boolean; shareSalt?: string } } | { ok: false; status: number; error: string } {
+  const snapshot = b.inputs as { workingDraft?: unknown } | undefined;
+  if (!snapshot || !b.engagement || !snapshot.workingDraft) return { ok: false, status: 400, error: "Choose the engagement and approve what is shared first." };
+  const inputs = connectorInputs(snapshot as never);
+  const engagement = { ...(b.engagement as AgentContext), alternativeName: SHARED_ALTERNATIVE_NAME, fromSample: b.from_sample === true, ...(b.share_salt ? { shareSalt: b.share_salt } : {}) };
+  if (inputs.client.id !== engagement.clientId || inputs.workingDraft.id !== engagement.alternativeId) return { ok: false, status: 400, error: "The engagement and its inputs don't match. Reload the page and try again." };
+  if (inputs.accounts.length === 0) return { ok: false, status: 400, error: "The active proposal's scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first." };
+  return { ok: true, inputs, engagement };
+}
 
 /**
  * POST /api/oauth/authorize (from the consent page only): the advisor's explicit choice. Approve uploads the minimum
@@ -222,13 +241,10 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
     back.searchParams.set("error", "access_denied");
     return json({ redirect: back.href });
   }
-  if (!p.owner_key || !p.inputs || !p.engagement || !p.inputs.workingDraft) return json({ error: "Choose the engagement and approve what is shared first." }, 400);
-  // The server keeps only the minimum inputs, whatever arrived: the same scope rule and allowlists as the preview.
-  const inputs = connectorInputs(p.inputs as never);
-  // The alternative's own name stays in the browser, whatever arrived.
-  const engagement = { ...(p.engagement as AgentContext), alternativeName: SHARED_ALTERNATIVE_NAME, fromSample: p.from_sample === true };
-  if (inputs.client.id !== engagement.clientId || inputs.workingDraft.id !== engagement.alternativeId) return json({ error: "The engagement and its inputs don't match. Reload the page and try again." }, 400);
-  if (inputs.accounts.length === 0) return json({ error: "The active proposal's scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first." }, 400);
+  if (!p.owner_key) return json({ error: "Choose the engagement and approve what is shared first." }, 400);
+  const v = validatedShare(p);
+  if (!v.ok) return json({ error: v.error }, v.status);
+  const { inputs, engagement } = v;
   const now = deps.now();
   const grantId = `grant_${randomToken().slice(0, 24)}`;
   const code = randomToken();
@@ -321,7 +337,17 @@ export async function handleRevoke(req: Request, deps: ConnectorDeps = defaultCo
 
 // --- The advisor's own shares (from their browser) ----------------------------------------------------------------
 
-const OwnerBody = z.object({ action: z.enum(["list", "draft", "revoke"]), owner_key: z.string().regex(OWNER_KEY), grant_id: z.string().max(100).optional() });
+const OwnerBody = z.object({
+  action: z.enum(["list", "draft", "revoke", "update"]),
+  owner_key: z.string().regex(OWNER_KEY),
+  grant_id: z.string().max(100).optional(),
+  // "update" (Codex re-review of #125, finding 3): the advisor shares the updated engagement, with fresh consent, through
+  // the share and connector they already have.
+  inputs: CopilotRequestSchema.shape.snapshot.optional(),
+  engagement: CopilotRequestSchema.shape.context.optional(),
+  from_sample: z.boolean().optional(),
+  share_salt: z.string().regex(/^[0-9a-f]{32}$/).optional(),
+});
 
 export interface ShareView {
   id: string;
@@ -341,15 +367,18 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
   const c = await contextOf(deps);
   if (!c.ok) return json({ error: c.error }, c.status);
   if (!sameOrigin(req, c.cfg)) return json({ error: "Use this from Stratovell itself." }, 403);
-  const read = await readBodyLimited(req, 4_000);
-  if (!read.ok) return json({ error: "Send a small JSON object." }, 400);
+  const read = await readBodyLimited(req, COPILOT_MAX_BODY_BYTES);
+  if (!read.ok) return json({ error: read.tooLarge ? "This engagement is too large to share in one go." : "Send JSON." }, read.tooLarge ? 413 : 400);
   let body;
   try {
-    body = OwnerBody.safeParse(JSON.parse(read.text));
+    const raw = JSON.parse(read.text);
+    const tooLarge = shapeProblem(raw, SHAPE_LIMITS);
+    if (tooLarge) return json({ error: tooLarge }, 400);
+    body = OwnerBody.safeParse(raw);
   } catch {
-    return json({ error: "Send a small JSON object." }, 400);
+    return json({ error: "Send JSON." }, 400);
   }
-  if (!body.success) return json({ error: "Send a small JSON object." }, 400);
+  if (!body.success) return json({ error: "Send JSON." }, 400);
   const { action, owner_key, grant_id } = body.data;
   const owner = sha256(owner_key);
   if (action === "list") {
@@ -371,6 +400,23 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     return json({ shares });
   }
   if (!grant_id) return json({ error: "Name the share." }, 400);
+  if (action === "update") {
+    // Fresh consent on the advisor's own page: the share's inputs and engagement are replaced, its recorded calls and
+    // draft cleared. The tokens, review link and expiry stay, so Claude's existing connector keeps working.
+    const v = validatedShare(body.data);
+    if (!v.ok) return json({ error: v.error }, v.status);
+    const updated = (
+      await c.sql.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null where id = $4 and owner_hash = $5 returning id", [
+        JSON.stringify(sealJson(c.ring, v.inputs, grant_id, "inputs")),
+        JSON.stringify(sealJson(c.ring, v.engagement, grant_id, "engagement")),
+        JSON.stringify(sealJson(c.ring, [], grant_id, "calls")),
+        grant_id,
+        owner,
+      ])
+    ).rows.length;
+    if (!updated) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
+    return json({ updated: true });
+  }
   if (action === "revoke") {
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
     return json({ stopped: gone === 1 });

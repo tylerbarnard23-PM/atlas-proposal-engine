@@ -37,19 +37,23 @@ async function request(m: M) {
   const { copilotRequest } = await import("@/copilot/request");
   return copilotRequest(store(m), "");
 }
-async function share(m: M, o: { owner?: string; engagement?: object; fromSample?: boolean } = {}) {
+async function share(m: M, o: { owner?: string; engagement?: object; fromSample?: boolean; salt?: string | null } = {}) {
   const c = await C();
   const reg = await c.handleRegister(new Request(`${ORIGIN}/api/oauth/register`, { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [CLAUDE_CB] }) }), deps());
   const clientId = ((await reg.json()) as { client_id: string }).client_id;
   const { verifier, challenge } = pkce();
   const { connectorInputs } = await import("@/copilot/connectorInputs");
+  const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
   const r = await request(m);
   const owner = o.owner ?? ownerKey();
+  // As the browser shares (masked with a fresh salt), unless a test passes salt: null for an unmasked upload.
+  const salt = o.salt === null ? undefined : (o.salt ?? newShareSalt());
+  const engagement = o.engagement ?? (salt ? shareEngagement(r.context, salt, !!o.fromSample) : r.context);
   const res = await c.handleAuthorizeDecision(
     new Request(`${ORIGIN}/api/oauth/authorize`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: ORIGIN },
-      body: JSON.stringify({ client_id: clientId, redirect_uri: CLAUDE_CB, state: "s", code_challenge: challenge, code_challenge_method: "S256", decision: "approve", owner_key: owner, inputs: connectorInputs(r.snapshot), engagement: o.engagement ?? r.context, from_sample: o.fromSample }),
+      body: JSON.stringify({ client_id: clientId, redirect_uri: CLAUDE_CB, state: "s", code_challenge: challenge, code_challenge_method: "S256", decision: "approve", owner_key: owner, inputs: connectorInputs(r.snapshot, { salt }), engagement, from_sample: o.fromSample, share_salt: salt }),
     }),
     deps()
   );
@@ -57,7 +61,7 @@ async function share(m: M, o: { owner?: string; engagement?: object; fromSample?
   const { redirect, grantId } = (await res.json()) as { redirect: string; grantId: string };
   const code = new URL(redirect).searchParams.get("code")!;
   const t = await c.handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code, code_verifier: verifier, client_id: clientId, redirect_uri: CLAUDE_CB }).toString() }), deps());
-  return { status: 200, grantId, owner, token: ((await t.json()) as { access_token: string }).access_token };
+  return { status: 200, grantId, owner, salt, token: ((await t.json()) as { access_token: string }).access_token };
 }
 let id = 0;
 async function call(token: string, name: string, args: Record<string, unknown> = {}) {
@@ -134,7 +138,7 @@ describe("finding 1: only the authorized accounts and the active proposal are sh
     expect(inputs.recommendations.map((x) => x.id)).toEqual(["rec_in_scope"]);
     expect(inputs.workingDraft).toMatchObject({ id: first, name: "Active proposal", scopeAccountIds: [ACC], memberIds: ["rec_in_scope"] });
     expect(inputs.alternatives).toEqual([]);
-    const preview = connectorPreview(inputs, r.snapshot);
+    const preview = connectorPreview(inputs);
     expect(preview).toMatchObject({ accounts: [{ label: "Account 1", type: "brokerage", currency: "USD" }], holdings: 3, actions: 1, emptyScope: false });
     expect(connectorInputs(inputs as never)).toEqual(inputs); // the server's re-application changes nothing
 
@@ -214,9 +218,11 @@ describe("finding 2: nested text, unreviewed answers and identifying metadata st
     const text = JSON.stringify(connectorInputs(r.snapshot));
     for (const never of ["Fictional Custodian Name", "VALUATION-NOTE-private", "Fictional Approver Person", "APPROVED-VALUE-NOTE-private", "STRATEGY-REVIEW-NOTE-private", "SLEEVE-REVIEW-NOTE-private", "UNREVIEWED-CONSTRAINT-TEXT", "PRIVATE-DISCOVERY-NOTE", "EARLIER-AI-RATIONALE", "CLIENT-SAID-quoted", "EARLIER-AI-ALTERNATIVE", "Fictional Allocation Client"])
       expect(text, never).not.toContain(never);
-    expect(text).toContain("Fictional Equity Fund");
-    expect(text).toContain("Fictional Sleeve");
-    expect(connectorPreview(connectorInputs(r.snapshot), r.snapshot).briefWithheld).toEqual(["Other constraints"]);
+    // Codex re-review of #125: names stay in the browser too; holdings and proposed investments go by label.
+    for (const never of ["Fictional Equity Fund", "Fictional Sleeve", "Fictional Manager", "Fictional Strategy"]) expect(text, never).not.toContain(never);
+    expect(text).toContain("Holding 1");
+    expect(text).toContain("Proposed investment 1");
+    expect(connectorPreview(connectorInputs(r.snapshot)).briefWithheld).toEqual(["Other constraints"]);
     // Once reviewed, the brief's free text is shared like the rest of the reviewed brief.
     store(m).recordDiscoveryReview();
     expect(JSON.stringify(connectorInputs((await request(m)).snapshot))).toContain("UNREVIEWED-CONSTRAINT-TEXT");
@@ -226,22 +232,32 @@ describe("finding 2: nested text, unreviewed answers and identifying metadata st
     const m = await household();
     store(m).renameActiveDraft("Fictional Secret Alternative Name");
     const r = await request(m);
-    const s = await share(m, { engagement: r.context });
+    const s = await share(m);
     const stored = await storedInputs(s.grantId!);
+    const { maskId } = await import("@/copilot/connectorInputs");
     expect(stored.raw).not.toContain("Fictional Secret Alternative Name");
-    expect(stored.raw).not.toContain(r.context.clientId); // even the opaque ids are inside the sealed record
-    expect(stored.engagement).toMatchObject({ clientId: r.context.clientId, alternativeId: r.context.alternativeId, alternativeName: "Active proposal", inputRevision: r.context.inputRevision });
+    // Codex re-review of #125: the server holds only share-scoped IDs; the real ones never leave the browser.
+    for (const real of [r.context.clientId, r.context.alternativeId, ACC, EQUITY]) {
+      expect(stored.raw, real).not.toContain(real);
+      expect(stored.inputs, real).not.toContain(real);
+      expect(JSON.stringify(stored.engagement), real).not.toContain(real);
+    }
+    expect(stored.engagement).toMatchObject({ clientId: maskId(s.salt!, "client", r.context.clientId), alternativeId: maskId(s.salt!, "alt", r.context.alternativeId), alternativeName: "Active proposal", inputRevision: r.context.inputRevision, shareSalt: s.salt });
     expect(stored.inputs).not.toContain("Fictional Secret Alternative Name");
-    // The owner still sees which engagement each share is for (decrypted for this browser only).
-    const listed = (await owner("list", s.owner)).body.shares as { engagement: { clientId: string } }[];
-    expect(listed[0].engagement.clientId).toBe(r.context.clientId);
+    // The owner's browser still finds which engagement each share is for, through the share's own IDs.
+    const listed = (await owner("list", s.owner)).body.shares as import("@/copilot/connectorMask").ShareEngagement[] & { engagement: import("@/copilot/connectorMask").ShareEngagement }[];
+    const { localRef } = await import("@/copilot/connectorMask");
+    expect(listed[0].engagement.clientId).toBe(localRef(listed[0].engagement, r.context).clientId);
   });
 
   it("the consent page calls an engagement fictional only in the sample, never by the seeded client ID", () => {
     const page = fs.readFileSync("src/app/oauth/authorize/page.tsx", "utf8");
     expect(page).toMatch(/const isSample = SAMPLE_MODE;/);
     expect(page).not.toMatch(/SAMPLE_CLIENT_ID|cli_blackwell/);
-    expect(page).toMatch(/JSON\.stringify\(\{ inputs, engagement \}, null, 1\)/); // the exact data shows the metadata too
+    expect(page).toMatch(/<SharePreview build=\{build\}/);
+    const preview = fs.readFileSync("src/components/connector/SharePreview.tsx", "utf8");
+    expect(preview).toMatch(/JSON\.stringify\(\{ inputs, engagement \}, null, 1\)/); // the exact data shows the metadata too
+    expect(preview).toMatch(/const engagement = shareEngagement\(request\.context, s, SAMPLE_MODE\);/);
   });
 });
 
@@ -294,10 +310,17 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
     await propose(s2.token!);
     const o1 = (await owner("draft", key, s1.grantId)).body;
     const o2 = (await owner("draft", key, s2.grantId)).body;
-    expect(o1.engagement).toMatchObject({ alternativeId: first });
-    expect(o2.engagement).toMatchObject({ alternativeId: second });
-    expect(o1.result!.context.alternativeId).toBe(first);
-    expect(o2.result!.context.alternativeId).toBe(second);
+    const { alternativeOf, unmaskShareResult } = await import("@/copilot/connectorMask");
+    const ids = [first, second];
+    expect(alternativeOf(o1.engagement as never, ids)).toBe(first);
+    expect(alternativeOf(o2.engagement as never, ids)).toBe(second);
+    // Mapped back with the alternative each was shared from active, as the page does once the link matches.
+    const r2 = unmaskShareResult(o2.result!, o2.engagement as never, (await request(m)).snapshot);
+    expect(r2.ok && r2.result.context.alternativeId).toBe(second);
+    store(m).setActiveDraft(first);
+    const r1 = unmaskShareResult(o1.result!, o1.engagement as never, (await request(m)).snapshot);
+    expect(r1.ok && r1.result.context.alternativeId).toBe(first);
+    store(m).setActiveDraft(second);
 
     const { shareStateFor } = await import("@/components/connector/shareState");
     const here = { clientId: store(m).client.id, alternativeId: second, sampleMode: false, alternativeIds: store(m).alternatives.map((a) => a.id) };
@@ -344,10 +367,19 @@ describe("finding 6: Continue in Claude takes the visitor to Claude, with the ad
     const page = fs.readFileSync("src/app/use-in-claude/page.tsx", "utf8");
     expect(page).toMatch(/window\.open\(CLAUDE_CONNECTORS_URL, "_blank", "noopener"\)/);
     expect(page).toMatch(/if \(!ok\) requestAnimationFrame\(\(\) => fallback\.current\?\.select\(\)\)/);
-    expect(page).toMatch(/Leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
+    expect(page).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
     expect(page).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
+    // Codex re-review of #125, finding 1: the typed question stays in this tab, never in the URL.
     const start = fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8");
-    expect(start).toMatch(/href=\{`\/use-in-claude\$\{p\.question\.trim\(\) \? `\?q=\$\{encodeURIComponent\(p\.question\.trim\(\)\)\}` : ""\}`\}/);
+    expect(start).toMatch(/href="\/use-in-claude"\s+onClick=\{\(\) => savePendingQuestion\(p\.question\)\}/);
+    expect(start).not.toMatch(/use-in-claude\?q=|use-in-claude\$\{/);
+    expect(page).toMatch(/const \[question\] = React\.useState\(\(\) => linked \?\? peekPendingQuestion\(\)\);/);
+    const { savePendingQuestion, peekPendingQuestion, PENDING_QUESTION_KEY } = await import("@/components/copilot/pendingQuestion");
+    const data = new Map<string, string>();
+    const tabStore = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
+    savePendingQuestion("Which holdings carry the most risk?", tabStore);
+    expect(peekPendingQuestion(tabStore)).toBe("Which holdings carry the most risk?");
+    expect(data.get(PENDING_QUESTION_KEY)).toBe("Which holdings carry the most risk?"); // still there for Stratovell AI
     expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/use-in-claude"[^>]*data-testid="sample-use-in-claude"/);
   });
 });

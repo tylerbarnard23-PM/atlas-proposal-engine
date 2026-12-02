@@ -99,7 +99,7 @@ function Inner() {
         )}
         <Card className="max-w-4xl">
           <CardBody>
-            <CopilotWorkspace initialQuestion={initialQuestion} prefill={prefill} />
+            <CopilotWorkspace initialQuestion={initialQuestion} prefill={prefill} shareId={params?.get("share") ?? null} />
           </CardBody>
         </Card>
       </div>

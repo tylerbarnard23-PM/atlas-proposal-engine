@@ -4,8 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
-import { copilotRequest } from "@/copilot/request";
-import { CONNECTOR_NEVER_SHARED, SHARED_ALTERNATIVE_NAME, connectorInputs, connectorPreview } from "@/copilot/connectorInputs";
+import { SharePreview, useShareBuild } from "@/components/connector/SharePreview";
 import { ownerKey } from "@/components/connector/useConnector";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
@@ -42,12 +41,10 @@ function Consent() {
       .catch(() => setCheck({ error: "Stratovell couldn't check this connection request." }));
   }, [params]);
 
-  const request = React.useMemo(() => copilotRequest(state, ""), [state]);
-  // Everything that leaves the browser on Share: the minimum inputs, and a reference to the engagement (its ids and
-  // content fingerprint, without the alternative's own name) that brings the draft back to it.
-  const inputs = React.useMemo(() => connectorInputs(request.snapshot), [request]);
-  const engagement = React.useMemo(() => ({ ...request.context, alternativeName: SHARED_ALTERNATIVE_NAME }), [request]);
-  const preview = connectorPreview(inputs, request.snapshot);
+  // Everything that leaves the browser on Share, masked with this share's own salt (Codex re-review of #125): the
+  // minimum inputs and a reference to the engagement, without names or Stratovell IDs.
+  const build = useShareBuild();
+  const { preview } = build;
   // Codex review of #124/#125: fictional only when this tab is in the sample, never judged by a client ID.
   const isSample = SAMPLE_MODE;
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/oauth/authorize";
@@ -62,7 +59,7 @@ function Consent() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
-        body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, inputs, engagement, from_sample: isSample } : {}) }),
+        body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, ...build.body } : {}) }),
       });
       const data = (await res.json()) as { redirect?: string; error?: string };
       if (!res.ok || !data.redirect) throw new Error(data.error ?? "That didn't work. Nothing was shared.");
@@ -116,46 +113,7 @@ function Consent() {
               )}
             </section>
 
-            <section className="space-y-2" data-testid="connector-preview">
-              <h2 className="text-[14px] font-semibold text-ink-900">What Claude will receive</h2>
-              <ul className="text-[14px] text-ink-700 list-disc pl-5 space-y-1">
-                <li>
-                  The reviewed client brief: {preview.briefShared} recorded answer{preview.briefShared === 1 ? "" : "s"} with their review status
-                  {preview.analysisNote ? ", your note for the analysis" : ""}
-                  {preview.restrictedSecurities ? `, ${preview.restrictedSecurities} restricted securit${preview.restrictedSecurities === 1 ? "y" : "ies"} on file` : ""}. The client isn&apos;t named.
-                  {preview.briefWithheld.length > 0 && <> Not shared until reviewed: the text of {preview.briefWithheld.join(" and ")}.</>}
-                </li>
-                <li data-testid="connector-preview-accounts">
-                  Only the accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}.
-                </li>
-                <li>
-                  {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them: asset names, classes, values in their currencies, dates and the kind of source
-                  {preview.holdingRestrictions ? `, and ${preview.holdingRestrictions} holding restriction${preview.holdingRestrictions === 1 ? "" : "s"} as entered` : ""}. Reporting currency {preview.reportingCurrency}.
-                </li>
-                <li>
-                  This proposal&apos;s targets and its {preview.actions} action{preview.actions === 1 ? "" : "s"} (amounts only), and exchange rates. Other alternatives aren&apos;t shared.
-                </li>
-                {preview.statements.length > 0 && (
-                  <li>
-                    Whether each imported statement was read completely ({preview.statements.map((d) => `${d.label}: ${d.complete ? "complete" : "incomplete or unknown"}`).join("; ")}), never the statement or its file name.
-                  </li>
-                )}
-                <li>A reference to this engagement (its ids and a fingerprint of its contents, not its names), so the draft comes back to it. Stored encrypted.</li>
-              </ul>
-              <h3 className="text-[13px] font-semibold text-ink-900 pt-1">Never shared</h3>
-              <p className="text-[13px] text-ink-700" data-testid="connector-never">
-                {CONNECTOR_NEVER_SHARED.join("; ")}.
-              </p>
-              <p className="text-[13px] text-ink-600">
-                The share lasts {check.grantHours} hours and is tied to this browser and this engagement. Stop it any time from Use in Claude in Stratovell. Claude&apos;s draft comes back here for your review; nothing is added, approved or issued without you.
-              </p>
-              <details className="text-[12px]">
-                <summary className="cursor-pointer text-ink-700">Show the exact data</summary>
-                <pre className="mt-2 max-h-64 overflow-auto rounded bg-slatey-50 p-2 text-[11px]" data-testid="connector-exact">
-                  {JSON.stringify({ inputs, engagement }, null, 1)}
-                </pre>
-              </details>
-            </section>
+            <SharePreview build={build} recipient={check.client.claude ? "Claude" : check.client.name} grantHours={check.grantHours} />
 
             <div className="flex flex-wrap gap-2">
               {preview.emptyScope && (

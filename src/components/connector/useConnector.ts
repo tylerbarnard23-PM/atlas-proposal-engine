@@ -3,7 +3,7 @@
 import * as React from "react";
 import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
-import type { AgentContext } from "@/copilot/context";
+import type { ShareEngagement } from "@/copilot/connectorMask";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
@@ -82,10 +82,45 @@ export const shareDraft = async (grantId: string) => (await ownerCall<{ result: 
 /** One share as its review link opens it (null: stopped, expired, or not made from this browser). */
 export interface OpenedShare {
   result: CopilotResult | null;
-  engagement: AgentContext & { fromSample?: boolean };
+  engagement: ShareEngagement;
   expiresAt: string;
 }
 export const openShare = async (grantId: string) => (await ownerCall<OpenedShare>({ action: "draft", grant_id: grantId })) ?? null;
+
+/** Shares the updated engagement through an existing share (fresh consent on the advisor's page). */
+export async function updateShare(grantId: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
+  const key = ownerKey(false);
+  if (!key) return { ok: false, error: "This browser no longer holds the key for its shares." };
+  try {
+    const res = await fetch("/api/connector", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...body, action: "update", grant_id: grantId, owner_key: key }) });
+    const data = (await res.json()) as { updated?: boolean; error?: string };
+    return res.ok && data.updated ? { ok: true } : { ok: false, error: data.error ?? "That didn't work. Nothing was shared." };
+  } catch {
+    return { ok: false, error: "Stratovell couldn't be reached. Nothing was shared." };
+  }
+}
+
+/** The share whose review link this tab last opened: where Client objectives' continue link leads back to. */
+export const ACTIVE_SHARE_KEY = "stratovell-active-share";
+export function rememberActiveShare(id: string | null) {
+  try {
+    if (id) window.sessionStorage.setItem(ACTIVE_SHARE_KEY, id);
+    else window.sessionStorage.removeItem(ACTIVE_SHARE_KEY);
+  } catch {
+    /* not kept */
+  }
+}
+export function activeShare(): string | null {
+  try {
+    const id = window.sessionStorage.getItem(ACTIVE_SHARE_KEY);
+    return id && /^grant_[\w-]{1,40}$/.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+/** What to tell Claude after sharing an update through the same connector. */
+export const CONTINUE_PROMPT = "I shared an updated engagement in Stratovell. Please prepare the allocation proposal again with Stratovell.";
 export const stopSharing = async (grantId: string) => !!(await ownerCall<{ stopped: boolean }>({ action: "revoke", grant_id: grantId }))?.stopped;
 
 /** This browser's shares (refreshable). Empty when none, or when Use in Claude isn't available. */

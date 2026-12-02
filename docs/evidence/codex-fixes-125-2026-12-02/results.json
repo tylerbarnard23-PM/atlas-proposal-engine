@@ -1,0 +1,102 @@
+[
+ {
+  "name": "1. Try a sample proposal opens the fictional proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "2. The typed question travels to the prompt but stays out of the URL",
+  "pass": true,
+  "detail": "[\"http://connector.localhost:3976/use-in-claude\",\"\"]"
+ },
+ {
+  "name": "3. Setup names Register automatically for Claude's OAuth client choice",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "4. One action opens Claude's Connectors page and copies the address",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "5. Consent's exact data has no client or account IDs and no names: share-only IDs and labels",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "name": "6. What the test client reads has no sample names or Stratovell IDs",
+  "pass": true,
+  "detail": "[]"
+ },
+ {
+  "name": "7. The first analysis asks a clarifying question; the reply carries this share's review link",
+  "pass": true,
+  "detail": "http://connector.localhost:3976/copilot?share=grant_asv5HIW7NLRRst12NL_j9bRd"
+ },
+ {
+  "name": "8. The link opens the proposal: Answer the question leads",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "9. The material answers and the securities to retain are recorded and reviewed in Client objectives",
+  "pass": true,
+  "detail": "6 of 10 answered · 6 reviewed · last reviewed Dec 2, 2026"
+ },
+ {
+  "name": "10. Client objectives' continue link offers to share the updated brief with Claude",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "11. Fresh consent shows the reviewed brief that will be shared, nothing withheld",
+  "pass": true,
+  "detail": "The reviewed client brief: 6 reviewed answers. The client isn't named."
+ },
+ {
+  "name": "12. After sharing, the proposal waits for Claude, with the prompt to continue",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "13. With the same token, the test client reads the updated, reviewed brief",
+  "pass": true,
+  "detail": "{\"reviewed\":6,\"not_discussed\":[\"Income needs\",\"Tax sensitivity\",\"Restricted investments\",\"Other constraints\"]}"
+ },
+ {
+  "name": "14. The test client decides again through the same share: a feasible proposed change",
+  "pass": true,
+  "detail": "{\"outcome\":\"propose_changes\",\"feasible\":true,\"reason\":null}"
+ },
+ {
+  "name": "15a. Use in Claude lists this share with its draft returned",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "15. The same link now opens the new proposal, with the real holding named again",
+  "pass": true,
+  "detail": "1. Raise cash from the equity position ·  · The proceeds stay as cash in the same account."
+ },
+ {
+  "name": "16. Add puts the strategy and its leg in the working draft, unapproved, against the sample's real holding",
+  "pass": true,
+  "detail": "[[\"rebalance\",null],[\"reduce\",\"h_aapl\"]]"
+ },
+ {
+  "name": "17. The advisor approves a version (every readiness check passes)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "name": "18. The final PDF downloads: a real PDF from that version, with the approved action on the real holding",
+  "pass": true,
+  "detail": "{\"file\":\"SAMPLE_Blackwell_Family_Office_Wealth_Proposal_v1_2026-12-02.pdf\",\"fingerprint\":\"16143b03e048e5b5\",\"legName\":\"Apple Inc.\"}"
+ },
+ {
+  "name": "19. The visitor's own workspace was never created; everything stayed in the sample",
+  "pass": true,
+  "detail": ""
+ }
+]

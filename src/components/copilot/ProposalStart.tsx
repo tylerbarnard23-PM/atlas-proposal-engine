@@ -59,7 +59,8 @@ export function ProposalStart(p: ProposalStartProps) {
   const primary =
     step.key === "claude" ? (
       <Link
-        href={`/use-in-claude${p.question.trim() ? `?q=${encodeURIComponent(p.question.trim())}` : ""}`}
+        // Codex re-review of #125: a typed question stays in this tab (sessionStorage), never in a URL or history.
+        href="/use-in-claude"
         onClick={() => savePendingQuestion(p.question)}
         className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800"
         data-testid="proposal-primary"
@@ -157,7 +158,7 @@ export function ProposalStart(p: ProposalStartProps) {
           <span className="text-ink-500" data-testid="proposal-use-in-claude">
             {connector?.available ? (
               <>
-                Or <Link href="/use-in-claude" className="underline underline-offset-2">continue in Claude</Link> with your Claude plan
+                Or <Link href="/use-in-claude" onClick={() => savePendingQuestion(p.question)} className="underline underline-offset-2">continue in Claude</Link> with your Claude plan
               </>
             ) : (
               <>

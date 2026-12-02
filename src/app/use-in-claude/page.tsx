@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Copy, ExternalLink, MessageSquare } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
@@ -9,8 +10,9 @@ import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { CLAUDE_CONNECTORS_URL, claudePrompt, stopSharing, useConnectorStatus, useShares } from "@/components/connector/useConnector";
-import { savePendingQuestion } from "@/components/copilot/pendingQuestion";
+import { peekPendingQuestion, savePendingQuestion } from "@/components/copilot/pendingQuestion";
 import { useAtlasStore } from "@/store/useStore";
+import { alternativeOf, localRef } from "@/copilot/connectorMask";
 
 // #123: Use in Claude, the advisor's side. One action copies the connector's address and opens Claude's Connectors
 // page; the steps say what to choose there (Stratovell registers Claude itself, so the advanced OAuth fields stay
@@ -21,7 +23,10 @@ import { useAtlasStore } from "@/store/useStore";
 export default function UseInClaudePage() {
   return (
     <ClientOnly>
-      <Inner />
+      {/* useSearchParams needs a Suspense boundary for the static build */}
+      <React.Suspense fallback={null}>
+        <Inner />
+      </React.Suspense>
     </ClientOnly>
   );
 }
@@ -42,10 +47,13 @@ function Inner() {
   const workingDraft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
   const drafts = [workingDraft, ...alternatives];
-  const [question] = React.useState(() => new URLSearchParams(window.location.search).get("q"));
+  // The advisor's own question comes from this tab only (sessionStorage), never the URL; a public link's suggested
+  // question (?q=) still works and is kept in this tab like a typed one.
+  const linked = useSearchParams()?.get("q") ?? null;
+  const [question] = React.useState(() => linked ?? peekPendingQuestion());
   React.useEffect(() => {
-    if (question) savePendingQuestion(question); // kept in this tab for Stratovell AI too
-  }, [question]);
+    if (linked) savePendingQuestion(linked);
+  }, [linked]);
   const [addressCopy, setAddressCopy] = React.useState<"idle" | "copied" | "failed">("idle");
   const [promptCopied, setPromptCopied] = React.useState(false);
   const fallback = React.useRef<HTMLInputElement>(null);
@@ -106,7 +114,7 @@ function Inner() {
                 </div>
                 <ol className="space-y-3 text-[14px] text-ink-800 list-decimal pl-5">
                   <li>
-                    In Claude&apos;s Connectors page, choose <strong>Add custom connector</strong>. Name it Stratovell and paste the address. Leave <strong>Advanced settings</strong> (OAuth Client ID and Secret) empty: Stratovell registers Claude itself.
+                    In Claude&apos;s Connectors page, choose <strong>Add custom connector</strong>. Name it Stratovell and paste the address. If Claude asks how to set up the OAuth client, choose <strong>Register automatically</strong>, and leave <strong>Advanced settings</strong> (OAuth Client ID and Secret) empty: Stratovell registers Claude itself.
                     <span className="block text-[12px] text-ink-500 mt-1">On a Claude Team or Enterprise plan, an owner may need to add it for your organization first.</span>
                   </li>
                   <li>
@@ -143,8 +151,9 @@ function Inner() {
                 ) : (
                   <ul className="divide-y divide-ink-100">
                     {shares.map((s) => {
-                      const here = s.engagement.clientId === clientId;
-                      const alternative = here ? drafts.find((d) => d.id === s.engagement.alternativeId)?.name : undefined;
+                      const here = s.engagement.clientId === localRef(s.engagement, { clientId, alternativeId: workingDraft.id }).clientId;
+                      const altId = here ? alternativeOf(s.engagement, drafts.map((d) => d.id)) : null;
+                      const alternative = altId ? drafts.find((d) => d.id === altId)?.name : undefined;
                       return (
                         <li key={s.id} className="py-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]" data-testid="use-in-claude-share" data-share={s.id}>
                           <span className="font-medium text-ink-900">{s.claude ? "Claude" : `${s.clientName} (test client)`}</span>

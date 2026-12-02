@@ -1,34 +1,40 @@
 import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Recommendation, SourceDocument, ValuationSource, WorkingDraft } from "@/domain/types";
 import { scopeAccountIds } from "@/engines/allocationDesk";
-import { QUESTIONS, questionStatus } from "@/engines/clientDiscovery";
+import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
+import { contentHash } from "@/engines/snapshotRecord";
 import type { CopilotSnapshot } from "./snapshot";
 
 // #123: what "Use in Claude" may share. The advisor previews exactly this on the consent page and approves it before
-// anything leaves the browser; the server applies the same function again to what it receives, so an over-full upload
-// is cut down to the same set. Built field by field from allowlists, nested structures included, so a new field is
-// never shared by accident. Idempotent.
+// anything leaves the browser; the server applies the same rules again to what it receives (without the salt), so an
+// over-full upload is cut down to the same set. Built field by field from allowlists, nested structures included, so a
+// new field is never shared by accident. Idempotent.
 //
-// Codex's review of #125 (findings 1–3):
-//   - Scope: only the active proposal's effective investment scope, resolved once with the desk's own rule (an empty
-//     scope stays empty; liabilities are excluded unless chosen). Only those accounts and their holdings, only the
-//     active alternative (no other alternatives) and only its member actions that stay inside the scope.
-//   - Nested text: valuation sources keep their kind, date and confidence; approved values drop who locked them;
-//     strategy re-reviews and sleeve reviews keep no notes; earlier AI rationale isn't carried. Free-text brief
-//     answers (clarifications, other constraints, securities to retain) are shared only once reviewed. The
-//     alternative's own name isn't shared.
-//   - Import completeness: each statement with holdings in scope travels as "Statement N" with its recorded
-//     completeness and nothing else, and holdings keep only their link to it, so an unresolved import blocks trade
-//     sizing exactly as on the web path.
+// Codex's reviews of #125:
+//   - Scope (c4a4964, finding 1): only the active proposal's effective investment scope, resolved with the desk's own
+//     rule (an empty scope stays empty; liabilities excluded unless chosen): those accounts, their holdings, and the
+//     active alternative's member actions inside the scope. No other alternatives.
+//   - The reviewed brief only (fe16490, finding 2): an answer recorded but not reviewed, or changed since review, is
+//     withheld whole (value, clarification and review) and listed as withheld, so it is unknown to Claude rather than
+//     guessed. Restrictions on file and holding restrictions are always kept: the engines enforce them.
+//   - Share-scoped identifiers (fe16490, finding 2): with the share's random salt, every ID becomes an opaque one
+//     derived from it, and accounts, holdings, proposed investments and strategies are labelled "Account 1",
+//     "Holding 1"…; identifiers, registrations and names stay in the browser. A security to retain, or a restricted
+//     one, that names a holding in scope is relabelled to that holding's label, so the engines enforce it exactly as on
+//     the web path. The browser rebuilds the same map from its workspace and the salt when a draft returns
+//     (src/copilot/connectorMask.ts); the real IDs never leave it.
+//   - Import completeness (c4a4964, finding 3): each statement with holdings in scope travels as "Statement N" with its
+//     recorded completeness, and holdings keep only their link to it.
 
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
   "original statements, file names and source documents",
-  "the client's and household's names",
+  "the client's and household's names, and every Stratovell ID",
   "your name, email and firm",
-  "institutions and account numbers",
+  "institutions, account numbers, account registrations and names",
+  "holding names and identifiers (holdings are labelled Holding 1, Holding 2…)",
   "account and holding notes, and who confirmed a value",
   "accounts outside the proposal's scope, other alternatives and their actions",
-  "brief answers not yet reviewed (their text)",
+  "brief answers not reviewed, or changed since review",
 ] as const;
 
 type Obj = Record<string, unknown>;
@@ -39,25 +45,30 @@ const pick = <T extends object>(o: T | undefined | null, keys: readonly string[]
   return out;
 };
 
-const CLIENT_KEYS = ["id", "countryOfResidence", "taxResidency", "reportingCountry", "baseCurrency", "proposalOutputCurrency", "locale", "riskTolerance", "timeHorizonYears", "liquidityNeeds", "incomeNeeds", "taxSensitivity", "restrictedSecurities"] as const;
-const ACCOUNT_KEYS = ["id", "type", "baseCurrency", "country", "registration", "asOf", "isLiabilityAccount", "funding", "createdAt", "updatedAt"] as const;
+const CLIENT_KEYS = ["countryOfResidence", "taxResidency", "reportingCountry", "baseCurrency", "proposalOutputCurrency", "locale"] as const;
+const ACCOUNT_KEYS = ["type", "baseCurrency", "country", "asOf", "isLiabilityAccount", "createdAt", "updatedAt"] as const;
 const HOLDING_KEYS = [
-  "id", "accountId", "assetName", "identifier", "assetType", "assetClass", "subAssetClass", "country", "region", "currency", "exchange", "quantity", "price",
+  "assetType", "assetClass", "subAssetClass", "country", "region", "currency", "quantity", "price",
   "nativeMarketValue", "reportingMarketValue", "costBasis", "unrealizedGainLoss", "incomeYieldPct", "expenseRatioPct", "liquidity", "valuationDate",
-  "marketDataSource", "quoteType", "priceFreshness", "riskRating", "taxTreatment", "restrictions", "advisorVerification", "proposedOnly",
+  "quoteType", "priceFreshness", "riskRating", "taxTreatment", "restrictions", "advisorVerification", "proposedOnly",
   "isLiability", "createdAt", "updatedAt",
 ] as const;
 const REC_KEYS = [
-  "id", "type", "relatedAccountId", "relatedHoldingId", "currentValue", "proposedValue", "actionAmount", "actionAmountUnit", "currency", "currencyReview", "priority",
-  "status", "includeInPdf", "approvedByAdvisor", "origin", "linked", "allocationLeg", "createdAt", "updatedAt",
+  "type", "currentValue", "proposedValue", "actionAmount", "actionAmountUnit", "currency", "currencyReview", "priority",
+  "status", "includeInPdf", "approvedByAdvisor", "origin", "createdAt", "updatedAt",
 ] as const;
 const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows"] as const;
-/** Brief answers whose text is free text: shared only once the advisor has reviewed them. */
-const FREE_TEXT_ANSWERS: DiscoveryQuestionId[] = ["securitiesToRetain", "otherConstraints"];
 /** The active alternative's shared name: the advisor's own name for it stays in the browser. */
 export const SHARED_ALTERNATIVE_NAME = "Active proposal";
+/** The prefixes of share-scoped identifiers (src/copilot/connectorMask.ts recognises them). */
+export const MASK_PREFIXES = ["client", "acc", "h", "rec", "grp", "dest", "strat", "alt"] as const;
+export type MaskPrefix = (typeof MASK_PREFIXES)[number];
+
+/** A share-scoped identifier: opaque, stable for this share's salt, never the real one. */
+export const maskId = (salt: string, prefix: MaskPrefix, id: string) => `${prefix}_${contentHash({ salt, prefix, id })}`;
 
 const valuationSource = (v: ValuationSource | undefined) => (v ? pick(v, ["kind", "asOf", "confidence"]) : undefined);
+const norm = (s: string) => s.trim().toLowerCase();
 
 /** The workspace fields the minimum inputs are built from (the Copilot request's snapshot, or the store's state). */
 export interface ConnectorSource {
@@ -74,27 +85,35 @@ export interface ConnectorSource {
 
 export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 
-/** The reviewed brief only: free text from answers not yet reviewed stays in the browser; private notes never leave. */
-function sharedDiscovery(client: ClientProfile): ClientProfile["discovery"] {
-  const d = client.discovery;
-  if (!d) return undefined;
-  const reviewed = (q: DiscoveryQuestionId) => questionStatus(client, q) === "reviewed";
-  const answers: Obj = {};
-  for (const { id } of QUESTIONS) {
-    const a = d.answers[id];
-    if (!a) continue;
-    answers[id] = { ...pick(a, ["status", "updatedAt", "review"]), ...(a.note !== undefined && reviewed(id) ? { note: a.note } : {}) };
-  }
-  return {
-    answers,
-    ...pick(d, ["objectives", "liquidity", "income", "lossWillingness", "lossAbility", "analysisNote"]),
-    ...(d.securitiesToRetain !== undefined ? { securitiesToRetain: reviewed("securitiesToRetain") ? d.securitiesToRetain : [] } : {}),
-    ...(d.otherConstraints !== undefined ? { otherConstraints: reviewed("otherConstraints") ? d.otherConstraints : "" } : {}),
-  } as ClientProfile["discovery"];
+/** How a share's masked values map back, kept in the browser only (rebuilt from the workspace and the salt). */
+export interface ShareMap {
+  /** Share-scoped ID → real ID. */
+  ids: Record<string, string>;
+  /** Label → real name ("Holding 3" → its asset name), longest label first. */
+  labels: [string, string][];
+  /** The active alternative's real name. */
+  alternativeName: string;
 }
 
-/** The minimum analysis inputs, as a Copilot snapshot the existing tools read. Idempotent. */
-export function connectorInputs(ws: ConnectorSource): ConnectorInputs {
+/** The minimum analysis inputs; with a salt, masked, together with the map back. */
+export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}): { inputs: ConnectorInputs; map: ShareMap | null } {
+  const salt = opts.salt;
+  const ids: Record<string, string> = {};
+  const m = (prefix: MaskPrefix, id: string | undefined | null) => {
+    if (id == null) return id ?? undefined;
+    if (!salt) return id;
+    const masked = maskId(salt, prefix, id);
+    ids[masked] = id;
+    return masked;
+  };
+  const labels: [string, string][] = [];
+  // Labels apply with or without the salt (so the server's re-check never keeps a name); only the map needs the salt.
+  const label = (text: string, real: string | undefined) => {
+    if (salt && real && real !== text) labels.push([text, real]);
+    return text;
+  };
+
+  // Scope: the desk's own rule, resolved once.
   const scope = scopeAccountIds(ws.accounts, ws.workingDraft);
   const inScope = new Set(scope);
   const accounts = ws.accounts.filter((a) => inScope.has(a.id));
@@ -111,18 +130,78 @@ export function connectorInputs(ws: ConnectorSource): ConnectorInputs {
   const docIds = [...new Set(holdings.map((h) => h.sourceTrace?.sourceDocumentId).filter((x): x is string => !!x))];
   const docs = (ws.sourceDocuments ?? []).filter((d) => docIds.includes(d.id));
   const docLabel = new Map(docs.map((d, i) => [d.id, `doc_${i + 1}`]));
-  const accountNo = new Map(accounts.map((a, i) => [a.id, i + 1]));
 
-  const client = { ...pick(ws.client, CLIENT_KEYS), fullName: "Client", discovery: sharedDiscovery(ws.client) } as unknown as ClientProfile;
-  return {
+  // Labels, in the scope's order.
+  const accountLabel = new Map(accounts.map((a, i) => [a.id, label(`Account ${i + 1}`, a.name)]));
+  const holdingLabel = new Map(holdings.map((h, i) => [h.id, label(`Holding ${i + 1}`, h.assetName)]));
+  // A named security to retain, or a restricted one, that is a holding in scope: relabelled, so the engines still match it.
+  const relabel = (list: string[] | undefined) => {
+    if (!list) return list;
+    return [
+      ...new Set(
+        list.flatMap((entry) => {
+          const hit = holdings.filter((h) => norm(h.assetName) === norm(entry) || (!!h.identifier?.value && norm(h.identifier.value) === norm(entry)));
+          return hit.length ? hit.map((h) => holdingLabel.get(h.id)!) : [entry];
+        })
+      ),
+    ];
+  };
+
+  // The brief: reviewed answers only; restrictions on file always.
+  const c = ws.client;
+  const reviewed = (q: DiscoveryQuestionId) => questionStatus(c, q) === "reviewed";
+  const withheld = [...new Set([...(c.discovery?.withheldFromShare ?? []), ...QUESTIONS.filter(({ id }) => questionStatus(c, id) !== "not_discussed" && !reviewed(id)).map(({ id }) => id)])];
+  const d = c.discovery;
+  const client = {
+    ...pick(c, CLIENT_KEYS),
+    id: m("client", c.id),
+    fullName: "Client",
+    ...(reviewed("timeHorizon") ? { timeHorizonYears: c.timeHorizonYears } : {}),
+    ...(reviewed("taxSensitivity") ? { taxSensitivity: c.taxSensitivity } : {}),
+    restrictedSecurities: relabel(c.restrictedSecurities) ?? [],
+    ...(d
+      ? {
+          discovery: {
+            answers: Object.fromEntries(QUESTIONS.filter(({ id }) => reviewed(id) && d.answers[id]).map(({ id }) => [id, { ...pick(d.answers[id]!, ["status", "updatedAt", "review", "note"]) }])),
+            ...(reviewed("objectives") ? pick(d, ["objectives"]) : {}),
+            ...(reviewed("liquidity") ? pick(d, ["liquidity"]) : {}),
+            ...(reviewed("income") ? pick(d, ["income"]) : {}),
+            ...(reviewed("lossWillingness") ? pick(d, ["lossWillingness"]) : {}),
+            ...(reviewed("lossAbility") ? pick(d, ["lossAbility"]) : {}),
+            ...(reviewed("securitiesToRetain") && d.securitiesToRetain ? { securitiesToRetain: relabel(d.securitiesToRetain) } : {}),
+            ...(reviewed("otherConstraints") && d.otherConstraints !== undefined ? { otherConstraints: d.otherConstraints } : {}),
+            ...pick(d, ["analysisNote"]),
+            ...(withheld.length ? { withheldFromShare: withheld } : {}),
+          },
+        }
+      : {}),
+  } as unknown as ClientProfile;
+  // A reviewed answer stays reviewed: its review is re-recorded over the shared (relabelled) value.
+  for (const { id } of QUESTIONS) {
+    const st = client.discovery?.answers[id];
+    if (st?.review && reviewed(id)) st.review = { ...st.review, answerHash: answerHash(client, id) };
+  }
+
+  const inputs: ConnectorInputs = {
     client,
     advisor: { id: "advisor", name: "", email: "", firmName: "" } as CopilotSnapshot["advisor"],
-    accounts: accounts.map((a) => ({ ...pick(a, ACCOUNT_KEYS), name: `Account ${accountNo.get(a.id)}` }) as unknown as Account),
+    accounts: accounts.map(
+      (a) =>
+        ({
+          ...pick(a, ACCOUNT_KEYS),
+          id: m("acc", a.id),
+          name: accountLabel.get(a.id),
+          ...(a.funding ? { funding: { ...pick(a.funding, ["reserve", "reserveCurrency"]), cashHoldingId: m("h", a.funding.cashHoldingId) } } : {}),
+        }) as unknown as Account
+    ),
     holdings: holdings.map((h) => {
       const doc = h.sourceTrace?.sourceDocumentId ? docLabel.get(h.sourceTrace.sourceDocumentId) : undefined;
       const approved = h.proposalApprovedValue;
       return {
         ...pick(h, HOLDING_KEYS),
+        id: m("h", h.id),
+        accountId: m("acc", h.accountId),
+        assetName: holdingLabel.get(h.id),
         // Only the kind, date and confidence of a value's source: never the statement, provider or note behind it.
         valuationSource: valuationSource(h.valuationSource),
         ...(approved ? { proposalApprovedValue: { ...pick(approved, ["amount", "currency", "lockedAt"]), source: valuationSource(approved.source) } } : {}),
@@ -131,74 +210,107 @@ export function connectorInputs(ws: ConnectorSource): ConnectorInputs {
       } as unknown as Holding;
     }),
     fxRates: ws.fxRates.map((r) => pick(r, ["base", "quote", "rate", "asOf", "source"]) as unknown as FxRate),
-    recommendations: recs.map((r) => {
+    recommendations: recs.map((r, i) => {
       const s = r.allocationStrategy;
       const dest = r.destination;
       return {
         ...pick(r, REC_KEYS),
+        id: m("rec", r.id),
         title: "Recorded action",
         rationale: "",
+        ...(r.relatedAccountId ? { relatedAccountId: m("acc", r.relatedAccountId) } : {}),
+        ...(r.relatedHoldingId ? { relatedHoldingId: m("h", r.relatedHoldingId) } : {}),
+        ...(r.linked ? { linked: { groupId: m("grp", r.linked.groupId), legs: r.linked.legs } } : {}),
+        ...(r.allocationLeg ? { allocationLeg: { groupId: m("grp", r.allocationLeg.groupId) } } : {}),
         ...(s
           ? {
               allocationStrategy: {
-                ...pick(s, ["outcome", "proposedWeights", "currentWeights", "objectiveRefs", "groupIds", "basis"]),
-                ...(s.reviews ? { reviews: s.reviews.map((x) => ({ ...pick(x, ["at", "alternativeScope", "material"]), note: "" })) } : {}),
+                ...pick(s, ["outcome", "proposedWeights", "currentWeights", "objectiveRefs"]),
+                groupIds: s.groupIds.map((g) => m("grp", g)),
+                basis: { ...s.basis, scopeAccountIds: s.basis.scopeAccountIds ? s.basis.scopeAccountIds.map((a) => m("acc", a)!) : null },
+                ...(s.reviews ? { reviews: s.reviews.map((x) => ({ ...pick(x, ["at", "material"]), alternativeScope: x.alternativeScope.map((a) => m("acc", a)!), note: "" })) } : {}),
               },
             }
           : {}),
         ...(dest
           ? {
               destination: {
-                ...pick(dest, ["id", "name", "assetClass", "accountId", "currency"]),
-                ...(dest.strategy ? { strategy: { ...pick(dest.strategy, ["id", "revision", "manager", "name", "minimum"]), ...(dest.strategy.review ? { review: { note: "", recordedAt: dest.strategy.review.recordedAt } } : {}) } } : {}),
+                ...pick(dest, ["assetClass", "currency"]),
+                id: m("dest", dest.id),
+                accountId: m("acc", dest.accountId),
+                name: label(`Proposed investment ${i + 1}`, dest.name),
+                ...(dest.strategy
+                  ? {
+                      strategy: {
+                        ...pick(dest.strategy, ["revision", "minimum"]),
+                        id: m("strat", dest.strategy.id),
+                        manager: label(`Manager ${i + 1}`, dest.strategy.manager),
+                        name: label(`Strategy ${i + 1}`, dest.strategy.name),
+                        ...(dest.strategy.review ? { review: { note: "", recordedAt: dest.strategy.review.recordedAt } } : {}),
+                      },
+                    }
+                  : {}),
               },
             }
           : {}),
       } as unknown as Recommendation;
     }),
     disclosures: [],
-    sourceDocuments: docs.map((d, i) => ({ id: docLabel.get(d.id)!, fileName: `Statement ${i + 1}`, sourceType: d.sourceType, extractionStatus: d.extractionStatus, ...(d.importCompleteness ? { importCompleteness: pick(d.importCompleteness, DOC_COMPLETENESS_KEYS) } : {}) }) as unknown as SourceDocument),
+    sourceDocuments: docs.map((doc, i) => ({ id: docLabel.get(doc.id)!, fileName: `Statement ${i + 1}`, sourceType: doc.sourceType, extractionStatus: doc.extractionStatus, ...(doc.importCompleteness ? { importCompleteness: pick(doc.importCompleteness, DOC_COMPLETENESS_KEYS) } : {}) }) as unknown as SourceDocument),
     fxConfirmation: ws.fxConfirmation ?? null,
     workingDraft: {
-      ...pick(ws.workingDraft, ["id", "targets", "model", "createdAt", "updatedAt"]),
+      ...pick(ws.workingDraft, ["targets", "createdAt", "updatedAt"]),
+      id: m("alt", ws.workingDraft.id),
       name: SHARED_ALTERNATIVE_NAME,
-      scopeAccountIds: scope,
-      memberIds: recs.map((r) => r.id),
+      scopeAccountIds: scope.map((a) => m("acc", a)!),
+      memberIds: recs.map((r) => m("rec", r.id)!),
+      model: null,
       inputBasis: null,
     } as unknown as WorkingDraft,
     alternatives: [],
   };
+  return { inputs, map: salt ? { ids, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
 }
+
+/** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */
+export const connectorInputs = (ws: ConnectorSource, opts: { salt?: string } = {}): ConnectorInputs => connectorShare(ws, opts).inputs;
 
 /** What the consent page summarises before the advisor approves: derived from the very inputs that are shared. */
 export interface ConnectorPreview {
   briefShared: number;
   briefWithheld: string[];
-  analysisNote: boolean;
-  restrictedSecurities: number;
   accounts: { label: string; type: string; currency: string }[];
   holdings: number;
-  holdingRestrictions: number;
   actions: number;
   statements: { label: string; complete: boolean }[];
   reportingCurrency: string;
   emptyScope: boolean;
+  /** Every piece of free text that is shared, word for word. */
+  freeText: { what: string; text: string }[];
 }
 
-export function connectorPreview(inputs: ConnectorInputs, source?: ConnectorSource): ConnectorPreview {
-  const answers = inputs.client.discovery?.answers ?? {};
-  const withheld = source ? FREE_TEXT_ANSWERS.filter((q) => source.client.discovery?.answers[q] && questionStatus(source.client, q) !== "reviewed").map((q) => QUESTIONS.find((x) => x.id === q)!.label) : [];
+export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
+  const d = inputs.client.discovery;
+  const answers = d?.answers ?? {};
+  const freeText: { what: string; text: string }[] = [];
+  const add = (what: string, text: string | undefined | null) => {
+    if (text?.trim()) freeText.push({ what, text: text.trim() });
+  };
+  add("Your note for the analysis", d?.analysisNote);
+  add("Other constraints", d?.otherConstraints);
+  for (const s of d?.securitiesToRetain ?? []) add("Security to retain", s);
+  for (const s of inputs.client.restrictedSecurities ?? []) add("Restricted investment", s);
+  for (const { id, label } of QUESTIONS) add(`Clarification (${label})`, answers[id]?.note);
+  for (const h of inputs.holdings) add(`Restriction on ${h.assetName}`, h.restrictions);
   return {
     briefShared: Object.values(answers).filter((a) => a?.status === "answered").length,
-    briefWithheld: withheld,
-    analysisNote: !!inputs.client.discovery?.analysisNote?.trim(),
-    restrictedSecurities: inputs.client.restrictedSecurities?.length ?? 0,
+    briefWithheld: (d?.withheldFromShare ?? []).map((q) => QUESTIONS.find((x) => x.id === q)!.label),
     accounts: inputs.accounts.map((a) => ({ label: a.name, type: String(a.type), currency: String(a.baseCurrency) })),
     holdings: inputs.holdings.length,
-    holdingRestrictions: inputs.holdings.filter((h) => h.restrictions?.trim()).length,
     actions: inputs.recommendations.length,
-    statements: (inputs.sourceDocuments ?? []).map((d) => ({ label: d.fileName, complete: d.importCompleteness?.status !== "incomplete" && d.importCompleteness?.status !== "unknown" })),
+    statements: (inputs.sourceDocuments ?? []).map((doc) => ({ label: doc.fileName, complete: doc.importCompleteness?.status !== "incomplete" && doc.importCompleteness?.status !== "unknown" })),
     reportingCurrency: inputs.client.proposalOutputCurrency || "USD",
     emptyScope: inputs.accounts.length === 0,
+    freeText,
   };
 }

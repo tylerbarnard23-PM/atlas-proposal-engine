@@ -1062,6 +1062,11 @@ export interface ClientDiscovery {
   otherConstraints?: string;
   /** The advisor's note for the analysis. Part of the client brief sent with a live question (unlike advisorDiscoveryNotes). */
   analysisNote?: string;
+  /**
+   * #123 (Use in Claude): answers recorded in Stratovell but not reviewed (or changed since review), withheld from a
+   * share. Set only on a share's projection, never by the store and never saved: the brief lists them as unknown.
+   */
+  withheldFromShare?: DiscoveryQuestionId[];
 }
 
 export type ProposalApprovalStatus =

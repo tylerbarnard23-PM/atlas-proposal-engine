@@ -245,6 +245,8 @@ export interface ClientBrief {
   analysisNote: string | null;
   /** Restricted investments on file that discovery hasn't confirmed: still a constraint. */
   restrictionsOnFile: string[];
+  /** #123: answers withheld from a Use in Claude share until reviewed (a share's projection only; empty otherwise). */
+  withheldFromShare: { question: DiscoveryQuestionId; label: string }[];
   counts: { answered: number; reviewed: number; stale: number; total: number };
   lastReviewedAt: string | null;
 }
@@ -252,7 +254,9 @@ export interface ClientBrief {
 export function clientBrief(c: ClientProfile): ClientBrief {
   const answers: ClientBrief["answers"] = [];
   const notDiscussed: ClientBrief["notDiscussed"] = [];
+  const withheld = new Set(c.discovery?.withheldFromShare ?? []);
   for (const { id, label } of QUESTIONS) {
+    if (withheld.has(id)) continue;
     const status = questionStatus(c, id);
     if (status === "not_discussed") {
       notDiscussed.push({ question: id, label });
@@ -269,6 +273,7 @@ export function clientBrief(c: ClientProfile): ClientBrief {
     conflicts: conflictsOf(c),
     missingDetails: missingDetailsOf(c),
     analysisNote: c.discovery?.analysisNote?.trim() || null,
+    withheldFromShare: QUESTIONS.filter((q) => withheld.has(q.id)).map(({ id, label }) => ({ question: id, label })),
     restrictionsOnFile: answerValue(c, "restrictedInvestments") == null ? cleanList(c.restrictedSecurities ?? []) : [],
     counts: {
       answered: answers.length,
@@ -370,6 +375,8 @@ export function modelBoundClientBrief(c: ClientProfile) {
     last_reviewed: b.lastReviewedAt ? b.lastReviewedAt.slice(0, 10) : null,
     answers: b.answers.map((a) => ({ question: a.label, answer: a.answer, status: STATUS[a.status], ...(a.clarification ? { clarification: a.clarification } : {}) })),
     not_discussed: b.notDiscussed.map((x) => x.label),
+    // #123: recorded in Stratovell but not reviewed (or changed since review), so not shared through Use in Claude.
+    ...(b.withheldFromShare.length ? { withheld_until_reviewed: b.withheldFromShare.map((x) => x.label) } : {}),
     possible_conflicts: b.conflicts,
     missing_details: b.missingDetails,
     advisor_note_for_analysis: b.analysisNote,
@@ -377,6 +384,7 @@ export function modelBoundClientBrief(c: ClientProfile) {
     how_to_use:
       "These are the advisor's records of what the client said. A question not discussed is unknown: ask the advisor rather than assume it. " +
       "Amounts are client instructions with their own currency and period, not reserves the engines enforce. " +
-      "Treat restricted investments on file as restricted until the advisor says otherwise.",
+      "Treat restricted investments on file as restricted until the advisor says otherwise." +
+      (b.withheldFromShare.length ? " Answers withheld until reviewed are unknown here: ask the advisor to review them rather than assume them." : ""),
   };
 }

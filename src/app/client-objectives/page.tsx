@@ -8,6 +8,7 @@ import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/component
 import { Label, Textarea } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/Section";
 import { ClientOnly } from "@/components/layout/ClientOnly";
+import { activeShare } from "@/components/connector/useConnector";
 import { DiscoveryQuestionnaire } from "@/components/profile/DiscoveryQuestionnaire";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { clientBrief } from "@/engines/clientDiscovery";
@@ -33,6 +34,8 @@ function Inner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
   const b = clientBrief(client);
+  const [share, setShare] = React.useState<string | null>(null);
+  React.useEffect(() => setShare(activeShare()), []);
 
   // A link to a section (#client-discovery, #client-brief, a question) lands on it once the workspace has loaded.
   // A question's heading lands with its section below the sticky top bar; the jump is repeated once the page's chrome
@@ -66,9 +69,17 @@ function Inner() {
             {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
             {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
           </span>
-          <Link href="/copilot" className={continueLink} data-testid="continue-to-ai">
-            Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
-          </Link>
+          {share ? (
+            // #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
+            // updated brief through that share, with fresh consent.
+            <Link href={`/use-in-claude/share?share=${encodeURIComponent(share)}`} className={continueLink} data-testid="continue-to-share">
+              Share the updated brief with Claude <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <Link href="/copilot" className={continueLink} data-testid="continue-to-ai">
+              Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+            </Link>
+          )}
         </div>
 
         <DiscoveryQuestionnaire />

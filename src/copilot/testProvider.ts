@@ -55,7 +55,7 @@ const fmt = (n: unknown, ccy: string) => (typeof n === "number" ? `${ccy} ${n.to
 // #119: the allocation task's scripted plan. Fixed rules, not judgment: they
 // exist to exercise the workflow and the engines (a proposed mix, a justified
 // hold, a follow-up question), never as evidence of analysis quality.
-type Brief = { answers?: { question: string; answer: string; status: string }[]; not_discussed?: string[]; possible_conflicts?: string[]; missing_details?: string[] };
+type Brief = { answers?: { question: string; answer: string; status: string }[]; not_discussed?: string[]; withheld_until_reviewed?: string[]; possible_conflicts?: string[]; missing_details?: string[] };
 type Scope = { reporting_currency?: string; totals?: { current?: number }; allocation?: { asset_class: string; current: number | null }[]; positions?: { holding_id: string; account: string; asset_class: string; current: number | null; proposed_only: boolean }[] };
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -67,6 +67,9 @@ export function scriptedAllocationDecision(brief: Brief, scope: Scope): Record<s
   const MATERIAL = ["Objectives", "Time horizon", "Willingness to accept losses", "Ability to absorb losses", "Liquidity needs"];
   const ask = (text: string, decides: string) => ({ outcome: "ask_question", headline: "A question before proposing a mix", rationale: "Information that would change the allocation decision is missing, unreviewed or conflicting, so no mix is proposed yet.", question: { text, decides } });
   if (brief.possible_conflicts?.length) return ask(`${brief.possible_conflicts[0]} Which should guide the allocation?`, "Whether the mix should take more or less risk, and by how much.");
+  // #123: an answer withheld from a Use in Claude share until reviewed is unknown here: ask for its review.
+  const withheld = MATERIAL.find((l) => brief.withheld_until_reviewed?.includes(l));
+  if (withheld) return ask(`Please review the recorded answer to "${withheld}" with the client, then share the engagement again.`, "Whether the recorded answer can guide the mix.");
   const missing = MATERIAL.find((l) => brief.not_discussed?.includes(l));
   if (missing) return ask(`Please discuss "${missing}" with the client and record it.`, "How much risk and how much cash the mix should carry.");
   if (brief.missing_details?.length) return ask(`${brief.missing_details[0]} Please record it.`, "How much cash to hold, and when.");

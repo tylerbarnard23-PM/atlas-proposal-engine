@@ -28,7 +28,8 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
-import { openShare } from "@/components/connector/useConnector";
+import { CONTINUE_PROMPT, openShare, rememberActiveShare } from "@/components/connector/useConnector";
+import { unmaskShareResult } from "@/copilot/connectorMask";
 import { shareStateFor, type ShareState } from "@/components/connector/shareState";
 import { questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
@@ -199,6 +200,7 @@ export function CopilotWorkspace({
   variant = "page",
   onAdded,
   onReveal,
+  shareId: shareParam = null,
 }: {
   initialQuestion?: string;
   /** Replaces only the question in the box (each new `seq` once); the conversation, answer and drafts stay. Nothing runs. */
@@ -209,6 +211,8 @@ export function CopilotWorkspace({
   onAdded?: (ids: string[]) => void;
   /** Inside the allocation desk: show these actions on the desk itself (instead of linking to it). */
   onReveal?: (ids: string[]) => void;
+  /** #123: the Use in Claude share this page was opened for (/copilot?share=<id>), from the page's search params. */
+  shareId?: string | null;
 }) {
   const state = useAtlasStore();
   const accept = useAtlasStore((s) => s.acceptAgentDrafts);
@@ -311,7 +315,8 @@ export function CopilotWorkspace({
   // A draft the advisor discarded here isn't shown again in this view (the share itself stays until stopped or expired).
   const discardedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
-  const [shareId] = React.useState(() => (typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("share") : null));
+  // From the page (useSearchParams), not window.location: on an in-app link the address may not have changed yet.
+  const shareId = shareParam;
   const [share, setShare] = React.useState<ShareState | null>(shareId ? { state: "loading" } : null);
   React.useEffect(() => {
     if (!hostedPage || !shareId || discardedShares.current.has(shareId)) return;
@@ -322,9 +327,14 @@ export function CopilotWorkspace({
         .then((r) => {
           if (!live) return;
           const next = shareStateFor(r, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
+          if (next.state !== "gone") rememberActiveShare(shareId);
+          if (next.state !== "ok" || !r?.result) return setShare(next);
+          // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
+          // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
+          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot);
+          if (!mapped.ok) return setShare({ state: "unmatched" });
           setShare(next);
-          if (next.state !== "ok" || !r?.result) return;
-          const found = r.result;
+          const found = mapped.result;
           setFromShare(shareId);
           setResult((cur) => cur ?? found);
           setSelected(new Set(found.drafts.map((d) => d.id)));
@@ -602,6 +612,7 @@ export function CopilotWorkspace({
 
 function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void }) {
   const back = `/copilot?share=${encodeURIComponent(shareId)}`;
+  const update = `/use-in-claude/share?share=${encodeURIComponent(shareId)}`;
   const link = "font-medium text-navy-700 underline underline-offset-2";
   const body =
     share.state === "loading" ? (
@@ -611,7 +622,17 @@ function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; s
         This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. <Link href="/use-in-claude" className={link}>See your shares</Link>.
       </>
     ) : share.state === "waiting" ? (
-      "No proposal has come back from Claude for this share yet. Ask Claude to continue in your conversation; this page checks again when you return to it."
+      <>
+        No proposal has come back from Claude for this share yet. In your Claude conversation, ask: <em data-testid="share-continue-prompt">&ldquo;{CONTINUE_PROMPT}&rdquo;</em> This page checks again when you return to it.
+      </>
+    ) : share.state === "unmatched" ? (
+      <>
+        This proposal refers to accounts, holdings or actions that are no longer in this engagement, so it can&apos;t be matched and nothing was loaded.{" "}
+        <Link href={update} className={link} data-testid="share-update-link">
+          Share the engagement with Claude again
+        </Link>
+        .
+      </>
     ) : share.state === "in_sample" ? (
       <>
         This proposal was prepared from the fictional sample.{" "}
@@ -639,7 +660,13 @@ function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; s
         "This proposal is for an alternative that is no longer in this engagement, so nothing was loaded."
       )
     ) : stale ? (
-      "This engagement changed after you shared it, so this proposal can't be added. Share it again from Claude to continue."
+      <>
+        This engagement changed after you shared it (for example, you answered Claude&apos;s question), so this proposal can&apos;t be added.{" "}
+        <Link href={update} className={link} data-testid="share-update-link">
+          Review and share the update with Claude
+        </Link>
+        , then ask Claude to continue in the same conversation.
+      </>
     ) : (
       "The proposal returned through Use in Claude for this engagement. Review it below; nothing is added or approved until you choose."
     );
