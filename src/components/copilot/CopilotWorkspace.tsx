@@ -30,7 +30,7 @@ import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
-import { currentShare, shareStateFor, type ShareState } from "@/components/connector/shareState";
+import { currentShare, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
 import { aiWorkFacts, questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
@@ -261,6 +261,8 @@ export function CopilotWorkspace({
     setLoading(true);
     setError(null);
     setResult(null);
+    // An analysis the advisor starts here replaces a share's draft on the page, and a refresh of the share keeps it.
+    resultFrom.current = "run";
     setNote(null);
     setAddedHere(new Set());
     const controller = new AbortController();
@@ -322,11 +324,28 @@ export function CopilotWorkspace({
   // A draft the advisor discarded here isn't shown again in this view (the share itself stays until stopped or expired).
   const discardedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
+  // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
+  // grant it names: the share's id, "run" for an analysis the advisor started here afterwards, or null.
+  const resultFrom = React.useRef<string | null>(null);
   // From the page (useSearchParams), not window.location: on an in-app link the address may not have changed yet.
   const shareId = shareParam;
   const [share, setShare] = React.useState<ShareState | null>(shareId ? { state: "loading" } : null);
+  const clearShareResult = React.useCallback(() => {
+    resultFrom.current = null;
+    setResult(null);
+    setSelected(new Set());
+    setAddedHere(new Set());
+    setNote(null);
+    setFromShare(null);
+  }, []);
   React.useEffect(() => {
-    if (!hostedPage || !shareId || discardedShares.current.has(shareId)) return;
+    if (!hostedPage || !shareId) return;
+    // Opening another share in this tab: nothing the previous grant (or an earlier run) supplied stays actionable.
+    if (resultFrom.current !== shareId) {
+      clearShareResult();
+      setShare({ state: "loading" });
+    }
+    if (discardedShares.current.has(shareId)) return;
     let live = true;
     const look = () => {
       if (discardedShares.current.has(shareId)) return;
@@ -335,19 +354,32 @@ export function CopilotWorkspace({
           if (!live) return;
           const next = shareStateFor(r, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
           if (next.state !== "gone") rememberActiveShare(shareId);
+          const decision = shareResultStep(resultFrom.current, shareId, next.state === "ok" && !!r?.result);
+          if (decision === "clear") clearShareResult();
           if (next.state !== "ok" || !r?.result) return setShare(next);
           // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
           // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
           const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot);
-          if (!mapped.ok) return setShare({ state: "unmatched" });
+          if (!mapped.ok) {
+            if (resultFrom.current === shareId) clearShareResult();
+            return setShare({ state: "unmatched" });
+          }
           setShare(next);
+          // A refresh of the same share keeps what the advisor is working on (its Add state); anything else shows it.
+          if (decision !== "show") return;
           const found = mapped.result;
+          resultFrom.current = shareId;
           setFromShare(shareId);
-          setResult((cur) => cur ?? found);
+          setResult(found);
           setSelected(new Set(found.drafts.map((d) => d.id)));
+          setAddedHere(new Set());
           setAsked(ALLOCATION_QUESTION);
         })
-        .catch(() => live && setShare({ state: "gone" }));
+        .catch(() => {
+          if (!live) return;
+          if (resultFrom.current === shareId) clearShareResult();
+          setShare({ state: "gone" });
+        });
     };
     look();
     window.addEventListener("focus", look);
@@ -362,7 +394,7 @@ export function CopilotWorkspace({
   // stand: they decide the page's one primary action.
   const { shares, refresh: refreshShares } = useShares(hostedPage && !!connector?.available);
   const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision });
-  const work = aiWorkFacts(state.recommendations, state.pdfHistory);
+  const work = aiWorkFacts({ recommendations: state.recommendations, pdfHistory: state.pdfHistory, snapshots: state.snapshots, draft: state.workingDraft });
   const [updating, setUpdating] = React.useState<string | null>(updateParam && shareParam ? shareParam : null);
   React.useEffect(() => {
     // Client objectives' continue link leads back to sharing the update through this share.
@@ -560,6 +592,7 @@ export function CopilotWorkspace({
               onAdd={(ids) => addSelected(new Set(ids))}
               onDiscard={() => {
                 if (fromShare) discardedShares.current.add(fromShare);
+                resultFrom.current = null;
                 setResult(null);
                 setNote({ tone: "info", text: "Discarded — nothing added." });
               }}
@@ -590,6 +623,7 @@ export function CopilotWorkspace({
               onAdd={() => addSelected()}
               onDiscard={() => {
                 if (fromShare) discardedShares.current.add(fromShare);
+                resultFrom.current = null;
                 setResult(null);
                 setNote({ tone: "info", text: "Discarded — nothing added." });
               }}

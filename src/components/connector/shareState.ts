@@ -48,3 +48,15 @@ export function currentShare(
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
   return mine ? { id: mine.id, hasDraft: mine.hasDraft, changed: mine.engagement.inputRevision !== here.inputRevision, expiresAt: mine.expiresAt } : null;
 }
+
+/**
+ * Codex's review of 8136cd5, finding 1: what the page does with its result when the share named in its review link is
+ * read (on opening it, and again on focus). `from` is where the result on the page came from: a share's id, "run" for an
+ * analysis the advisor started here afterwards, or null. Switching to another share in the tab has already cleared the
+ * page, so a result from any other share is never kept.
+ */
+export function shareResultStep(from: string | null, shareId: string, available: boolean): "show" | "keep" | "clear" {
+  if (from === "run") return "keep";
+  if (!available) return from === null ? "keep" : "clear";
+  return from === shareId ? "keep" : "show";
+}

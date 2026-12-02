@@ -1,6 +1,7 @@
 import type { HostedInfo } from "@/server/hosted/hosted";
 import type { DiscoveryQuestionId } from "@/domain/types";
 import { QUESTIONS } from "@/engines/clientDiscovery";
+import { reviewHref } from "@/copilot/request";
 
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
@@ -58,6 +59,8 @@ export interface ClaudeShareFacts {
  */
 export interface AiWorkFacts {
   pendingApproval: number;
+  /** The active alternative's AI-prepared actions waiting for approval (the approval link focuses them). */
+  pendingIds?: string[];
   toIssue: boolean;
   issued: boolean;
 }
@@ -103,7 +106,7 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   const share = opts.connector ? opts.share : null;
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
-    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: "/recommendations" };
+    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/recommendations" };
   }
   if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/review" };
   if (share && w?.issued)
@@ -136,19 +139,40 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   };
 }
 
+/** An action as aiWorkFacts reads it. */
+export interface AiWorkAction {
+  id: string;
+  origin?: { kind: string; source?: string };
+  status: string;
+  approvedByAdvisor: boolean;
+  updatedAt: string;
+}
+
 /**
- * The AI-prepared actions' state in this workspace: Claude's, returned through Use in Claude, or (on a local check only)
- * returned by the connector's test client standing in for Claude.
+ * The AI-prepared actions' state for the alternative open here: Claude's, returned through Use in Claude, or (on a
+ * local check only) returned by the connector's test client standing in for Claude.
+ *
+ * Codex's review of 8136cd5: only the active alternative's members count (finding 2), and "issued" is read from what a
+ * final PDF actually holds (finding 3): its approved version must be of this alternative, with every approved
+ * AI-prepared action frozen as it stands now. A reprint of an older version, or another alternative's PDF, doesn't count.
  */
-export function aiWorkFacts(
-  recommendations: { origin?: { kind: string; source?: string }; status: string; approvedByAdvisor: boolean; updatedAt: string }[],
-  pdfHistory: { variant: string; status: string; startedAt: string }[]
-): AiWorkFacts {
+export function aiWorkFacts(w: {
+  recommendations: AiWorkAction[];
+  pdfHistory: { variant: string; status: string; snapshotId?: string }[];
+  snapshots: { id: string; alternative: { id: string }; inputs: { recommendations: { id: string; updatedAt: string }[] } }[];
+  draft: { id: string; memberIds: string[] };
+}): AiWorkFacts {
   const prepared = (o?: { kind: string; source?: string }) => o?.kind === "claude" || o?.kind === "connector" || o?.source === "test_client";
-  const ai = recommendations.filter((r) => prepared(r.origin) && r.status !== "excluded");
+  const members = new Set(w.draft.memberIds);
+  const ai = w.recommendations.filter((r) => members.has(r.id) && prepared(r.origin) && r.status !== "excluded");
   const approved = ai.filter((r) => r.approvedByAdvisor);
-  const lastApproval = approved.reduce((m, r) => (r.updatedAt > m ? r.updatedAt : m), "");
-  const lastFinal = pdfHistory.filter((j) => j.variant === "final" && j.status === "succeeded").reduce((m, j) => (j.startedAt > m ? j.startedAt : m), "");
-  const issued = approved.length > 0 && lastFinal !== "" && lastFinal >= lastApproval;
-  return { pendingApproval: ai.length - approved.length, toIssue: approved.length > 0 && !issued, issued };
+  const pendingIds = ai.filter((r) => !r.approvedByAdvisor).map((r) => r.id);
+  const holdsAll = (snapshotId?: string) => {
+    const s = snapshotId ? w.snapshots.find((x) => x.id === snapshotId) : undefined;
+    if (!s || s.alternative.id !== w.draft.id) return false;
+    const frozen = new Map(s.inputs.recommendations.map((r) => [r.id, r.updatedAt]));
+    return approved.every((r) => frozen.get(r.id) === r.updatedAt);
+  };
+  const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && holdsAll(j.snapshotId));
+  return { pendingApproval: pendingIds.length, pendingIds, toIssue: approved.length > 0 && !issued, issued };
 }

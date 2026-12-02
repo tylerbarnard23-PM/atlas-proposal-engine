@@ -35,6 +35,10 @@
   - The current share comes from `currentShare` (masked IDs, input revision); AI-prepared work from `aiWorkFacts` (recommendations and PDF history).
   - The landing has one action, **Try with a sample**, opening `/copilot`. A newly opened sample's brief is answered and reviewed (`src/data/sampleBrief.ts`); the advisor's seed is unchanged and nothing persisted changes shape (store v11).
   - Evidence: [stratovell-ai-fold-2026-12-02](evidence/stratovell-ai-fold-2026-12-02/README.md), 27 of 27 on desktop and 27 of 27 on phone.
+- **Codex's review of `8136cd5` (impact note [#125 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/125#issuecomment-7359396696)):**
+  - A review link binds the page to the share it opens (`shareResultStep`); switching shares in a tab clears the previous one's content.
+  - `aiWorkFacts` counts only the active alternative's members. "Issued" is read from a final PDF's `snapshotId`: that version must be of this alternative and freeze every approved AI-prepared action as it stands.
+  - Evidence: [codex-fixes-125-2026-12-02b](evidence/codex-fixes-125-2026-12-02b/README.md), 34 of 34 per device. Regressions in `tests/stratovellAiProgress.test.ts`.
 - **Live Claude web test:** authorized once by the owner with the fictional sample; not completed. The free sandbox preview stopped at its 45-minute limit before the share was approved.
 - **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
 
