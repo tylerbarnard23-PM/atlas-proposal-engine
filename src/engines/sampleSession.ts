@@ -21,8 +21,8 @@ export const SAMPLE_WORKSPACE_KEY = "stratovell-sample-workspace";
 export const SAMPLE_FLAG_KEY = "stratovell-sample-session";
 /** Where an earlier preview build parked the advisor's workspace (read only to offer it back). */
 export const LEGACY_PARKED_KEY = "stratovell-parked-workspace";
-/** Where Try a sample proposal opens: the fictional household's proposal preview. */
-export const SAMPLE_HOME = "/pdf-preview";
+/** Where Try with a sample opens: Stratovell AI, with the fictional household ready for a proposal. */
+export const SAMPLE_HOME = "/copilot";
 
 export interface StorageLike {
   getItem(key: string): string | null;

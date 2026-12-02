@@ -5,7 +5,23 @@ import { QUESTIONS } from "@/engines/clientDiscovery";
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
 
-export type ProposalStepKey = "checking" | "unavailable" | "claude" | "connect" | "key" | "limit" | "busy" | "prepare" | "review" | "answer" | "approve";
+export type ProposalStepKey =
+  | "checking"
+  | "unavailable"
+  | "claude"
+  | "ask_claude"
+  | "update_share"
+  | "open_review"
+  | "issue"
+  | "stop_sharing"
+  | "connect"
+  | "key"
+  | "limit"
+  | "busy"
+  | "prepare"
+  | "review"
+  | "answer"
+  | "approve";
 
 export interface ProposalStep {
   key: ProposalStepKey;
@@ -13,14 +29,37 @@ export interface ProposalStep {
   label: string | null;
   /** One line shown before the click: what the action involves. */
   note: string;
+  /** Where the action leads, for steps that are links. */
+  href?: string;
 }
 
-export const CLAUDE_NOTE = "Work on the proposal in your Claude conversation, with your Claude plan: no GitHub account and no API key. You choose the engagement and approve what is shared first.";
+export const CLAUDE_NOTE = "Add Stratovell to Claude as a connector, then work on the proposal in your Claude conversation, with your Claude plan: no GitHub account and no API key. You approve what is shared first.";
 export const CONNECT_NOTE = "You'll sign in with GitHub, then add your own Anthropic API key from the Claude Console. Analyses are billed to your Anthropic account, within a spending limit you set.";
 
 /** A key that can run analyses (the test provider needs none). */
 export function usableKey(h: HostedInfo): boolean {
   return h.provider === "fake" || h.connection?.status === "saved" || h.connection?.status === "verified";
+}
+
+/**
+ * #123: this browser's live Use in Claude share for the engagement and proposal open here (the newest, if several).
+ * `changed`: the engagement differs from what was shared (its input revision changed since).
+ */
+export interface ClaudeShareFacts {
+  id: string;
+  hasDraft: boolean;
+  changed: boolean;
+  expiresAt: string;
+}
+
+/**
+ * #123: where the engagement's AI-prepared actions stand, from the workspace itself (so it holds after a reload):
+ * actions waiting for approval, approved actions not yet in an issued final PDF, or a final PDF issued after them.
+ */
+export interface AiWorkFacts {
+  pendingApproval: number;
+  toIssue: boolean;
+  issued: boolean;
 }
 
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
@@ -57,10 +96,26 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
  * from it that still need approval (afterResultStep). `connector`: Use in Claude is available, so a visitor who hasn't
  * started the API-key path is offered Continue in Claude first (#123); one who has keeps that path.
  */
-export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult & { connector?: boolean } = {}): ProposalStep {
+export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult & { connector?: boolean; share?: ClaudeShareFacts | null; work?: AiWorkFacts } = {}): ProposalStep {
   const after = afterResultStep(opts);
   if (after) return after;
-  if (opts.connector && !h?.user) return { key: "claude", label: "Continue in Claude", note: CLAUDE_NOTE };
+  const w = opts.work;
+  const share = opts.connector ? opts.share : null;
+  if (w && w.pendingApproval > 0) {
+    const n = w.pendingApproval;
+    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: "/recommendations" };
+  }
+  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/review" };
+  if (share && w?.issued)
+    return { key: "stop_sharing", label: "Stop sharing with Claude", note: "The final PDF is issued. Stop sharing so Claude can no longer read this engagement; you can share it again any time." };
+  // Use in Claude (#123), for a visitor who hasn't chosen the API-key path: connect, ask, share an update, review.
+  if (opts.connector && !h?.user) {
+    if (share?.changed)
+      return { key: "update_share", label: "Share the update with Claude", note: "This engagement changed after you shared it (for example, you answered Claude's question). Check what will be shared, share it, then ask Claude to continue in the same conversation." };
+    if (share?.hasDraft) return { key: "open_review", label: "Review Claude's proposal", note: "Claude's proposal for this engagement is back. Review it, add what you choose and approve it before any proposal is issued.", href: `/copilot?share=${encodeURIComponent(share.id)}` };
+    if (share) return { key: "ask_claude", label: "Copy the prompt for Claude", note: "This engagement is shared with Claude. In your Claude conversation, turn on Stratovell and ask for the proposal. Claude's draft comes back here; this page checks again when you return to it." };
+    return { key: "claude", label: "Connect Claude", note: CLAUDE_NOTE };
+  }
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };
   if (!h.available) return { key: "unavailable", label: null, note: h.message ?? "Claude isn't connected on this site yet." };
   if (!h.user) return { key: "connect", label: "Connect with an API key", note: CONNECT_NOTE };
@@ -79,4 +134,21 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
     label: h.provider === "fake" ? "Prepare proposal (test provider)" : "Prepare proposal",
     note: h.provider === "fake" ? "This server answers with the deterministic test provider, not Claude." : "Claude proposes a mix, explains a hold, or asks the question that decides it.",
   };
+}
+
+/**
+ * The AI-prepared actions' state in this workspace: Claude's, returned through Use in Claude, or (on a local check only)
+ * returned by the connector's test client standing in for Claude.
+ */
+export function aiWorkFacts(
+  recommendations: { origin?: { kind: string; source?: string }; status: string; approvedByAdvisor: boolean; updatedAt: string }[],
+  pdfHistory: { variant: string; status: string; startedAt: string }[]
+): AiWorkFacts {
+  const prepared = (o?: { kind: string; source?: string }) => o?.kind === "claude" || o?.kind === "connector" || o?.source === "test_client";
+  const ai = recommendations.filter((r) => prepared(r.origin) && r.status !== "excluded");
+  const approved = ai.filter((r) => r.approvedByAdvisor);
+  const lastApproval = approved.reduce((m, r) => (r.updatedAt > m ? r.updatedAt : m), "");
+  const lastFinal = pdfHistory.filter((j) => j.variant === "final" && j.status === "succeeded").reduce((m, j) => (j.startedAt > m ? j.startedAt : m), "");
+  const issued = approved.length > 0 && lastFinal !== "" && lastFinal >= lastApproval;
+  return { pendingApproval: ai.length - approved.length, toIssue: approved.length > 0 && !issued, issued };
 }

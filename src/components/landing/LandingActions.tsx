@@ -10,9 +10,9 @@ const primary = "inline-flex items-center justify-center gap-2 rounded-md bg-gol
 const secondary = "inline-flex items-center justify-center gap-2 rounded-md bg-white/10 px-5 h-11 text-[15px] font-medium text-white ring-1 ring-inset ring-white/30 hover:bg-white/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white";
 
 /**
- * #123: the landing page's actions. A new visitor gets Try a sample proposal, which opens the fictional household's
- * proposal. A returning browser is offered its own engagement too; the sample lives under its own key and never
- * touches it (src/engines/sampleSession.ts).
+ * #123: the landing page's actions. A new visitor gets one action, Try with a sample: the fictional household opens in
+ * Stratovell AI with its objectives reviewed, ready for a proposal. A returning browser is offered its own engagement
+ * too; the sample lives under its own key and never touches it (src/engines/sampleSession.ts).
  */
 export function LandingActions() {
   const { summary, storage } = useWorkspaceSummary();
@@ -34,7 +34,7 @@ export function LandingActions() {
       <div className="flex flex-wrap items-center gap-3">
         <button type="button" onClick={trySample} className={primary} data-testid="try-sample">
           <PlayCircle className="h-5 w-5" aria-hidden />
-          {summary?.inSample ? "Continue the sample proposal" : "Try a sample proposal"}
+          {summary?.inSample ? "Continue the sample" : "Try with a sample"}
         </button>
         {own && (
           <Link href={summary?.inSample ? "/sample/return" : "/dashboard"} className={secondary} data-testid={summary?.inSample ? "return-engagement" : "resume-engagement"}>
@@ -51,7 +51,7 @@ export function LandingActions() {
         )}
       </div>
       <p className="text-[13px] text-white/75" data-testid="landing-sample-note">
-        The sample uses a fictional household and opens in this browser. {own ? `${own} stays saved here, untouched: the sample is kept separately.` : "Your work stays in this browser unless you choose to share it."}
+        The sample is a fictional household with reviewed objectives, ready for a proposal. It opens in this browser, with no sign-in. {own ? `${own} stays saved here, untouched: the sample is kept separately.` : "Your work stays in this browser unless you choose to share it."}
       </p>
       {error && (
         <p role="alert" className="text-[13px] text-gold-200" data-testid="landing-error">

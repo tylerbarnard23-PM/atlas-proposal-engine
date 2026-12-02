@@ -29,3 +29,22 @@ export function shareStateFor(
   }
   return { state: "ok" };
 }
+
+/**
+ * #123: this browser's live share for the engagement and proposal open here (the newest, if several), with whether the
+ * engagement changed since it was shared. Expired shares don't count; the server refuses them anyway.
+ */
+export function currentShare(
+  shares: { id: string; engagement: ShareEngagement; hasDraft: boolean; createdAt: string; expiresAt: string }[] | null,
+  here: { clientId: string; alternativeId: string; sampleMode: boolean; inputRevision: string },
+  now: Date = new Date()
+): { id: string; hasDraft: boolean; changed: boolean; expiresAt: string } | null {
+  const mine = (shares ?? [])
+    .filter((s) => new Date(s.expiresAt) > now && !!s.engagement.fromSample === here.sampleMode)
+    .filter((s) => {
+      const ref = localRef(s.engagement, here);
+      return s.engagement.clientId === ref.clientId && s.engagement.alternativeId === ref.alternativeId;
+    })
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+  return mine ? { id: mine.id, hasDraft: mine.hasDraft, changed: mine.engagement.inputRevision !== here.inputRevision, expiresAt: mine.expiresAt } : null;
+}

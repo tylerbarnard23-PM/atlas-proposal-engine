@@ -29,6 +29,7 @@ import type {
 } from "@/domain/types";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
+import { sampleClient } from "@/data/sampleBrief";
 import { SEED_FX_RATES } from "@/data/seedFxRates";
 import { SEED_HOLDINGS } from "@/data/seedHoldings";
 import { SEED_MARKET_QUOTES } from "@/data/seedMarketData";
@@ -267,7 +268,9 @@ function initialProposal(): Proposal {
 }
 
 const seedState = (): AtlasState => ({
-  client: SEED_CLIENT,
+  // #123: a newly opened fictional sample arrives with its client brief answered and reviewed (src/data/sampleBrief.ts),
+  // so a proposal can be prepared on the first visit. The advisor's own seed keeps an undiscussed brief.
+  client: SAMPLE_MODE ? sampleClient(new Date().toISOString()) : SEED_CLIENT,
   advisor: SEED_ADVISOR,
   accounts: SEED_ACCOUNTS,
   holdings: SEED_HOLDINGS,

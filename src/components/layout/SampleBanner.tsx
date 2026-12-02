@@ -46,8 +46,9 @@ export function SampleBanner() {
                 </React.Fragment>
               ))}
             </span>
-            <Link href="/use-in-claude" className="font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-use-in-claude">
-              Try it in Claude
+            {/* #123: connecting Claude, sharing and reviewing all happen on Stratovell AI. */}
+            <Link href="/copilot" className="font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-use-in-claude">
+              Create the proposal with Claude
             </Link>
             <Link href="/sample/return" className="ml-auto font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-leave">
               {own ? `Return to ${own}` : "Start your own engagement"}

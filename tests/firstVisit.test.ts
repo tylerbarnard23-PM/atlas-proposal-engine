@@ -26,7 +26,7 @@ const SRC = path.join(__dirname, "..", "src");
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the public introduction at /", () => {
-  it("is server-rendered with the product story, Try a sample proposal and both Claude options", async () => {
+  it("is server-rendered with the product story, one Try with a sample action and both Claude options", async () => {
     const src = fs.readFileSync(path.join(SRC, "app", "page.tsx"), "utf8");
     expect(src).not.toMatch(/^"use client"/m); // a server component: crawlers get the content
     const { default: Landing } = await import("@/app/page");
@@ -34,13 +34,16 @@ describe("the public introduction at /", () => {
     const t = text(html);
     expect(t).toMatch(/From a client's goals and holdings to a proposal you approve\./);
     expect(html).toContain('data-testid="try-sample"');
-    expect(t).toContain("Try a sample proposal");
+    expect(t).toContain("Try with a sample");
+    // #123: a new visitor gets one action; the Claude section explains, it doesn't add its own buttons.
+    expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(1); // besides the page's own section links
     for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
     expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
     expect(t).toMatch(/In Stratovell, with your Claude Console API key/);
     expect(t).toMatch(/Use in Claude, with your Claude plan/);
     expect(html).toMatch(/data-testid="connector-status"[^>]*>Not available yet/);
-    expect(html).toMatch(/<button[^>]*disabled[^>]*data-testid="use-in-claude"/);
+    expect(html).not.toContain('data-testid="use-in-claude"');
+    expect(t).toMatch(/Both start in Stratovell AI, which shows the client and your next step\./);
     expect(t).toMatch(/Never shared: your private discovery notes, original statements, or names and account numbers\./);
   });
 
@@ -135,9 +138,9 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     expect(proposalStep(info(), { review: true })).toMatchObject({ key: "review", label: "Review proposal" });
     expect(proposalStep(info({ session: session({ status: "expired" }) }), { review: true }).key).toBe("review");
     expect(proposalStep(info({ user: null }), { review: true }).key).toBe("review");
-    // With Use in Claude available: Continue in Claude leads for anyone not on the API-key path; that path is kept.
+    // With Use in Claude available: Connect Claude leads for anyone not on the API-key path; that path is kept.
     const { CLAUDE_NOTE } = await import("@/components/copilot/proposalStep");
-    expect(proposalStep(info({ user: null, connection: null, session: null }), { connector: true })).toMatchObject({ key: "claude", label: "Continue in Claude", note: CLAUDE_NOTE });
+    expect(proposalStep(info({ user: null, connection: null, session: null }), { connector: true })).toMatchObject({ key: "claude", label: "Connect Claude", note: CLAUDE_NOTE });
     expect(proposalStep(null, { connector: true }).key).toBe("claude");
     expect(proposalStep(info({ available: false, message: "x", user: null }), { connector: true }).key).toBe("claude");
     expect(CLAUDE_NOTE).toMatch(/no GitHub account and no API key/);
@@ -201,6 +204,10 @@ describe("the hosted Stratovell AI page's one primary action", () => {
         info: h,
         onChanged: () => {},
         clientName: "Fictional Allocation Client",
+        briefLine: "Objectives not reviewed yet",
+        inSample: false,
+        claude: { status: { available: false, mcpUrl: null }, shares: [], refresh: () => {}, current: null, here: { clientId: "cli_x", alternativeId: "alt_x", sampleMode: false, drafts: [] }, updating: null, setUpdating: () => {} },
+        work: { pendingApproval: 0, toIssue: false, issued: false },
         scope: { count: 1, total: 1, text: "1 account: Fictional Taxable Account" },
         question: "Which holdings have the most concentration risk?",
         onPrepare: () => {},
@@ -218,7 +225,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     const t = text(html);
     expect(t).toMatch(/Create a proposal with Claude/);
     expect(html.match(/Fictional Allocation Client/g)).toHaveLength(1);
-    expect(t).toMatch(/Fictional Allocation Client · 1 account included/);
+    expect(t).toMatch(/Fictional Allocation Client · 1 account included · Objectives not reviewed yet/);
     expect(html).toMatch(/data-testid="proposal-primary"[^>]*>[^<]*Connect with an API key|data-testid="proposal-primary"[\s\S]{0,400}Connect with an API key/);
     expect(t).toMatch(/You'll sign in with GitHub, then add your own Anthropic API key/);
     expect(t).not.toMatch(/Sign in with GitHub to use Claude/); // credentials are explained before any sign-in button
@@ -275,5 +282,91 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     expect(added).toMatch(/data-step="approve"/);
     expect(added.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/recommendations?view=draft&amp;focus=rec_a,rec_b"');
     expect(text(added)).toMatch(/Review and approve/);
+  });
+});
+
+describe("Stratovell AI with Use in Claude (#123: connection and sharing folded in)", () => {
+  const on = { available: true, mcpUrl: "https://fictional.example/api/mcp", grantHours: 24 };
+  const here = { clientId: "cli_x", alternativeId: "alt_x", sampleMode: true, drafts: [] };
+  const later = new Date(Date.now() + 3600_000).toISOString();
+  const shareView = (over: Record<string, unknown> = {}) => ({
+    id: "grant_1",
+    clientName: "Claude",
+    claude: true,
+    engagement: { clientId: "client_m", alternativeId: "alt_m", alternativeName: "Active proposal", scopeAccountIds: null, inputRevision: "r", fromSample: true, shareSalt: "a".repeat(32) },
+    createdAt: new Date().toISOString(),
+    expiresAt: later,
+    hasDraft: false,
+    ...over,
+  });
+  async function page(over: Record<string, unknown> = {}, h: HostedInfo | null = info({ user: null, connection: null, session: null })) {
+    const { ProposalStart } = await import("@/components/copilot/ProposalStart");
+    const base = {
+      info: h,
+      onChanged: () => {},
+      clientName: "The Blackwells",
+      briefLine: "10 of 10 objectives reviewed",
+      inSample: true,
+      scope: { count: 14, total: 14, text: "All accounts" },
+      question: "",
+      onPrepare: () => {},
+      preparing: false,
+      after: {},
+      sample: { inPlace: true, onRun: () => {} },
+      claude: { status: on, shares: [] as unknown[], refresh: () => {}, current: null, here, updating: null, setUpdating: () => {} },
+      work: { pendingApproval: 0, toIssue: false, issued: false },
+      details: null,
+    };
+    const props = { ...base, ...over, claude: { ...base.claude, ...((over.claude as object) ?? {}) } };
+    return renderToStaticMarkup(React.createElement(ProposalStart, props as never));
+  }
+
+  it("shows the client and one primary action, Connect Claude, with the steps open while nothing is shared", async () => {
+    const html = await page();
+    const t = text(html);
+    expect(t).toMatch(/The Blackwells \(fictional sample\) · All 14 accounts included · 10 of 10 objectives reviewed/);
+    expect(html.match(/data-testid="proposal-primary"/g)).toHaveLength(1);
+    expect(html).toMatch(/data-step="claude"/);
+    expect(html).toMatch(/data-testid="proposal-primary"[\s\S]{0,400}Connect Claude/);
+    expect(html).toMatch(/<details[^>]*open=""[^>]*data-testid="use-in-claude-steps"/);
+    expect(html).toContain('value="https://fictional.example/api/mcp"');
+    expect(t).toMatch(/Nothing shared from this browser/);
+    // The API-key path sits under Other connection options, collapsed.
+    expect(html).toMatch(/<details[^>]*data-testid="proposal-other-options"/);
+    expect(html).not.toMatch(/<details[^>]*open=""[^>]*data-testid="proposal-other-options"/);
+    expect(t).toMatch(/Other connection options Your own Anthropic API key\./);
+  });
+
+  it("while a share is active, Stop sharing stays visible, outside any collapsed section", async () => {
+    const html = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
+    expect(html).toMatch(/data-step="ask_claude"/);
+    expect(text(html)).toMatch(/1 active share from this browser/);
+    const stop = html.indexOf('data-testid="use-in-claude-stop"');
+    const steps = html.indexOf('data-testid="use-in-claude-steps"');
+    expect(stop).toBeGreaterThan(0);
+    expect(stop).toBeLessThan(steps); // the share list comes before the (now collapsed) connection steps
+    expect(html).not.toMatch(/<details[^>]*open=""[^>]*data-testid="use-in-claude-steps"/);
+    expect(text(html)).toMatch(/“Prepare an allocation proposal with Stratovell for the engagement I shared\.”/);
+  });
+
+  it("a returned draft, a changed engagement and an issued proposal each lead to their own step", async () => {
+    const review = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
+    expect(review.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/copilot?share=grant_1"');
+    const update = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
+    expect(update).toMatch(/data-step="update_share"/);
+    // Consent is given in place: the share's own preview opens on the page (it loads the share first).
+    const consent = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
+    expect(consent).toContain('data-testid="share-update-panel"');
+    expect(text(consent)).toMatch(/Opening the share…/);
+    const issue = await page({ work: { pendingApproval: 0, toIssue: true, issued: false } });
+    expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/review"');
+    const stop = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } }, work: { pendingApproval: 0, toIssue: false, issued: true } });
+    expect(stop).toMatch(/data-step="stop_sharing"/);
+  });
+
+  it("where the site doesn't offer an API key, Other connection options says so", async () => {
+    const html = await page({}, null);
+    expect(html).toMatch(/data-step="claude"/);
+    expect(text(html)).toMatch(/Connecting with your own Anthropic API key isn't offered on this site\./);
   });
 });

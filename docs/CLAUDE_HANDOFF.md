@@ -9,7 +9,7 @@
   - Claude's tool calls replay the web path's allocation tools (`session.ts`), with the same checks and one decision per share.
   - The decision comes back to `/copilot` as the same preview; Add, approval, version and PDF are unchanged.
   - Labels follow what Stratovell can verify: "Returned via connector · model unverified" when the code went to Claude's callback, "Test client example" otherwise; never "Claude draft".
-- **UI:** `/use-in-claude` (set-up steps, the MCP address, this browser's shares). On `/copilot` the primary action is **Continue in Claude** for anyone not on the API-key path, and **Review proposal** when a draft is back. The landing card shows availability.
+- **UI (since the December 2 fold-in, below):** everything is on Stratovell AI (`/copilot`); `/use-in-claude` and `/use-in-claude/share` redirect there. The landing card shows availability.
 - **Evidence (`c4a4964`, superseded for labels and links):** [docs/evidence/use-in-claude-2026-12-01](evidence/use-in-claude-2026-12-01/README.md), 44 of 44 browser checks. Claude was stood in for by a scripted loopback test client, labelled as one. Tests: `tests/connector.test.ts` (22), including review → Add → approve → version → final PDF for a returned draft.
 - **Codex fixes (impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7325023208)), all with regression tests:**
   - **Scope:** a share holds only the active alternative's effective scope, its member actions and those accounts' holdings; an empty scope is refused.
@@ -26,10 +26,16 @@
   - **Shares send the reviewed brief only.** Unreviewed or changed answers are withheld and listed as unknown (`withheldFromShare`, projection-only). Restrictions on file stay.
   - **Masking:** share-scoped IDs from a per-share salt, "Account N" and "Holding N" labels, and retain or restricted entries relabelled so the engines enforce them. The browser maps a draft back (`src/copilot/connectorMask.ts`) and recomputes a strategy's basis locally.
   - **Free text on consent:** listed word for word.
-  - **Share the updated brief again** through the same share: owner action `update`, page `/use-in-claude/share`, and the continue link in Client objectives.
+  - **Share the updated brief again** through the same share: owner action `update`, now in place on Stratovell AI (`ShareUpdate`), reached by the continue link in Client objectives.
   - **Setup:** names **Register automatically**.
   - **Search parameters:** read with `useSearchParams`, so in-app links keep them.
   - Evidence: [codex-fixes-125-2026-12-02](evidence/codex-fixes-125-2026-12-02/README.md), 20 of 20 (sample → question → answer → re-share → final PDF).
+- **Stratovell AI fold-in (December 2, owner's request after the first live attempt; [impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/125#issuecomment-7358553214)):**
+  - One sidebar entry. `/copilot` holds the Claude connection: the current client and brief, one primary action from `proposalStep` (Connect Claude → Copy the prompt → Review Claude's proposal → Share the update → Review and approve → Approve the version and issue the PDF → Stop sharing), this browser's shares with Stop sharing always visible (`ClaudeConnection`), and the API key under **Other connection options**.
+  - The current share comes from `currentShare` (masked IDs, input revision); AI-prepared work from `aiWorkFacts` (recommendations and PDF history).
+  - The landing has one action, **Try with a sample**, opening `/copilot`. A newly opened sample's brief is answered and reviewed (`src/data/sampleBrief.ts`); the advisor's seed is unchanged and nothing persisted changes shape (store v11).
+  - Evidence: [stratovell-ai-fold-2026-12-02](evidence/stratovell-ai-fold-2026-12-02/README.md), 27 of 27 on desktop and 27 of 27 on phone.
+- **Live Claude web test:** authorized once by the owner with the fictional sample; not completed. The free sandbox preview stopped at its 45-minute limit before the share was approved.
 - **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
 
 ## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`

@@ -358,28 +358,37 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
   });
 });
 
-describe("finding 6: Continue in Claude takes the visitor to Claude, with the address and their question", () => {
+describe("finding 6: Connect Claude takes the visitor to Claude, with the address and their question", () => {
   it("one action opens Claude's Connectors page and copies the address, with a fallback; registration and the question are explained", async () => {
     const { CLAUDE_CONNECTORS_URL, claudePrompt } = await import("@/components/connector/useConnector");
     expect(CLAUDE_CONNECTORS_URL).toBe("https://claude.ai/customize/connectors");
     expect(claudePrompt(null)).toBe("Prepare an allocation proposal with Stratovell for the engagement I shared.");
     expect(claudePrompt("  Which holdings have the most concentration risk?  ")).toBe("Prepare an allocation proposal with Stratovell for the engagement I shared. Also: Which holdings have the most concentration risk?");
-    const page = fs.readFileSync("src/app/use-in-claude/page.tsx", "utf8");
-    expect(page).toMatch(/window\.open\(CLAUDE_CONNECTORS_URL, "_blank", "noopener"\)/);
-    expect(page).toMatch(/if \(!ok\) requestAnimationFrame\(\(\) => fallback\.current\?\.select\(\)\)/);
-    expect(page).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
-    expect(page).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
-    // Codex re-review of #125, finding 1: the typed question stays in this tab, never in the URL.
+    // #123 (owner's request): setup and shares live on Stratovell AI, in the Claude connection panel.
+    const panel = fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8");
+    expect(panel).toMatch(/window\.open\(CLAUDE_CONNECTORS_URL, "_blank", "noopener"\);\n\s*return \(await copyText\(address\)\) \? "copied" : "failed";/);
+    expect(panel).toMatch(/Your browser didn't allow copying\. Select the address in the steps below and copy it yourself\./);
+    expect(panel).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
+    expect(panel).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
+    // Codex re-review of #125, finding 1: the typed question stays on this page; it never goes into a URL.
     const start = fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8");
-    expect(start).toMatch(/href="\/use-in-claude"\s+onClick=\{\(\) => savePendingQuestion\(p\.question\)\}/);
-    expect(start).not.toMatch(/use-in-claude\?q=|use-in-claude\$\{/);
-    expect(page).toMatch(/const \[question\] = React\.useState\(\(\) => linked \?\? peekPendingQuestion\(\)\);/);
-    const { savePendingQuestion, peekPendingQuestion, PENDING_QUESTION_KEY } = await import("@/components/copilot/pendingQuestion");
-    const data = new Map<string, string>();
-    const tabStore = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v), removeItem: (k: string) => void data.delete(k) };
-    savePendingQuestion("Which holdings carry the most risk?", tabStore);
-    expect(peekPendingQuestion(tabStore)).toBe("Which holdings carry the most risk?");
-    expect(data.get(PENDING_QUESTION_KEY)).toBe("Which holdings carry the most risk?"); // still there for Stratovell AI
-    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/use-in-claude"[^>]*data-testid="sample-use-in-claude"/);
+    expect(start).toMatch(/const prompt = claudePrompt\(p\.question\);/);
+    expect(start).not.toMatch(/\/use-in-claude|\?q=/);
+    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/copilot"[^>]*data-testid="sample-use-in-claude"/);
+  });
+
+  it("earlier Use in Claude links open Stratovell AI: setup there, and a share's update in place", async () => {
+    const cfg = (await import("../next.config")).default;
+    const redirects = await cfg.redirects!();
+    expect(redirects).toEqual([
+      { source: "/use-in-claude", destination: "/copilot", permanent: false },
+      { source: "/use-in-claude/share", destination: "/copilot?update=1", permanent: false },
+    ]);
+    expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
+    const page = fs.readFileSync("src/app/copilot/page.tsx", "utf8");
+    expect(page).toMatch(/update=\{params\?\.get\("update"\) === "1"\}/);
+    for (const f of ["src/components/copilot/CopilotWorkspace.tsx", "src/components/copilot/ProposalStart.tsx", "src/components/layout/SampleBanner.tsx", "src/components/landing/ConnectorCta.tsx", "src/app/client-objectives/page.tsx"])
+      expect(fs.readFileSync(f, "utf8"), f).not.toMatch(/href=["{`]+\/use-in-claude/);
   });
 });

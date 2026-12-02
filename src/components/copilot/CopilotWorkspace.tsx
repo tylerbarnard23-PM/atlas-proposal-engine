@@ -28,10 +28,10 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
-import { CONTINUE_PROMPT, openShare, rememberActiveShare } from "@/components/connector/useConnector";
+import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
-import { shareStateFor, type ShareState } from "@/components/connector/shareState";
-import { questionHref } from "./proposalStep";
+import { currentShare, shareStateFor, type ShareState } from "@/components/connector/shareState";
+import { aiWorkFacts, questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -201,6 +201,8 @@ export function CopilotWorkspace({
   onAdded,
   onReveal,
   shareId: shareParam = null,
+  update: updateParam = false,
+  connector = null,
 }: {
   initialQuestion?: string;
   /** Replaces only the question in the box (each new `seq` once); the conversation, answer and drafts stay. Nothing runs. */
@@ -213,6 +215,10 @@ export function CopilotWorkspace({
   onReveal?: (ids: string[]) => void;
   /** #123: the Use in Claude share this page was opened for (/copilot?share=<id>), from the page's search params. */
   shareId?: string | null;
+  /** #123: open that share's update for consent in place (/copilot?share=<id>&update=1, e.g. from Client objectives). */
+  update?: boolean;
+  /** #123: Use in Claude's status on this site, read by the page (null while checking, or in the panel). */
+  connector?: ConnectorStatus | null;
 }) {
   const state = useAtlasStore();
   const accept = useAtlasStore((s) => s.acceptAgentDrafts);
@@ -303,8 +309,9 @@ export function CopilotWorkspace({
   const liveBlocked = (mode?.mode === "live" && !liveReady(mode.live)) || (mode?.mode === "hosted" && run?.runAs !== "scripted_example" && !hostedReady(mode.hosted));
   // #113: on the hosted site the scripted example stays a separate action next to the user's own analysis.
   const scriptedToo = mode?.mode === "hosted" && run?.runAs !== "scripted_example";
-  // #123: the hosted page leads with one card and one primary action (ProposalStart); the panel keeps its compact layout.
-  const hostedPage = mode?.mode === "hosted" && !panel;
+  // #123: the page leads with one card and one primary action (ProposalStart) wherever Claude can be used from it: Use in
+  // Claude, or the hosted API-key path. The panel keeps its compact layout.
+  const hostedPage = !panel && (mode?.mode === "hosted" || !!connector?.available);
   const reviewReady = !!(result?.allocation && result.allocation.addable && !stale);
   // #123 (Codex review of #125, finding 4): a draft returned through Use in Claude opens from its own review link,
   // /copilot?share=<id>, never by guessing. The server checks this browser's owner key; the page then checks that the
@@ -351,6 +358,18 @@ export function CopilotWorkspace({
     // state.alternatives is read for the message only; the check reruns when the client or the active alternative changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hostedPage, shareId, clientId, alternativeId]);
+  // #123: this browser's shares, the one for the engagement and proposal open here, and where its AI-prepared actions
+  // stand: they decide the page's one primary action.
+  const { shares, refresh: refreshShares } = useShares(hostedPage && !!connector?.available);
+  const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision });
+  const work = aiWorkFacts(state.recommendations, state.pdfHistory);
+  const [updating, setUpdating] = React.useState<string | null>(updateParam && shareParam ? shareParam : null);
+  React.useEffect(() => {
+    // Client objectives' continue link leads back to sharing the update through this share.
+    if (current) rememberActiveShare(current.id);
+  }, [current?.id]);
+  const drafts = [state.workingDraft, ...state.alternatives].map((d) => ({ id: d.id, name: d.name }));
+  const brief = clientBrief(state.client);
   // Codex review of #124, finding 3: the next step after a result stays visible. Adding changes the workspace (so the
   // preview itself goes stale, as any edit makes it), but what was added still needs approval; a clarifying question
   // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
@@ -372,6 +391,7 @@ export function CopilotWorkspace({
           share={share}
           shareId={shareId}
           stale={share.state === "ok" && !!result && stale && addedHere.size === 0}
+          onUpdate={() => setUpdating(shareId)}
           onSwitch={(id) => {
             setActiveDraft(id);
             setShare({ state: "loading" });
@@ -383,18 +403,22 @@ export function CopilotWorkspace({
           info={mode.hosted}
           onChanged={mode.refresh}
           clientName={state.client.fullName}
+          briefLine={brief.counts.reviewed === 0 ? "Objectives not reviewed yet" : `${brief.counts.reviewed} of ${brief.counts.total} objectives reviewed`}
+          inSample={SAMPLE_MODE}
           scope={scope}
           question={question}
           onPrepare={() => run && ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal")}
           preparing={loading && asked === ALLOCATION_QUESTION}
           after={after}
           sample={{ inPlace: SAMPLE_MODE, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
+          claude={{ status: connector, shares, refresh: refreshShares, current, here: { clientId, alternativeId, sampleMode: SAMPLE_MODE, drafts }, updating, setUpdating }}
+          work={work}
           details={
             <>
               <ClientBriefPanel variant="compact" />
               <AnalysisInputs hostedOrLive />
               <p className="text-2xs text-ink-500" data-testid="proposal-technical">
-                {MODE_HINT.hosted} {mode.model ? `Model: ${mode.model}.` : ""}
+                {MODE_HINT[mode.mode]} {mode.mode !== "demo" && mode.model ? `Model: ${mode.model}.` : ""}
               </p>
             </>
           }
@@ -610,16 +634,15 @@ export function CopilotWorkspace({
   );
 }
 
-function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void }) {
+function ShareNotice({ share, shareId, stale, onSwitch, onUpdate }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void; onUpdate: () => void }) {
   const back = `/copilot?share=${encodeURIComponent(shareId)}`;
-  const update = `/use-in-claude/share?share=${encodeURIComponent(shareId)}`;
   const link = "font-medium text-navy-700 underline underline-offset-2";
   const body =
     share.state === "loading" ? (
       "Opening the proposal you chose…"
     ) : share.state === "gone" ? (
       <>
-        This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. <Link href="/use-in-claude" className={link}>See your shares</Link>.
+        This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. Your active shares are listed under Claude connection below.
       </>
     ) : share.state === "waiting" ? (
       <>
@@ -628,9 +651,9 @@ function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; s
     ) : share.state === "unmatched" ? (
       <>
         This proposal refers to accounts, holdings or actions that are no longer in this engagement, so it can&apos;t be matched and nothing was loaded.{" "}
-        <Link href={update} className={link} data-testid="share-update-link">
+        <button type="button" onClick={onUpdate} className={link} data-testid="share-update-link">
           Share the engagement with Claude again
-        </Link>
+        </button>
         .
       </>
     ) : share.state === "in_sample" ? (
@@ -662,9 +685,9 @@ function ShareNotice({ share, shareId, stale, onSwitch }: { share: ShareState; s
     ) : stale ? (
       <>
         This engagement changed after you shared it (for example, you answered Claude&apos;s question), so this proposal can&apos;t be added.{" "}
-        <Link href={update} className={link} data-testid="share-update-link">
+        <button type="button" onClick={onUpdate} className={link} data-testid="share-update-link">
           Review and share the update with Claude
-        </Link>
+        </button>
         , then ask Claude to continue in the same conversation.
       </>
     ) : (

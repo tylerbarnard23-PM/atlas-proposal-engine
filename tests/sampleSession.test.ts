@@ -126,7 +126,7 @@ describe("an engagement parked by an earlier preview build", () => {
 
 describe("/sample/open goes only to a path in this app", () => {
   it("keeps app paths and refuses everything else; the default is the sample's proposal", () => {
-    expect(SAMPLE_HOME).toBe("/pdf-preview");
+    expect(SAMPLE_HOME).toBe("/copilot");
     expect(safeNext("/copilot")).toBe("/copilot");
     expect(safeNext("/copilot?q=Which+holdings")).toBe("/copilot?q=Which+holdings");
     // #123 part 2: back to the consent page, with Claude's return address unencoded in the query.

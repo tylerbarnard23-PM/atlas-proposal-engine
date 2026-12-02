@@ -19,6 +19,19 @@ export function claudePrompt(question: string | null): string {
   return q ? `Prepare an allocation proposal with Stratovell for the engagement I shared. Also: ${q}` : "Prepare an allocation proposal with Stratovell for the engagement I shared.";
 }
 
+/** Copies text to the clipboard; false when the browser doesn't allow it. */
+export async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Claude's new-conversation page, where the advisor asks for the proposal. */
+export const CLAUDE_NEW_CHAT_URL = "https://claude.ai/new";
+
 function storage(): Storage | null {
   try {
     return typeof window !== "undefined" ? window.localStorage : null;
@@ -133,5 +146,11 @@ export function useShares(enabled: boolean) {
       .catch(() => setShares([]));
   }, [enabled]);
   React.useEffect(refresh, [refresh]);
+  // A draft Claude returns, or a share stopped in another tab, shows when the advisor comes back to this page.
+  React.useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
+  }, [enabled, refresh]);
   return { shares, refresh };
 }

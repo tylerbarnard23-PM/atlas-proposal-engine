@@ -82,7 +82,7 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         {CONNECTOR_NEVER_SHARED.join("; ")}.
       </p>
       <p className="text-[13px] text-ink-600">
-        The share lasts {grantHours} hours and is tied to this browser and this engagement. Stop it any time from Use in Claude in Stratovell. The draft comes back here for your review; nothing is added, approved or issued without you.
+        The share lasts {grantHours} hours and is tied to this browser and this engagement. Stop it any time from Stratovell AI, under Claude connection. The draft comes back here for your review; nothing is added, approved or issued without you.
       </p>
       <details className="text-[12px]">
         <summary className="cursor-pointer text-ink-700">Show the exact data</summary>
