@@ -1,0 +1,98 @@
+[
+ {
+  "device": "desktop",
+  "name": "J1. The share is anonymized: the client's tools see Holding 1 … Holding N for the scope's holdings, and none of their names",
+  "pass": true,
+  "detail": "{\"holdings\":24,\"positions\":24,\"leaked\":[],\"expected\":{\"1\":\"Apple Inc.\",\"2\":\"Microsoft Corporation\",\"4\":\"Berkshire Hathaway Class B\",\"9\":\"Maritime Active Growth Fund — Class A\",\"18\":\"Bitcoin\"}}"
+ },
+ {
+  "device": "desktop",
+  "name": "J2. Review: \"Holdings 18 and 9\" and \"Holdings 1, 2 and 4\" read as the investments, in order, with punctuation and numbers kept; nothing flagged",
+  "pass": true,
+  "detail": "{\"ONE_TWO_FOUR\":\"Apple Inc., Microsoft Corporation and Berkshire Hathaway Class B\",\"EIGHTEEN_NINE\":\"Bitcoin and Maritime Active Growth Fund — Class A\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "J3. Add, then approval: Recommendations shows the names in order and no reference to check",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
+  "pass": true,
+  "detail": "{\"version\":1,\"fingerprint\":\"6284e96863e4a126\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "J5. The second share is anonymized too: the approved actions go out without their names or rationale",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J6. Review flags the ambiguous reference, left as written, and still translates the clear one",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J7. Recommendations asks the advisor to check it before approving",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J8. The approved version is unchanged",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J1. The share is anonymized: the client's tools see Holding 1 … Holding N for the scope's holdings, and none of their names",
+  "pass": true,
+  "detail": "{\"holdings\":24,\"positions\":24,\"leaked\":[],\"expected\":{\"1\":\"Apple Inc.\",\"2\":\"Microsoft Corporation\",\"4\":\"Berkshire Hathaway Class B\",\"9\":\"Maritime Active Growth Fund — Class A\",\"18\":\"Bitcoin\"}}"
+ },
+ {
+  "device": "phone",
+  "name": "J2. Review: \"Holdings 18 and 9\" and \"Holdings 1, 2 and 4\" read as the investments, in order, with punctuation and numbers kept; nothing flagged",
+  "pass": true,
+  "detail": "{\"ONE_TWO_FOUR\":\"Apple Inc., Microsoft Corporation and Berkshire Hathaway Class B\",\"EIGHTEEN_NINE\":\"Bitcoin and Maritime Active Growth Fund — Class A\"}"
+ },
+ {
+  "device": "phone",
+  "name": "J3. Add, then approval: Recommendations shows the names in order and no reference to check",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
+  "pass": true,
+  "detail": "{\"version\":1,\"fingerprint\":\"97210e18f6e71efa\"}"
+ },
+ {
+  "device": "phone",
+  "name": "J5. The second share is anonymized too: the approved actions go out without their names or rationale",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J6. Review flags the ambiguous reference, left as written, and still translates the clear one",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J7. Recommendations asks the advisor to check it before approving",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J8. The approved version is unchanged",
+  "pass": true,
+  "detail": ""
+ }
+]

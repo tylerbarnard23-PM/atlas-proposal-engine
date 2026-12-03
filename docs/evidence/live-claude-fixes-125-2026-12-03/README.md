@@ -42,7 +42,7 @@ Claude's decision, as returned:
 1. **Copying.** "Copy the address and open Claude" opened Claude's tab first, so Chrome refused the clipboard write. The owner copied the address by hand.
 2. **The review link.** Claude's review link landed on a **Review proposal** button above the draft, not on the draft.
 3. **Percentages.** Recommendations showed a stored weight as `28.018392997732865%`.
-4. **Not fixed here, recorded for a follow-up:** Claude's free-text rationale names holdings with share labels in list form, "Holdings 1, 2 and 4" and "Holdings 18 and 9". The mapping back (`src/copilot/connectorMask.ts`) handles "Holding 18" but not these lists, so they reached the client PDF's text. Stratovell's own data isn't exposed; the client document reads less clearly.
+4. **Not fixed here, recorded for a follow-up:** Claude's free-text rationale names holdings with share labels in list form, "Holdings 1, 2 and 4" and "Holdings 18 and 9". The mapping back (`src/copilot/connectorMask.ts`) handles "Holding 18" but not these lists, so they reached the client PDF's text. Stratovell's own data isn't exposed; the client document reads less clearly. Fixed afterwards: [share-references-125-2026-12-03](../share-references-125-2026-12-03/README.md).
 
 ## 2. The fixes, with Codex's timing case from the re-review of `663a60d`
 

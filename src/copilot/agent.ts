@@ -79,6 +79,11 @@ export interface CopilotResult {
   allocation?: AllocationRunView;
   /** #123: "connector" (returned through Use in Claude, model unverified) and "test_client" (a connector test client). */
   provider?: { name: "anthropic" | "test" | "connector" | "test_client"; requestedModel: string; actualModels: string[]; fallbackUsed: boolean; promptVersion: string; toolsVersion: string };
+  /**
+   * #123: share references in a returned draft that couldn't be matched to this workspace ("Holdings 2 and 99"), left as
+   * written for the advisor to review. Set in the browser when the draft is translated back; never persisted.
+   */
+  unresolvedReferences?: string[];
   usage?: CopilotUsage;
   stopReason?: string;
 }

@@ -86,6 +86,12 @@ export function AllocationProposal(props: {
           </p>
         )}
         <FigureFlags figures={result.figures} />
+        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && (
+          <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-unresolved-refs">
+            <span className="font-medium">Check these references before you add or approve:</span>{" "}
+            {result.unresolvedReferences.map((x) => `\u201c${x}\u201d`).join(", ")}. They name holdings or accounts by the share&apos;s labels in a way Stratovell couldn&apos;t match to this engagement, so they&apos;re left as written. Edit the action&apos;s text on Recommendations if it reaches the proposal.
+          </div>
+        )}
 
         {a.outcome === "ask" ? (
           <div className="space-y-2" data-testid="allocation-question">
