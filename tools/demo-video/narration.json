@@ -1,0 +1,92 @@
+[
+ {
+  "id": "s01",
+  "part": "intro",
+  "text": "Stratovell is a demonstration of how a wealth advisor could build a client proposal with Claude. Everything you'll see uses a fictional household and a fictional advisor, and nothing here is investment advice."
+ },
+ {
+  "id": "s02",
+  "part": "live",
+  "text": "This is the public demo site. A first-time visitor can choose Try with a sample, which opens a fictional household, the Blackwell family, with nothing to set up."
+ },
+ {
+  "id": "s03",
+  "part": "live",
+  "text": "That lands on Stratovell AI. All fourteen of the sample's accounts are in scope, and its ten objectives have already been reviewed. The next step is Connect Claude."
+ },
+ {
+  "id": "s04",
+  "part": "live",
+  "text": "Connect Claude copies Stratovell's address and opens Claude's Connectors page in a new tab. The steps stay here: add Stratovell as a custom connector, choose Connect, then check what will be shared."
+ },
+ {
+  "id": "s05",
+  "part": "live",
+  "text": "Nothing is shared until the advisor approves it, and what is and isn't shared is listed right here. Claude sees labels like Holding 1 and Account 1, with amounts by asset class. The client's names, account numbers, notes and documents stay in this browser."
+ },
+ {
+  "id": "s06",
+  "part": "claude",
+  "text": "Now, in Claude. The advisor adds the connector, approves the share in Stratovell, and asks Claude to prepare an allocation proposal. Claude reads the shared inputs, drafts the proposal, and replies with a Review link."
+ },
+ {
+  "id": "s07",
+  "part": "local",
+  "text": "The Review link opens the draft back in Stratovell, in the advisor's own browser. In this first cut, a clearly labelled test client stands in for Claude's draft."
+ },
+ {
+  "id": "s08",
+  "part": "local",
+  "text": "Stratovell checks the draft against its own engines. A figure it can't match is flagged, and the holding labels are mapped back to the real investment names, here, Apple Inc."
+ },
+ {
+  "id": "s09",
+  "part": "local",
+  "text": "Nothing has been added yet; this is only a preview. The advisor chooses what to add, and adding puts it in the working draft, still unapproved."
+ },
+ {
+  "id": "s10",
+  "part": "local",
+  "text": "On Recommendations, each action is approved explicitly. Approval changes the proposed allocation, not the client's holdings."
+ },
+ {
+  "id": "s11",
+  "part": "local",
+  "text": "The proposal still isn't ready for a final PDF. Two holding values are flagged for review, so the advisor confirms each one."
+ },
+ {
+  "id": "s11b",
+  "part": "local",
+  "text": "Then the advisor confirms today's exchange rates."
+ },
+ {
+  "id": "s12",
+  "part": "local",
+  "text": "Now all twenty-three readiness checks pass. Approving version 1 freezes the values, exchange rates, approved actions and scope, with a fingerprint."
+ },
+ {
+  "id": "s13",
+  "part": "local",
+  "text": "The meeting view presents that version read-only, for going through it with the client. It isn't an issued document."
+ },
+ {
+  "id": "s14",
+  "part": "local",
+  "text": "Issuing the final PDF re-checks readiness against the approved version."
+ },
+ {
+  "id": "s14b",
+  "part": "pdf",
+  "text": "Every page is marked as a sample, and the cover says it was issued from approved version 1."
+ },
+ {
+  "id": "s15",
+  "part": "local",
+  "text": "When the work is done, Stop sharing ends the share, and Claude can no longer read the engagement. Otherwise, a share lasts twenty-four hours."
+ },
+ {
+  "id": "s16",
+  "part": "outro",
+  "text": "Stratovell is a demonstration with fictional data. It isn't an investment adviser, its readiness checks are a checklist rather than a compliance review, and the workspace lives in the browser."
+ }
+]
