@@ -134,7 +134,7 @@ export function AllocationProposal(props: {
               <p className="text-[13px] text-ink-700" data-testid="allocation-alternative">
                 <span className="font-medium text-ink-800">Alternative considered: </span>
                 {a.alternative.summary}
-                {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${w.pct}% ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
+                {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${pct(w.pct)} ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
               </p>
             )}
             {a.unclassified.length > 0 && (

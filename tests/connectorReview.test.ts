@@ -366,8 +366,10 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
     expect(claudePrompt("  Which holdings have the most concentration risk?  ")).toBe("Prepare an allocation proposal with Stratovell for the engagement I shared. Also: Which holdings have the most concentration risk?");
     // #123 (owner's request): setup and shares live on Stratovell AI, in the Claude connection panel.
     const panel = fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8");
-    expect(panel).toMatch(/window\.open\(CLAUDE_CONNECTORS_URL, "_blank", "noopener"\);\n\s*return \(await copyText\(address\)\) \? "copied" : "failed";/);
-    expect(panel).toMatch(/Your browser didn't allow copying\. Select the address in the steps below and copy it yourself\./);
+    // The live Claude web test (3 Dec 2026): copy first, while this page has focus, then open Claude's tab
+    // (tests/liveClaudeFixes.test.ts covers the order under Chrome's focus rule).
+    expect(panel).toMatch(/const copied = await \(deps\.copy \?\? copyText\)\(address\);\n\s*const tab = \(deps\.open \?\? \(\(url: string\) => window\.open\(url, "_blank"\)\)\)\(CLAUDE_CONNECTORS_URL\);/);
+    expect(panel).toMatch(/Your browser didn't allow copying\. The address is selected in the box below: press Ctrl\+C \(Cmd\+C on a Mac\), then paste it in Claude\./);
     expect(panel).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
     expect(panel).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
     // Codex re-review of #125, finding 1: the typed question stays on this page; it never goes into a URL.

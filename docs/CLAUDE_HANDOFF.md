@@ -44,8 +44,20 @@
   - Its row is marked "Currently viewing".
   - A confirmed stop of the viewed share clears its unadded draft at once (`onStopped`, share state `stopped`); added actions stay.
   - Evidence: [codex-fixes-125-2026-12-03](evidence/codex-fixes-125-2026-12-03/README.md), 46 of 46 per device.
-- **Live Claude web test:** authorized once by the owner with the fictional sample; not completed. The free sandbox preview stopped at its 45-minute limit before the share was approved.
-- **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
+- **Live Claude web test of `663a60d` (3 December, owner-authorized, fictional Blackwell sample): passed end to end.**
+  - Where it ran: an isolated Vercel Sandbox preview with its own Postgres and a throwaway key, using the owner's browser and Claude account. The sandbox stopped at its time limit, leaving no snapshot. Production was unchanged.
+  - The sequence: Claude registered itself (client "Claude", return address `claude.ai/api/mcp/auth_callback`), consent was given, and Claude returned a proposal through the tools. The owner reviewed and added it, approved it, and confirmed values and FX (23 of 23 readiness checks).
+  - The final PDF was issued from **approved version 2**, fingerprint **`2f2bab23ecf75149`**.
+  - **Revocation confirmed:** Stop sharing took the grants from 1 to 0 and the tokens from 2 to 0. An unauthenticated request got 401, and Claude then reported it could no longer reach Stratovell.
+  - Record: [live-claude-fixes-125-2026-12-03](evidence/live-claude-fixes-125-2026-12-03/README.md).
+- **Fixes from the live test and Codex's re-review of `663a60d`** (display, timing and clipboard only; no contract change):
+  - **Copying:** the address is copied before Claude's tab opens, with a manual fallback (address selected for Ctrl+C; a link when the tab is blocked).
+  - **Review links:** they open on the draft, with focus; Add and approval stay explicit.
+  - **Percentages:** weights are shown to one decimal (`weightsText`) and stored at full precision.
+  - **Timing:** a share lookup answering after Stop sharing is ignored (`shareResponseIgnored`).
+  - Evidence: 11 of 11 per device, plus the 46 earlier checks rerun per device.
+- **Open follow-up from the live test:** Claude's free-text rationale keeps share labels in list form ("Holdings 18 and 9"), which `connectorMask` doesn't map back, so they reached the PDF text.
+- **Next:** Codex's re-review of the fixes. Both PRs stay draft and the production connector stays off; release needs the owner's separate decision.
 
 ## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`
 

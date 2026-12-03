@@ -140,6 +140,9 @@ export function weightProblems(weights: ClassWeight[], held: AssetClass[], toler
   return out;
 }
 
+/** A weight in a message: two decimals at most, enough to show a difference above 0.05 points. */
+const shown = (n: number) => Number(n.toFixed(2));
+
 /**
  * Why a strategy record is inconsistent, or an empty list (finding 6). The
  * weights when proposed may carry the earlier one-decimal display rounding
@@ -161,7 +164,7 @@ export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "
     for (const c of differs) {
       const p = s.proposedWeights.find((w) => w.assetClass === c)?.pct ?? 0;
       const k = s.currentWeights.find((w) => w.assetClass === c)?.pct ?? 0;
-      if (Math.abs(p - k) > 0.051) out.push(`A hold keeps the mix, but its ${label(c)} weight (${p}%) differs from the ${k}% when proposed.`);
+      if (Math.abs(p - k) > 0.051) out.push(`A hold keeps the mix, but its ${label(c)} weight (${shown(p)}%) differs from the ${shown(k)}% when proposed.`);
     }
   }
   if (s.alternative?.weights) out.push(...weightProblems(s.alternative.weights, held).map((p) => `Alternative: ${p}`));

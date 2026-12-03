@@ -62,7 +62,7 @@ A remote MCP connector (`/api/mcp`, OAuth 2.1 with PKCE). An advisor adds it in 
 Owner setup, after the database, schema and encryption key above (none of it done; each step is the owner's decision):
 1. Run `npm run hosted:migrate` again, which adds `0002_connector`. Until then the connector reports itself unavailable, and the API-key path keeps working.
 2. Set `STRATOVELL_CONNECTOR=1` and redeploy. GitHub sign-in isn't needed for the connector.
-3. In a Claude account, add the custom connector with `<origin>/api/mcp`. Then connect, share the fictional sample, and ask for an allocation proposal. That is the real-Claude check this repository's evidence couldn't make.
+3. In a Claude account, add the custom connector with `<origin>/api/mcp`. Then connect, share the fictional sample, and ask for an allocation proposal. The owner ran this once on an isolated preview of `663a60d` on 3 December 2026. It passed from consent to the final PDF, and Stop sharing revoked Claude's access ([record](../evidence/live-claude-fixes-125-2026-12-03/README.md)).
 
 Masking (December 2): a share carries share-scoped IDs and labels only ("Account 1", "Holding 1"), and only reviewed brief answers; the advisor's browser maps a returned draft back. After answering a clarifying question, "Share the updated brief with Claude" sends the update through the same share and connector (fresh consent in place on Stratovell AI, which since December 2 also holds the connection steps and this browser's shares; `/use-in-claude` redirects there).
 

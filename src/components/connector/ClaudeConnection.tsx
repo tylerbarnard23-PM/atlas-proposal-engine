@@ -16,18 +16,51 @@ import { CLAUDE_CONNECTORS_URL, copyText, stopSharing, type ConnectorStatus } fr
 // anything: sharing happens only on the consent page, after the advisor approves.
 
 export type AddressCopy = "idle" | "copied" | "failed";
-
-/** Opens Claude's Connectors page (in the click itself, so no browser blocks it), then copies the address. */
-export async function openClaudeConnectors(address: string): Promise<AddressCopy> {
-  window.open(CLAUDE_CONNECTORS_URL, "_blank", "noopener");
-  return (await copyText(address)) ? "copied" : "failed";
+/** What Copy the address and open Claude did: whether the address was copied, and whether Claude's tab opened. */
+export interface ConnectOutcome {
+  copy: Exclude<AddressCopy, "idle">;
+  opened: boolean;
 }
 
-export function addressCopyText(state: AddressCopy): string {
+/** The read-only address field in the connection steps: the manual fallback when copying isn't allowed. */
+export const ADDRESS_FIELD_ID = "use-in-claude-address";
+
+/**
+ * Copies the connector's address, then opens Claude's Connectors page. The live Claude web test (3 Dec 2026) found
+ * the reverse order fails in Chrome: the new tab takes focus first and Chrome refuses the clipboard write. Copying
+ * first keeps this page focused; the tab still opens within the click's user activation. When copying isn't allowed,
+ * the address is selected in its field for Ctrl+C (Cmd+C on a Mac); when the tab is blocked, a plain link is offered.
+ */
+export async function openClaudeConnectors(address: string, deps: { copy?: (t: string) => Promise<boolean>; open?: (url: string) => Window | null } = {}): Promise<ConnectOutcome> {
+  const copied = await (deps.copy ?? copyText)(address);
+  const tab = (deps.open ?? ((url: string) => window.open(url, "_blank")))(CLAUDE_CONNECTORS_URL);
+  // Opened without "noopener" so a blocked tab can be told apart (it returns null); the link back is cut at once.
+  if (tab) {
+    try {
+      tab.opener = null;
+    } catch {
+      // Nothing to cut.
+    }
+  }
+  if (!copied) selectAddressField();
+  return { copy: copied ? "copied" : "failed", opened: !!tab };
+}
+
+/** Selects the address in its field, ready for Ctrl+C, without scrolling the page. */
+export function selectAddressField(): void {
+  if (typeof document === "undefined") return;
+  const field = document.getElementById(ADDRESS_FIELD_ID) as HTMLInputElement | null;
+  if (!field) return;
+  field.focus({ preventScroll: true });
+  field.select();
+}
+
+export function addressCopyText(state: AddressCopy, opened = true): string {
+  const blocked = opened ? "" : " Your browser blocked the new tab: use Open Claude's Connectors page below.";
   return state === "copied"
-    ? "Copied. In Claude, choose Add custom connector and paste it."
+    ? `Copied. In Claude, choose Add custom connector and paste it.${blocked}`
     : state === "failed"
-      ? "Your browser didn't allow copying. Select the address in the steps below and copy it yourself."
+      ? `Your browser didn't allow copying. The address is selected in the box below: press Ctrl+C (Cmd+C on a Mac), then paste it in Claude.${blocked}`
       : "Opens Claude's Connectors page in a new tab and copies Stratovell's address, ready to paste.";
 }
 
@@ -53,6 +86,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
   const active = (p.shares ?? []).filter((s) => new Date(s.expiresAt).getTime() > now);
   const [promptCopied, setPromptCopied] = React.useState(false);
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
+  const [tabOpened, setTabOpened] = React.useState(true);
   const [stopping, setStopping] = React.useState<string | null>(null);
   const [stopError, setStopError] = React.useState<string | null>(null);
   const address = p.status.mcpUrl ?? "";
@@ -124,14 +158,30 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         <summary className="cursor-pointer font-medium text-ink-800">{active.length ? "How to connect Claude again" : "How to connect Claude"}</summary>
         <div className="mt-3 space-y-3">
           <div className="space-y-2">
-            <Button size="sm" iconLeft={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => openClaudeConnectors(address).then(setAddressCopy)} data-testid="use-in-claude-open">
+            <Button
+              size="sm"
+              iconLeft={<ExternalLink className="h-3.5 w-3.5" />}
+              onClick={() =>
+                openClaudeConnectors(address).then((r) => {
+                  setAddressCopy(r.copy);
+                  setTabOpened(r.opened);
+                })
+              }
+              data-testid="use-in-claude-open"
+            >
               Copy the address and open Claude
             </Button>
-            <p className="text-ink-600" data-testid="use-in-claude-copy-state" data-state={addressCopy}>
-              {addressCopyText(addressCopy)}
+            <p className="text-ink-600" role={addressCopy === "failed" ? "alert" : undefined} data-testid="use-in-claude-copy-state" data-state={addressCopy}>
+              {addressCopyText(addressCopy, tabOpened)}
             </p>
+            {!tabOpened && (
+              <a href={CLAUDE_CONNECTORS_URL} target="_blank" rel="noopener" className="text-navy-700 underline underline-offset-2" data-testid="use-in-claude-open-link">
+                Open Claude&apos;s Connectors page
+              </a>
+            )}
             <div className="flex flex-wrap items-center gap-2">
               <input
+                id={ADDRESS_FIELD_ID}
                 readOnly
                 value={address}
                 onFocus={(e) => e.currentTarget.select()}
@@ -139,7 +189,14 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                 className="min-w-0 flex-1 rounded bg-slatey-50 px-2 py-1.5 text-[13px] font-mono ring-1 ring-inset ring-ink-100"
                 data-testid="use-in-claude-url"
               />
-              <Button size="sm" variant="secondary" iconLeft={<Copy className="h-3.5 w-3.5" />} onClick={() => copyText(address).then((ok) => setAddressCopy(ok ? "copied" : "failed"))}>
+              <Button size="sm" variant="secondary" iconLeft={<Copy className="h-3.5 w-3.5" />} onClick={() =>
+                  copyText(address).then((ok) => {
+                    setAddressCopy(ok ? "copied" : "failed");
+                    if (!ok) selectAddressField();
+                  })
+                }
+                data-testid="use-in-claude-copy-address"
+              >
                 Copy
               </Button>
             </div>

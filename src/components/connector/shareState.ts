@@ -64,3 +64,12 @@ export function shareResultStep(from: string | null, shareId: string, available:
   if (!available) return from === null ? "keep" : "clear";
   return from === shareId ? "keep" : "show";
 }
+
+/**
+ * Whether a share lookup's answer arrives too late to use (Codex's re-review of 663a60d): the page has moved on
+ * (`live` is false), or the share was stopped or its draft discarded here while the lookup was in flight. Such an
+ * answer, success or error, holds what the server said before, so it never puts the draft back on the page.
+ */
+export function shareResponseIgnored(shareId: string, at: { live: boolean; stopped: ReadonlySet<string>; discarded: ReadonlySet<string> }): boolean {
+  return !at.live || at.stopped.has(shareId) || at.discarded.has(shareId);
+}

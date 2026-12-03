@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction, usd } from "./HostedConnection";
 import { CONNECT_NOTE, proposalStep, type AiWorkFacts, type ClaudeShareFacts } from "./proposalStep";
-import { CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, stopSharing, type ConnectorStatus } from "@/components/connector/useConnector";
+import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, stopSharing, type ConnectorStatus } from "@/components/connector/useConnector";
 import { ClaudeConnection, addressCopyText, openClaudeConnectors, type AddressCopy } from "@/components/connector/ClaudeConnection";
 import { ShareUpdate } from "@/components/connector/ShareUpdate";
 import type { ShareView } from "@/server/connector/connector";
@@ -75,6 +75,7 @@ export function ProposalStart(p: ProposalStartProps) {
   const [otherOpen, setOtherOpen] = React.useState(false);
   const [setupOpen, setSetupOpen] = React.useState<boolean | null>(null);
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
+  const [tabOpened, setTabOpened] = React.useState(true);
   const [promptCopied, setPromptCopied] = React.useState(false);
   const [stopping, setStopping] = React.useState(false);
   const [stopError, setStopError] = React.useState<string | null>(null);
@@ -113,7 +114,10 @@ export function ProposalStart(p: ProposalStartProps) {
         iconLeft={<ExternalLink className="h-4 w-4" />}
         onClick={() => {
           setSetupOpen(true);
-          openClaudeConnectors(connector?.mcpUrl ?? "").then(setAddressCopy);
+          openClaudeConnectors(connector?.mcpUrl ?? "").then((r) => {
+            setAddressCopy(r.copy);
+            setTabOpened(r.opened);
+          });
         }}
         data-testid="proposal-primary"
       >
@@ -182,8 +186,13 @@ export function ProposalStart(p: ProposalStartProps) {
           </p>
         )}
         {step.key === "claude" && addressCopy !== "idle" && (
-          <p className="text-[13px] text-ink-700" data-testid="proposal-address-copy" data-state={addressCopy}>
-            {addressCopyText(addressCopy)}
+          <p className="text-[13px] text-ink-700" role={addressCopy === "failed" ? "alert" : undefined} data-testid="proposal-address-copy" data-state={addressCopy}>
+            {addressCopyText(addressCopy, tabOpened)}{" "}
+            {!tabOpened && (
+              <a href={CLAUDE_CONNECTORS_URL} target="_blank" rel="noopener" className="text-navy-700 underline underline-offset-2" data-testid="proposal-open-link">
+                Open Claude&apos;s Connectors page
+              </a>
+            )}
           </p>
         )}
         {step.key === "ask_claude" && (

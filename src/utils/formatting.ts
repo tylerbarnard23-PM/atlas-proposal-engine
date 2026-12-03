@@ -53,6 +53,14 @@ export function formatPercent(
   return out;
 }
 
+/**
+ * Asset-class weights for display, one decimal each (the live Claude web test showed a stored weight as
+ * 28.018392997732865%). Display only: the stored weights keep full precision for every check and calculation.
+ */
+export function weightsText<C extends string>(weights: readonly { assetClass: C; pct: number }[], label: (c: C) => string, separator = " · "): string {
+  return weights.map((w) => `${label(w.assetClass)} ${formatPercent(w.pct, 1)}`).join(separator);
+}
+
 // Dates (issue #28). Two kinds, chosen by what a field means, never by the
 // shape of its string:
 // - Calendar dates name a day: valuation, statement and rate dates. They show

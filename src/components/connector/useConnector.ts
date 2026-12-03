@@ -19,14 +19,42 @@ export function claudePrompt(question: string | null): string {
   return q ? `Prepare an allocation proposal with Stratovell for the engagement I shared. Also: ${q}` : "Prepare an allocation proposal with Stratovell for the engagement I shared.";
 }
 
-/** Copies text to the clipboard; false when the browser doesn't allow it. */
+/**
+ * Copies text to the clipboard; false when the browser doesn't allow it. Call it while this page still has focus:
+ * Chrome refuses a clipboard write from a page that has lost focus (the live Claude web test found this when Claude's
+ * tab opened first). Where the Clipboard API is missing or refuses, the older copy command is tried once.
+ */
 export async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
-    return true;
+    if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
   } catch {
-    return false;
+    // Fall through to the older copy command.
   }
+  return legacyCopy(text);
+}
+
+function legacyCopy(text: string): boolean {
+  if (typeof document === "undefined" || typeof document.execCommand !== "function") return false;
+  const before = document.activeElement as HTMLElement | null;
+  const area = document.createElement("textarea");
+  area.value = text;
+  area.setAttribute("readonly", "");
+  area.style.position = "fixed";
+  area.style.opacity = "0";
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try {
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  }
+  area.remove();
+  before?.focus?.();
+  return ok;
 }
 
 /** Claude's new-conversation page, where the advisor asks for the proposal. */

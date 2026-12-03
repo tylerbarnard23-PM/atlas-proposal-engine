@@ -34,7 +34,7 @@ import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSectio
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecCurrencyField } from "@/components/recommendations/RecCurrencyField";
-import { formatCurrency, formatTimestampDate, todayIso } from "@/utils/formatting";
+import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
 const TYPES: RecommendationType[] = [
   "buy", "sell", "hold", "reduce", "increase", "rebalance", "transfer",
@@ -278,10 +278,10 @@ function Inner() {
               {r.allocationStrategy && (
                 <p className="mt-1 text-[13px] text-ink-700" data-testid="rec-allocation-strategy">
                   <span className="font-medium">{r.allocationStrategy.outcome === "maintain" ? "Keeps the current mix" : "Proposed mix"} (a judgment, not a calculated result):</span>{" "}
-                  {r.allocationStrategy.proposedWeights.map((w) => `${ASSET_CLASS_LABELS[w.assetClass] ?? w.assetClass} ${w.pct}%`).join(" · ")}
+                  {weightsText(r.allocationStrategy.proposedWeights, (c) => ASSET_CLASS_LABELS[c] ?? c)}
                   <span className="text-ink-500">
                     {" "}
-                    (when proposed: {r.allocationStrategy.currentWeights.map((w) => `${ASSET_CLASS_LABELS[w.assetClass] ?? w.assetClass} ${w.pct}%`).join(" · ")}). Its implementation is the separate actions you approve; the version shows what they achieve.
+                    (when proposed: {weightsText(r.allocationStrategy.currentWeights, (c) => ASSET_CLASS_LABELS[c] ?? c)}). Its implementation is the separate actions you approve; the version shows what they achieve.
                   </span>
                 </p>
               )}

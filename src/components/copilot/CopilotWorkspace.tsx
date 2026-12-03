@@ -30,7 +30,7 @@ import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
-import { currentShare, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
+import { currentShare, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
 import { aiWorkFacts, questionHref } from "./proposalStep";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
@@ -333,6 +333,9 @@ export function CopilotWorkspace({
   // From the page (useSearchParams), not window.location: on an in-app link the address may not have changed yet.
   const shareId = shareParam;
   const [share, setShare] = React.useState<ShareState | null>(shareId ? { state: "loading" } : null);
+  // The live Claude web test (3 Dec 2026): a returned review link lands on the draft itself, not on a button above it.
+  // Only the first display of a share's draft moves the page; adding and approving stay the advisor's explicit actions.
+  const [jumpToDraft, setJumpToDraft] = React.useState(false);
   const clearShareResult = React.useCallback(() => {
     resultFrom.current = null;
     setResult(null);
@@ -350,6 +353,10 @@ export function CopilotWorkspace({
     }
     if (discardedShares.current.has(shareId)) return;
     let live = true;
+    // Codex's re-review of 663a60d: a refresh already in flight when the share is stopped (or its draft discarded)
+    // can answer afterwards with what it read before. Its answer, success or error, is ignored, so the stopped draft
+    // can't come back.
+    const ignored = () => shareResponseIgnored(shareId, { live, stopped: stoppedShares.current, discarded: discardedShares.current });
     const look = () => {
       if (discardedShares.current.has(shareId)) return;
       if (stoppedShares.current.has(shareId)) {
@@ -358,7 +365,7 @@ export function CopilotWorkspace({
       }
       openShare(shareId)
         .then((r) => {
-          if (!live) return;
+          if (ignored()) return;
           const next = shareStateFor(r, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
           if (next.state !== "gone") rememberActiveShare(shareId);
           const decision = shareResultStep(resultFrom.current, shareId, next.state === "ok" && !!r?.result);
@@ -381,9 +388,10 @@ export function CopilotWorkspace({
           setSelected(new Set(found.drafts.map((d) => d.id)));
           setAddedHere(new Set());
           setAsked(ALLOCATION_QUESTION);
+          setJumpToDraft(true);
         })
         .catch(() => {
-          if (!live) return;
+          if (ignored()) return;
           if (resultFrom.current === shareId) clearShareResult();
           setShare({ state: "gone" });
         });
@@ -432,6 +440,14 @@ export function CopilotWorkspace({
   function review() {
     document.getElementById("allocation-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+  React.useEffect(() => {
+    if (!jumpToDraft || !result) return;
+    setJumpToDraft(false);
+    const target = document.getElementById("allocation-review");
+    if (!target) return;
+    target.scrollIntoView({ block: "start" });
+    target.focus({ preventScroll: true });
+  }, [jumpToDraft, result]);
 
   return (
     <div className="space-y-3">
@@ -600,7 +616,7 @@ export function CopilotWorkspace({
       {result && (
         <div className="space-y-3">
           {result.allocation ? (
-            <div id="allocation-review" className="scroll-mt-4">
+            <div id="allocation-review" tabIndex={-1} aria-label="Proposal to review" className="scroll-mt-4 outline-none" data-testid="allocation-review">
             <AllocationProposal
               result={result as CopilotResult & { allocation: AllocationRunView }}
               stale={stale}
