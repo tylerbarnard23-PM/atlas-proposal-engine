@@ -39,6 +39,11 @@
   - A review link binds the page to the share it opens (`shareResultStep`); switching shares in a tab clears the previous one's content.
   - `aiWorkFacts` counts only the active alternative's members. "Issued" is read from a final PDF's `snapshotId`: that version must be of this alternative and freeze every approved AI-prepared action as it stands.
   - Evidence: [codex-fixes-125-2026-12-02b](evidence/codex-fixes-125-2026-12-02b/README.md), 34 of 34 per device. Regressions in `tests/stratovellAiProgress.test.ts`.
+- **Codex's re-review of `d2945da`:**
+  - With a review link open, its share is the current one (`currentShare`'s `opened`, with no fallback to a newer share), so the main Stop sharing and Share the update act on it.
+  - Its row is marked "Currently viewing".
+  - A confirmed stop of the viewed share clears its unadded draft at once (`onStopped`, share state `stopped`); added actions stay.
+  - Evidence: [codex-fixes-125-2026-12-03](evidence/codex-fixes-125-2026-12-03/README.md), 46 of 46 per device.
 - **Live Claude web test:** authorized once by the owner with the fictional sample; not completed. The free sandbox preview stopped at its 45-minute limit before the share was approved.
 - **Next:** independent re-review of both draft PRs. Then, with the owner's approval only, one real Claude web conversation on a publicly reachable HTTPS preview with an isolated database and fictional data. The production connector stays off.
 

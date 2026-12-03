@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { Copy, ExternalLink } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { cn } from "@/utils/cn";
 import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
@@ -41,6 +42,10 @@ export interface ClaudeConnectionProps {
   /** Whether the connection steps are shown (they open by themselves when nothing is shared). */
   setupOpen: boolean;
   onSetupToggle: (open: boolean) => void;
+  /** The share whose review link is open on this page, marked "Currently viewing". */
+  viewing?: string | null;
+  /** Called once the server confirms a share was stopped. */
+  onStopped?: (id: string) => void;
 }
 
 export function ClaudeConnection(p: ClaudeConnectionProps) {
@@ -58,6 +63,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
     const ok = await stopSharing(id);
     setStopping(null);
     if (!ok) setStopError("Stratovell couldn't stop that share. Try again.");
+    else p.onStopped?.(id);
     p.refresh();
   }
 
@@ -79,9 +85,15 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
             const here = !!s.engagement.fromSample === p.here.sampleMode && s.engagement.clientId === ref.clientId;
             const altId = here ? alternativeOf(s.engagement, p.here.drafts.map((d) => d.id)) : null;
             const alternative = altId ? p.here.drafts.find((d) => d.id === altId)?.name : undefined;
+            const viewing = s.id === p.viewing;
             return (
-              <li key={s.id} className="py-2 flex flex-wrap items-center gap-x-3 gap-y-1" data-testid="use-in-claude-share" data-share={s.id}>
+              <li key={s.id} className={cn("py-2 flex flex-wrap items-center gap-x-3 gap-y-1", viewing && "-mx-2 px-2 rounded-md bg-navy-50")} data-testid="use-in-claude-share" data-share={s.id} data-viewing={viewing || undefined} aria-current={viewing ? "true" : undefined}>
                 <span className="font-medium text-ink-900">{s.claude ? "Claude" : `${s.clientName} (test client)`}</span>
+                {viewing && (
+                  <span className="rounded-full bg-navy-100 px-2 py-0.5 text-[11px] font-medium text-navy-800" data-testid="use-in-claude-viewing">
+                    Currently viewing
+                  </span>
+                )}
                 <span className="text-ink-600">
                   {s.engagement.fromSample ? "the fictional sample" : here ? "this engagement" : "another engagement"}
                   {alternative ? ` · “${alternative}”` : ""} · until {new Date(s.expiresAt).toLocaleString()}

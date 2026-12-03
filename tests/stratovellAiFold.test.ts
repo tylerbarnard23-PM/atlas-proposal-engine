@@ -139,6 +139,17 @@ describe("finding 1: a review link binds the page to the share it opens", () => 
     expect(shareResultStep("run", "grant_a", true)).toBe("keep");
   });
 
+  it("re-review of d2945da: stopping the share being viewed clears its unadded draft at once; stopping another share doesn't", () => {
+    const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
+    const fn = src.slice(src.indexOf("function onStopped(id: string)"), src.indexOf("\n  }\n", src.indexOf("function onStopped(id: string)")));
+    expect(fn).toMatch(/if \(id !== viewing\) return;\s*if \(resultFrom\.current === id\) clearShareResult\(\);\s*setShare\(\{ state: "stopped" \}\);/);
+    // A later refresh of a share stopped here keeps it stopped (it isn't re-read as gone or reloaded).
+    expect(src).toMatch(/if \(stoppedShares\.current\.has\(shareId\)\) \{\s*if \(resultFrom\.current === shareId\) clearShareResult\(\);\s*return setShare\(\{ state: "stopped" \}\);/);
+    // Both Stop buttons report a confirmed stop to the page: the main one and each row's.
+    expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/if \(ok\) p\.claude\.onStopped\(id\);/);
+    expect(fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8")).toMatch(/else p\.onStopped\?\.\(id\);/);
+  });
+
   it("the page clears the previous grant's result, selection and Add state when the link changes, and shows loading", () => {
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
     expect(src).toMatch(/if \(resultFrom\.current !== shareId\) \{\s*clearShareResult\(\);\s*setShare\(\{ state: "loading" \}\);/);
@@ -166,6 +177,20 @@ describe("the share for the engagement open here", () => {
     expect(currentShare([view(), view({ id: "grant_2", createdAt: "2026-12-02T11:00:00.000Z", hasDraft: true })], here, at)).toMatchObject({ id: "grant_2", hasDraft: true });
     expect(currentShare([view()], { ...here, inputRevision: "rev_2" }, at)).toMatchObject({ changed: true });
   });
+  it("Codex's re-review of d2945da: an opened review link's share is the current one, never a newer share for the same proposal", () => {
+    const a = view({ id: "grant_a", createdAt: "2026-12-02T10:00:00.000Z", hasDraft: true });
+    const b = view({ id: "grant_b", createdAt: "2026-12-02T11:00:00.000Z", hasDraft: true });
+    // Without a review link, the newest share for this proposal.
+    expect(currentShare([a, b], here, at)?.id).toBe("grant_b");
+    // Viewing A: Stop sharing and Share the update act on A.
+    expect(currentShare([a, b], { ...here, opened: "grant_a" }, at)?.id).toBe("grant_a");
+    expect(currentShare([b, a], { ...here, opened: "grant_a" }, at)?.id).toBe("grant_a");
+    // A stopped, expired or foreign opened share: none, with no fallback to B.
+    expect(currentShare([b], { ...here, opened: "grant_a" }, at)).toBeNull();
+    expect(currentShare([view({ id: "grant_a", expiresAt: "2026-12-02T11:00:00.000Z" }), b], { ...here, opened: "grant_a" }, at)).toBeNull();
+    expect(currentShare([view({ id: "grant_a" }, { fromSample: false }), b], { ...here, opened: "grant_a" }, at)).toBeNull();
+  });
+
   it("ignores expired shares, other engagements, other proposals, and the sample from outside it (and the reverse)", () => {
     expect(currentShare([view({ expiresAt: "2026-12-02T11:00:00.000Z" })], here, at)).toBeNull();
     expect(currentShare([view()], { ...here, clientId: "cli_y" }, at)).toBeNull();

@@ -4,7 +4,7 @@ import { alternativeOf, localRef, type ShareEngagement } from "@/copilot/connect
 // server returned for this browser and what this tab holds. Only "ok" loads the proposal into the page.
 
 export type ShareState =
-  | { state: "loading" | "gone" | "waiting" | "ok" | "unmatched" | "other_engagement" | "in_sample" | "outside_sample" }
+  | { state: "loading" | "gone" | "stopped" | "waiting" | "ok" | "unmatched" | "other_engagement" | "in_sample" | "outside_sample" }
   | { state: "other_alternative"; alternativeId: string; exists: boolean };
 
 export interface OpenedShareLike {
@@ -33,13 +33,17 @@ export function shareStateFor(
 /**
  * #123: this browser's live share for the engagement and proposal open here (the newest, if several), with whether the
  * engagement changed since it was shared. Expired shares don't count; the server refuses them anyway.
+ *
+ * Codex's re-review of d2945da, finding 1: when a review link names a share (`opened`), that share is the current one,
+ * or none: Stop sharing and Share the update act on the share being viewed, never on a newer one for the same proposal.
  */
 export function currentShare(
   shares: { id: string; engagement: ShareEngagement; hasDraft: boolean; createdAt: string; expiresAt: string }[] | null,
-  here: { clientId: string; alternativeId: string; sampleMode: boolean; inputRevision: string },
+  here: { clientId: string; alternativeId: string; sampleMode: boolean; inputRevision: string; opened?: string | null },
   now: Date = new Date()
 ): { id: string; hasDraft: boolean; changed: boolean; expiresAt: string } | null {
   const mine = (shares ?? [])
+    .filter((s) => !here.opened || s.id === here.opened)
     .filter((s) => new Date(s.expiresAt) > now && !!s.engagement.fromSample === here.sampleMode)
     .filter((s) => {
       const ref = localRef(s.engagement, here);

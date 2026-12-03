@@ -47,6 +47,10 @@ export interface ProposalStartProps {
     /** The share whose update is being reviewed for consent here, if any. */
     updating: string | null;
     setUpdating: (id: string | null) => void;
+    /** The share whose review link is open here: marked in the list, and the one Stop sharing and Share the update act on. */
+    viewing: string | null;
+    /** Called once the server confirms a share was stopped (the page clears that share's unadded draft). */
+    onStopped: (id: string) => void;
   };
   /** Where the engagement's AI-prepared actions stand (approve, issue). */
   work: AiWorkFacts;
@@ -73,6 +77,7 @@ export function ProposalStart(p: ProposalStartProps) {
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
   const [promptCopied, setPromptCopied] = React.useState(false);
   const [stopping, setStopping] = React.useState(false);
+  const [stopError, setStopError] = React.useState<string | null>(null);
   const info = p.info;
   const s = info?.session;
   const prompt = claudePrompt(p.question);
@@ -89,10 +94,14 @@ export function ProposalStart(p: ProposalStartProps) {
   }
 
   async function stopCurrent() {
-    if (!p.claude.current) return;
+    const id = p.claude.current?.id;
+    if (!id) return;
     setStopping(true);
-    await stopSharing(p.claude.current.id);
+    setStopError(null);
+    const ok = await stopSharing(id);
     setStopping(false);
+    if (ok) p.claude.onStopped(id);
+    else setStopError("Stratovell couldn't stop that share. Try again.");
     p.claude.refresh();
   }
 
@@ -167,6 +176,11 @@ export function ProposalStart(p: ProposalStartProps) {
         <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
           {step.note}
         </p>
+        {stopError && (
+          <p role="alert" className="text-[13px] text-negative-600" data-testid="proposal-stop-error">
+            {stopError}
+          </p>
+        )}
         {step.key === "claude" && addressCopy !== "idle" && (
           <p className="text-[13px] text-ink-700" data-testid="proposal-address-copy" data-state={addressCopy}>
             {addressCopyText(addressCopy)}
@@ -201,7 +215,7 @@ export function ProposalStart(p: ProposalStartProps) {
       {p.claude.updating && <ShareUpdate shareId={p.claude.updating} grantHours={connector?.grantHours ?? 24} onCancel={() => p.claude.setUpdating(null)} />}
 
       {available && connector && (
-        <ClaudeConnection status={connector} shares={p.claude.shares} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} />
+        <ClaudeConnection status={connector} shares={p.claude.shares} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} viewing={p.claude.viewing} onStopped={p.claude.onStopped} />
       )}
 
       {/* The API-key path: Claude inside Stratovell, with the advisor's own Anthropic key (GitHub sign-in). Where Use in

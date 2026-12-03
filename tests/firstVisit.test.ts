@@ -206,7 +206,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
         clientName: "Fictional Allocation Client",
         briefLine: "Objectives not reviewed yet",
         inSample: false,
-        claude: { status: { available: false, mcpUrl: null }, shares: [], refresh: () => {}, current: null, here: { clientId: "cli_x", alternativeId: "alt_x", sampleMode: false, drafts: [] }, updating: null, setUpdating: () => {} },
+        claude: { status: { available: false, mcpUrl: null }, shares: [], refresh: () => {}, current: null, here: { clientId: "cli_x", alternativeId: "alt_x", sampleMode: false, drafts: [] }, updating: null, setUpdating: () => {}, viewing: null, onStopped: () => {} },
         work: { pendingApproval: 0, toIssue: false, issued: false },
         scope: { count: 1, total: 1, text: "1 account: Fictional Taxable Account" },
         question: "Which holdings have the most concentration risk?",
@@ -313,7 +313,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
       preparing: false,
       after: {},
       sample: { inPlace: true, onRun: () => {} },
-      claude: { status: on, shares: [] as unknown[], refresh: () => {}, current: null, here, updating: null, setUpdating: () => {} },
+      claude: { status: on, shares: [] as unknown[], refresh: () => {}, current: null, here, updating: null, setUpdating: () => {}, viewing: null, onStopped: () => {} },
       work: { pendingApproval: 0, toIssue: false, issued: false },
       details: null,
     };
@@ -362,6 +362,19 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/review"');
     const stop = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } }, work: { pendingApproval: 0, toIssue: false, issued: true } });
     expect(stop).toMatch(/data-step="stop_sharing"/);
+  });
+
+  it("Codex's re-review of d2945da: the share being viewed is marked Currently viewing, and only that row", async () => {
+    const two = [shareView({ id: "grant_a", hasDraft: true }), shareView({ id: "grant_b", hasDraft: true })];
+    const html = await page({ claude: { shares: two, current: { id: "grant_a", hasDraft: true, changed: false, expiresAt: later }, viewing: "grant_a" } });
+    expect(html.match(/data-testid="use-in-claude-viewing"/g)).toHaveLength(1);
+    const rowA = html.slice(html.indexOf('data-share="grant_a"'), html.indexOf('data-share="grant_b"'));
+    expect(rowA).toContain("Currently viewing");
+    expect(rowA).toContain('data-viewing="true"');
+    expect(rowA).toContain('data-testid="use-in-claude-stop"');
+    expect(html.slice(html.indexOf('data-share="grant_b"'))).not.toContain("Currently viewing");
+    // No review link open: no row is marked.
+    expect(await page({ claude: { shares: two } })).not.toContain("Currently viewing");
   });
 
   it("where the site doesn't offer an API key, Other connection options says so", async () => {

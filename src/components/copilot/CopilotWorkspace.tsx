@@ -323,6 +323,9 @@ export function CopilotWorkspace({
   const setActiveDraft = useAtlasStore((s) => s.setActiveDraft);
   // A draft the advisor discarded here isn't shown again in this view (the share itself stays until stopped or expired).
   const discardedShares = React.useRef(new Set<string>());
+  // Codex's re-review of d2945da, finding 2: shares stopped from this page. The open one's unadded draft is cleared at
+  // once, without waiting for navigation or focus; actions already added stay in the workspace.
+  const stoppedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
   // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
   // grant it names: the share's id, "run" for an analysis the advisor started here afterwards, or null.
@@ -349,6 +352,10 @@ export function CopilotWorkspace({
     let live = true;
     const look = () => {
       if (discardedShares.current.has(shareId)) return;
+      if (stoppedShares.current.has(shareId)) {
+        if (resultFrom.current === shareId) clearShareResult();
+        return setShare({ state: "stopped" });
+      }
       openShare(shareId)
         .then((r) => {
           if (!live) return;
@@ -393,9 +400,19 @@ export function CopilotWorkspace({
   // #123: this browser's shares, the one for the engagement and proposal open here, and where its AI-prepared actions
   // stand: they decide the page's one primary action.
   const { shares, refresh: refreshShares } = useShares(hostedPage && !!connector?.available);
-  const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision });
+  // The share named in the review link is the current one (or none): never a newer share for the same proposal.
+  const viewing = hostedPage ? shareId : null;
+  const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision, opened: viewing });
   const work = aiWorkFacts({ recommendations: state.recommendations, pdfHistory: state.pdfHistory, snapshots: state.snapshots, draft: state.workingDraft });
   const [updating, setUpdating] = React.useState<string | null>(updateParam && shareParam ? shareParam : null);
+  function onStopped(id: string) {
+    stoppedShares.current.add(id);
+    setUpdating((u) => (u === id ? null : u));
+    // Stopping another share (B while viewing A) leaves the open proposal as it is.
+    if (id !== viewing) return;
+    if (resultFrom.current === id) clearShareResult();
+    setShare({ state: "stopped" });
+  }
   React.useEffect(() => {
     // Client objectives' continue link leads back to sharing the update through this share.
     if (current) rememberActiveShare(current.id);
@@ -443,7 +460,7 @@ export function CopilotWorkspace({
           preparing={loading && asked === ALLOCATION_QUESTION}
           after={after}
           sample={{ inPlace: SAMPLE_MODE, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
-          claude={{ status: connector, shares, refresh: refreshShares, current, here: { clientId, alternativeId, sampleMode: SAMPLE_MODE, drafts }, updating, setUpdating }}
+          claude={{ status: connector, shares, refresh: refreshShares, current, here: { clientId, alternativeId, sampleMode: SAMPLE_MODE, drafts }, updating, setUpdating, viewing, onStopped }}
           work={work}
           details={
             <>
@@ -677,6 +694,10 @@ function ShareNotice({ share, shareId, stale, onSwitch, onUpdate }: { share: Sha
     ) : share.state === "gone" ? (
       <>
         This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. Your active shares are listed under Claude connection below.
+      </>
+    ) : share.state === "stopped" ? (
+      <>
+        You stopped sharing this proposal with Claude. Its draft was cleared from this page; actions you already added stay in the working draft. Other shares are listed under Claude connection below.
       </>
     ) : share.state === "waiting" ? (
       <>
