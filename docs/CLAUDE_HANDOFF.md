@@ -58,10 +58,12 @@
   - Evidence: 11 of 11 per device, plus the 46 earlier checks rerun per device.
 - **List references from the live test, fixed** (`src/copilot/shareReferences.ts`, display and mapping only; no contract change):
   - "Holdings 18 and 9" and "Holdings 1, 2 and 4" are mapped back through that share's map, in the order written, with punctuation and unrelated numbers kept.
-  - An ambiguous reference (an unknown number, a range, a decimal or percentage, other casing) is left as written and flagged: on review (`allocation-unresolved-refs`) and on Recommendations (`rec-unresolved-refs`).
+  - Each reference phrase is read as one unit and translated only when the whole phrase is clear (Codex's re-review of `a95512b`).
+  - Any other phrase is kept whole, exactly as written. Examples: an unknown number, "1/2", "1 and 2 and 4", "1,002", a range, a decimal or percentage, other casing.
+  - It is flagged with the same warning (`referenceWarning`) on review (`allocation-unresolved-refs`) and on Recommendations (`rec-unresolved-refs`).
   - Outbound and approved versions are unchanged.
   - Evidence: [share-references-125-2026-12-03](evidence/share-references-125-2026-12-03/README.md), 8 of 8 per device through the extracted final-PDF text. Regressions in `tests/shareReferences.test.ts`.
-- **Next:** Codex's focused re-review of the list-reference fix. Both PRs stay draft and the production connector stays off; release needs the owner's separate decision.
+- **Next:** Codex's focused re-review of the whole-phrase fix. Both PRs stay draft and the production connector stays off; release needs the owner's separate decision.
 
 ## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`
 

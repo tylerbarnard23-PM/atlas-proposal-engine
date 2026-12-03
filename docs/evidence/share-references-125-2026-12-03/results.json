@@ -21,7 +21,7 @@
   "device": "desktop",
   "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
   "pass": true,
-  "detail": "{\"version\":1,\"fingerprint\":\"6284e96863e4a126\"}"
+  "detail": "{\"version\":1,\"fingerprint\":\"18b900c30c8dcf75\"}"
  },
  {
   "device": "desktop",
@@ -31,15 +31,15 @@
  },
  {
   "device": "desktop",
-  "name": "J6. Review flags the ambiguous reference, left as written, and still translates the clear one",
+  "name": "J6. Review: each ambiguous phrase is kept whole and listed in the warning; the clear one in the same text is translated; nothing is part-translated",
   "pass": true,
-  "detail": ""
+  "detail": "{\"warning\":\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"}"
  },
  {
   "device": "desktop",
-  "name": "J7. Recommendations asks the advisor to check it before approving",
+  "name": "J7. Recommendations shows the same complete warning, word for word, before approval; nothing is part-translated",
   "pass": true,
-  "detail": ""
+  "detail": "{\"recommendations\":[\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"]}"
  },
  {
   "device": "desktop",
@@ -69,7 +69,7 @@
   "device": "phone",
   "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
   "pass": true,
-  "detail": "{\"version\":1,\"fingerprint\":\"97210e18f6e71efa\"}"
+  "detail": "{\"version\":1,\"fingerprint\":\"21fcc421a2e4f4e3\"}"
  },
  {
   "device": "phone",
@@ -79,15 +79,15 @@
  },
  {
   "device": "phone",
-  "name": "J6. Review flags the ambiguous reference, left as written, and still translates the clear one",
+  "name": "J6. Review: each ambiguous phrase is kept whole and listed in the warning; the clear one in the same text is translated; nothing is part-translated",
   "pass": true,
-  "detail": ""
+  "detail": "{\"warning\":\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"}"
  },
  {
   "device": "phone",
-  "name": "J7. Recommendations asks the advisor to check it before approving",
+  "name": "J7. Recommendations shows the same complete warning, word for word, before approval; nothing is part-translated",
   "pass": true,
-  "detail": ""
+  "detail": "{\"recommendations\":[\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"]}"
  },
  {
   "device": "phone",

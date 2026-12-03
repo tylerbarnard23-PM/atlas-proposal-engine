@@ -1,6 +1,7 @@
 // #123: Claude's list references in a returned draft ("Holdings 18 and 9", "Holdings 1, 2 and 4", as in the owner's
 // live Claude web test of 663a60d), through review, Add, approval, an approved version and the issued final PDF,
-// whose text is extracted with pdftotext. Then an ambiguous reference, flagged for the advisor and never guessed.
+// whose text is extracted with pdftotext. Then ambiguous references (Codex's examples), each kept whole, flagged with
+// the same warning on review and on Recommendations, and never part-translated.
 // The built app on an isolated *.localhost origin with PGlite; Use in Claude switched on for this local check only.
 // A scripted MCP test client stands in for Claude (a loopback return address, accepted only on a local check,
 // labelled a test client everywhere) and writes the list references itself. Claude's pages are intercepted.
@@ -248,20 +249,28 @@ async function journeyJ(browser) {
     { version: v1.version, fingerprint: v1.fingerprint }
   );
 
-  // 5. A second share whose draft has an ambiguous reference: flagged in review and on Recommendations, never guessed.
+  // 5. A second share whose draft holds the ambiguous phrases from Codex's re-review of a95512b, beside a clear one:
+  // each ambiguous phrase is kept whole and flagged, never part-translated, with the same warning on both screens.
+  const AMBIGUOUS = ["Holdings 2 and 99", "Holdings 1 and 2 and 4", "Holdings 1/2", "Holdings 1,002", "Holdings 1 to 3"];
+  const RATIONALE2 = "Holdings 2 and 99 are concentrated. Compare Holdings 1 and 2 and 4. Trim Holdings 1/2 by 5%; Holdings 1,002 shares; Holdings 1 to 3 are equity; Holdings 18 and 9 stay as they are.";
   const token2 = await connect(page, async () => {});
   const out2 = (await call(token2, "get_portfolio_overview")).texts.join("\n") + (await call(token2, "get_scope_overview")).texts.join("\n");
-  const link2 = linkIn(
-    (await proposeCash(token2, "Second proposal (an ambiguous reference)", { rationale: "Holdings 2 and 99 are concentrated; Holdings 18 and 9 stay as they are.", groupRationale: "The proceeds stay as cash in the same account." })).texts
-  );
+  const link2 = linkIn((await proposeCash(token2, "Second proposal (ambiguous references)", { rationale: RATIONALE2 })).texts);
   check("J5. The second share is anonymized too: the approved actions go out without their names or rationale", !out2.includes(n(18)) && !out2.includes("have no recorded cost basis") && !out2.includes(n(1)));
   await page.goto(link2);
-  await headlineIs(page, "Second proposal (an ambiguous reference)");
+  await headlineIs(page, "Second proposal (ambiguous references)");
   const flag = page.getByTestId("allocation-unresolved-refs");
   const review2 = collapse(await page.getByTestId("allocation-review").innerText());
+  const reviewWarning = (await flag.count()) === 1 ? collapse(await flag.innerText()) : "";
+  const quoted = (w) => [...w.matchAll(/\u201c([^\u201d]+)\u201d/g)].map((x) => x[1]);
+  // Any name standing next to a label it was split from would be a part-translation.
+  const partial = new RegExp(`${n(1)}/|${n(1)},${n(2)}|${n(1)},0|${n(1)} and ${n(2)} and 4|${n(1)} to 3|${n(2)} and 99`);
   check(
-    "J6. Review flags the ambiguous reference, left as written, and still translates the clear one",
-    (await flag.count()) === 1 && (await flag.innerText()).includes("“Holdings 2 and 99”") && review2.includes(`Holdings 2 and 99 are concentrated; ${EIGHTEEN_NINE} stay as they are.`)
+    "J6. Review: each ambiguous phrase is kept whole and listed in the warning; the clear one in the same text is translated; nothing is part-translated",
+    JSON.stringify(quoted(reviewWarning)) === JSON.stringify(AMBIGUOUS) &&
+      review2.includes(RATIONALE2.replace("Holdings 18 and 9", EIGHTEEN_NINE)) &&
+      !partial.test(review2),
+    { warning: reviewWarning }
   );
   await flag.scrollIntoViewIfNeeded();
   await shot(page, "j03-ambiguous-flagged.png");
@@ -270,7 +279,13 @@ async function journeyJ(browser) {
   await page.goto(`${ORIGIN}/recommendations`);
   const note = page.getByTestId("rec-unresolved-refs");
   await note.first().waitFor();
-  check("J7. Recommendations asks the advisor to check it before approving", (await note.count()) >= 1 && (await note.first().innerText()).includes("“Holdings 2 and 99”"));
+  const recsWarnings = (await note.allInnerTexts()).map(collapse);
+  const recs2 = collapse(await page.locator("main").innerText());
+  check(
+    "J7. Recommendations shows the same complete warning, word for word, before approval; nothing is part-translated",
+    recsWarnings.length === 1 && recsWarnings[0] === reviewWarning && !partial.test(recs2),
+    { recommendations: recsWarnings }
+  );
   await note.first().scrollIntoViewIfNeeded();
   await shot(page, "j04-check-before-approving.png");
   const after = await sampleState(page);

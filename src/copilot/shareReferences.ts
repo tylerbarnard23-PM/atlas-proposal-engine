@@ -24,41 +24,60 @@ export function referenceMap(labels: readonly (readonly [string, string])[]): Re
 /** Whether a label belongs to a family translated here (the generic label replacement leaves these alone). */
 export const isReferenceLabel = (label: string) => LABEL.test(label);
 
-// A plural family word, in any case, then a list: N, then ", N" any number of times, then an optional final "and N",
-// "or N" or "& N" (with or without a serial comma); or a singular word and one number ("Holding 18, 25% of…" names one
-// holding). Word boundaries on both sides.
-const N = "\\d+";
-const LIST = new RegExp(`(?<![\\w])(?:(holdings|accounts)\\s+(${N}(?:\\s*,\\s*${N})*(?:,?\\s+(?:and|or|&)\\s+${N})?)|(holding|account)\\s+(${N}))(?![\\w])`, "gi");
-// What makes the last number ambiguous when it follows directly: a decimal, a thousands group, a percentage, or a
-// range ("1–3", "1 to 3", "1 through 3").
-const CONTINUES = /^(?:[.,]\d[\d.,]*%?|\s*%|\s*[-–—]\s*\d+|\s+(?:to|through|thru)\s+\d+)/i;
+// A reference phrase, read as one unit (Codex's re-review of a95512b): a family word in any case ("Holding",
+// "holdings", "Accounts"…), then everything that could still belong to it: numbers, including decimals, thousands groups
+// and percentages ("1.5", "1,002", "4%"), joined by any separator ("," "/" "&" "+" "-" "–" "—", or "and", "or",
+// "to", "through", "thru"). Taken whole (an atomic lookahead, so a shorter match is never tried), it is either a clear
+// list, translated entirely, or ambiguous, kept exactly as written and reported. A reference is never part-translated.
+const NUMBER = String.raw`\d+(?:[.,]\d+)*%?`;
+const JOIN = String.raw`(?:\s*[,/&+\-–—]\s*|\s*,?\s+(?:and|or|to|through|thru)\s+)`;
+const PHRASE = new RegExp(String.raw`(?<![\w])(holdings?|accounts?)(?=(\s+${NUMBER}(?:${JOIN}${NUMBER})*))\2`, "gi");
+// The only clear forms: one label number for the singular word; for the plural word, "N", "N, M", "N and M",
+// "N, M and K" (with or without a serial comma; "or" and "&" as well). Anything else in the phrase is ambiguous.
+const LABEL_NUMBER = "[1-9]\\d*";
+const ONE = new RegExp(`^${LABEL_NUMBER}$`);
+const LIST = new RegExp(`^${LABEL_NUMBER}(?:,\\s+${LABEL_NUMBER})*(?:,?\\s+(?:and|or|&)\\s+${LABEL_NUMBER})?$`);
+
+interface Phrase {
+  /** The phrase exactly as written, e.g. "Holdings 1, 2 and 4" or "Holdings 1 to 3". */
+  whole: string;
+  /** Its translation, or null when it is ambiguous (kept as written and reported). */
+  translated: string | null;
+}
+
+function readPhrase(word: string, tail: string, next: string, map: ReferenceMap | null): Phrase {
+  const whole = word + tail;
+  const family = (word[0].toUpperCase() + word.slice(1).toLowerCase()).replace(/s$/, "") as Family;
+  const plural = /s$/i.test(word);
+  const written = tail.trimStart();
+  // Labels are shared capitalised ("Holding 3"); any other casing ("holding 3 positions") may be ordinary prose.
+  const asShared = word === family || word === `${family}s`;
+  // A letter or digit straight after ("Holding 12abc") means the phrase isn't a label either.
+  const clear = asShared && !/^[\w]/.test(next) && (plural ? LIST : ONE).test(written);
+  if (!clear || !map) return { whole, translated: null };
+  const names = map[family];
+  const numbers = written.match(/\d+/g)!.map(Number);
+  if (numbers.some((n) => !names.has(n))) return { whole, translated: null };
+  // The names in the order written, each separator kept as it was.
+  return { whole, translated: written.replace(/\d+/g, (n) => names.get(Number(n))!) };
+}
 
 export interface TranslatedText {
   text: string;
-  /** References that couldn't be matched safely, exactly as written (left in the text). */
+  /** References that couldn't be matched safely, each as the complete phrase written (left in the text). */
   ambiguous: string[];
 }
 
-/** Translates the share's holding and account references in a text; ambiguous ones are left and reported. */
+/** Translates the share's holding and account references in a text; ambiguous ones are left whole and reported. */
 export function translateReferences(text: string, map: ReferenceMap): TranslatedText {
   const ambiguous: string[] = [];
-  const out = text.replace(LIST, (whole: string, plural: string | undefined, list: string | undefined, singular: string | undefined, one: string | undefined, offset: number, all: string) => {
-    const word = (plural ?? singular)!;
-    const family = (word[0].toUpperCase() + word.slice(1).toLowerCase()).replace(/s$/, "") as Family;
-    const names = map[family];
-    const written = (list ?? one)!;
-    const numbers = written.match(/\d+/g)!.map(Number);
-    // A number this share doesn't hold, or a reference that runs on into a decimal, thousands group, percentage or
-    // range, is ambiguous: left as written and reported with what follows it.
-    const after = CONTINUES.exec(all.slice(offset + whole.length));
-    // Labels are shared capitalised ("Holding 3"); any other casing ("holding 3 positions") may be ordinary prose.
-    const asShared = word === family || word === `${family}s`;
-    if (after || !asShared || numbers.some((n) => !names.has(n))) {
-      ambiguous.push(whole + (after?.[0] ?? ""));
+  const out = text.replace(PHRASE, (whole: string, word: string, tail: string, offset: number, all: string) => {
+    const p = readPhrase(word, tail, all.charAt(offset + whole.length), map);
+    if (p.translated === null) {
+      ambiguous.push(p.whole);
       return whole;
     }
-    // The names in the order written, each separator kept as it was.
-    return written.replace(/\d+/g, (n) => names.get(Number(n))!);
+    return p.translated;
   });
   return { text: out, ambiguous };
 }
@@ -68,9 +87,8 @@ export function translateReferences(text: string, map: ReferenceMap): Translated
  * "Account(s) N" left by a Use in Claude draft. Read only; the action's text and any approved version are unchanged.
  */
 export function unresolvedReferences(text: string): string[] {
-  const found: string[] = [];
-  for (const m of text.matchAll(LIST)) found.push(m[0]);
-  return found;
+  // The same phrases, read the same way, as review reports them: complete, exactly as written.
+  return [...text.matchAll(PHRASE)].map((m) => m[0]);
 }
 
 /** The share references left in an action returned through Use in Claude (or its test client); none for other actions. */
@@ -78,4 +96,17 @@ export function actionShareReferences(r: { title: string; rationale: string; ori
   const o = r.origin;
   if (!(o?.kind === "connector" || (o?.kind === "example" && o.source === "test_client"))) return [];
   return [...new Set([...unresolvedReferences(r.title), ...unresolvedReferences(r.rationale)])];
+}
+
+/**
+ * The one warning shown for unresolved references, identical on Stratovell AI's review and on Recommendations: each
+ * complete phrase as written, and what to do about it.
+ */
+export function referenceWarning(refs: readonly string[]): { lead: string; detail: string } {
+  const quoted = refs.map((x) => `\u201c${x}\u201d`).join(", ");
+  const one = refs.length === 1;
+  return {
+    lead: "Check before approving:",
+    detail: `${quoted} ${one ? "names a holding or account" : "name holdings or accounts"} by the Claude share's labels in a way Stratovell couldn't match safely, so ${one ? "it is" : "they are"} left exactly as written. Edit the action's text on Recommendations to name ${one ? "it" : "them"} before ${one ? "it reaches" : "they reach"} the proposal.`,
+  };
 }

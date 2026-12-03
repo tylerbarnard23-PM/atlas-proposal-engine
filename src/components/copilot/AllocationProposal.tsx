@@ -8,6 +8,7 @@ import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, previewPhase, reviewHref } from "@/copilot/request";
 import type { CopilotResult } from "@/copilot/agent";
+import { referenceWarning } from "@/copilot/shareReferences";
 import type { AllocationRunView } from "@/copilot/tools";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -88,8 +89,7 @@ export function AllocationProposal(props: {
         <FigureFlags figures={result.figures} />
         {result.unresolvedReferences && result.unresolvedReferences.length > 0 && (
           <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-unresolved-refs">
-            <span className="font-medium">Check these references before you add or approve:</span>{" "}
-            {result.unresolvedReferences.map((x) => `\u201c${x}\u201d`).join(", ")}. They name holdings or accounts by the share&apos;s labels in a way Stratovell couldn&apos;t match to this engagement, so they&apos;re left as written. Edit the action&apos;s text on Recommendations if it reaches the proposal.
+            <span className="font-medium">{referenceWarning(result.unresolvedReferences).lead}</span> {referenceWarning(result.unresolvedReferences).detail}
           </div>
         )}
 

@@ -7,7 +7,7 @@ import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import { ACC, BONDS, CASH, EQUITY, holding, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
-import { actionShareReferences, referenceMap, translateReferences, unresolvedReferences } from "@/copilot/shareReferences";
+import { actionShareReferences, referenceMap, referenceWarning, translateReferences, unresolvedReferences } from "@/copilot/shareReferences";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -172,7 +172,7 @@ describe("translateReferences: lists named by the share's labels", () => {
 
   it("keeps punctuation, separators and unrelated numbers", () => {
     expect(t("Holdings 1, 2, and 4 (USD 942,000 in 2026); Holding 1 alone is worth $350,000.").text).toBe(`${NAME[1]}, ${NAME[2]}, and ${NAME[4]} (USD 942,000 in 2026); ${NAME[1]} alone is worth $350,000.`);
-    expect(t("Holding 18, 25% of the crypto sleeve, stays.").text).toBe(`${NAME[18]}, 25% of the crypto sleeve, stays.`);
+    expect(t("Holding 18 ($181,760) is 25% of the crypto sleeve.").text).toBe(`${NAME[18]} ($181,760) is 25% of the crypto sleeve.`);
     expect(t("Trim Holdings 3 & 4 or Holdings 5 or 6: Holding 9 ($181,760).").text).toBe(`Trim ${NAME[3]} & ${NAME[4]} or ${NAME[5]} or ${NAME[6]}: ${NAME[9]} ($181,760).`);
     expect(t("Accounts 2 and 10, in 2026.").text).toBe("Fictional Family Trust and Fictional Retirement Account, in 2026.");
     expect(t("Holdings 18 and 9.\nHoldings 1, 2 and 4!").text).toBe(`${EIGHTEEN_NINE}.\n${ONE_TWO_FOUR}!`);
@@ -190,14 +190,37 @@ describe("translateReferences: lists named by the share's labels", () => {
       ["Holding 4% of the portfolio in cash.", "Holding 4%"],
       ["holdings 5 years ago looked different.", "holdings 5"],
       ["Account 7 was closed.", "Account 7"],
+      // Codex's re-review of a95512b: each was part-translated, or read as a list, with no warning.
+      ["Trim Holdings 1/2 by 5%", "Holdings 1/2"],
+      ["Compare Holdings 1 and 2 and 4", "Holdings 1 and 2 and 4"],
+      ["Holdings 1,002 shares", "Holdings 1,002"],
+      // A number run straight after a singular reference is read with it, never as a label plus loose text.
+      ["Holding 18, 25% of the crypto sleeve, stays.", "Holding 18, 25%"],
+      ["Holding 1, 2 and 4 are equity.", "Holding 1, 2 and 4"],
+      ["Holdings 1,2 and 4 are equity.", "Holdings 1,2 and 4"],
+      ["Holding 12abc is not a label.", "Holding 12"],
     ];
     for (const [input, flagged] of cases) {
       const r = t(input);
+      // Never part-translated: the whole text is exactly as written, and no name appears in it.
       expect(r.text, input).toBe(input);
       expect(r.ambiguous, input).toEqual([flagged]);
+      // Recommendations reads the same complete phrase as review does.
+      expect(unresolvedReferences(input), input).toEqual([flagged]);
+      expect(actionShareReferences({ title: "", rationale: input, origin: { kind: "connector" } }), input).toEqual([flagged]);
     }
     // One sentence can hold both: the clear one translated, the unclear one kept and reported.
     expect(t("Holdings 18 and 9 stay; Holdings 2 and 99 need a look.")).toEqual({ text: `${EIGHTEEN_NINE} stay; Holdings 2 and 99 need a look.`, ambiguous: ["Holdings 2 and 99"] });
+  });
+
+  it("review and Recommendations show the same complete warning", () => {
+    const one = referenceWarning(["Holdings 1 to 3"]);
+    expect(one.lead).toBe("Check before approving:");
+    expect(one.detail).toBe("\u201cHoldings 1 to 3\u201d names a holding or account by the Claude share's labels in a way Stratovell couldn't match safely, so it is left exactly as written. Edit the action's text on Recommendations to name it before it reaches the proposal.");
+    expect(referenceWarning(["Holdings 1/2", "Holdings 1,002"]).detail).toMatch(/^\u201cHoldings 1\/2\u201d, \u201cHoldings 1,002\u201d name holdings or accounts .* so they are left exactly as written\. .* name them before they reach the proposal\.$/);
+    // The Recommendations helper returns the phrase review reported, whole (it used to return only "Holdings 1").
+    const text = "Holdings 1 to 3 are concentrated.";
+    expect(actionShareReferences({ title: "", rationale: text, origin: { kind: "connector" } })).toEqual(t(text).ambiguous);
   });
 
   it("only a draft returned through Use in Claude (or its labelled test client) is checked on Recommendations", () => {
@@ -266,16 +289,28 @@ describe("both phrases, end to end: share → Claude's draft → advisor review 
     const s2 = await share(m, key);
     for (const never of [EIGHTEEN_NINE, ONE_TWO_FOUR, NAME[18], "have no recorded cost basis", "Raise cash from"]) expect(s2.outbound, never).not.toContain(never);
     await claudeProposes(s2.token, {
-      rationale: "Holdings 2 and 99 are concentrated; Holdings 18 and 9 stay as they are.",
+      rationale: "Holdings 2 and 99 are concentrated; Holdings 18 and 9 stay as they are. Compare Holdings 1 and 2 and 4.",
       groupTitle: "Raise cash from Holding 1",
-      groupRationale: "Holdings 1–3 fund the withdrawal.",
+      groupRationale: "Trim Holdings 1/2 by 5%; Holdings 1,002 shares; Holdings 1 to 3 fund the withdrawal.",
     });
     const second = (await returned(m, key, s2.grantId)).result;
     // The clear list is translated; each ambiguous one is left as written and reported for the advisor.
-    expect(second.unresolvedReferences).toEqual(["Holdings 2 and 99", "Holdings 1–3"]);
+    const flagged = ["Holdings 2 and 99", "Holdings 1 and 2 and 4", "Holdings 1/2", "Holdings 1,002", "Holdings 1 to 3"];
+    expect(new Set(second.unresolvedReferences)).toEqual(new Set(flagged));
     const card2 = await reviewCard(m, second);
-    expect(card2).toContain(`Holdings 2 and 99 are concentrated; ${EIGHTEEN_NINE} stay as they are.`);
-    expect(card2).toMatch(/Check these references before you add or approve: “Holdings 2 and 99”, “Holdings 1–3”/);
+    expect(card2).toContain(`Holdings 2 and 99 are concentrated; ${EIGHTEEN_NINE} stay as they are. Compare Holdings 1 and 2 and 4.`);
+    expect(card2).toContain("Trim Holdings 1/2 by 5%; Holdings 1,002 shares; Holdings 1 to 3 fund the withdrawal.");
+    const w = referenceWarning(second.unresolvedReferences!);
+    expect(card2).toContain(`${w.lead} ${w.detail}`);
+    // No part-translation anywhere in what the advisor reviews: no name next to a label it was split from.
+    expect(card2).not.toMatch(new RegExp(`${NAME[1]}/|${NAME[1]},${NAME[2]}|${NAME[1]} and ${NAME[2]} and 4|${NAME[1]} to 3`));
+
+    // Added (still unapproved): Recommendations reports the same complete phrases, from the actions' own text.
+    const legs2 = second.allocation!.groups.flatMap((g) => g.legIds);
+    const chosen2 = second.drafts.filter((d) => d.id === second.allocation!.strategyDraftId || legs2.includes(d.id));
+    expect(store(m).acceptAgentDrafts(chosen2, second.context)).toMatchObject({ ok: true });
+    const onRecs = store(m).recommendations.filter((r) => chosen2.some((d) => d.id === r.id)).flatMap((r) => actionShareReferences(r));
+    expect(new Set(onRecs)).toEqual(new Set(flagged));
 
     // The approved version is unchanged, and so is its PDF.
     expect(JSON.stringify(store(m).snapshots.find((x) => x.id === v1.snapshot.id))).toBe(frozen);

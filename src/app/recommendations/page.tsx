@@ -29,7 +29,7 @@ import { summarizePreview } from "@/components/recommendations/recEffect";
 import { RecPreview } from "@/components/recommendations/RecPreview";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
-import { actionShareReferences } from "@/copilot/shareReferences";
+import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
@@ -278,7 +278,7 @@ function Inner() {
               {/* #123 (live Claude web test): share labels a returned draft left that couldn't be matched, flagged until edited. */}
               {actionShareReferences(r).length > 0 && (
                 <p role="note" className="mt-1 rounded bg-warning-50 px-2 py-1 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-unresolved-refs">
-                  <span className="font-medium">Check before approving:</span> {actionShareReferences(r).map((x) => `\u201c${x}\u201d`).join(", ")} {actionShareReferences(r).length === 1 ? "is a reference" : "are references"} from the Claude share that Stratovell couldn&apos;t match to a holding or account. Edit the text to name it before this reaches the proposal.
+                  <span className="font-medium">{referenceWarning(actionShareReferences(r)).lead}</span> {referenceWarning(actionShareReferences(r)).detail}
                 </p>
               )}
               {/* #119: an allocation strategy's weights, labelled as a judgment; what approved actions achieve is shown with the version. */}
