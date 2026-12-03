@@ -72,13 +72,14 @@ m, a, L = frames("live", "begin", "end", f"{W}/v02.mp4")
 segments.append(("02", L, [(k, m[k] - a) for k in ["s02", "s03", "s04", "s05"]], "live"))
 
 # 3. Claude's side: the owner's recording, or the placeholder card
-if CLAUDE:
+if CLAUDE:  # already edited by claude_edit.py, which also wrote its narration offsets
     L = probe(CLAUDE)
-    run("-i", CLAUDE, "-vf", "scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:color=0x0b1629,format=yuv420p", *VENC, "-an", f"{W}/v03.mp4")
+    run("-i", CLAUDE, "-vf", "format=yuv420p", *VENC, "-an", f"{W}/v03.mp4")
+    segments.append(("03", L, [tuple(x) for x in json.load(open(f"{V}/claude_lines.json"))], "claude"))
 else:
     L = DUR["s06"] + 2.0
     card(f"{V}/cards/claude.png", L, f"{W}/v03.mp4")
-segments.append(("03", L, [("s06", 0.8)], "claude" if CLAUDE else "card"))
+    segments.append(("03", L, [("s06", 0.8)], "card"))
 
 # 4. Back in Stratovell (the local build; a labelled test client stands in for Claude's draft) up to Issue final PDF
 m, a, L = frames("local", "begin", "s14b_cut", f"{W}/v04.mp4")

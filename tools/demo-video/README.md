@@ -31,3 +31,12 @@ Recordings, audio, models and finished cuts stay **outside Git**. Run everything
 - Use only claims the screens show.
 - Never say that advisors tested it, that it saves time, or that it is compliant, secure or production-ready.
 - While the test client's draft is on screen, keep the on-screen note "a labelled test client stands in for Claude's draft".
+
+## The owner's Claude-side recording
+
+`claude_edit.py <work> <raw.mp4>` edits the owner's screen recording of Claude's side and writes `build/claude-edited.mp4` and `claude_lines.json`:
+
+- It cuts the second where Claude's sidebar showed personal chat titles, and blurs the recent-artifacts row.
+- It plays Claude's working time at 5× and holds on the reply.
+
+Its cut points and narration offsets fit the 3 December recording; set them again for a new one. Then run `assemble.py <work> <out.mp4> <work>/build/claude-edited.mp4`.
