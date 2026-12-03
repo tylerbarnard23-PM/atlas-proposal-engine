@@ -29,6 +29,7 @@ import type {
 } from "@/domain/types";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
+import { sampleClient } from "@/data/sampleBrief";
 import { SEED_FX_RATES } from "@/data/seedFxRates";
 import { SEED_HOLDINGS } from "@/data/seedHoldings";
 import { SEED_MARKET_QUOTES } from "@/data/seedMarketData";
@@ -267,7 +268,9 @@ function initialProposal(): Proposal {
 }
 
 const seedState = (): AtlasState => ({
-  client: SEED_CLIENT,
+  // #123: a newly opened fictional sample arrives with its client brief answered and reviewed (src/data/sampleBrief.ts),
+  // so a proposal can be prepared on the first visit. The advisor's own seed keeps an undiscussed brief.
+  client: SAMPLE_MODE ? sampleClient(new Date().toISOString()) : SEED_CLIENT,
   advisor: SEED_ADVISOR,
   accounts: SEED_ACCOUNTS,
   holdings: SEED_HOLDINGS,
@@ -734,7 +737,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Whatever the draft says, it joins unapproved and out of the PDF. Its
         // origin is the one the server stamped from the run (Claude, a script or
         // the test provider); one without such an origin is never Claude's or the advisor's.
-        const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example") ? d.origin : { kind: "unrecorded" as const });
+        const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example" || d.origin.kind === "connector") ? d.origin : { kind: "unrecorded" as const });
         get().addDraftEdit(fresh.map((d) => ({ ...d, origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
         return { ok: true, added: fresh.map((d) => d.id), skipped };
       },

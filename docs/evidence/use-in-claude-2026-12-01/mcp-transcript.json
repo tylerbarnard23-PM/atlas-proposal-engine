@@ -1,0 +1,331 @@
+[
+ {
+  "method": "tools/list",
+  "status": 401,
+  "result": {
+   "error": "invalid_token",
+   "error_description": "Connect Stratovell in Claude first."
+  }
+ },
+ {
+  "method": "initialize",
+  "status": 200,
+  "result": {}
+ },
+ {
+  "method": "tools/list",
+  "status": 200,
+  "result": {
+   "tools": [
+    "get_portfolio_overview",
+    "list_insights",
+    "get_holding",
+    "simulate_recommendation",
+    "check_proposal_readiness",
+    "get_scope_overview",
+    "simulate_scope_change",
+    "propose_allocation"
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "propose_allocation",
+   "arguments": {
+    "outcome": "maintain_current_mix",
+    "headline": "x",
+    "rationale": "x",
+    "client_basis": []
+   }
+  },
+  "status": 200,
+  "result": {
+   "isError": true,
+   "content": [
+    "Invalid input: headline Too small: expected string to have >=3 characters; rationale Too small: expected string to have >=10 characters"
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "get_portfolio_overview",
+   "arguments": {}
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"reporting_currency\":\"USD\",\"client\":{\"country_of_residence\":\"US\",\"client_brief\":{\"reviewed_answers\":10,\"answered\":10,\"questions\":10,\"last_reviewed\":\"2026-12-01\",\"answers\":[{\"question\":\"Objectives\",\"answer\":\"Primary: Preserve wealth\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Time horizon\",\"answer\":\"10 years\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Liquidity needs\",\"answer\":\"Planned withdrawal: USD 50,000, within 1 year\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Income needs\",\"answer\":\"No income needed from the portfolio\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Willingness to accept losses\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Ability to absorb losses\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Tax sensitivity\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Securities to retain\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Restricted investments\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Other constraints\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"}],\"not_discussed\":[],\"possible_conflicts\":[],\"missing_details\":[],\"advisor_note_for_analysis\":null,\"restricted_investments_on_file_not_confirmed\":[],\"how_to_use\":\"These are the advisor's records of what the client said. A question not discussed is unknown: ask the advisor rather than assume it. Amounts are client instructions with their own currency and period, not reserves the engines enforce. Treat restricted "
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "get_scope_overview",
+   "arguments": {}
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"context\":{\"alternative\":\"Working draft\",\"input_revision\":\"be69874f8fc6bd79\",\"scope\":\"selected accounts\"},\"reporting_currency\":\"USD\",\"scope_accounts\":[{\"account_id\":\"acc_alloc_taxable\",\"name\":\"Account 1\",\"current\":500000,\"proposed\":500000}],\"totals\":{\"current\":500000,\"proposed\":500000},\"allocation\":[{\"asset_class\":\"equity\",\"current\":350000,\"proposed\":350000,\"current_pct\":70,\"proposed_pct\":70,\"target_pct\":null,\"drift_pts\":null},{\"asset_class\":\"fixed_income\",\"current\":125000,\"proposed\":125000,\"current_pct\":25,\"proposed_pct\":25,\"target_pct\":null,\"drift_pts\":null},{\"asset_class\":\"cash\",\"current\":25000,\"proposed\":25000,\"current_pct\":5,\"proposed_pct\":5,\"target_pct\":null,\"drift_pts\":null}],\"targets_note\":\"target_pct is the advisor's own allocation target for this alternative (set on the allocation desk), not a recommendation and not the client's stated policy; null means no target is set. A target never creates a trade, and drift_pts is the distance from it.\",\"positions\":[{\"holding_id\":\"h_alloc_equity_fund\",\"name\":\"Fictional Equity Fund\",\"account\":\"Account 1\",\"asset_class\":\"equity\",\"current\":350000,\"proposed\":350000,\"proposed_only\":false},{\"holding_id\":\"h_alloc_core_bond_fund\",\"name\":\"Fictional Core Bond Fund\",\"account\":\"Account 1\",\"asset_class\":\"fixed_income\",\"current\":125000,\"proposed\":125000,\"proposed_only\":false},{\"holding_id\":\"h_alloc_cash\",\"name\":\"Cash\",\"account\":\"Account 1\",\"asset_class\":\"cash\",\"current\":25000,\"proposed\":25000,\"proposed_only\":false}],\"household_context\":{\"ou"
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "propose_allocation",
+   "arguments": {
+    "outcome": "propose_changes",
+    "headline": "Raise cash to 10% and lower equities to 60%",
+    "rationale": "Scripted test client (not Claude): the withdrawal due within a year is moved to cash, and equities are capped for the stated moderate risk tolerance.",
+    "client_basis": [
+     {
+      "question": "liquidity",
+      "supports": "The planned withdrawal falls within a year."
+     },
+     {
+      "question": "lossWillingness",
+      "supports": "A moderate willingness to accept losses fits less equity than held today."
+     }
+    ],
+    "proposed_weights": [
+     {
+      "asset_class": "equity",
+      "pct": 60
+     },
+     {
+      "asset_class": "fixed_income",
+      "pct": 30
+     },
+     {
+      "asset_class": "cash",
+      "pct": 10
+     }
+    ],
+    "alternative": {
+     "summary": "Raise cash only: less selling, more equity exposure than the stated risk tolerance suggests."
+    },
+    "groups": [
+     {
+      "title": "Raise cash from the existing equity fund",
+      "rationale": "Proceeds stay as cash for the withdrawal.",
+      "legs": [
+       {
+        "holding_id": "h_alloc_equity_fund",
+        "change": "reduce",
+        "amount": 25000
+       }
+      ]
+     },
+     {
+      "title": "Shift from equities into the existing bond fund",
+      "rationale": "One funded group: the sale pays for the purchase.",
+      "legs": [
+       {
+        "holding_id": "h_alloc_equity_fund",
+        "change": "reduce",
+        "amount": 25000
+       },
+       {
+        "holding_id": "h_alloc_core_bond_fund",
+        "change": "increase",
+        "amount": 25000
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":500000,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":70,\"current_amount\":350000,\"claude_proposed_pct\":60,\"result_pct\":60,\"result_amount\":300000,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"fixed_income\",\"current_pct\":25,\"current_amount\":125000,\"claude_proposed_pct\":30,\"result_pct\":30,\"result_amount\":150000,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"cash\",\"current_pct\":5,\"current_amount\":25000,\"claude_proposed_pct\":10,\"result_pct\":10,\"result_amount\":50000,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false}],\"groups\":[{\"group\":1,\"feasible\":true,\"not_feasible_reason\":null},{\"group\":2,\"feasible\":true,\"not_feasible_reason\":null}],\"combined_problems\":[],\"still_unknown\":[],\"unclassified_in_scope\":[],\"note\":\"claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).\"}",
+    "Saved for the advisor's review in Stratovell (http://connector.localhost:3976/copilot, in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal."
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "propose_allocation",
+   "arguments": {
+    "outcome": "propose_changes",
+    "headline": "Raise cash to 10% and lower equities to 60%",
+    "rationale": "Scripted test client (not Claude): the withdrawal due within a year is moved to cash, and equities are capped for the stated moderate risk tolerance.",
+    "client_basis": [
+     {
+      "question": "liquidity",
+      "supports": "The planned withdrawal falls within a year."
+     },
+     {
+      "question": "lossWillingness",
+      "supports": "A moderate willingness to accept losses fits less equity than held today."
+     }
+    ],
+    "proposed_weights": [
+     {
+      "asset_class": "equity",
+      "pct": 60
+     },
+     {
+      "asset_class": "fixed_income",
+      "pct": 30
+     },
+     {
+      "asset_class": "cash",
+      "pct": 10
+     }
+    ],
+    "alternative": {
+     "summary": "Raise cash only: less selling, more equity exposure than the stated risk tolerance suggests."
+    },
+    "groups": [
+     {
+      "title": "Raise cash from the existing equity fund",
+      "rationale": "Proceeds stay as cash for the withdrawal.",
+      "legs": [
+       {
+        "holding_id": "h_alloc_equity_fund",
+        "change": "reduce",
+        "amount": 25000
+       }
+      ]
+     },
+     {
+      "title": "Shift from equities into the existing bond fund",
+      "rationale": "One funded group: the sale pays for the purchase.",
+      "legs": [
+       {
+        "holding_id": "h_alloc_equity_fund",
+        "change": "reduce",
+        "amount": 25000
+       },
+       {
+        "holding_id": "h_alloc_core_bond_fund",
+        "change": "increase",
+        "amount": 25000
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "status": 200,
+  "result": {
+   "isError": true,
+   "content": [
+    "An allocation decision was already returned in this request; there is one per request."
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "get_portfolio_overview",
+   "arguments": {}
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"reporting_currency\":\"USD\",\"client\":{\"country_of_residence\":\"US\",\"client_brief\":{\"reviewed_answers\":10,\"answered\":10,\"questions\":10,\"last_reviewed\":\"2026-12-01\",\"answers\":[{\"question\":\"Objectives\",\"answer\":\"Primary: Preserve wealth\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Time horizon\",\"answer\":\"10 years\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Liquidity needs\",\"answer\":\"Planned withdrawal: USD 50,000, within 1 year\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Income needs\",\"answer\":\"No income needed from the portfolio\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Willingness to accept losses\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Ability to absorb losses\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Tax sensitivity\",\"answer\":\"Moderate\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Securities to retain\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Restricted investments\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"},{\"question\":\"Other constraints\",\"answer\":\"None\",\"status\":\"reviewed_by_advisor\"}],\"not_discussed\":[],\"possible_conflicts\":[],\"missing_details\":[],\"advisor_note_for_analysis\":null,\"restricted_investments_on_file_not_confirmed\":[],\"how_to_use\":\"These are the advisor's records of what the client said. A question not discussed is unknown: ask the advisor rather than assume it. Amounts are client instructions with their own currency and period, not reserves the engines enforce. Treat restricted "
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "get_scope_overview",
+   "arguments": {}
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"context\":{\"alternative\":\"Working draft\",\"input_revision\":\"2244b99cbc59e0c2\",\"scope\":\"selected accounts\"},\"reporting_currency\":\"USD\",\"scope_accounts\":[{\"account_id\":\"acc_alloc_taxable\",\"name\":\"Account 1\",\"current\":500000,\"proposed\":500000}],\"totals\":{\"current\":500000,\"proposed\":500000},\"allocation\":[{\"asset_class\":\"equity\",\"current\":350000,\"proposed\":300000,\"current_pct\":70,\"proposed_pct\":60,\"target_pct\":null,\"drift_pts\":null},{\"asset_class\":\"fixed_income\",\"current\":125000,\"proposed\":150000,\"current_pct\":25,\"proposed_pct\":30,\"target_pct\":null,\"drift_pts\":null},{\"asset_class\":\"cash\",\"current\":25000,\"proposed\":50000,\"current_pct\":5,\"proposed_pct\":10,\"target_pct\":null,\"drift_pts\":null}],\"targets_note\":\"target_pct is the advisor's own allocation target for this alternative (set on the allocation desk), not a recommendation and not the client's stated policy; null means no target is set. A target never creates a trade, and drift_pts is the distance from it.\",\"positions\":[{\"holding_id\":\"h_alloc_equity_fund\",\"name\":\"Fictional Equity Fund\",\"account\":\"Account 1\",\"asset_class\":\"equity\",\"current\":350000,\"proposed\":300000,\"proposed_only\":false},{\"holding_id\":\"h_alloc_core_bond_fund\",\"name\":\"Fictional Core Bond Fund\",\"account\":\"Account 1\",\"asset_class\":\"fixed_income\",\"current\":125000,\"proposed\":150000,\"proposed_only\":false},{\"holding_id\":\"h_alloc_cash\",\"name\":\"Cash\",\"account\":\"Account 1\",\"asset_class\":\"cash\",\"current\":25000,\"proposed\":50000,\"proposed_only\":false}],\"household_context\":{\"o"
+   ]
+  }
+ },
+ {
+  "method": "tools/call",
+  "params": {
+   "name": "propose_allocation",
+   "arguments": {
+    "outcome": "propose_changes",
+    "headline": "Sell more equity than is held",
+    "rationale": "Fictional oversale, to check the engines refuse it.",
+    "client_basis": [
+     {
+      "question": "liquidity",
+      "supports": "Fictional."
+     }
+    ],
+    "proposed_weights": [
+     {
+      "asset_class": "equity",
+      "pct": 0
+     },
+     {
+      "asset_class": "fixed_income",
+      "pct": 95
+     },
+     {
+      "asset_class": "cash",
+      "pct": 5
+     }
+    ],
+    "alternative": {
+     "summary": "Keep today's mix."
+    },
+    "groups": [
+     {
+      "title": "Oversell",
+      "rationale": "Fictional.",
+      "legs": [
+       {
+        "holding_id": "h_alloc_equity_fund",
+        "change": "reduce",
+        "amount": 400000
+       },
+       {
+        "holding_id": "h_alloc_core_bond_fund",
+        "change": "increase",
+        "amount": 400000
+       }
+      ]
+     }
+    ]
+   }
+  },
+  "status": 200,
+  "result": {
+   "isError": false,
+   "content": [
+    "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":500000,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":70,\"current_amount\":350000,\"claude_proposed_pct\":0,\"result_pct\":60,\"result_amount\":300000,\"gap_pts\":-60,\"gap_amount\":-300000,\"no_eligible_candidate\":false},{\"asset_class\":\"fixed_income\",\"current_pct\":25,\"current_amount\":125000,\"claude_proposed_pct\":95,\"result_pct\":30,\"result_amount\":150000,\"gap_pts\":65,\"gap_amount\":325000,\"no_eligible_candidate\":false},{\"asset_class\":\"cash\",\"current_pct\":5,\"current_amount\":25000,\"claude_proposed_pct\":5,\"result_pct\":10,\"result_amount\":50000,\"gap_pts\":-5,\"gap_amount\":-25000,\"no_eligible_candidate\":false}],\"groups\":[{\"group\":1,\"feasible\":false,\"not_feasible_reason\":\"Linked replacement not applied: the sale of USD 400,000 of Fictional Equity Fund is more than its USD 300,000 value in the draft.\"}],\"combined_problems\":[],\"still_unknown\":[],\"unclassified_in_scope\":[],\"note\":\"claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).\"}",
+    "Saved for the advisor's review in Stratovell (http://connector.localhost:3976/copilot, in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal."
+   ]
+  }
+ },
+ {
+  "method": "tools/list",
+  "status": 401,
+  "result": {
+   "error": "invalid_token",
+   "error_description": "The access token is invalid or expired, or the share was stopped."
+  }
+ },
+ {
+  "method": "tools/list",
+  "status": 401,
+  "result": {
+   "error": "invalid_token",
+   "error_description": "The access token is invalid or expired, or the share was stopped."
+  }
+ }
+]

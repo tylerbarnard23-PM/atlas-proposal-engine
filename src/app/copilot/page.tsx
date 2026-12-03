@@ -11,6 +11,7 @@ import { PortfolioChecks, findingQuestion } from "@/components/insights/Portfoli
 import { cn } from "@/utils/cn";
 import type { Insight } from "@/domain/types";
 import { takePendingQuestion } from "@/components/copilot/pendingQuestion";
+import { useConnectorStatus } from "@/components/connector/useConnector";
 
 export default function CopilotPage() {
   return (
@@ -41,8 +42,10 @@ function Inner() {
     const kept = takePendingQuestion();
     return params?.get("q") ?? kept ?? "";
   });
-  // #123: the hosted page leads with one card; the brief and details sit inside it.
-  const hosted = mode?.mode === "hosted";
+  // #123: Use in Claude lives here too (connection, shares and Stop sharing). Wherever Claude can be used from this
+  // page (Use in Claude, or the hosted API-key path) it leads with one card; the brief and details sit inside it.
+  const connector = useConnectorStatus();
+  const hosted = mode?.mode === "hosted" || !!connector?.available;
   // A finding replaces only the question in the box; the earlier answer stays, tied to its own question.
   const [prefill, setPrefill] = React.useState<{ text: string; seq: number } | null>(null);
 
@@ -67,10 +70,10 @@ function Inner() {
         title="Stratovell AI"
         description={
           hosted
-            ? "Claude drafts; you review, add and approve. Nothing reaches a proposal until you approve it."
+            ? "Connect Claude, share the engagement and review Claude's draft here. Nothing is shared without your consent, and nothing reaches a proposal until you approve it."
             : "The advisor records the client's objectives. Stratovell checks the portfolio data and calculates possible changes. Claude analyzes that information and prepares recommendations for your review and approval: drafts are a preview until you add them, and adding never approves anything."
         }
-        actions={mode && <ModeBadge mode={mode.mode} model={mode.model} live={mode.live} hosted={mode.hosted} />}
+        actions={mode && !(connector?.available && mode.mode !== "hosted") && <ModeBadge mode={mode.mode} model={mode.model} live={mode.live} hosted={mode.hosted} />}
       />
       <div role="tablist" aria-label="Stratovell AI views" className="mb-4 flex gap-1 border-b border-ink-100 max-w-4xl">
         {VIEWS.map((v) => (
@@ -99,7 +102,7 @@ function Inner() {
         )}
         <Card className="max-w-4xl">
           <CardBody>
-            <CopilotWorkspace initialQuestion={initialQuestion} prefill={prefill} />
+            <CopilotWorkspace initialQuestion={initialQuestion} prefill={prefill} shareId={params?.get("share") ?? null} update={params?.get("update") === "1"} connector={connector} />
           </CardBody>
         </Card>
       </div>

@@ -1,11 +1,28 @@
 import type { HostedInfo } from "@/server/hosted/hosted";
 import type { DiscoveryQuestionId } from "@/domain/types";
 import { QUESTIONS } from "@/engines/clientDiscovery";
+import { reviewHref } from "@/copilot/request";
 
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
 
-export type ProposalStepKey = "checking" | "unavailable" | "connect" | "key" | "limit" | "busy" | "prepare" | "review" | "answer" | "approve";
+export type ProposalStepKey =
+  | "checking"
+  | "unavailable"
+  | "claude"
+  | "ask_claude"
+  | "update_share"
+  | "open_review"
+  | "issue"
+  | "stop_sharing"
+  | "connect"
+  | "key"
+  | "limit"
+  | "busy"
+  | "prepare"
+  | "review"
+  | "answer"
+  | "approve";
 
 export interface ProposalStep {
   key: ProposalStepKey;
@@ -13,8 +30,11 @@ export interface ProposalStep {
   label: string | null;
   /** One line shown before the click: what the action involves. */
   note: string;
+  /** Where the action leads, for steps that are links. */
+  href?: string;
 }
 
+export const CLAUDE_NOTE = "Add Stratovell to Claude as a connector, then work on the proposal in your Claude conversation, with your Claude plan: no GitHub account and no API key. You approve what is shared first.";
 export const CONNECT_NOTE = "You'll sign in with GitHub, then add your own Anthropic API key from the Claude Console. Analyses are billed to your Anthropic account, within a spending limit you set.";
 
 /** A key that can run analyses (the test provider needs none). */
@@ -22,12 +42,35 @@ export function usableKey(h: HostedInfo): boolean {
   return h.provider === "fake" || h.connection?.status === "saved" || h.connection?.status === "verified";
 }
 
+/**
+ * #123: this browser's live Use in Claude share for the engagement and proposal open here (the newest, if several).
+ * `changed`: the engagement differs from what was shared (its input revision changed since).
+ */
+export interface ClaudeShareFacts {
+  id: string;
+  hasDraft: boolean;
+  changed: boolean;
+  expiresAt: string;
+}
+
+/**
+ * #123: where the engagement's AI-prepared actions stand, from the workspace itself (so it holds after a reload):
+ * actions waiting for approval, approved actions not yet in an issued final PDF, or a final PDF issued after them.
+ */
+export interface AiWorkFacts {
+  pendingApproval: number;
+  /** The active alternative's AI-prepared actions waiting for approval (the approval link focuses them). */
+  pendingIds?: string[];
+  toIssue: boolean;
+  issued: boolean;
+}
+
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
 export interface AfterResult {
   /** A current, addable draft is waiting to be reviewed and added. */
   review?: boolean;
   /** A current clarifying question: answer it where the brief is recorded. */
-  question?: { text: string };
+  question?: { text: string; viaConnector?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -42,7 +85,7 @@ export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): st
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
   if (r.question)
-    return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then prepare the proposal again.` };
+    return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then ${r.question.viaConnector ? "share the engagement with Claude again to continue" : "prepare the proposal again"}.` };
   if (r.added && r.added.pending > 0) {
     const n = r.added.pending;
     return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.` };
@@ -51,15 +94,34 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
 }
 
 /**
- * The next step for the hosted advisor. Once connected, a result from this page's last run takes precedence: a current
- * draft to review, its clarifying question, or the actions added from it that still need approval (afterResultStep).
+ * The next step for the hosted advisor. A result takes precedence, from this page's last run or returned through Use
+ * in Claude (which needs no sign-in here): a current draft to review, its clarifying question, or the actions added
+ * from it that still need approval (afterResultStep). `connector`: Use in Claude is available, so a visitor who hasn't
+ * started the API-key path is offered Continue in Claude first (#123); one who has keeps that path.
  */
-export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult = {}): ProposalStep {
+export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult & { connector?: boolean; share?: ClaudeShareFacts | null; work?: AiWorkFacts } = {}): ProposalStep {
+  const after = afterResultStep(opts);
+  if (after) return after;
+  const w = opts.work;
+  const share = opts.connector ? opts.share : null;
+  if (w && w.pendingApproval > 0) {
+    const n = w.pendingApproval;
+    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/recommendations" };
+  }
+  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/review" };
+  if (share && w?.issued)
+    return { key: "stop_sharing", label: "Stop sharing with Claude", note: "The final PDF is issued. Stop sharing so Claude can no longer read this engagement; you can share it again any time." };
+  // Use in Claude (#123), for a visitor who hasn't chosen the API-key path: connect, ask, share an update, review.
+  if (opts.connector && !h?.user) {
+    if (share?.changed)
+      return { key: "update_share", label: "Share the update with Claude", note: "This engagement changed after you shared it (for example, you answered Claude's question). Check what will be shared, share it, then ask Claude to continue in the same conversation." };
+    if (share?.hasDraft) return { key: "open_review", label: "Review Claude's proposal", note: "Claude's proposal for this engagement is back. Review it, add what you choose and approve it before any proposal is issued.", href: `/copilot?share=${encodeURIComponent(share.id)}` };
+    if (share) return { key: "ask_claude", label: "Copy the prompt for Claude", note: "This engagement is shared with Claude. In your Claude conversation, turn on Stratovell and ask for the proposal. Claude's draft comes back here; this page checks again when you return to it." };
+    return { key: "claude", label: "Connect Claude", note: CLAUDE_NOTE };
+  }
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };
   if (!h.available) return { key: "unavailable", label: null, note: h.message ?? "Claude isn't connected on this site yet." };
   if (!h.user) return { key: "connect", label: "Connect with an API key", note: CONNECT_NOTE };
-  const after = afterResultStep(opts);
-  if (after) return after;
   if (!usableKey(h)) {
     const why = h.connection?.status === "rejected" ? "Your saved key was rejected by Anthropic. " : h.connection?.status === "unreadable" ? "Your saved key can't be read any more. " : "";
     return { key: "key", label: "Add your API key", note: `${why}Paste a key from the Claude Console. It is saved encrypted on this site and never shown again; saving it doesn't contact Anthropic.` };
@@ -75,4 +137,42 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
     label: h.provider === "fake" ? "Prepare proposal (test provider)" : "Prepare proposal",
     note: h.provider === "fake" ? "This server answers with the deterministic test provider, not Claude." : "Claude proposes a mix, explains a hold, or asks the question that decides it.",
   };
+}
+
+/** An action as aiWorkFacts reads it. */
+export interface AiWorkAction {
+  id: string;
+  origin?: { kind: string; source?: string };
+  status: string;
+  approvedByAdvisor: boolean;
+  updatedAt: string;
+}
+
+/**
+ * The AI-prepared actions' state for the alternative open here: Claude's, returned through Use in Claude, or (on a
+ * local check only) returned by the connector's test client standing in for Claude.
+ *
+ * Codex's review of 8136cd5: only the active alternative's members count (finding 2), and "issued" is read from what a
+ * final PDF actually holds (finding 3): its approved version must be of this alternative, with every approved
+ * AI-prepared action frozen as it stands now. A reprint of an older version, or another alternative's PDF, doesn't count.
+ */
+export function aiWorkFacts(w: {
+  recommendations: AiWorkAction[];
+  pdfHistory: { variant: string; status: string; snapshotId?: string }[];
+  snapshots: { id: string; alternative: { id: string }; inputs: { recommendations: { id: string; updatedAt: string }[] } }[];
+  draft: { id: string; memberIds: string[] };
+}): AiWorkFacts {
+  const prepared = (o?: { kind: string; source?: string }) => o?.kind === "claude" || o?.kind === "connector" || o?.source === "test_client";
+  const members = new Set(w.draft.memberIds);
+  const ai = w.recommendations.filter((r) => members.has(r.id) && prepared(r.origin) && r.status !== "excluded");
+  const approved = ai.filter((r) => r.approvedByAdvisor);
+  const pendingIds = ai.filter((r) => !r.approvedByAdvisor).map((r) => r.id);
+  const holdsAll = (snapshotId?: string) => {
+    const s = snapshotId ? w.snapshots.find((x) => x.id === snapshotId) : undefined;
+    if (!s || s.alternative.id !== w.draft.id) return false;
+    const frozen = new Map(s.inputs.recommendations.map((r) => [r.id, r.updatedAt]));
+    return approved.every((r) => frozen.get(r.id) === r.updatedAt);
+  };
+  const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && holdsAll(j.snapshotId));
+  return { pendingApproval: pendingIds.length, pendingIds, toIssue: approved.length > 0 && !issued, issued };
 }

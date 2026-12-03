@@ -51,6 +51,9 @@ export const ALLOCATION_TASK_PREFIX = "allocation-task-";
  */
 export const draftedInAllocationTask = (r: Pick<Recommendation, "origin">) => !!r.origin?.promptVersion?.includes(`+${ALLOCATION_TASK_PREFIX}`);
 
+/** #123: what marks a prompt version as returned through Use in Claude (the connector). */
+export const USE_IN_CLAUDE_MARK = "+connector-";
+
 /** The origin of an AI run's drafts, from the provider that actually answered. */
 export function runOrigin(run: { provider: "anthropic" | "test" | "scripted"; models?: string[]; promptVersion?: string }): RecommendationOrigin {
   if (run.provider === "anthropic") return { kind: "claude", models: [...(run.models ?? [])], promptVersion: run.promptVersion };
@@ -116,6 +119,12 @@ export function originLabel(r: Pick<Recommendation, "id" | "origin" | "sourceIns
         detail: `Prepared by Claude${o.models?.length ? ` (${o.models.join(", ")})` : ""} in Stratovell AI from this client's brief and portfolio data. It needs your review and approval like any other recommendation.`,
         tone: "navy",
       };
+    case "connector":
+      return {
+        label: `Returned via connector · model unverified${edited}`,
+        detail: "Returned to Stratovell through Use in Claude, from a conversation connected with Claude's own connector, using the inputs you shared. Stratovell can't verify which model wrote it. It needs your review and approval like any other recommendation.",
+        tone: "navy",
+      };
     case "advisor":
       return { label: "Advisor-authored", detail: "Written or sized by the advisor in Stratovell.", tone: "neutral" };
     case "example":
@@ -123,7 +132,9 @@ export function originLabel(r: Pick<Recommendation, "id" | "origin" | "sourceIns
         ? { label: `Scripted example (not Claude)${edited}`, detail: "Prepared by the scripted demonstration, which follows fixed rules over the engine tools. No model wrote it; it is not an analysis of this client.", tone: "gold" }
         : o.source === "test_provider"
           ? { label: `Test provider example (not a model)${edited}`, detail: "Prepared by the deterministic test provider, which stands in for a model in rehearsals and tests. No model wrote it.", tone: "gold" }
-          : { label: `Sample example (prewritten)${edited}`, detail: "A prewritten recommendation from the sample workspace, not an analysis of a real client.", tone: "gold" };
+          : o.source === "test_client"
+            ? { label: `Test client example (not Claude)${edited}`, detail: "Returned through Use in Claude by a scripted test client, not Claude. No model wrote it.", tone: "gold" }
+            : { label: `Sample example (prewritten)${edited}`, detail: "A prewritten recommendation from the sample workspace, not an analysis of a real client.", tone: "gold" };
     default:
       if (!r.origin && SAMPLE_IDS.has(r.id)) return { label: "Sample example (prewritten)", detail: "A prewritten recommendation from the sample workspace, not an analysis of a real client.", tone: "gold" };
       return {
@@ -144,11 +155,13 @@ export interface VersionOrigins {
   advisor: number;
   example: number;
   unrecorded: number;
+  /** #123: returned through Use in Claude (the connector); the model is unverified. */
+  connector: number;
 }
 
 /** The origins of the approved actions a version froze. */
 export function versionOrigins(s: Pick<ApprovedSnapshot, "inputs">): VersionOrigins {
-  const out: VersionOrigins = { claude: 0, claudeEdited: 0, advisor: 0, example: 0, unrecorded: 0 };
+  const out: VersionOrigins = { claude: 0, claudeEdited: 0, advisor: 0, example: 0, unrecorded: 0, connector: 0 };
   for (const r of s.inputs.recommendations) {
     const o = originOf(r);
     if (o.kind === "claude") out[o.editedByAdvisorAt ? "claudeEdited" : "claude"] += 1;
@@ -164,6 +177,7 @@ export function versionOriginsText(v: VersionOrigins): string | null {
   const claude = v.claude + v.claudeEdited;
   const n = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
   if (claude) parts.push(`${n(claude, "Claude draft")}${v.claudeEdited ? ` (${v.claudeEdited} edited by the advisor)` : ""}`);
+  if (v.connector) parts.push(`${n(v.connector, "draft")} returned via connector (model unverified)`);
   if (v.advisor) parts.push(`${v.advisor} advisor-authored`);
   if (v.example) parts.push(`${n(v.example, "example")} (scripted, test or sample; not Claude)`);
   if (v.unrecorded) parts.push(`${v.unrecorded} with no recorded origin`);

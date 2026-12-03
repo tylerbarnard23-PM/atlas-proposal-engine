@@ -1,0 +1,134 @@
+[
+ {
+  "device": "desktop",
+  "name": "G1. Connect Claude copies the address while the page has focus, then opens Claude's Connectors page with no link back",
+  "pass": true,
+  "detail": "{\"clip1\":\"http://connector.localhost:3976/api/mcp\",\"state1\":\"copied\",\"opener1\":true}"
+ },
+ {
+  "device": "desktop",
+  "name": "G2. Copy the address and open Claude in the connection steps does the same",
+  "pass": true,
+  "detail": "{\"state2\":\"copied\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "G3. When copying isn't allowed, the address is selected in its box for Ctrl+C and the page says so (an alert)",
+  "pass": true,
+  "detail": "{\"sel\":{\"id\":\"use-in-claude-address\",\"text\":\"http://connector.localhost:3976/api/mcp\"},\"msg\":\"Your browser didn't allow copying. The address is selected in the box below: press Ctrl+C (Cmd+C on a Mac), then paste it in Claude.\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "G4. When the new tab is blocked, the address is still copied and a plain link opens Claude's Connectors page",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "H1. Claude's review link opens on the draft itself: it is at the top of the view with focus, its headline is visible, no button press needed",
+  "pass": true,
+  "detail": "{\"top\":16,\"focused\":true,\"vh\":900,\"y\":1556,\"headline\":196}"
+ },
+ {
+  "device": "desktop",
+  "name": "H2. Opening the link adds and approves nothing: Add is still the advisor's action",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "H3. A later focus check doesn't move the page again",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "H4. Add puts the draft in the working draft, still unapproved",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "H5. Recommendations shows each weight to one decimal, while the stored weights keep full precision",
+  "pass": true,
+  "detail": "{\"long\":[28.01839299732865,21.833446048741152,17.674694420409505],\"shown\":[\"28.0%\",\"21.8%\",\"17.7%\",\"12.2%\",\"7.7%\",\"5.8%\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "I1. A refresh read before Stop sharing and answered after it doesn't bring the stopped draft back",
+  "pass": true,
+  "detail": "{\"read\":true,\"hadDraft\":true,\"status\":\"stopped\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "I2. A refresh that fails after Stop sharing leaves the page saying the share was stopped, with no draft",
+  "pass": true,
+  "detail": "{\"status\":\"stopped\"}"
+ },
+ {
+  "device": "phone",
+  "name": "G1. Connect Claude copies the address while the page has focus, then opens Claude's Connectors page with no link back",
+  "pass": true,
+  "detail": "{\"clip1\":\"http://connector.localhost:3976/api/mcp\",\"state1\":\"copied\",\"opener1\":true}"
+ },
+ {
+  "device": "phone",
+  "name": "G2. Copy the address and open Claude in the connection steps does the same",
+  "pass": true,
+  "detail": "{\"state2\":\"copied\"}"
+ },
+ {
+  "device": "phone",
+  "name": "G3. When copying isn't allowed, the address is selected in its box for Ctrl+C and the page says so (an alert)",
+  "pass": true,
+  "detail": "{\"sel\":{\"id\":\"use-in-claude-address\",\"text\":\"http://connector.localhost:3976/api/mcp\"},\"msg\":\"Your browser didn't allow copying. The address is selected in the box below: press Ctrl+C (Cmd+C on a Mac), then paste it in Claude.\"}"
+ },
+ {
+  "device": "phone",
+  "name": "G4. When the new tab is blocked, the address is still copied and a plain link opens Claude's Connectors page",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "H1. Claude's review link opens on the draft itself: it is at the top of the view with focus, its headline is visible, no button press needed",
+  "pass": true,
+  "detail": "{\"top\":16,\"focused\":true,\"vh\":664,\"y\":2555,\"headline\":438}"
+ },
+ {
+  "device": "phone",
+  "name": "H2. Opening the link adds and approves nothing: Add is still the advisor's action",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "H3. A later focus check doesn't move the page again",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "H4. Add puts the draft in the working draft, still unapproved",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "H5. Recommendations shows each weight to one decimal, while the stored weights keep full precision",
+  "pass": true,
+  "detail": "{\"long\":[28.01839299732865,21.833446048741152,17.674694420409505],\"shown\":[\"28.0%\",\"21.8%\",\"17.7%\",\"12.2%\",\"7.7%\",\"5.8%\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "I1. A refresh read before Stop sharing and answered after it doesn't bring the stopped draft back",
+  "pass": true,
+  "detail": "{\"read\":true,\"hadDraft\":true,\"status\":\"stopped\"}"
+ },
+ {
+  "device": "phone",
+  "name": "I2. A refresh that fails after Stop sharing leaves the page saying the share was stopped, with no draft",
+  "pass": true,
+  "detail": "{\"status\":\"stopped\"}"
+ }
+]

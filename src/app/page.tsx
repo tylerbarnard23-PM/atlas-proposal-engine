@@ -1,8 +1,8 @@
 import * as React from "react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { ArrowRight, BadgeCheck, Bot, ClipboardList, FileText, Globe, KeyRound, Layers, MessageSquare, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Bot, ClipboardList, FileText, Globe, KeyRound, Layers, MessageSquare, ShieldCheck } from "lucide-react";
 import { LandingActions } from "@/components/landing/LandingActions";
+import { ConnectorBadge } from "@/components/landing/ConnectorCta";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
 import { PUBLIC_DESCRIPTION, PUBLIC_TITLE } from "@/domain/publicSite";
 
@@ -155,7 +155,9 @@ export default function LandingPage() {
           <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 space-y-8">
             <div className="max-w-2xl space-y-2">
               <h2 className="font-serif text-3xl">Two ways to work with Claude</h2>
-              <p className="text-ink-600">Either way, Claude&apos;s proposal is a draft. It reaches a client only after you review and approve it in Stratovell.</p>
+              <p className="text-ink-600">
+                Both start in Stratovell AI, which shows the client and your next step. Either way, Claude&apos;s proposal is a draft. It reaches a client only after you review and approve it in Stratovell.
+              </p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
               <article className={`${card} p-6 space-y-3`} data-testid="claude-in-site">
@@ -166,17 +168,12 @@ export default function LandingPage() {
                 <p className="text-[14px] text-ink-600 leading-relaxed">
                   Available now. Sign in with GitHub, connect your own Anthropic API key from the Claude Console, and start a session with your own spending limit. The analysis runs inside Stratovell and is billed to your Console account.
                 </p>
-                <Link href="/copilot" className="inline-flex items-center gap-1.5 text-[14px] font-medium text-navy-700 hover:text-navy-900">
-                  Open Stratovell AI <ArrowRight className="h-4 w-4" aria-hidden />
-                </Link>
               </article>
               <article className={`${card} p-6 space-y-3`} data-testid="claude-connector">
                 <div className="flex items-center gap-2 text-navy-700">
                   <MessageSquare className="h-5 w-5" aria-hidden />
                   <h3 className="font-semibold text-[16px] text-ink-900">Use in Claude, with your Claude plan</h3>
-                  <span className="ml-auto rounded-full bg-gold-50 px-2.5 py-0.5 text-2xs font-semibold uppercase tracking-wider text-gold-700 ring-1 ring-inset ring-gold-200" data-testid="connector-status">
-                    Not available yet
-                  </span>
+                  <ConnectorBadge />
                 </div>
                 <p className="text-[14px] text-ink-600 leading-relaxed">
                   For advisors who already use Claude: add Stratovell as a connector in Claude and work in your Claude conversation, with no GitHub account or API key. You choose the engagement, see exactly what will be shared and approve it first. Claude&apos;s draft comes back to Stratovell for your review, approval and the final PDF.
@@ -186,9 +183,6 @@ export default function LandingPage() {
                   <li>Never shared: your private discovery notes, original statements, or names and account numbers.</li>
                   <li>The conversation takes place in Claude, under your Claude account.</li>
                 </ul>
-                <button type="button" disabled className="inline-flex items-center gap-2 rounded-md bg-slatey-100 px-4 h-9 text-[14px] text-ink-500 cursor-not-allowed" data-testid="use-in-claude">
-                  Use in Claude (coming soon)
-                </button>
               </article>
             </div>
           </div>

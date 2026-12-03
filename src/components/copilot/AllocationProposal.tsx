@@ -8,6 +8,7 @@ import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, previewPhase, reviewHref } from "@/copilot/request";
 import type { CopilotResult } from "@/copilot/agent";
+import { referenceWarning } from "@/copilot/shareReferences";
 import type { AllocationRunView } from "@/copilot/tools";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -44,7 +45,14 @@ export function AllocationProposal(props: {
   const [chosen, setChosen] = React.useState<Set<string>>(() => new Set(feasible.map((g) => g.id)));
   const legsOf = (ids: Set<string>) => result.drafts.filter((d) => a.groups.some((g) => ids.has(g.id) && g.legIds.includes(d.id)));
   const strategy = result.drafts.find((d) => d.id === a.strategyDraftId) ?? null;
-  const judgment = result.mode === "live" && result.provider?.name === "anthropic" ? "Claude's judgment" : "the test provider's scripted example (not a model)";
+  const judgment =
+    result.mode === "live" && result.provider?.name === "anthropic"
+      ? "Claude's judgment"
+      : result.provider?.name === "connector"
+        ? "the judgment returned via connector (model unverified)"
+        : result.provider?.name === "test_client"
+          ? "the connector test client's scripted example (not a model)"
+          : "the test provider's scripted example (not a model)";
 
   // The engine on the live workspace: the recorded mix, the proposal, and what the selected groups produce.
   const inputs = React.useMemo(
@@ -79,6 +87,11 @@ export function AllocationProposal(props: {
           </p>
         )}
         <FigureFlags figures={result.figures} />
+        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && (
+          <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-unresolved-refs">
+            <span className="font-medium">{referenceWarning(result.unresolvedReferences).lead}</span> {referenceWarning(result.unresolvedReferences).detail}
+          </div>
+        )}
 
         {a.outcome === "ask" ? (
           <div className="space-y-2" data-testid="allocation-question">
@@ -127,7 +140,7 @@ export function AllocationProposal(props: {
               <p className="text-[13px] text-ink-700" data-testid="allocation-alternative">
                 <span className="font-medium text-ink-800">Alternative considered: </span>
                 {a.alternative.summary}
-                {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${w.pct}% ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
+                {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${pct(w.pct)} ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
               </p>
             )}
             {a.unclassified.length > 0 && (

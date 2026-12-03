@@ -72,6 +72,8 @@ const cents = (n: number) => Math.round(n * 100) / 100 + 0;
 export const MATERIAL_QUESTIONS: DiscoveryQuestionId[] = ["objectives", "timeHorizon", "lossWillingness", "lossAbility", "liquidity"];
 
 const statusIssue = (c: ClientProfile, id: DiscoveryQuestionId): string | null => {
+  // #123: an answer withheld from a Use in Claude share until reviewed is unknown here, and said so.
+  if (c.discovery?.withheldFromShare?.includes(id)) return `${questionLabel(id)}: recorded in Stratovell but not reviewed (or changed since review), so withheld from this share.`;
   const s = questionStatus(c, id);
   if (s === "not_discussed") return `${questionLabel(id)}: not discussed.`;
   if (s === "recorded") return `${questionLabel(id)}: recorded but not reviewed by the advisor.`;

@@ -21,7 +21,7 @@ export interface HostedConfig {
   allowedLogins: Set<string> | null;
 }
 
-const isLocalHostname = (h: string) => h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost");
+export const isLocalHostname = (h: string) => h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h.endsWith(".localhost");
 /** A deployment on Vercel (any environment). */
 export const onVercel = (env: Env) => !!(env.VERCEL || env.VERCEL_ENV);
 

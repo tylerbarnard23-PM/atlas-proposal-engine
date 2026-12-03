@@ -12,7 +12,8 @@ import { knownOrigin } from "./recommendationOrigin";
 export function bulkApproval(inView: Recommendation[]): { eligible: Recommendation[]; unknownPending: Recommendation[]; needsSize: Recommendation[]; anyEligibleApproved: boolean } {
   const pending = (r: Recommendation) => !r.approvedByAdvisor && r.status !== "excluded";
   const kind = (r: Recommendation) => knownOrigin(r)?.kind;
-  const authored = inView.filter((r) => kind(r) === "claude" || kind(r) === "advisor");
+  // #123: drafts returned via the connector are AI drafts like Claude's: eligible once sized, approval still the advisor's.
+  const authored = inView.filter((r) => kind(r) === "claude" || kind(r) === "connector" || kind(r) === "advisor");
   return {
     eligible: authored.filter((r) => pending(r) && !needsIntentRestatement(r)),
     unknownPending: inView.filter((r) => pending(r) && (kind(r) == null || kind(r) === "unrecorded")),

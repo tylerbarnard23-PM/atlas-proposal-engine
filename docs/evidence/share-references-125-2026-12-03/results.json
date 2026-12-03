@@ -1,0 +1,98 @@
+[
+ {
+  "device": "desktop",
+  "name": "J1. The share is anonymized: the client's tools see Holding 1 … Holding N for the scope's holdings, and none of their names",
+  "pass": true,
+  "detail": "{\"holdings\":24,\"positions\":24,\"leaked\":[],\"expected\":{\"1\":\"Apple Inc.\",\"2\":\"Microsoft Corporation\",\"4\":\"Berkshire Hathaway Class B\",\"9\":\"Maritime Active Growth Fund — Class A\",\"18\":\"Bitcoin\"}}"
+ },
+ {
+  "device": "desktop",
+  "name": "J2. Review: \"Holdings 18 and 9\" and \"Holdings 1, 2 and 4\" read as the investments, in order, with punctuation and numbers kept; nothing flagged",
+  "pass": true,
+  "detail": "{\"ONE_TWO_FOUR\":\"Apple Inc., Microsoft Corporation and Berkshire Hathaway Class B\",\"EIGHTEEN_NINE\":\"Bitcoin and Maritime Active Growth Fund — Class A\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "J3. Add, then approval: Recommendations shows the names in order and no reference to check",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
+  "pass": true,
+  "detail": "{\"version\":1,\"fingerprint\":\"18b900c30c8dcf75\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "J5. The second share is anonymized too: the approved actions go out without their names or rationale",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "J6. Review: each ambiguous phrase is kept whole and listed in the warning; the clear one in the same text is translated; nothing is part-translated",
+  "pass": true,
+  "detail": "{\"warning\":\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "J7. Recommendations shows the same complete warning, word for word, before approval; nothing is part-translated",
+  "pass": true,
+  "detail": "{\"recommendations\":[\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "J8. The approved version is unchanged",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J1. The share is anonymized: the client's tools see Holding 1 … Holding N for the scope's holdings, and none of their names",
+  "pass": true,
+  "detail": "{\"holdings\":24,\"positions\":24,\"leaked\":[],\"expected\":{\"1\":\"Apple Inc.\",\"2\":\"Microsoft Corporation\",\"4\":\"Berkshire Hathaway Class B\",\"9\":\"Maritime Active Growth Fund — Class A\",\"18\":\"Bitcoin\"}}"
+ },
+ {
+  "device": "phone",
+  "name": "J2. Review: \"Holdings 18 and 9\" and \"Holdings 1, 2 and 4\" read as the investments, in order, with punctuation and numbers kept; nothing flagged",
+  "pass": true,
+  "detail": "{\"ONE_TWO_FOUR\":\"Apple Inc., Microsoft Corporation and Berkshire Hathaway Class B\",\"EIGHTEEN_NINE\":\"Bitcoin and Maritime Active Growth Fund — Class A\"}"
+ },
+ {
+  "device": "phone",
+  "name": "J3. Add, then approval: Recommendations shows the names in order and no reference to check",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J4. The issued final PDF's extracted text names both lists' investments in order, with the sentences intact, and no share label",
+  "pass": true,
+  "detail": "{\"version\":1,\"fingerprint\":\"21fcc421a2e4f4e3\"}"
+ },
+ {
+  "device": "phone",
+  "name": "J5. The second share is anonymized too: the approved actions go out without their names or rationale",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "J6. Review: each ambiguous phrase is kept whole and listed in the warning; the clear one in the same text is translated; nothing is part-translated",
+  "pass": true,
+  "detail": "{\"warning\":\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"}"
+ },
+ {
+  "device": "phone",
+  "name": "J7. Recommendations shows the same complete warning, word for word, before approval; nothing is part-translated",
+  "pass": true,
+  "detail": "{\"recommendations\":[\"Check before approving: “Holdings 2 and 99”, “Holdings 1 and 2 and 4”, “Holdings 1/2”, “Holdings 1,002”, “Holdings 1 to 3” name holdings or accounts by the Claude share's labels in a way Stratovell couldn't match safely, so they are left exactly as written. Edit the action's text on Recommendations to name them before they reach the proposal.\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "J8. The approved version is unchanged",
+  "pass": true,
+  "detail": ""
+ }
+]

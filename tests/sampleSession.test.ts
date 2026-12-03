@@ -126,9 +126,12 @@ describe("an engagement parked by an earlier preview build", () => {
 
 describe("/sample/open goes only to a path in this app", () => {
   it("keeps app paths and refuses everything else; the default is the sample's proposal", () => {
-    expect(SAMPLE_HOME).toBe("/pdf-preview");
+    expect(SAMPLE_HOME).toBe("/copilot");
     expect(safeNext("/copilot")).toBe("/copilot");
     expect(safeNext("/copilot?q=Which+holdings")).toBe("/copilot?q=Which+holdings");
+    // #123 part 2: back to the consent page, with Claude's return address unencoded in the query.
+    const consent = "/oauth/authorize?client_id=mcp_x&redirect_uri=https://claude.ai/api/mcp/auth_callback&state=s~1.2&code_challenge=abc-_";
+    expect(safeNext(consent)).toBe(consent);
     for (const bad of [null, "", "https://elsewhere.invalid", "//elsewhere.invalid", "/\\elsewhere.invalid", "javascript:alert(1)", "copilot"]) expect(safeNext(bad), String(bad)).toBe(SAMPLE_HOME);
   });
 });

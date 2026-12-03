@@ -1,0 +1,554 @@
+[
+ {
+  "device": "desktop",
+  "name": "A1. A new visitor sees one action: Try with a sample",
+  "pass": true,
+  "detail": "{\"actions\":1}"
+ },
+ {
+  "device": "desktop",
+  "name": "A2. It opens Stratovell AI on the fictional client, objectives reviewed, with one primary action: Connect Claude",
+  "pass": true,
+  "detail": "Jonathan & Helena Blackwell (fictional sample) · All 14 accounts included · 10 of 10 objectives reviewed"
+ },
+ {
+  "device": "desktop",
+  "name": "A3. One menu entry, Stratovell AI; nothing links to the old Use in Claude page",
+  "pass": true,
+  "detail": "{\"navAi\":2,\"oldLinks\":0}"
+ },
+ {
+  "device": "desktop",
+  "name": "A4. The API-key option sits under Other connection options, collapsed",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A5. Nothing shared yet: the connection steps are open, with the connector's address",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A6. Connect Claude opens Claude's Connectors page and copies the address",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A7. Consent comes first: the reviewed brief, nothing withheld, and no names or IDs in the exact data",
+  "pass": true,
+  "detail": "{\"brief\":\"The reviewed client brief: 10 reviewed answers. The client isn't named.\",\"leaked\":[]}"
+ },
+ {
+  "device": "desktop",
+  "name": "A8. Back on Stratovell AI: Copy the prompt for Claude leads; the share is listed with Stop sharing visible",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A9. The prompt is copied for Claude",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A10. With the reviewed brief, the test client proposes a feasible change on the first visit",
+  "pass": true,
+  "detail": "{\"reviewed\":10,\"outcome\":\"propose_changes\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "A11. Stratovell AI notices the returned draft: Review Claude's proposal opens this share's own link",
+  "pass": true,
+  "detail": "/copilot?share=grant_SDzhAAYxPUvt-U9BzRYQ6qOc"
+ },
+ {
+  "device": "desktop",
+  "name": "A12. The proposal shows with the real holding named again",
+  "pass": true,
+  "detail": "1. Raise cash from the equity position · "
+ },
+ {
+  "device": "desktop",
+  "name": "A13. Add puts the proposal in the working draft, unapproved; the next step is Review and approve",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A14. After approval, Stratovell AI leads to Approve the version and issue the PDF",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A15. The advisor approves a version (every readiness check passes)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "A16. Issue final PDF downloads a real PDF of that version, with the approved action on the real holding",
+  "pass": true,
+  "detail": "{\"legName\":\"Apple Inc.\",\"fingerprint\":\"da41bc41043fd327\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "A17. After the PDF, Stop sharing with Claude leads; once stopped, the share is gone and its token is refused",
+  "pass": true,
+  "detail": "{\"status\":401}"
+ },
+ {
+  "device": "desktop",
+  "name": "A18. The visitor's own workspace was never created; everything stayed in the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B1. The old Use in Claude address opens Stratovell AI",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B2. Consent shows the changed answer withheld until reviewed",
+  "pass": true,
+  "detail": "The reviewed client brief: 9 reviewed answers. The client isn't named. Not shared until reviewed: Ability to absorb losses (shown to Fictional MCP test client as unknown)."
+ },
+ {
+  "device": "desktop",
+  "name": "B3. Claude can't assume the withheld answer, so it asks; the reply carries this share's review link",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B4. Answered and reviewed in Client objectives; the continue link goes back to Stratovell AI to share the update",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B5. Fresh consent in place on Stratovell AI: the reviewed brief, nothing withheld",
+  "pass": true,
+  "detail": "The reviewed client brief: 10 reviewed answers. The client isn't named."
+ },
+ {
+  "device": "desktop",
+  "name": "B6. After sharing, the same proposal waits for Claude, with the prompt to continue",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B7. With the same token, the test client reads the reviewed brief and proposes through the same share",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B8. The advisor is back on that same proposal, with Claude's proposal to review",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "B9. Stop sharing, from the same page",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "C1. Two separately consented shares of the same proposal, each with its own returned proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "C2. A's review link shows A's proposal",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal A (first share)\",\"groups\":[\"1. Proposal A (first share)\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "C3. B's Review link, in the same tab: the address and the proposal shown are B's, with nothing of A's left",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal B (second share)\",\"groups\":[\"1. Proposal B (second share)\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "C4. And back to A, in the same tab: A's proposal again, with nothing of B's left",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal A (first share)\",\"groups\":[\"1. Proposal A (first share)\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "C5. Add on B, after switching from A in the same tab, adds B's action only",
+  "pass": true,
+  "detail": "{\"titles\":[\"Proposal B (second share)\",\"Reduce Apple Inc. by USD 10,000\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "C6. Stop sharing is visible for both active shares",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "C7. Stopping both from the same page leaves nothing shared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "D1. After the PDF, a newer share B exists; reopening A's link marks A's row Currently viewing and leads to Stop sharing",
+  "pass": true,
+  "detail": "[\"grant_d9s-bKiJP1JnZZ1t7OMHyasc\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "D2. The main Stop sharing button stops A, the share being viewed: A's token is refused, B's still works, B stays listed, and the address still names A",
+  "pass": true,
+  "detail": "{\"aOk\":false,\"bOk\":true}"
+ },
+ {
+  "device": "desktop",
+  "name": "D3. B is still usable: its Review link opens its proposal, now marked Currently viewing",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "E1. Viewing A: only A's row is marked Currently viewing, and A's draft can be added",
+  "pass": true,
+  "detail": "[\"grant_B8CLEy9NlLuIhMEh9Q3NDySk\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "E2. Stopping A from its row clears A's draft and selections at once and says it was stopped; the address still names A, with no reload",
+  "pass": true,
+  "detail": "{\"titles\":[]}"
+ },
+ {
+  "device": "desktop",
+  "name": "E3. A later focus check keeps A stopped and its draft cleared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "E4. A's token is refused; B's still works and B stays listed with its Review link and Stop sharing",
+  "pass": true,
+  "detail": "{\"aOk\":false,\"bOk\":true}"
+ },
+ {
+  "device": "desktop",
+  "name": "E5. B is usable after A was stopped: its proposal opens and Add adds B's action",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F1. Viewing A, the main Share the update sends the update to A, not to the newer B",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F2. A's new draft is shown, A's row is marked Currently viewing, and it can be added",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F3. Stopping B while viewing A keeps A's draft: still shown and addable, A still marked; B's token is refused, A's works",
+  "pass": true,
+  "detail": "{\"aOk\":true,\"bOk\":false}"
+ },
+ {
+  "device": "desktop",
+  "name": "F4. After Add, stopping A clears its draft from the page and keeps the added actions in the working draft, still to approve",
+  "pass": true,
+  "detail": "{\"added\":2}"
+ },
+ {
+  "device": "phone",
+  "name": "A1. A new visitor sees one action: Try with a sample",
+  "pass": true,
+  "detail": "{\"actions\":1}"
+ },
+ {
+  "device": "phone",
+  "name": "A2. It opens Stratovell AI on the fictional client, objectives reviewed, with one primary action: Connect Claude",
+  "pass": true,
+  "detail": "Jonathan & Helena Blackwell (fictional sample) · All 14 accounts included · 10 of 10 objectives reviewed"
+ },
+ {
+  "device": "phone",
+  "name": "A3. One menu entry, Stratovell AI; nothing links to the old Use in Claude page",
+  "pass": true,
+  "detail": "{\"navAi\":2,\"oldLinks\":0}"
+ },
+ {
+  "device": "phone",
+  "name": "A4. The API-key option sits under Other connection options, collapsed",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A5. Nothing shared yet: the connection steps are open, with the connector's address",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A6. Connect Claude opens Claude's Connectors page and copies the address",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A7. Consent comes first: the reviewed brief, nothing withheld, and no names or IDs in the exact data",
+  "pass": true,
+  "detail": "{\"brief\":\"The reviewed client brief: 10 reviewed answers. The client isn't named.\",\"leaked\":[]}"
+ },
+ {
+  "device": "phone",
+  "name": "A8. Back on Stratovell AI: Copy the prompt for Claude leads; the share is listed with Stop sharing visible",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A9. The prompt is copied for Claude",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A10. With the reviewed brief, the test client proposes a feasible change on the first visit",
+  "pass": true,
+  "detail": "{\"reviewed\":10,\"outcome\":\"propose_changes\"}"
+ },
+ {
+  "device": "phone",
+  "name": "A11. Stratovell AI notices the returned draft: Review Claude's proposal opens this share's own link",
+  "pass": true,
+  "detail": "/copilot?share=grant_vk0ME-wPikxTGGN4UOIsRD04"
+ },
+ {
+  "device": "phone",
+  "name": "A12. The proposal shows with the real holding named again",
+  "pass": true,
+  "detail": "1. Raise cash from the equity position · "
+ },
+ {
+  "device": "phone",
+  "name": "A13. Add puts the proposal in the working draft, unapproved; the next step is Review and approve",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A14. After approval, Stratovell AI leads to Approve the version and issue the PDF",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A15. The advisor approves a version (every readiness check passes)",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "A16. Issue final PDF downloads a real PDF of that version, with the approved action on the real holding",
+  "pass": true,
+  "detail": "{\"legName\":\"Apple Inc.\",\"fingerprint\":\"acb3e77384fe0f9d\"}"
+ },
+ {
+  "device": "phone",
+  "name": "A17. After the PDF, Stop sharing with Claude leads; once stopped, the share is gone and its token is refused",
+  "pass": true,
+  "detail": "{\"status\":401}"
+ },
+ {
+  "device": "phone",
+  "name": "A18. The visitor's own workspace was never created; everything stayed in the sample",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B1. The old Use in Claude address opens Stratovell AI",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B2. Consent shows the changed answer withheld until reviewed",
+  "pass": true,
+  "detail": "The reviewed client brief: 9 reviewed answers. The client isn't named. Not shared until reviewed: Ability to absorb losses (shown to Fictional MCP test client as unknown)."
+ },
+ {
+  "device": "phone",
+  "name": "B3. Claude can't assume the withheld answer, so it asks; the reply carries this share's review link",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B4. Answered and reviewed in Client objectives; the continue link goes back to Stratovell AI to share the update",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B5. Fresh consent in place on Stratovell AI: the reviewed brief, nothing withheld",
+  "pass": true,
+  "detail": "The reviewed client brief: 10 reviewed answers. The client isn't named."
+ },
+ {
+  "device": "phone",
+  "name": "B6. After sharing, the same proposal waits for Claude, with the prompt to continue",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B7. With the same token, the test client reads the reviewed brief and proposes through the same share",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B8. The advisor is back on that same proposal, with Claude's proposal to review",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "B9. Stop sharing, from the same page",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "C1. Two separately consented shares of the same proposal, each with its own returned proposal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "C2. A's review link shows A's proposal",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal A (first share)\",\"groups\":[\"1. Proposal A (first share)\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "C3. B's Review link, in the same tab: the address and the proposal shown are B's, with nothing of A's left",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal B (second share)\",\"groups\":[\"1. Proposal B (second share)\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "C4. And back to A, in the same tab: A's proposal again, with nothing of B's left",
+  "pass": true,
+  "detail": "{\"headline\":\"Proposal A (first share)\",\"groups\":[\"1. Proposal A (first share)\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "C5. Add on B, after switching from A in the same tab, adds B's action only",
+  "pass": true,
+  "detail": "{\"titles\":[\"Proposal B (second share)\",\"Reduce Apple Inc. by USD 10,000\"]}"
+ },
+ {
+  "device": "phone",
+  "name": "C6. Stop sharing is visible for both active shares",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "C7. Stopping both from the same page leaves nothing shared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "D1. After the PDF, a newer share B exists; reopening A's link marks A's row Currently viewing and leads to Stop sharing",
+  "pass": true,
+  "detail": "[\"grant_PfBtRghVNzDh7m8BxZI8ei3Y\"]"
+ },
+ {
+  "device": "phone",
+  "name": "D2. The main Stop sharing button stops A, the share being viewed: A's token is refused, B's still works, B stays listed, and the address still names A",
+  "pass": true,
+  "detail": "{\"aOk\":false,\"bOk\":true}"
+ },
+ {
+  "device": "phone",
+  "name": "D3. B is still usable: its Review link opens its proposal, now marked Currently viewing",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "E1. Viewing A: only A's row is marked Currently viewing, and A's draft can be added",
+  "pass": true,
+  "detail": "[\"grant_AuqZRD2VfrIL0300ePymHbiz\"]"
+ },
+ {
+  "device": "phone",
+  "name": "E2. Stopping A from its row clears A's draft and selections at once and says it was stopped; the address still names A, with no reload",
+  "pass": true,
+  "detail": "{\"titles\":[]}"
+ },
+ {
+  "device": "phone",
+  "name": "E3. A later focus check keeps A stopped and its draft cleared",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "E4. A's token is refused; B's still works and B stays listed with its Review link and Stop sharing",
+  "pass": true,
+  "detail": "{\"aOk\":false,\"bOk\":true}"
+ },
+ {
+  "device": "phone",
+  "name": "E5. B is usable after A was stopped: its proposal opens and Add adds B's action",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "F1. Viewing A, the main Share the update sends the update to A, not to the newer B",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "F2. A's new draft is shown, A's row is marked Currently viewing, and it can be added",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "phone",
+  "name": "F3. Stopping B while viewing A keeps A's draft: still shown and addable, A still marked; B's token is refused, A's works",
+  "pass": true,
+  "detail": "{\"aOk\":true,\"bOk\":false}"
+ },
+ {
+  "device": "phone",
+  "name": "F4. After Add, stopping A clears its draft from the page and keeps the added actions in the working draft, still to approve",
+  "pass": true,
+  "detail": "{\"added\":2}"
+ }
+]

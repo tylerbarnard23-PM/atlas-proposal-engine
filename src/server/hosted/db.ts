@@ -1,4 +1,4 @@
-import { MIGRATIONS } from "./migrations.ts";
+import { HOSTED_MIGRATIONS, MIGRATIONS } from "./migrations.ts";
 
 // #113: the hosted path's database access. One narrow interface, two engines:
 // Postgres through `pg` (production) and PGlite, Postgres compiled to WASM
@@ -120,12 +120,16 @@ export async function migrate(sql: Sql): Promise<string[]> {
   return applied;
 }
 
-/** Whether every migration this code needs has been applied (checked before any hosted operation; never applies one). */
-export async function schemaReady(sql: Sql): Promise<boolean> {
+/**
+ * Whether the migrations a feature needs have been applied (checked before any hosted operation; never applies one).
+ * #123: each feature names its own (HOSTED_MIGRATIONS, CONNECTOR_MIGRATIONS), so adding the connector's tables never
+ * takes the API-key path down before `npm run hosted:migrate` runs.
+ */
+export async function schemaReady(sql: Sql, needed: readonly string[] = HOSTED_MIGRATIONS): Promise<boolean> {
   try {
     const rows = (await sql.query<{ id: string }>("select id from stratovell_schema_migrations")).rows;
     const have = new Set(rows.map((r) => r.id));
-    return MIGRATIONS.every((m) => have.has(m.id));
+    return needed.every((id) => have.has(id));
   } catch {
     return false;
   }

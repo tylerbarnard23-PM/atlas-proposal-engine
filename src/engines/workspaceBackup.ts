@@ -316,8 +316,8 @@ function schemas(strict: boolean) {
   // models that answered; an example names what produced it; the other kinds
   // carry neither. Older envelopes can't carry an origin.
   const recommendationOrigin = obj({
-    kind: z.enum(["claude", "advisor", "example", "unrecorded"]),
-    source: z.enum(["scripted_demo", "test_provider", "sample_workspace"]).optional(),
+    kind: z.enum(["claude", "advisor", "example", "unrecorded", "connector"]),
+    source: z.enum(["scripted_demo", "test_provider", "sample_workspace", "test_client"]).optional(),
     models: z.array(text()).optional(),
     promptVersion: text().optional(),
     editedByAdvisorAt: date.optional(),

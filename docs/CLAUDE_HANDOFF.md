@@ -1,6 +1,71 @@
 # Handoff
 
-## Current checkpoint — 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page) in a draft PR from `feat/first-visit-sample`; part 2 (Use in Claude connector) next
+## Current checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
+
+- **Part 2 impact note** (posted before editing): [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616). Off unless `STRATOVELL_CONNECTOR=1` with an https origin, Postgres and credential keys (`src/server/connector/config.ts`); needs `npm run hosted:migrate` for `0002_connector`. The API-key path checks only its own migration.
+- **What it is:** a remote MCP server at `/api/mcp` with OAuth 2.1 (PKCE S256, dynamic registration restricted to Claude's callbacks, RFC 8414/9728 metadata, RFC 7009 revocation) in `src/server/connector/`.
+  - The consent page `/oauth/authorize` is where the advisor's browser shares one engagement's minimum inputs (`src/copilot/connectorInputs.ts`: an allowlist; no names, private notes, advisor details, institutions, account numbers or source documents).
+  - A share is bound to the browser (hash of a random owner key in `localStorage`), sealed with the credential keys, and deleted on expiry (24 hours), Stop sharing or refresh-token revocation.
+  - Claude's tool calls replay the web path's allocation tools (`session.ts`), with the same checks and one decision per share.
+  - The decision comes back to `/copilot` as the same preview; Add, approval, version and PDF are unchanged.
+  - Labels follow what Stratovell can verify: "Returned via connector · model unverified" when the code went to Claude's callback, "Test client example" otherwise; never "Claude draft".
+- **UI (since the December 2 fold-in, below):** everything is on Stratovell AI (`/copilot`); `/use-in-claude` and `/use-in-claude/share` redirect there. The landing card shows availability.
+- **Evidence (`c4a4964`, superseded for labels and links):** [docs/evidence/use-in-claude-2026-12-01](evidence/use-in-claude-2026-12-01/README.md), 44 of 44 browser checks. Claude was stood in for by a scripted loopback test client, labelled as one. Tests: `tests/connector.test.ts` (22), including review → Add → approve → version → final PDF for a returned draft.
+- **Codex fixes (impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7325023208)), all with regression tests:**
+  - **Scope:** a share holds only the active alternative's effective scope, its member actions and those accounts' holdings; an empty scope is refused.
+  - **Nested allowlists:** unreviewed brief text stays in the browser.
+  - **Engagement metadata:** sealed, and without the alternative's name.
+  - **Import completeness:** carried as "Statement N", so the connector blocks trade sizing exactly as the web path does.
+  - **Review links:** each share has its own, `/copilot?share=<id>`; the page checks owner, engagement, alternative, sample and staleness (`shareStateFor`).
+  - **Tokens:** `client_id` and `redirect_uri` are required at code exchange; only the originating client may refresh.
+  - **Labels:** a new origin kind `connector` ("Returned via connector · model unverified") and source `test_client`, additive in v11.
+  - **Continue in Claude:** copies the address and opens Claude's Connectors page, with a fallback, and carries the question.
+  - Evidence: [codex-fixes-125-2026-12-01](evidence/codex-fixes-125-2026-12-01/README.md), 32 of 32.
+- **December 2 re-review fixes** (impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7349765995)):
+  - **Typed question:** kept in this tab (sessionStorage), never in a URL.
+  - **Shares send the reviewed brief only.** Unreviewed or changed answers are withheld and listed as unknown (`withheldFromShare`, projection-only). Restrictions on file stay.
+  - **Masking:** share-scoped IDs from a per-share salt, "Account N" and "Holding N" labels, and retain or restricted entries relabelled so the engines enforce them. The browser maps a draft back (`src/copilot/connectorMask.ts`) and recomputes a strategy's basis locally.
+  - **Free text on consent:** listed word for word.
+  - **Share the updated brief again** through the same share: owner action `update`, now in place on Stratovell AI (`ShareUpdate`), reached by the continue link in Client objectives.
+  - **Setup:** names **Register automatically**.
+  - **Search parameters:** read with `useSearchParams`, so in-app links keep them.
+  - Evidence: [codex-fixes-125-2026-12-02](evidence/codex-fixes-125-2026-12-02/README.md), 20 of 20 (sample → question → answer → re-share → final PDF).
+- **Stratovell AI fold-in (December 2, owner's request after the first live attempt; [impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/125#issuecomment-7358553214)):**
+  - One sidebar entry. `/copilot` holds the Claude connection: the current client and brief, one primary action from `proposalStep` (Connect Claude → Copy the prompt → Review Claude's proposal → Share the update → Review and approve → Approve the version and issue the PDF → Stop sharing), this browser's shares with Stop sharing always visible (`ClaudeConnection`), and the API key under **Other connection options**.
+  - The current share comes from `currentShare` (masked IDs, input revision); AI-prepared work from `aiWorkFacts` (recommendations and PDF history).
+  - The landing has one action, **Try with a sample**, opening `/copilot`. A newly opened sample's brief is answered and reviewed (`src/data/sampleBrief.ts`); the advisor's seed is unchanged and nothing persisted changes shape (store v11).
+  - Evidence: [stratovell-ai-fold-2026-12-02](evidence/stratovell-ai-fold-2026-12-02/README.md), 27 of 27 on desktop and 27 of 27 on phone.
+- **Codex's review of `8136cd5` (impact note [#125 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/125#issuecomment-7359396696)):**
+  - A review link binds the page to the share it opens (`shareResultStep`); switching shares in a tab clears the previous one's content.
+  - `aiWorkFacts` counts only the active alternative's members. "Issued" is read from a final PDF's `snapshotId`: that version must be of this alternative and freeze every approved AI-prepared action as it stands.
+  - Evidence: [codex-fixes-125-2026-12-02b](evidence/codex-fixes-125-2026-12-02b/README.md), 34 of 34 per device. Regressions in `tests/stratovellAiProgress.test.ts`.
+- **Codex's re-review of `d2945da`:**
+  - With a review link open, its share is the current one (`currentShare`'s `opened`, with no fallback to a newer share), so the main Stop sharing and Share the update act on it.
+  - Its row is marked "Currently viewing".
+  - A confirmed stop of the viewed share clears its unadded draft at once (`onStopped`, share state `stopped`); added actions stay.
+  - Evidence: [codex-fixes-125-2026-12-03](evidence/codex-fixes-125-2026-12-03/README.md), 46 of 46 per device.
+- **Live Claude web test of `663a60d` (3 December, owner-authorized, fictional Blackwell sample): passed end to end.**
+  - Where it ran: an isolated Vercel Sandbox preview with its own Postgres and a throwaway key, using the owner's browser and Claude account. The sandbox stopped at its time limit, leaving no snapshot. Production was unchanged.
+  - The sequence: Claude registered itself (client "Claude", return address `claude.ai/api/mcp/auth_callback`), consent was given, and Claude returned a proposal through the tools. The owner reviewed and added it, approved it, and confirmed values and FX (23 of 23 readiness checks).
+  - The final PDF was issued from **approved version 2**, fingerprint **`2f2bab23ecf75149`**.
+  - **Revocation confirmed:** Stop sharing took the grants from 1 to 0 and the tokens from 2 to 0. An unauthenticated request got 401, and Claude then reported it could no longer reach Stratovell.
+  - Record: [live-claude-fixes-125-2026-12-03](evidence/live-claude-fixes-125-2026-12-03/README.md).
+- **Fixes from the live test and Codex's re-review of `663a60d`** (display, timing and clipboard only; no contract change):
+  - **Copying:** the address is copied before Claude's tab opens, with a manual fallback (address selected for Ctrl+C; a link when the tab is blocked).
+  - **Review links:** they open on the draft, with focus; Add and approval stay explicit.
+  - **Percentages:** weights are shown to one decimal (`weightsText`) and stored at full precision.
+  - **Timing:** a share lookup answering after Stop sharing is ignored (`shareResponseIgnored`).
+  - Evidence: 11 of 11 per device, plus the 46 earlier checks rerun per device.
+- **List references from the live test, fixed** (`src/copilot/shareReferences.ts`, display and mapping only; no contract change):
+  - "Holdings 18 and 9" and "Holdings 1, 2 and 4" are mapped back through that share's map, in the order written, with punctuation and unrelated numbers kept.
+  - Each reference phrase is read as one unit and translated only when the whole phrase is clear (Codex's re-review of `a95512b`).
+  - Any other phrase is kept whole, exactly as written. Examples: an unknown number, "1/2", "1 and 2 and 4", "1,002", a range, a decimal or percentage, other casing.
+  - It is flagged with the same warning (`referenceWarning`) on review (`allocation-unresolved-refs`) and on Recommendations (`rec-unresolved-refs`).
+  - Outbound and approved versions are unchanged.
+  - Evidence: [share-references-125-2026-12-03](evidence/share-references-125-2026-12-03/README.md), 8 of 8 per device through the extracted final-PDF text. Regressions in `tests/shareReferences.test.ts`.
+- **Next:** Codex's focused re-review of the whole-phrase fix. Both PRs stay draft and the production connector stays off; release needs the owner's separate decision.
+
+## Earlier on 1 December 2026: #123 part 1 (first visit, sample, Stratovell AI page), draft PR from `feat/first-visit-sample`
 
 - **Base:** `main` at `3ad03cb` (#121 merged; production serves it). Impact notes on #123, posted before editing: [part 1](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7322566356), [Stratovell AI page addendum](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7322732640).
 - **First visit:**
@@ -19,7 +84,6 @@
   - The key, sign-in and session controls were factored out of `HostedConnection.tsx` and are shared with Settings (towards #122). The server's checks are unchanged.
 - **Codex fixes:** impact note [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7325023208). After Add, **Review and approve** leads to the added actions; a clarifying question leads to **Answer the question** at that question in Client objectives. Evidence: [codex-fixes-124-2026-12-01](evidence/codex-fixes-124-2026-12-01/README.md), 23 of 23.
 - **Evidence (`b1f1f45`, superseded for the sample):** [docs/evidence/first-visit-2026-12-01](evidence/first-visit-2026-12-01/README.md), 48 of 48 browser checks. Tests: `tests/sampleSession.test.ts`, `tests/firstVisit.test.ts`, and an updated `tests/hostedUi.test.ts` (intended: the two old allocation branches now apply to the panel only).
-- **Next:** part 2, the **Use in Claude** remote MCP connector, in its own draft PR with its own impact note. A real Claude chat demonstration is a separate milestone from the automated test-provider run. No merge, deployment or real Anthropic call without the owner's approval.
 
 ## Earlier on 1 December 2026: "Prepare allocation proposal" ported to the hosted web app (draft PR from `feat/web-hosted-allocation`, awaiting Codex review)
 

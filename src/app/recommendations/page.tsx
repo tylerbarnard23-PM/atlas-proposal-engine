@@ -29,12 +29,13 @@ import { summarizePreview } from "@/components/recommendations/recEffect";
 import { RecPreview } from "@/components/recommendations/RecPreview";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
+import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecCurrencyField } from "@/components/recommendations/RecCurrencyField";
-import { formatCurrency, formatTimestampDate, todayIso } from "@/utils/formatting";
+import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
 const TYPES: RecommendationType[] = [
   "buy", "sell", "hold", "reduce", "increase", "rebalance", "transfer",
@@ -101,14 +102,23 @@ function Inner() {
   function onApproveAll() {
     const pending = bulk.eligible;
     if (pending.length === 0) return;
+    const fromConnector = pending.filter((r) => originOf(r).kind === "connector").length;
     const fromClaude = pending.filter((r) => originOf(r).kind === "claude").length;
+    const fromAdvisor = pending.length - fromClaude - fromConnector;
     const left = [
       bulk.unknownPending.length ? `${bulk.unknownPending.length} with origin not recorded` : "",
       bulk.needsSize.length ? `${bulk.needsSize.length} that need${bulk.needsSize.length === 1 ? "s" : ""} an explicit size first` : "",
     ].filter(Boolean);
     const ok = confirm(
       `Approve the ${pending.length} eligible pending recommendation${pending.length === 1 ? "" : "s"}${view === "draft" ? ` in "${draft.name}"` : ""} and include ${pending.length === 1 ? "it" : "them"} in the PDF?` +
-        (fromClaude === pending.length ? `\n\n${fromClaude === 1 ? "It is a Claude draft" : "They are Claude drafts"}.` : fromClaude ? `\n\n${fromClaude} of these ${fromClaude === 1 ? "is a Claude draft" : "are Claude drafts"}; the rest are advisor-authored.` : `\n\n${pending.length === 1 ? "It is" : "They are"} advisor-authored.`) +
+        (fromClaude === pending.length
+          ? `\n\n${fromClaude === 1 ? "It is a Claude draft" : "They are Claude drafts"}.`
+          : fromClaude
+            ? `\n\n${fromClaude} of these ${fromClaude === 1 ? "is a Claude draft" : "are Claude drafts"}${fromAdvisor ? "; the rest are advisor-authored" : ""}.`
+            : fromAdvisor === pending.length
+              ? `\n\n${pending.length === 1 ? "It is" : "They are"} advisor-authored.`
+              : "") +
+        (fromConnector ? `\n\n${fromConnector} of ${fromConnector === 1 ? "them was" : "them were"} returned via connector (Use in Claude): the model that wrote ${fromConnector === 1 ? "it" : "them"} is unverified.` : "") +
         (left.length ? `\n\nNot included: ${left.join(" and ")}. Review those on their own cards.` : "") +
         "\n\nExamples (prewritten, scripted or test) are never approved in bulk: approve one on its own card if you mean to use it." +
         "\n\nApproved recommendations reshape the Before / After allocation and appear in the client proposal. You can unapprove any of them afterwards."
@@ -265,14 +275,20 @@ function Inner() {
                 </p>
               )}
               <p className="text-sm text-ink-600 mt-1 leading-relaxed">{r.rationale}</p>
+              {/* #123 (live Claude web test): share labels a returned draft left that couldn't be matched, flagged until edited. */}
+              {actionShareReferences(r).length > 0 && (
+                <p role="note" className="mt-1 rounded bg-warning-50 px-2 py-1 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-unresolved-refs">
+                  <span className="font-medium">{referenceWarning(actionShareReferences(r)).lead}</span> {referenceWarning(actionShareReferences(r)).detail}
+                </p>
+              )}
               {/* #119: an allocation strategy's weights, labelled as a judgment; what approved actions achieve is shown with the version. */}
               {r.allocationStrategy && (
                 <p className="mt-1 text-[13px] text-ink-700" data-testid="rec-allocation-strategy">
                   <span className="font-medium">{r.allocationStrategy.outcome === "maintain" ? "Keeps the current mix" : "Proposed mix"} (a judgment, not a calculated result):</span>{" "}
-                  {r.allocationStrategy.proposedWeights.map((w) => `${ASSET_CLASS_LABELS[w.assetClass] ?? w.assetClass} ${w.pct}%`).join(" · ")}
+                  {weightsText(r.allocationStrategy.proposedWeights, (c) => ASSET_CLASS_LABELS[c] ?? c)}
                   <span className="text-ink-500">
                     {" "}
-                    (when proposed: {r.allocationStrategy.currentWeights.map((w) => `${ASSET_CLASS_LABELS[w.assetClass] ?? w.assetClass} ${w.pct}%`).join(" · ")}). Its implementation is the separate actions you approve; the version shows what they achieve.
+                    (when proposed: {weightsText(r.allocationStrategy.currentWeights, (c) => ASSET_CLASS_LABELS[c] ?? c)}). Its implementation is the separate actions you approve; the version shows what they achieve.
                   </span>
                 </p>
               )}

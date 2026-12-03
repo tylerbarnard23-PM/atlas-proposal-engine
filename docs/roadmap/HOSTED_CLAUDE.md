@@ -56,6 +56,20 @@ None of this has been done, and each step is the owner's decision.
 
    A real Claude run spends the signed-in user's own money and needs that user's explicit choice. The owner's USD 5 live-take allowance is a separate approval and remains unapproved.
 
+## Use in Claude (#123): the advisor's own Claude chat, no API key
+A remote MCP connector (`/api/mcp`, OAuth 2.1 with PKCE). An advisor adds it in Claude under Settings → Connectors → Add custom connector. Their browser shares one engagement's minimum inputs on Stratovell's consent page, and Claude's draft returns to Stratovell AI for review. Stratovell calls no model and holds no key for this. Design and data rules: the [#123 impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616); evidence: [use-in-claude-2026-12-01](../evidence/use-in-claude-2026-12-01/README.md).
+
+Owner setup, after the database, schema and encryption key above (none of it done; each step is the owner's decision):
+1. Run `npm run hosted:migrate` again, which adds `0002_connector`. Until then the connector reports itself unavailable, and the API-key path keeps working.
+2. Set `STRATOVELL_CONNECTOR=1` and redeploy. GitHub sign-in isn't needed for the connector.
+3. In a Claude account, add the custom connector with `<origin>/api/mcp`. Then connect, share the fictional sample, and ask for an allocation proposal. The owner ran this once on an isolated preview of `663a60d` on 3 December 2026. It passed from consent to the final PDF, and Stop sharing revoked Claude's access ([record](../evidence/live-claude-fixes-125-2026-12-03/README.md)).
+
+Masking (December 2): a share carries share-scoped IDs and labels only ("Account 1", "Holding 1"), and only reviewed brief answers; the advisor's browser maps a returned draft back. Lists ("Holdings 18 and 9") are mapped back in the order written; a reference that can't be matched safely is left as written and flagged for the advisor on review and on Recommendations ([evidence](../evidence/share-references-125-2026-12-03/README.md)). After answering a clarifying question, "Share the updated brief with Claude" sends the update through the same share and connector (fresh consent in place on Stratovell AI, which since December 2 also holds the connection steps and this browser's shares; `/use-in-claude` redirects there).
+
+Scope: a share holds only the active alternative's investment scope (as the allocation desk resolves it), its member actions and those accounts' holdings; unreviewed brief text, notes and names stay in the browser. Drafts are labelled "Returned via connector · model unverified" (from Claude's callback) or "Test client example" (any other client); each has its own review link, `/copilot?share=<id>`.
+
+Limits: shares last 24 hours, with 30 tool calls each. Shares are tied to the browser that made them, so clearing site data loses access to them; they still expire. Only Claude's two callbacks can register on a public site. Claude doesn't report which model answered, so Stratovell never labels these drafts as Claude's own.
+
 ## Local check (no services, no provider)
 - Build with `npm run build`.
 - Create a PGlite folder and apply the schema. The evidence scripts include a `prepare-db.mjs`.
