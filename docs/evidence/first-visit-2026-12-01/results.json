@@ -1,0 +1,245 @@
+{
+  "origin": "http://hosted.localhost:3975",
+  "results": [
+    {
+      "name": "/ is server-rendered with the product story",
+      "pass": true,
+      "detail": "200, 49210 bytes"
+    },
+    {
+      "name": "/ is indexable, with a canonical address",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "/ has Open Graph and Twitter previews with public text and an image",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "/ carries no workspace data (no sample client, advisor or engagement)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "app pages are noindex",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "robots.txt allows the introduction and keeps crawlers off the API",
+      "pass": true,
+      "detail": "User-Agent: * | Allow: / | Disallow: /api/ |  | Sitemap: https://atlas-proposal-engine.vercel.app/sitemap.xml | "
+    },
+    {
+      "name": "the sitemap lists only the public page",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the preview image renders",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: Try a sample proposal is in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: no Resume offered",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the sample opens on the dashboard with its banner",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh visit: nothing was parked",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the sample's proposal can be reviewed in PDF Preview, still marked as the sample",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Start your own engagement: a blank client, the sample ended",
+      "pass": true,
+      "detail": "cli_0ym2cc02"
+    },
+    {
+      "name": "fresh phone: Try a sample proposal is in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: Resume names the engagement",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: the saved engagement is the seeded one",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: the engagement is parked byte for byte",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: the workspace now holds the sample",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: the banner offers the way back by name",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Return: the engagement is back, byte for byte",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Return: nothing is left parked",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Return: no sample banner",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: the heading is \"Create a proposal with Claude\"",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: Connect with an API key is primary, in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: its one-line note explains GitHub and Anthropic billing before the click",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: the fictional sample is offered without sign-in, in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: the prefilled question is in the box",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh desktop: the client and included accounts appear once",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the sample answer keeps its label",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: the heading is \"Create a proposal with Claude\"",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: Connect with an API key is primary, in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: its one-line note explains GitHub and Anthropic billing before the click",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: the fictional sample is offered without sign-in, in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: the prefilled question is in the box",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "fresh phone: the client and included accounts appear once",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "returning: the card names the engagement",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "signed in: the next step is Set a spending limit, in place",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "ready: Prepare proposal is primary, with the data and cost summary beside it",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the prefilled question survived setup",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "the engagement survived setup",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "ready: the question's own run button is enabled too (same readiness)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "a draft back: Review proposal is primary",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "Review proposal goes to the draft",
+      "pass": true,
+      "detail": "{\"y\":16}"
+    },
+    {
+      "name": "nothing was added or approved",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "phone, connected: the primary action is in the first screen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "a question kept through sign-in comes back in the box",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "name": "and is taken back once",
+      "pass": true,
+      "detail": ""
+    }
+  ]
+}

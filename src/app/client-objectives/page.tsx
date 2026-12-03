@@ -35,9 +35,18 @@ function Inner() {
   const b = clientBrief(client);
 
   // A link to a section (#client-discovery, #client-brief, a question) lands on it once the workspace has loaded.
+  // A question's heading lands with its section below the sticky top bar; the jump is repeated once the page's chrome
+  // has settled, so a link from Stratovell AI ("Answer the question") always ends on the question.
   React.useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (id) document.getElementById(id)?.scrollIntoView({ block: "start" });
+    if (!id) return;
+    const jump = () => {
+      const el = document.getElementById(id);
+      (el?.closest("section[data-question]") ?? el)?.scrollIntoView({ block: "start" });
+    };
+    jump();
+    const t = window.setTimeout(jump, 400);
+    return () => window.clearTimeout(t);
   }, []);
 
   return (
