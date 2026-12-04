@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
-import { SHARED_ALTERNATIVE_NAME, connectorInputs } from "@/copilot/connectorInputs";
+import { SHARED_ALTERNATIVE_NAME, connectorInputs, shareIndex } from "@/copilot/connectorInputs";
 import { CopilotRequestSchema } from "@/copilot/snapshot";
 import type { AgentContext } from "@/copilot/context";
 import { COPILOT_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
@@ -429,11 +429,14 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
     return json({ stopped: gone === 1 });
   }
-  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; expires_at: string | Date }>("select draft, engagement, expires_at from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
+  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date }>("select draft, engagement, inputs, expires_at from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
   if (!row) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
   const draft = openJson(c.ring, parsed(row.draft), grant_id, "draft");
   const engagement = openJson<AgentContext>(c.ring, parsed(row.engagement), grant_id, "engagement");
-  return json({ result: draft, engagement, expiresAt: new Date(row.expires_at).toISOString() });
+  // Codex's review of 54743d3 (finding 1): the share's own labels, so the browser reads the draft and its question in
+  // the share's terms, whatever the workspace's order is now. Share-scoped IDs and labels only.
+  const inputs = openJson<Inputs>(c.ring, parsed(row.inputs), grant_id, "inputs");
+  return json({ result: draft, engagement, expiresAt: new Date(row.expires_at).toISOString(), ...(inputs ? { index: shareIndex(inputs) } : {}) });
 }
 
 // --- MCP (Streamable HTTP, JSON responses) -------------------------------------------------------------------------

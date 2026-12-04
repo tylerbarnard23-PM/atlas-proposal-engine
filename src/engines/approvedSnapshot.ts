@@ -1,3 +1,4 @@
+import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import type {
   Account,
   AdvisorProfile,
@@ -111,6 +112,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     strategies: ws.strategies.filter((s) => strategyKeys.has(`${s.id}@${s.revision}`)),
     // #109: the brief this version presents, frozen now (its presence marks the brief rendering).
     clientBrief: presentedClientBrief(ws.client),
+    // Codex's review of 54743d3 (finding 3): this version names accounts by type and recorded tax treatment.
+    accountWording: ACCOUNT_WORDING,
   });
   const inputBasis = recordInputBasis(
     { holdings: normalizeHoldings(ws.holdings, ws.fxRates, reportingCurrency), accounts: ws.accounts, actions: approved, fxRates: ws.fxRates, reportingCurrency },
@@ -202,6 +205,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   // A version approved before the brief was frozen has none: it is compared on what it holds (its client profile
   // still covers the brief's answers), so it never reports a change it can't have.
   if (s.inputs.clientBrief === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientBrief;
+  // Likewise a version approved before the accounts wording marker: its wording isn't a change in the workspace.
+  if (s.inputs.accountWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).accountWording;
   if (contentHash(a) === contentHash(b)) return { kind: "matches" };
   const parts = PARTS.filter(({ key }) =>
     key === "alternative" ? canonicalJson(a.alternative) !== canonicalJson(b.alternative) : canonicalJson(a.inputs[key]) !== canonicalJson(b.inputs[key])
@@ -250,6 +255,8 @@ export function snapshotTemplateProps(
     modelPin: s.alternative.model,
     // #109: present the frozen brief when this version has one; a version approved before it renders as it always did.
     clientBrief: i.clientBrief,
+    // Codex's review of 54743d3 (finding 3): an older version reprints its accounts' wording exactly as approved.
+    ...(i.accountWording ? { accountWording: i.accountWording } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

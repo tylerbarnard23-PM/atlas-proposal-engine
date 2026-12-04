@@ -17,7 +17,8 @@ import type {
   StrategyRevision,
 } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
-import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
+import { ACCOUNT_TYPE_LABELS, type AccountWording } from "@/domain/accountTaxonomy";
+import { accountTypeAndTax } from "@/engines/taxFacts";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
@@ -179,6 +180,12 @@ export interface ProposalPdfTemplateProps {
    * workspace draft. Absent (a version approved before the brief existed), the client page renders as it always did.
    */
   clientBrief?: PresentedClientBrief;
+  /**
+   * Codex's review of 54743d3 (finding 3): present on a new version and a workspace draft, the accounts table names each
+   * account's type with the tax treatment the advisor recorded ("Brokerage · Tax-exempt"); absent (a version approved
+   * before it), it reprints the wording it was approved with.
+   */
+  accountWording?: AccountWording;
 }
 
 /**
@@ -1449,7 +1456,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               return (
                 <tr key={a.id}>
                   <td>{a.name}</td>
-                  <td>{ACCOUNT_TYPE_LABELS[a.type]}</td>
+                  <td>{props.accountWording ? accountTypeAndTax(a) : ACCOUNT_TYPE_LABELS[a.type]}</td>
                   <td>{a.institution ?? "—"}</td>
                   <td>{a.country ?? "—"}</td>
                   <td>{a.baseCurrency}</td>

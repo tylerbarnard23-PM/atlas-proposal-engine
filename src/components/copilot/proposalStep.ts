@@ -22,6 +22,7 @@ export type ProposalStepKey =
   | "prepare"
   | "review"
   | "answer"
+  | "share_answer"
   | "approve";
 
 export interface ProposalStep {
@@ -69,8 +70,13 @@ export interface AiWorkFacts {
 export interface AfterResult {
   /** A current, addable draft is waiting to be reviewed and added. */
   review?: boolean;
-  /** A current clarifying question: answer it where the brief is recorded. */
-  question?: { text: string; viaConnector?: boolean };
+  /**
+   * A clarifying question: answer it where the brief is recorded, or (advisor UX phase 1) on its own card when it asks
+   * about facts Stratovell records (`answerHere`). `answered`: it was answered there after coming through Use in
+   * Claude, so the next step is sharing the answer through that share. `unclear` (Codex's review of 54743d3): it names
+   * an account or holding that couldn't be resolved, so nothing is offered to edit until Claude says which it means.
+   */
+  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -84,6 +90,12 @@ export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): st
 /** The step a result on this page leads to, if any: review a current draft, answer its question, or approve what was added. */
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
+  if (r.question?.answered && r.question.viaConnector)
+    return { key: "share_answer", label: "Share answer with Claude", note: "You answered Claude's question here. Check exactly what will be shared, share it through the same connection, then ask Claude to continue in the same conversation." };
+  if (r.question?.answerHere && r.question.unclear)
+    return { key: "answer", label: "See what needs clarifying", note: `${r.question.viaConnector ? "Claude" : "The analysis"} asked: \u201c${r.question.text}\u201d It names an account or holding Stratovell can't match exactly, so nothing is offered to edit; ${r.question.viaConnector ? "return to the same Claude conversation and ask which one it means" : "prepare the proposal again"}.` };
+  if (r.question?.answerHere)
+    return { key: "answer", label: "Answer the question", note: `${r.question.viaConnector ? "Claude" : "The analysis"} needs an answer before it proposes a mix: \u201c${r.question.text}\u201d Answer it beside the accounts and holdings it names below, or choose Unknown.` };
   if (r.question)
     return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then ${r.question.viaConnector ? "share the engagement with Claude again to continue" : "prepare the proposal again"}.` };
   if (r.added && r.added.pending > 0) {
@@ -175,4 +187,17 @@ export function aiWorkFacts(w: {
   };
   const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && holdsAll(j.snapshotId));
   return { pendingApproval: pendingIds.length, pendingIds, toIssue: approved.length > 0 && !issued, issued };
+}
+
+/**
+ * Advisor UX phase 1 (finding 5 of the 4 December 2026 review): the page's status badge when Use in Claude is available
+ * and the API-key path isn't in use. It describes the connector, not the API-key path ("Claude is not connected" was
+ * that path's label, shown even while a conversation was connected). Stratovell only knows a conversation is connected
+ * through a live share of the engagement open here, so without one it says what is true: nothing is shared yet.
+ */
+export function connectorBadge(share: { hasDraft: boolean } | null | undefined, loaded: boolean): { label: string; tone: "positive" | "gold"; title: string } {
+  if (!loaded) return { label: "Use in Claude · checking", tone: "gold", title: "Checking this browser's shares with Claude." };
+  if (share?.hasDraft) return { label: "Claude connected · draft to review", tone: "positive", title: "This engagement is shared with a Claude conversation, and Claude's draft is back for your review." };
+  if (share) return { label: "Claude connected · engagement shared", tone: "positive", title: "This engagement is shared with a Claude conversation through Use in Claude. Stop sharing any time, under Claude connection." };
+  return { label: "Use in Claude · not shared yet", tone: "gold", title: "Claude can read this engagement only after you approve a share. Nothing is shared yet." };
 }

@@ -15,7 +15,7 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { reportingValue } from "@/engines/valuationTotals";
 import { formatCurrency } from "@/utils/formatting";
 import { Badge } from "@/components/ui/Badge";
-import { QuoteTypeBadge } from "@/components/ui/SourceTag";
+import { HoldingSourceBadge, holdingSourceLabel } from "@/components/ui/SourceTag";
 import { cn } from "@/utils/cn";
 
 interface HoldingsTableProps {
@@ -122,10 +122,13 @@ export function HoldingsTable({ holdings, accounts, reportingCurrency, onRowClic
       {
         id: "source",
         header: "Source",
-        accessorFn: (r) => r.quoteType ?? "manual",
+        accessorFn: (r) => {
+          const src = holdingSourceLabel(r);
+          return src.kind === "statement" ? "statement" : src.type;
+        },
         cell: ({ row }) => (
           <div className="flex flex-col items-start gap-1">
-            <QuoteTypeBadge type={row.original.quoteType ?? "manual"} />
+            <HoldingSourceBadge holding={row.original} />
             {row.original.advisorVerification === "advisor_approved" && (
               <Badge tone="positive">Approved</Badge>
             )}

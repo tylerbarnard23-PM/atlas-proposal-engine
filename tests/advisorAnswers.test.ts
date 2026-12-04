@@ -1,0 +1,692 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import { PGlite } from "@electric-sql/pglite";
+import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
+import type { ConnectorDeps } from "@/server/connector/connector";
+import type { ShareEngagement } from "@/copilot/connectorMask";
+import * as React from "react";
+import { ACC, CASH, EQUITY, NOW, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
+import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
+
+vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
+vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+
+// Advisor UX phase 1 (finding 1 of the 4 December 2026 review): Claude's question answered where it is shown. The owner's
+// live test, replayed on the fictional Okafor engagement: Claude asks whether Account 1 is taxable and what the cost
+// basis is on Holdings 1–4; the advisor answers beside those rows (an answer they know, an unknown cost basis, and a
+// fact already on file); the answer is saved to the account and holdings themselves and shared back through the same
+// share, where Claude's own tools read it. Real consent, token, owner and MCP handlers on PGlite; no provider call.
+
+const ORIGIN = "https://stratovell.test";
+const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback";
+const RING = `k1:${Buffer.alloc(32, 5).toString("base64")}`;
+const T0 = new Date("2026-12-04T15:00:00Z");
+const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/stratovell", STRATOVELL_CREDENTIAL_KEYS: RING };
+
+let db: PGlite;
+let sql: Sql;
+const deps = (): ConnectorDeps => ({ env, now: () => T0, openSql: async () => sql });
+const C = () => import("@/server/connector/connector");
+type Result = import("@/copilot/agent").CopilotResult;
+
+async function build(m: M, salt?: string) {
+  const { copilotRequest } = await import("@/copilot/request");
+  const { connectorShare, connectorPreview } = await import("@/copilot/connectorInputs");
+  const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
+  const r = copilotRequest(store(m), "");
+  const s = salt ?? newShareSalt();
+  const { inputs, map } = connectorShare(r.snapshot, { salt: s });
+  return { salt: s, inputs, map: map!, preview: connectorPreview(inputs), body: { inputs, engagement: shareEngagement(r.context, s, false), from_sample: false, share_salt: s }, request: r };
+}
+async function share(m: M) {
+  const c = await C();
+  const key = randomBytes(32).toString("base64url");
+  const reg = await c.handleRegister(new Request(`${ORIGIN}/api/oauth/register`, { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [CLAUDE_CB] }) }), deps());
+  const clientId = ((await reg.json()) as { client_id: string }).client_id;
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const b = await build(m);
+  const res = await c.handleAuthorizeDecision(
+    new Request(`${ORIGIN}/api/oauth/authorize`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ client_id: clientId, redirect_uri: CLAUDE_CB, code_challenge: challenge, code_challenge_method: "S256", decision: "approve", owner_key: key, ...b.body }) }),
+    deps()
+  );
+  expect(res.status, await res.clone().text()).toBe(200);
+  const { redirect, grantId } = (await res.json()) as { redirect: string; grantId: string };
+  const t = await c.handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: new URL(redirect).searchParams.get("code")!, code_verifier: verifier, client_id: clientId, redirect_uri: CLAUDE_CB }).toString() }), deps());
+  return { grantId, key, salt: b.salt, shared: b, token: ((await t.json()) as { access_token: string }).access_token };
+}
+let rpc = 0;
+async function call(token: string, name: string, args: Record<string, unknown> = {}) {
+  const res = await (await C()).handleMcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }) }), deps());
+  const body = (await res.json()) as { result: { content: { text: string }[]; isError: boolean } };
+  return { text: body.result.content[0].text, isError: body.result.isError };
+}
+const json = async (token: string, name: string, args: Record<string, unknown> = {}) => JSON.parse((await call(token, name, args)).text) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+async function owner(body: Record<string, unknown>) {
+  const res = await (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), deps());
+  return { status: res.status, body: (await res.json()) as { result?: Result | null; engagement?: ShareEngagement; index?: import("@/copilot/connectorInputs").ShareIndex; updated?: boolean; error?: string } };
+}
+/** Claude's ask_question, as in the owner's live test. */
+async function ask(token: string, text = LIVE_QUESTION) {
+  await call(token, "get_portfolio_overview");
+  await call(token, "get_scope_overview");
+  const r = await call(token, "propose_allocation", { outcome: "ask_question", headline: "A question before proposing a mix", rationale: "The tax treatment and embedded gains decide how much can be moved without a tax cost.", question: { text, decides: "Whether to rebalance by selling the concentrated positions or by directing new money." } });
+  expect(r.isError, r.text).toBe(false);
+}
+/** The returned draft in this workspace's terms, as Stratovell AI maps it back (with the share's own index, as the page does). */
+async function returned(m: M, s: { key: string; grantId: string }, opts: { withoutIndex?: boolean } = {}) {
+  const o = await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId });
+  const { unmaskShareResult } = await import("@/copilot/connectorMask");
+  const { copilotRequest } = await import("@/copilot/request");
+  expect(o.body.index).toBeDefined();
+  const r = unmaskShareResult(o.body.result!, o.body.engagement!, copilotRequest(store(m), "").snapshot, opts.withoutIndex ? null : o.body.index);
+  if (!r.ok) throw new Error(r.error);
+  return r.result as Result & { allocation: import("@/copilot/tools").AllocationRunView };
+}
+
+beforeEach(async () => {
+  vi.resetModules();
+  db = new PGlite();
+  sql = pgliteSql(db as never);
+  await migrate(sql);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+});
+afterEach(async () => {
+  vi.useRealTimers();
+  await db.close();
+});
+
+describe("the owner's live question on the Okafor engagement, answered where it is shown", () => {
+  it("shows the named account and holdings, takes a known answer, an unknown cost basis and keeps a fact on file, then shares the answer through the same share", async () => {
+    const m = await load();
+    // A fact already on file before anything is shared: Microsoft's cost basis, entered on Accounts & Assets.
+    okafor(m, (s) => m.useAtlasStore.setState({ holdings: s.holdings.map((h) => (h.id === MSFT ? { ...h, costBasis: 402_000 } : h)) }));
+    const s = await share(m);
+
+    // Nothing is inferred from "brokerage": before the advisor answers, Claude reads the tax treatment as not recorded.
+    const before = await json(s.token, "get_scope_overview");
+    expect(before.scope_accounts).toEqual([expect.objectContaining({ name: "Account 1", tax_treatment: "not_recorded" })]);
+    expect(JSON.stringify(s.shared.inputs.accounts)).not.toMatch(/taxTreatment|Okafor|Harborview|4417/);
+
+    await ask(s.token);
+    const r = await returned(m, s);
+    const q = r.allocation.question!;
+    expect(r.allocation.outcome).toBe("ask");
+    // The question names Account 1 and Holdings 1–4; the range is read for the card, while its text stays as written.
+    expect(q.about).toMatchObject({ accountIds: [OKAFOR_ACC], holdingIds: [AAPL, NVDA, MSFT, VTI] });
+    expect(q.about!.unresolved).toBeUndefined();
+    // What Claude had when it asked: nothing recorded, except Microsoft's basis on file.
+    expect(q.about!.factsWhenAsked).toMatchObject({ [OKAFOR_ACC]: null, [AAPL]: null, [MSFT]: "USD 402000.00" });
+    expect(q.text).toContain("Holdings 1–4");
+    expect(q.text).toContain("Okafor Joint Brokerage");
+    expect(r.unresolvedReferences).toEqual(["Holdings 1–4"]);
+
+    // The card's rows: the account, and the four holdings with what is on file.
+    const { questionRows } = await import("@/copilot/questionFacts");
+    const { costBasisStatus, taxTreatmentStatus } = await import("@/engines/taxFacts");
+    const rows = () => questionRows(q.text, q.about, store(m), r.context.scopeAccountIds);
+    expect(rows().kinds).toEqual(["account_tax_treatment", "cost_basis"]);
+    expect(rows().named).toBe(true);
+    expect(rows().accounts.map((a) => a.id)).toEqual([OKAFOR_ACC]);
+    expect(rows().holdings.map((h) => h.id)).toEqual([AAPL, NVDA, MSFT, VTI]);
+    expect(rows().holdings.map((h) => costBasisStatus(h).status)).toEqual(["not_recorded", "not_recorded", "recorded", "not_recorded"]);
+    expect(taxTreatmentStatus(rows().accounts[0]).status).toBe("not_recorded");
+
+    // The advisor answers: taxable (known); Apple's basis (known); NVIDIA's basis unknown; Microsoft's stays on file.
+    store(m).recordAccountTaxTreatment(OKAFOR_ACC, "taxable");
+    expect(store(m).recordHoldingCostBasis(AAPL, 312_500)).toBe(true);
+    expect(store(m).recordHoldingCostBasis(NVDA, "unknown")).toBe(true);
+    expect(rows().holdings.map((h) => costBasisStatus(h).status)).toEqual(["recorded", "unknown", "recorded", "not_recorded"]);
+    // The answers are what changed from what Claude had: Microsoft's basis, on file all along, isn't one of them.
+    const { answeredRows } = await import("@/copilot/questionFacts");
+    expect(answeredRows(rows(), q.about!.factsWhenAsked).map((a) => a.id)).toEqual([OKAFOR_ACC, AAPL, NVDA]);
+    // Saved to the records themselves: Accounts & Assets and every later share read these same values.
+    const acc = store(m).accounts.find((a) => a.id === OKAFOR_ACC)!;
+    expect(acc.taxTreatment).toEqual({ value: "taxable", reviewedAt: T0.toISOString() });
+    expect(acc.type).toBe("brokerage");
+    expect(store(m).holdings.find((h) => h.id === AAPL)!.costBasis).toBe(312_500);
+    expect(store(m).holdings.find((h) => h.id === NVDA)!.costBasisUnknown).toEqual({ recordedAt: T0.toISOString() });
+    expect(store(m).holdings.find((h) => h.id === MSFT)!.costBasis).toBe(402_000);
+
+    // Answering changed the engagement, so the draft is stale and the answer goes back through the same share.
+    const { copilotRequest } = await import("@/copilot/request");
+    expect(copilotRequest(store(m), "").context.inputRevision).not.toBe(r.context.inputRevision);
+    const update = await build(m, s.salt);
+    // What will be shared, as the update preview lists it: the values and labels only.
+    expect(update.preview.taxFacts).toEqual([
+      { label: "Account 1", fact: "Tax treatment", value: "Taxable" },
+      { label: "Holding 1", fact: "Cost basis", value: "USD 312,500" },
+      { label: "Holding 2", fact: "Cost basis", value: "Unknown (you recorded that it isn't known)" },
+      { label: "Holding 3", fact: "Cost basis", value: "USD 402,000" },
+    ]);
+    expect(update.inputs.accounts[0]).toMatchObject({ name: "Account 1", type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: T0.toISOString() } });
+    expect(Object.keys((update.inputs.accounts[0] as { taxTreatment: object }).taxTreatment).sort()).toEqual(["reviewedAt", "value"]);
+    expect(JSON.stringify(update.inputs)).not.toMatch(/Okafor|Harborview|4417|Apple|NVIDIA/);
+    const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body });
+    expect(sent.status, sent.body.error).toBe(200);
+
+    // Claude's own tools now read the answers: no second copy, no retyping.
+    const after = await json(s.token, "get_scope_overview");
+    expect(after.scope_accounts).toEqual([expect.objectContaining({ name: "Account 1", tax_treatment: "taxable" })]);
+    const basis = Object.fromEntries((after.positions as { name: string; cost_basis_status: string; cost_basis: number | null }[]).map((p) => [p.name, [p.cost_basis_status, p.cost_basis]]));
+    expect(basis["Holding 1"]).toEqual(["recorded", 312_500]);
+    expect(basis["Holding 2"]).toEqual(["unknown", null]);
+    expect(basis["Holding 3"]).toEqual(["recorded", 402_000]);
+    expect(basis["Holding 4"]).toEqual(["not_recorded", null]);
+    expect(after.tax_facts_note).toMatch(/never inferred/i);
+    const h2 = await json(s.token, "get_holding", { holding_id: update.inputs.holdings[1].id });
+    expect(h2).toMatchObject({ cost_basis_status: "unknown", account_tax_treatment: "taxable" });
+  });
+
+  it("an answer Claude asks for that is already on file is shown as on file, and needs nothing typed", async () => {
+    const m = await load();
+    okafor(m, (s) => {
+      s.recordAccountTaxTreatment(OKAFOR_ACC, "tax_deferred");
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: 500_000 } : h)) });
+    });
+    const s = await share(m);
+    expect((await json(s.token, "get_scope_overview")).scope_accounts[0].tax_treatment).toBe("tax_deferred");
+    await ask(s.token, "Is Account 1 taxable, and what is the cost basis of Holding 1?");
+    const r = await returned(m, s);
+    const { questionRows } = await import("@/copilot/questionFacts");
+    const { costBasisStatus, taxTreatmentStatus } = await import("@/engines/taxFacts");
+    const rows = questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+    expect(rows.holdings.map((h) => h.id)).toEqual([AAPL]);
+    expect(taxTreatmentStatus(rows.accounts[0])).toMatchObject({ status: "recorded", value: "tax_deferred" });
+    expect(costBasisStatus(rows.holdings[0])).toMatchObject({ status: "recorded", amount: 500_000, currency: "USD" });
+    // Nothing changed, so the draft isn't stale: the facts were already in what was shared.
+    const { copilotRequest } = await import("@/copilot/request");
+    expect(copilotRequest(store(m), "").context.inputRevision).toBe(r.context.inputRevision);
+  });
+
+  it("a question naming no account or holding shows everything in scope it could be about, never cash", async () => {
+    const m = await load();
+    okafor(m);
+    const s = await share(m);
+    await ask(s.token, "What are the unrealized gains across the portfolio, and is this account taxable?");
+    const r = await returned(m, s);
+    expect(r.allocation.question!.about).toMatchObject({ accountIds: [], holdingIds: [] });
+    expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+    const { questionRows } = await import("@/copilot/questionFacts");
+    const rows = questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+    expect(rows.named).toBe(false);
+    expect(rows.accounts.map((a) => a.id)).toEqual([OKAFOR_ACC]);
+    expect(rows.holdings).toHaveLength(7);
+    expect(rows.holdings.map((h) => h.id)).not.toContain(CASH_ID);
+  });
+});
+
+describe("the records behind the answers", () => {
+  it("an unknown cost basis and an amount replace each other; invalid amounts change nothing", async () => {
+    const m = await load();
+    okafor(m);
+    expect(store(m).recordHoldingCostBasis(VTI, "unknown")).toBe(true);
+    let h = store(m).holdings.find((x) => x.id === VTI)!;
+    expect(h.costBasis).toBeUndefined();
+    expect(h.costBasisUnknown).toEqual({ recordedAt: T0.toISOString() });
+    expect(store(m).recordHoldingCostBasis(VTI, 410_000)).toBe(true);
+    h = store(m).holdings.find((x) => x.id === VTI)!;
+    expect(h.costBasis).toBe(410_000);
+    expect(h.costBasisUnknown).toBeUndefined();
+    for (const bad of [-1, Number.NaN, Number.POSITIVE_INFINITY]) expect(store(m).recordHoldingCostBasis(VTI, bad)).toBe(false);
+    expect(store(m).recordHoldingCostBasis("h_not_here", 1)).toBe(false);
+    expect(store(m).holdings.find((x) => x.id === VTI)!.costBasis).toBe(410_000);
+  });
+
+  it("the data-quality flag says when the advisor recorded the cost basis as unknown", async () => {
+    const m = await load();
+    okafor(m);
+    store(m).recordHoldingCostBasis(NVDA, "unknown");
+    const { evaluateHoldingQuality } = await import("@/engines/dataQualityEngine");
+    const msg = (id: string) => evaluateHoldingQuality(store(m).holdings.find((x) => x.id === id)!).find((i) => i.code === "MISSING_COST_BASIS")?.message;
+    expect(msg(NVDA)).toBe("Cost basis recorded as unknown by the advisor.");
+    expect(msg(AAPL)).toBe("Cost basis not provided.");
+  });
+
+  it("tax treatment and an unknown cost basis survive a backup round trip, and a v10 backup can't carry them", async () => {
+    const m = await load();
+    okafor(m);
+    store(m).recordAccountTaxTreatment(OKAFOR_ACC, "tax_exempt");
+    store(m).recordHoldingCostBasis(NVDA, "unknown");
+    const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const text = m.serializeBackup(m.createBackup(store(m), T0));
+    const parsed = m.parseBackup(text, ids);
+    expect(parsed.ok, parsed.ok ? "" : parsed.errors.join("; ")).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.engagement.accounts[0].taxTreatment).toEqual({ value: "tax_exempt", reviewedAt: T0.toISOString() });
+    expect(parsed.backup.engagement.holdings.find((h) => h.id === NVDA)!.costBasisUnknown).toEqual({ recordedAt: T0.toISOString() });
+    const bad = JSON.parse(text);
+    bad.engagement.accounts[0].taxTreatment = { value: "probably_taxable", reviewedAt: T0.toISOString() };
+    expect(m.parseBackup(JSON.stringify(bad), ids).ok).toBe(false);
+  });
+});
+
+describe("reading Claude's question", () => {
+  it("names the facts it asks about and the labels it names, lists and ranges included", async () => {
+    const { questionFactKinds } = await import("@/copilot/questionFacts");
+    const { questionReferences } = await import("@/copilot/shareReferences");
+    expect(questionFactKinds(LIVE_QUESTION)).toEqual(["account_tax_treatment", "cost_basis"]);
+    expect(questionFactKinds("Is Account 1 tax-deferred?")).toEqual(["account_tax_treatment"]);
+    expect(questionFactKinds("What did they pay for Holding 2?")).toEqual([]);
+    expect(questionFactKinds("When does the client need the withdrawal?")).toEqual([]);
+    const refs = (t: string) => questionReferences(t).map((r) => [r.written, r.family, r.numbers, r.clear]);
+    expect(refs(LIVE_QUESTION)).toEqual([["Account 1", "Account", [1], true], ["Holdings 1–4", "Holding", [1, 2, 3, 4], true]]);
+    expect(refs("Holdings 2, 5 and 7, and Account 1")).toEqual([["Holdings 2, 5 and 7", "Holding", [2, 5, 7], true], ["Account 1", "Account", [1], true]]);
+    expect(refs("Holdings 1 to 3 or Holding 8")).toEqual([["Holdings 1 to 3", "Holding", [1, 2, 3], true], ["Holding 8", "Holding", [8], true]]);
+    // Codex's review of 54743d3 (finding 1): what can't be read whole is reported as unclear, never skipped.
+    expect(refs("Holdings 1.5 and 4%")).toEqual([["Holdings 1.5 and 4%", "Holding", [], false]]);
+    expect(refs("Holdings 4–1")).toEqual([["Holdings 4–1", "Holding", [], false]]);
+    expect(refs("the basis on holding 3")).toEqual([["holding 3", "Holding", [3], true]]);
+  });
+
+  it("matches a question in this workspace's own names (a run on this page), never a short word", async () => {
+    const m = await load();
+    okafor(m);
+    const { aboutByName } = await import("@/copilot/questionFacts");
+    const s = store(m);
+    expect(aboutByName("What is the cost basis of Apple Inc. and VTI in the Okafor Joint Brokerage?", s.accounts, s.holdings)).toEqual({ accountIds: [OKAFOR_ACC], holdingIds: [AAPL, VTI] });
+    expect(aboutByName("Is it an ira or held in cash?", s.accounts, s.holdings)).toEqual({ accountIds: [], holdingIds: [] });
+  });
+});
+
+describe("the page around the answer", () => {
+  it("the primary step: answer on the card, then share the answer through Use in Claude (or prepare again here)", async () => {
+    const { afterResultStep } = await import("@/components/copilot/proposalStep");
+    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })).toMatchObject({ key: "answer", label: "Answer the question" });
+    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })!.note).toMatch(/beside the accounts and holdings it names below, or choose Unknown/);
+    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: true } })).toMatchObject({ key: "share_answer", label: "Share answer with Claude" });
+    // A question about the brief still leads to Client objectives, as before.
+    expect(afterResultStep({ question: { text: "How much will they withdraw?", viaConnector: true } })!.note).toMatch(/Record it in Client objectives/);
+  });
+
+  it("the badge describes the connector, never \"Claude is not connected\" while a share is live", async () => {
+    const { connectorBadge } = await import("@/components/copilot/proposalStep");
+    expect(connectorBadge(null, false).label).toBe("Use in Claude · checking");
+    expect(connectorBadge(null, true)).toMatchObject({ label: "Use in Claude · not shared yet", tone: "gold" });
+    expect(connectorBadge({ hasDraft: false }, true)).toMatchObject({ label: "Claude connected · engagement shared", tone: "positive" });
+    expect(connectorBadge({ hasDraft: true }, true)).toMatchObject({ label: "Claude connected · draft to review", tone: "positive" });
+    for (const s of [null, { hasDraft: false }, { hasDraft: true }]) expect(connectorBadge(s, true).label).not.toMatch(/not connected|Scripted/);
+  });
+
+  it("holdings read from the Okafor statement show the statement as their source, with its date; the stored price type is unchanged", async () => {
+    const m = await load();
+    okafor(m);
+    const { holdingSourceLabel } = await import("@/components/ui/SourceTag");
+    for (const h of store(m).holdings) {
+      expect(holdingSourceLabel(h)).toEqual({ kind: "statement", label: "Statement · Nov 30, 2026", asOf: "Nov 30, 2026" });
+      expect(h.quoteType).toBe("manual");
+    }
+    expect(holdingSourceLabel({ quoteType: "manual", valuationSource: { kind: "advisor_entered" } })).toEqual({ kind: "quote", type: "manual" });
+    expect(holdingSourceLabel({ quoteType: "eod", valuationSource: { kind: "statement", asOf: "2026-11-30" } })).toEqual({ kind: "quote", type: "eod" });
+    expect(holdingSourceLabel({ quoteType: undefined, valuationSource: { kind: "statement" } })).toEqual({ kind: "statement", label: "Statement", asOf: null });
+  });
+});
+
+// Codex's review of 54743d3: one regression group per finding, on the fictional Okafor engagement (and the fictional
+// allocation portfolio for the strategy and the PDF). Real consent, owner and MCP handlers on PGlite; no provider call.
+describe("Codex's review of 54743d3", () => {
+  /** The Okafor engagement with its first four holdings only, as in Codex's check. */
+  const four = (m: M) => okafor(m, () => m.useAtlasStore.setState({ holdings: store(m).holdings.slice(0, 4) }));
+  const rowsOf = async (m: M, r: Awaited<ReturnType<typeof returned>>) => (await import("@/copilot/questionFacts")).questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+
+  describe("finding 1: a question's references are resolved against the original share, never guessed", () => {
+    it("\u201cWhat is the cost basis of Holding 99?\u201d names a holding that wasn't shared: no rows, and the card names it", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      await ask(s.token, "What is the cost basis of Holding 99?");
+      const r = await returned(m, s);
+      expect(r.allocation.question!.about!.unresolved).toEqual([{ written: "Holding 99", missing: ["Holding 99"] }]);
+      const rows = await rowsOf(m, r);
+      expect([rows.accounts.length, rows.holdings.length]).toEqual([0, 0]);
+      const { clarification } = await import("@/copilot/questionFacts");
+      expect(clarification(rows.unresolved)).toBe("Claude's question names \u201cHolding 99\u201d, and Holding 99 wasn't in what you shared, so nothing is offered to edit here until it's clear.");
+    });
+
+    it("\u201cHoldings 2 and 99\u201d withholds every edit (NVIDIA included) instead of dropping 99", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      await ask(s.token, "What is the cost basis of Holdings 2 and 99?");
+      const r = await returned(m, s);
+      expect(r.allocation.question!.about).toMatchObject({ holdingIds: [], unresolved: [{ written: "Holdings 2 and 99", missing: ["Holding 99"] }] });
+      const rows = await rowsOf(m, r);
+      expect(rows.holdings).toEqual([]);
+      expect(rows.unresolved).toHaveLength(1);
+      // A phrase that can't be read whole is clarified too, not skipped.
+      const { questionRows } = await import("@/copilot/questionFacts");
+      expect(questionRows("What is the cost basis of Holdings 1.5?", { accountIds: [], holdingIds: [], unresolved: [{ written: "Holdings 1.5", missing: [] }] }, store(m), [OKAFOR_ACC]).holdings).toEqual([]);
+      // A run on this page has no share to resolve a label against, so a labelled question is clarified as well.
+      expect(questionRows("What is the cost basis of Holding 2?", { accountIds: [], holdingIds: [] }, store(m), [OKAFOR_ACC])).toMatchObject({ holdings: [], unresolved: [{ written: "Holding 2", missing: [] }] });
+    });
+
+    it("reopening a share after the holdings are reordered still reads Holding 2 as NVIDIA, the holding shared as Holding 2", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      await ask(s.token, "What is the cost basis of Holding 2?");
+      // The advisor reorders the holdings after sharing: by today's order, Holding 2 would be Microsoft.
+      m.useAtlasStore.setState({ holdings: [...store(m).holdings].reverse() });
+      const r = await returned(m, s);
+      expect(r.allocation.question!.about).toMatchObject({ accountIds: [], holdingIds: [NVDA] });
+      expect(r.allocation.question!.text).toBe("What is the cost basis of NVIDIA Corporation?");
+      expect((await rowsOf(m, r)).holdings.map((h) => h.id)).toEqual([NVDA]);
+      // Without the share's index (the old behaviour), the same reopening would have picked the wrong holding.
+      const old = await returned(m, s, { withoutIndex: true });
+      expect(old.allocation.question!.text).toBe("What is the cost basis of Microsoft Corporation?");
+    });
+
+    it("\u201cHolding #2\u201d is Holding 2, and \u201cHolding #2 and Holding 4\u201d is both, resolved by the share", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      await ask(s.token, "What is the cost basis of Holding #2?");
+      let r = await returned(m, s);
+      expect(r.allocation.question!.about).toMatchObject({ accountIds: [], holdingIds: [NVDA] });
+      expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+      expect(r.allocation.question!.text).toBe("What is the cost basis of NVIDIA Corporation?");
+      expect((await rowsOf(m, r)).holdings.map((h) => h.id)).toEqual([NVDA]);
+      // A second share (one decision per share) for the list in Codex's check.
+      const s2 = await share(m);
+      await ask(s2.token, "What is the cost basis of Holding #2 and Holding 4?");
+      r = await returned(m, s2);
+      expect(r.allocation.question!.about).toMatchObject({ holdingIds: [NVDA, VTI] });
+      expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+      const rows = await rowsOf(m, r);
+      expect([rows.named, rows.holdings.map((h) => h.id)]).toEqual([true, [NVDA, VTI]]);
+    });
+
+    it("an unresolvable numbered reference (\u201cposition 3\u201d, \u201c#3\u201d, \u201cHolding #9\u201d) withholds every row; a general question still shows all holdings", async () => {
+      const m = await load();
+      four(m);
+      const { clarification, questionRows } = await import("@/copilot/questionFacts");
+      for (const [text, unresolved] of [
+        ["What is the cost basis of position 3?", [{ written: "position 3", missing: [] }]],
+        ["What is the cost basis of #3 and Holding 1?", [{ written: "#3", missing: [] }]],
+        ["What is the cost basis of Holding #9?", [{ written: "Holding #9", missing: ["Holding 9"] }]],
+      ] as const) {
+        const s = await share(m);
+        await ask(s.token, text);
+        const r = await returned(m, s);
+        expect(r.allocation.question!.about!.unresolved, text).toEqual(unresolved);
+        const rows = await rowsOf(m, r);
+        expect([rows.accounts.length, rows.holdings.length], text).toEqual([0, 0]);
+        expect(clarification(rows.unresolved)).toContain(`\u201c${unresolved[0].written}\u201d`);
+      }
+      // A genuinely general question, numbers and all, still shows every holding in scope.
+      const s = await share(m);
+      await ask(s.token, "What are the unrealized gains across the portfolio before the $500,000 move in 2027?");
+      const r = await returned(m, s);
+      const rows = await rowsOf(m, r);
+      expect([rows.named, rows.unresolved, rows.holdings.map((h) => h.id)]).toEqual([false, [], [AAPL, NVDA, MSFT, VTI]]);
+      // A run on this page: a numbered reference it can't resolve is clarified too.
+      expect(questionRows("What is the cost basis of lot 2?", { accountIds: [], holdingIds: [] }, store(m), [OKAFOR_ACC]).unresolved).toEqual([{ written: "lot 2", missing: [] }]);
+    });
+
+    it("the share's index holds share-scoped IDs, labels and the facts as shared, nothing identifying", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      const o = await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId });
+      expect(o.body.index!.holdings.map((h) => h.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Holding 4"]);
+      expect(o.body.index!.holdings.every((h) => /^h_[0-9a-f]{16}$/.test(h.id))).toBe(true);
+      expect(JSON.stringify(o.body.index)).not.toMatch(/Okafor|Harborview|Apple|NVIDIA|h_okafor|acc_okafor/);
+      // Another browser's key reads nothing.
+      expect((await owner({ action: "draft", owner_key: randomBytes(32).toString("base64url"), grant_id: s.grantId })).status).toBe(404);
+    });
+  });
+
+  describe("finding 2: a strategy needs re-review when an in-scope tax fact changes", () => {
+    async function approvedHold(m: M) {
+      const r = await prepare(m);
+      store(m).acceptAgentDrafts(r.drafts, r.context);
+      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      const v1 = store(m).approveVersion("Fictional first version.");
+      if (!v1.ok) throw new Error(v1.failing.join("; "));
+      return { id: r.allocation.strategyDraftId!, v1: v1.snapshot };
+    }
+    const blocked = (m: M) => {
+      expect(store(m).approveVersion("Should need a re-review.").ok).toBe(false);
+      return m.workspaceReadiness(store(m) as never, NOW).find((c) => c.code === "allocation_current")!;
+    };
+
+    it("correcting the account's tax treatment after a strategy was added blocks a new version until re-review; version 1 and its reprint are kept", async () => {
+      const m = await load();
+      portfolio(m, "growth");
+      const { id, v1 } = await approvedHold(m);
+      const frozen = JSON.stringify(v1);
+      expect(store(m).recommendations.find((r) => r.id === id)!.allocationStrategy!.basis.material!.tax).toEqual(expect.any(String));
+      store(m).recordAccountTaxTreatment(ACC, "tax_exempt");
+      expect(blocked(m).detail).toMatch(/tax facts in its scope/);
+      store(m).reviewAllocationStrategy(id, "Fictional re-review: the account is tax-exempt; the hold stands.");
+      const v2 = store(m).approveVersion("After re-review.");
+      expect(v2.ok).toBe(true);
+      expect(JSON.stringify(store(m).snapshots.find((x) => x.id === v1.id))).toBe(frozen);
+      // Version 1 still issues as approved: its frozen inputs are judged on its own record.
+      expect(m.snapshotReadiness(v1, NOW).filter((c) => !c.passed).map((c) => c.label)).toEqual([]);
+    });
+
+    it("a changed in-scope cost basis needs re-review; confirming the same treatment again, or cash, doesn't", async () => {
+      const m = await load();
+      portfolio(m, "growth", (s) => s.recordAccountTaxTreatment(ACC, "taxable"));
+      const { id } = await approvedHold(m);
+      // The same treatment confirmed again later (a new review date) isn't a change.
+      vi.setSystemTime(new Date(NOW.getTime() + 3_600_000));
+      store(m).recordAccountTaxTreatment(ACC, "taxable");
+      store(m).recordHoldingCostBasis(CASH, 25_000);
+      const s = store(m);
+      const { strategiesNeedingReview } = await import("@/engines/allocationBasis");
+      expect(strategiesNeedingReview({ ...s, reportingCurrency: "USD", drafts: [s.workingDraft, ...s.alternatives] } as never)).toEqual([]);
+      store(m).recordHoldingCostBasis(EQUITY, 280_000);
+      expect(blocked(m).detail).toMatch(/tax facts in its scope/);
+      store(m).reviewAllocationStrategy(id, "Fictional re-review after the cost basis was corrected.");
+      store(m).recordHoldingCostBasis(EQUITY, "unknown");
+      expect(blocked(m).detail).toMatch(/tax facts in its scope/);
+    });
+
+    it("a legacy working strategy with no tax baseline needs one re-review before a new version; a historical version without one still issues and reprints", async () => {
+      const m = await load();
+      portfolio(m, "growth");
+      const { id, v1 } = await approvedHold(m);
+      const legacy = <T extends { allocationStrategy?: import("@/domain/types").AllocationStrategy }>(r: T): T => {
+        const st = r.allocationStrategy;
+        if (!st?.basis.material) return r;
+        const { tax: _t, ...material } = st.basis.material;
+        void _t;
+        return { ...r, allocationStrategy: { ...st, basis: { ...st.basis, material }, ...(st.reviews ? { reviews: st.reviews.map(({ material: { tax: _r, ...rest }, ...x }) => (void _r, { ...x, material: rest })) } : {}) } };
+      };
+      // The working strategy as recorded before the tax fingerprint existed. Nothing else changes.
+      m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => (r.id === id ? legacy(r) : r)) });
+      const { LEGACY_TAX, strategiesNeedingReview } = await import("@/engines/allocationBasis");
+      expect(blocked(m).detail).toContain(LEGACY_TAX);
+      // Exactly one re-review: it records the current basis, tax facts included, and clears it for good.
+      store(m).reviewAllocationStrategy(id, "Fictional re-review: recording the tax facts.");
+      expect(store(m).recommendations.find((r) => r.id === id)!.allocationStrategy!.reviews!.at(-1)!.material.tax).toEqual(expect.any(String));
+      expect(store(m).approveVersion("After one re-review.").ok).toBe(true);
+      expect(store(m).approveVersion("Again, nothing changed.").ok).toBe(true);
+      // A historical version approved from a strategy with no tax baseline: issuance and reprint are unchanged.
+      const { snapshotFingerprint } = await import("@/engines/snapshotRecord");
+      const base = { ...v1, inputs: { ...v1.inputs, recommendations: v1.inputs.recommendations.map(legacy) } };
+      const historical = { ...base, fingerprint: snapshotFingerprint(base) };
+      expect(historical.inputs.recommendations.some((r) => r.allocationStrategy && r.allocationStrategy.basis.material!.tax === undefined)).toBe(true);
+      expect(m.snapshotReadiness(historical, NOW).filter((c) => !c.passed).map((c) => c.label)).toEqual([]);
+      const i = historical.inputs;
+      expect(strategiesNeedingReview({ ...i, reportingCurrency: "USD", drafts: [] } as never, { frozen: true })).toEqual([]);
+      const html = (x: typeof historical) => m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(x, { variant: "final", presentation: "issued", issuedAt: NOW.toISOString(), timeZone: "UTC" }) as never));
+      expect(html(historical)).toBe(html({ ...v1, fingerprint: historical.fingerprint }));
+      const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+      const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ snapshot: historical, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+      expect(res.status).toBe(200);
+    });
+  });
+
+  describe("finding 3: a new PDF names the account accurately; an older version reprints as approved", () => {
+    it("a new version prints \u201cBrokerage \u00b7 Tax-exempt\u201d; the same version without the marker (approved before) prints \u201cTaxable Brokerage\u201d, otherwise byte for byte", async () => {
+      const m = await load();
+      portfolio(m, "growth", (s) => s.recordAccountTaxTreatment(ACC, "tax_exempt"));
+      const r = await prepare(m);
+      store(m).acceptAgentDrafts(r.drafts, r.context);
+      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      const made = store(m).approveVersion("Fictional version.");
+      if (!made.ok) throw new Error(made.failing.join("; "));
+      const v = made.snapshot;
+      expect(v.inputs.accountWording).toBe("type-and-tax-v1");
+      // The same version as one approved before this change: no marker, its own fingerprint.
+      const { snapshotFingerprint } = await import("@/engines/snapshotRecord");
+      const { accountWording: _w, ...inputs } = v.inputs;
+      void _w;
+      const older = { ...v, inputs } as typeof v;
+      older.fingerprint = snapshotFingerprint(older);
+      const html = (x: typeof v) => m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(x, { variant: "final", presentation: "issued", issuedAt: NOW.toISOString(), timeZone: "UTC" }) as never));
+      const fresh = html(v);
+      const reprint = html(older);
+      const row = (t: string) => textOf(t).match(/Fictional Taxable Account (Brokerage \u00b7 Tax-exempt|Taxable Brokerage) /)?.[1];
+      expect(row(fresh)).toBe("Brokerage \u00b7 Tax-exempt");
+      expect(row(reprint)).toBe("Taxable Brokerage");
+      expect(fresh.replaceAll(v.fingerprint, older.fingerprint).replace("Brokerage \u00b7 Tax-exempt", "Taxable Brokerage")).toBe(reprint);
+      // Both are valid versions to the final-PDF route; the older one matches the workspace without reporting a change.
+      const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+      for (const snapshot of [v, older]) {
+        const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ snapshot, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+        expect(res.status).toBe(200);
+      }
+      expect(m.snapshotStatus(older, store(m) as never, NOW)).toEqual({ kind: "matches" });
+      expect(m.snapshotStatus(v, store(m) as never, NOW)).toEqual({ kind: "matches" });
+      // A backup carries the marker byte for byte.
+      const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+      const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), ids);
+      if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+      expect(JSON.stringify(parsed.backup.engagement.snapshots.find((x) => x.id === v.id))).toBe(JSON.stringify(v));
+    });
+
+    it("a workspace draft from the final-PDF route uses the type and the recorded treatment, and nothing inferred when none is recorded", async () => {
+      const { accountTypeAndTax } = await import("@/engines/taxFacts");
+      expect(accountTypeAndTax({ type: "brokerage" })).toBe("Brokerage");
+      expect(accountTypeAndTax({ type: "brokerage", taxTreatment: { value: "unknown", reviewedAt: NOW.toISOString() } })).toBe("Brokerage");
+      expect(accountTypeAndTax({ type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: NOW.toISOString() } })).toBe("Brokerage \u00b7 Taxable");
+      expect(accountTypeAndTax({ type: "ira_roth", taxTreatment: { value: "tax_exempt", reviewedAt: NOW.toISOString() } })).toBe("IRA \u2014 Roth \u00b7 Tax-exempt");
+      const src = (await import("node:fs")).readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8");
+      expect(src).toMatch(/clientBrief, accountWording: ACCOUNT_WORDING \}/);
+    });
+  });
+
+  describe("finding 4: the card opens for what Claude asks, and Share answer follows an actual answer", () => {
+    it("a retirement or withdrawal question stays on the discovery path; account types don't open the tax selector", async () => {
+      const { questionFactKinds, questionAsksBrief } = await import("@/copilot/questionFacts");
+      const { afterResultStep } = await import("@/components/copilot/proposalStep");
+      const q = "When will you retire and begin withdrawals from the IRA?";
+      expect(questionFactKinds(q)).toEqual([]);
+      expect(afterResultStep({ question: { text: q, viaConnector: true } })!.note).toMatch(/Record it in Client objectives/);
+      for (const t of ["Is the Roth account large enough?", "How much is in the 401(k) and the pension?", "Would a sale create taxable income or capital gains this year?", "Is the bond's income tax-free income?"]) expect(questionFactKinds(t), t).toEqual([]);
+      // A question that asks both: the tax rows on the card, and a link to Client objectives for the rest.
+      const mixed = "Is the IRA tax-deferred, and when will they retire?";
+      expect(questionFactKinds(mixed)).toEqual(["account_tax_treatment"]);
+      expect(questionAsksBrief(mixed)).toBe(true);
+      expect(questionAsksBrief(LIVE_QUESTION)).toBe(false);
+    });
+
+    it("an unrelated edit makes the draft stale but answers nothing; recording the asked fact does, and the same value as shared doesn't", async () => {
+      const m = await load();
+      okafor(m, (s) => s.recordAccountTaxTreatment(OKAFOR_ACC, "unknown"));
+      const s = await share(m);
+      await ask(s.token, "Is Account 1 taxable, and what is the cost basis of Holding 1?");
+      const r = await returned(m, s);
+      const { answeredRows } = await import("@/copilot/questionFacts");
+      const answered = async () => answeredRows(await rowsOf(m, r), r.allocation.question!.about!.factsWhenAsked).map((a) => a.id);
+      // An unrelated edit (a value correction on another holding): stale, but nothing answered, so no Share answer.
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === VTI ? { ...h, nativeMarketValue: 570_000 } : h)) });
+      const { copilotRequest } = await import("@/copilot/request");
+      expect(copilotRequest(store(m), "").context.inputRevision).not.toBe(r.context.inputRevision);
+      expect(await answered()).toEqual([]);
+      // Unknown again (what Claude already had) isn't an answer either.
+      vi.setSystemTime(new Date(T0.getTime() + 60_000));
+      store(m).recordAccountTaxTreatment(OKAFOR_ACC, "unknown");
+      expect(await answered()).toEqual([]);
+      store(m).recordHoldingCostBasis(AAPL, 0);
+      expect(await answered()).toEqual([AAPL]);
+      store(m).recordAccountTaxTreatment(OKAFOR_ACC, "taxable");
+      expect(await answered()).toEqual([OKAFOR_ACC, AAPL]);
+    });
+
+    it("the step: Share answer only when answered; a question it can't resolve asks for clarification", async () => {
+      const { afterResultStep } = await import("@/components/copilot/proposalStep");
+      expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: false } })).toMatchObject({ key: "answer" });
+      expect(afterResultStep({ question: { text: "What is the cost basis of Holding 99?", viaConnector: true, answerHere: true, unclear: true } })).toMatchObject({
+        key: "answer",
+        label: "See what needs clarifying",
+        note: expect.stringMatching(/return to the same Claude conversation and ask which one it means/),
+      });
+      const src = (await import("node:fs")).readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
+      expect(src).toMatch(/const answeredForShare = answeredHere && !!fromShare;/);
+      expect(src).not.toMatch(/answerHere && stale && !!fromShare/);
+    });
+  });
+
+  describe("one cost-basis precision rule: whole cents, for entry and every comparison", () => {
+    it("entry, the record, what Claude had, the answer check and the strategy fingerprint all use the same cents", async () => {
+      const { parseCostBasisInput, validCostBasis, costBasisCents } = await import("@/engines/taxFacts");
+      expect(parseCostBasisInput("10.005")).toBeNull();
+      expect(parseCostBasisInput("312,500.555")).toBeNull();
+      expect(parseCostBasisInput("10.5")).toBe(10.5);
+      expect(parseCostBasisInput("10.05")).toBe(10.05);
+      for (const ok of [0, 10.05, 0.1 + 0.2, 1_234_567.89, 312_500]) expect(validCostBasis(ok), String(ok)).toBe(true);
+      for (const bad of [100.004, 0.001, 10.005]) expect(validCostBasis(bad), String(bad)).toBe(false);
+      expect(costBasisCents(0.1 + 0.2)).toBe(30);
+      const m = await load();
+      // An import stored a sub-cent amount: it is compared at its cents value.
+      okafor(m, () => m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: 100.004 } : h)) }));
+      expect(store(m).recordHoldingCostBasis(NVDA, 100.004)).toBe(false);
+      const { holdingFact, answeredRows, factsOf } = await import("@/copilot/questionFacts");
+      const holding = (id: string) => store(m).holdings.find((h) => h.id === id)!;
+      expect(holdingFact(holding(AAPL))).toBe("USD 100.00");
+      const asked = factsOf(store(m));
+      const rows = () => ({ accounts: [], holdings: [holding(AAPL)] });
+      const { materialBasis } = await import("@/engines/allocationBasis");
+      const fp = () => materialBasis({ client: store(m).client, accounts: store(m).accounts, holdings: store(m).holdings, fxRates: [], reportingCurrency: "USD" }, [OKAFOR_ACC], [OKAFOR_ACC]).tax;
+      const before = fp();
+      // Re-entered at the recorded precision: the same fact, not an answer, and no material change.
+      expect(store(m).recordHoldingCostBasis(AAPL, parseCostBasisInput("100")!)).toBe(true);
+      expect(answeredRows(rows(), asked)).toEqual([]);
+      expect(fp()).toBe(before);
+      // One cent more is both an answer and a material change.
+      expect(store(m).recordHoldingCostBasis(AAPL, parseCostBasisInput("100.01")!)).toBe(true);
+      expect(answeredRows(rows(), asked)).toEqual([{ kind: "cost_basis", id: AAPL }]);
+      expect(fp()).not.toBe(before);
+      // The share index reports the same value as the answer check.
+      const { shareIndex } = await import("@/copilot/connectorInputs");
+      expect(shareIndex({ accounts: [], holdings: [holding(AAPL)], recommendations: [] }).holdings[0].fact).toBe("USD 100.01");
+      // Add holding (Accounts & Assets and the Import Center) read entry with the same parser.
+      const fs = await import("node:fs");
+      for (const f of ["src/app/accounts-assets/page.tsx", "src/app/import-center/page.tsx"]) {
+        const src = fs.readFileSync(f, "utf8");
+        expect(src, f).toMatch(/parseCostBasisInput\(costBasis\)/);
+        expect(src, f).not.toMatch(/costBasis \? Number\(costBasis\)/);
+      }
+    });
+  });
+
+  describe("finding 5: a cost basis entry is read strictly", () => {
+    it("\u201c,\u201d and \u201c1,50\u201d are invalid; zero, Unknown and an invalid entry stay distinct", async () => {
+      const { parseCostBasisInput } = await import("@/engines/taxFacts");
+      for (const bad of [",", "1,50", "1,5000", ",500", "-5", "1e6", "", " ", "USD 5", "12a", "1.2.3", "1,500,00"]) expect(parseCostBasisInput(bad), bad).toBeNull();
+      expect(parseCostBasisInput("0")).toBe(0);
+      expect(parseCostBasisInput("1,500")).toBe(1500);
+      expect(parseCostBasisInput(" 312,500 ")).toBe(312_500);
+      expect(parseCostBasisInput("312500.50")).toBe(312_500.5);
+      expect(parseCostBasisInput("1,250,000.75")).toBe(1_250_000.75);
+      const m = await load();
+      okafor(m);
+      // Zero is recorded as zero; Unknown is a separate answer; an invalid entry never reaches the record.
+      expect(store(m).recordHoldingCostBasis(AAPL, parseCostBasisInput("0")!)).toBe(true);
+      expect(store(m).holdings.find((h) => h.id === AAPL)).toMatchObject({ costBasis: 0 });
+      expect(store(m).holdings.find((h) => h.id === AAPL)!.costBasisUnknown).toBeUndefined();
+      store(m).recordHoldingCostBasis(NVDA, "unknown");
+      expect(store(m).holdings.find((h) => h.id === NVDA)!.costBasis).toBeUndefined();
+      const src = (await import("node:fs")).readFileSync("src/components/copilot/QuestionAnswers.tsx", "utf8");
+      expect(src).toMatch(/parseCostBasisInput\(entry\)/);
+      expect(src).not.toMatch(/Number\(text/);
+    });
+  });
+});

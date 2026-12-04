@@ -16,13 +16,15 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { HoldingsTable } from "@/components/tables/HoldingsTable";
-import { ACCOUNT_TYPE_GROUPS, ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
+import { ACCOUNT_TYPE_GROUPS, ACCOUNT_TYPE_LABELS, accountTypeName } from "@/domain/accountTaxonomy";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { COUNTRIES } from "@/domain/countryConfigs";
 import { CURRENCIES } from "@/domain/currencyConfigs";
-import type { Account, AccountType, AssetClass, Holding } from "@/domain/types";
+import type { Account, AccountTaxTreatmentAnswer, AccountType, AssetClass, Holding } from "@/domain/types";
 import { formatCalendarDate, formatCurrency, localCalendarDay, safeId, todayIso } from "@/utils/formatting";
-import { QuoteTypeBadge, ValuationSourceLine } from "@/components/ui/SourceTag";
+import { HoldingSourceBadge, ValuationSourceLine } from "@/components/ui/SourceTag";
+import { AccountTaxTreatment } from "@/components/accounts/AccountTaxTreatment";
+import { COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, parseCostBasisInput } from "@/engines/taxFacts";
 import { holdingsNeedingReview, type ReviewReason } from "@/engines/complianceEngine";
 import { formatTotal, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
@@ -138,7 +140,7 @@ function Inner() {
               return (
                 <Card key={a.id} className="group">
                   <CardBody>
-                    <div className="text-2xs uppercase tracking-widest text-ink-500">{ACCOUNT_TYPE_LABELS[a.type]}</div>
+                    <div className="text-2xs uppercase tracking-widest text-ink-500">{accountTypeName(a.type)}</div>
                     <div className="text-[13px] font-medium text-ink-900 mt-0.5 truncate">{a.name}</div>
                     <div className="text-2xs text-ink-500 mt-0.5 truncate">{a.institution ?? "—"}</div>
                     <div className="font-serif text-lg tabular text-ink-900 mt-1.5">{formatTotal(acctTotal, reportingCurrency, { compact: true })}</div>
@@ -148,7 +150,10 @@ function Inner() {
                         {acctTotal.unvaluedCount} not valued in {reportingCurrency}
                       </div>
                     )}
-                    <div className="text-2xs text-ink-500 mb-2">{a.baseCurrency} · {a.country ?? "—"}</div>
+                    <div className="text-2xs text-ink-500">{a.baseCurrency} · {a.country ?? "—"}</div>
+                    <div className="mb-2">
+                      <AccountTaxTreatment account={a} />
+                    </div>
                     <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                       <Button
                         size="sm"
@@ -358,7 +363,7 @@ function HoldingDetail({
           <Badge tone={status.tone}>{status.label}</Badge>
           <Badge tone="neutral">{holding.currency}</Badge>
           {holding.country && <Badge tone="neutral">{holding.country}</Badge>}
-          <QuoteTypeBadge type={holding.quoteType ?? "manual"} />
+          <HoldingSourceBadge holding={holding} />
         </div>
       </div>
 
@@ -374,7 +379,7 @@ function HoldingDetail({
               : `Not valued in ${reportingCurrency} (no ${valued?.valuation.currency ?? holding.currency}/${reportingCurrency} rate)`
           }
         />
-        <Stat label="Cost basis" value={holding.costBasis != null ? formatCurrency(holding.costBasis, holding.currency) : "—"} />
+        <Stat label="Cost basis" value={holding.costBasis != null ? formatCurrency(holding.costBasis, holding.currency) : holding.costBasisUnknown ? "Unknown (recorded by you)" : "—"} />
         <Stat label="Liquidity" value={holding.liquidity ?? "—"} />
         <Stat label="Valuation date" value={formatCalendarDate(holding.valuationDate)} />
         <Stat label="Value status" value={status.label} />
@@ -483,6 +488,7 @@ function AddAccountForm({
   const client = useAtlasStore((s) => s.client);
   const [name, setName] = React.useState("");
   const [type, setType] = React.useState<AccountType>("brokerage");
+  const [taxTreatment, setTaxTreatment] = React.useState<AccountTaxTreatmentAnswer | "">("");
   const [institution, setInstitution] = React.useState("");
   const [accountNumber, setAccountNumber] = React.useState("");
   const [currency, setCurrency] = React.useState(client.baseCurrency || "USD");
@@ -504,6 +510,7 @@ function AddAccountForm({
       country,
       asOf: now.slice(0, 10),
       isLiabilityAccount: type === "liability_account",
+      ...(taxTreatment ? { taxTreatment: { value: taxTreatment, reviewedAt: new Date().toISOString() } } : {}),
       createdAt: now,
       updatedAt: now,
     });
@@ -527,11 +534,22 @@ function AddAccountForm({
           </option>,
           ...g.types.map((t) => (
             <option key={t} value={t}>
-              {ACCOUNT_TYPE_LABELS[t]}
+              {accountTypeName(t)}
             </option>
           )),
         ])}
       </Select>
+      <Label>Tax treatment</Label>
+      <Select value={taxTreatment} onChange={(e) => setTaxTreatment(e.target.value as AccountTaxTreatmentAnswer | "")} data-testid="add-account-tax-treatment">
+        <option value="">Not recorded yet</option>
+        {TAX_TREATMENTS.map((v) => (
+          <option key={v} value={v}>
+            {TAX_TREATMENT_LABEL[v]}
+          </option>
+        ))}
+        <option value="unknown">Unknown</option>
+      </Select>
+      <p className="text-2xs text-ink-500 -mt-1">As you have confirmed it. The account type doesn&apos;t decide it.</p>
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label>Institution / custodian</Label>
@@ -623,7 +641,9 @@ function AddHoldingForm({
     }
   }, [accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canSave = !!accountId && assetName.trim().length > 0;
+  // The same strict reading as the answer card: a mistyped cost basis is refused, never turned into an amount.
+  const basis = costBasis.trim() ? parseCostBasisInput(costBasis) : undefined;
+  const canSave = !!accountId && assetName.trim().length > 0 && basis !== null;
   const computedValue =
     marketValue !== ""
       ? Number(marketValue)
@@ -647,7 +667,7 @@ function AddHoldingForm({
       quantity: quantity ? Number(quantity) : undefined,
       price: price ? Number(price) : undefined,
       nativeMarketValue: sign * Math.abs(computedValue || 0),
-      costBasis: costBasis ? Number(costBasis) : undefined,
+      costBasis: basis ?? undefined,
       valuationDate,
       valuationSource: { kind: "advisor_entered", asOf: valuationDate, confidence: "high" },
       quoteType: "advisor_entered",
@@ -746,7 +766,8 @@ function AddHoldingForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label>Cost basis (optional)</Label>
-          <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} inputMode="decimal" />
+          <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} inputMode="decimal" aria-invalid={basis === null ? true : undefined} />
+          {basis === null && <p className="mt-1 text-[12px] text-negative-600" role="alert">{COST_BASIS_INPUT_HELP}</p>}
         </div>
         <div>
           <Label>Valuation date</Label>
