@@ -1,6 +1,20 @@
 # Handoff
 
-## Current checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
+## Current checkpoint — 4 December 2026: advisor UX phase 1, first slice, in draft PR #126 from `feat/answer-claude-questions` (from `main` d740840)
+
+- **Why:** the owner's live test of the Okafor engagement stopped on Claude's question ("Is Account 1 taxable or tax-deferred… cost basis… on Holdings 1–4?"), which had nowhere to be answered. The UX review and its three phases are in [ADVISOR_UX_PHASES.md](roadmap/ADVISOR_UX_PHASES.md) and [the review](research/2026-12-04-advisor-ux-review.md).
+- **What changed:**
+  - **Records:** an account's reviewed tax treatment (`Account.taxTreatment`, structured, never inferred from the type) and an explicit unknown cost basis (`Holding.costBasisUnknown`; the amount reuses `costBasis`), in `src/engines/taxFacts.ts`. Additive at store v11; the v11 backup schema accepts them, older envelopes stay strict.
+  - **Share and tools:** shared as value and date only; Claude's `get_scope_overview` and `get_holding` report the status (`not_recorded`, `unknown`, or the value).
+  - **Answer card** (`QuestionAnswers`): Claude's question beside the account and holdings it names (`referencedLabels` reads lists and ranges; `questionRows`), with what is on file, an entry or Unknown. The answer is saved to the records, and **Share answer with Claude** updates the same share (`ShareUpdate` with an answer summary).
+  - **Badge:** `connectorBadge` describes Use in Claude.
+  - **Source:** statement holdings read "Statement" plus the date (`holdingSourceLabel`; display only).
+  - **Labels:** live screens name the type "Brokerage" (`accountTypeName`). `ACCOUNT_TYPE_LABELS` is unchanged, so approved versions and PDFs render as before.
+- **Evidence:** [advisor-answers-2026-12-04](evidence/advisor-answers-2026-12-04/README.md), 27 of 27 browser checks, before (main) and after, plus `tests/advisorAnswers.test.ts` (11, fictional Okafor fixture).
+- **Next:** Codex review of #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
+- **Open:** the owner deletes the draft release `video-raw-1` by hand.
+
+## Earlier checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
 
 - **Part 2 impact note** (posted before editing): [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616). Off unless `STRATOVELL_CONNECTOR=1` with an https origin, Postgres and credential keys (`src/server/connector/config.ts`); needs `npm run hosted:migrate` for `0002_connector`. The API-key path checks only its own migration.
 - **What it is:** a remote MCP server at `/api/mcp` with OAuth 2.1 (PKCE S256, dynamic registration restricted to Claude's callbacks, RFC 8414/9728 metadata, RFC 7009 revocation) in `src/server/connector/`.

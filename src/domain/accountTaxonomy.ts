@@ -1,5 +1,12 @@
 import type { AccountType } from "./types";
 
+/**
+ * Advisor UX phase 1: the type's name on the live screens where the advisor records the tax treatment. "Brokerage"
+ * alone says nothing about tax, so it isn't called "Taxable Brokerage" there. ACCOUNT_TYPE_LABELS itself is unchanged,
+ * because approved versions and their PDFs must render exactly as they did.
+ */
+export const accountTypeName = (t: AccountType): string => (t === "brokerage" ? "Brokerage" : ACCOUNT_TYPE_LABELS[t]);
+
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   brokerage: "Taxable Brokerage",
   ira_traditional: "IRA — Traditional",

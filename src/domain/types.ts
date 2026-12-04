@@ -908,7 +908,10 @@ export interface Holding {
    * holding couldn't be valued (no usable FX rate); see NormalizedHolding.valuation.
    */
   reportingMarketValue?: number | null;
+  /** The total cost basis, in the holding's own currency. */
   costBasis?: number;
+  /** Advisor UX phase 1: the advisor's explicit answer that the cost basis isn't known (cleared when one is recorded). */
+  costBasisUnknown?: { recordedAt: string };
   unrealizedGainLoss?: number;
   incomeYieldPct?: number;
   expenseRatioPct?: number;
@@ -940,6 +943,19 @@ export interface Holding {
   updatedAt: string;
 }
 
+/**
+ * The advisor's reviewed record of how an account is taxed (advisor UX phase 1). Never derived from the account's type:
+ * "brokerage" alone says nothing about tax treatment. "unknown" is the advisor's explicit answer that it isn't known;
+ * an account without a record is simply not recorded yet.
+ */
+export type AccountTaxTreatment = "taxable" | "tax_deferred" | "tax_exempt";
+export type AccountTaxTreatmentAnswer = AccountTaxTreatment | "unknown";
+export interface AccountTaxTreatmentRecord {
+  value: AccountTaxTreatmentAnswer;
+  /** When the advisor recorded and reviewed it: entering the value is the review. */
+  reviewedAt: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -964,6 +980,8 @@ export interface Account {
     /** The currency the reserve was stated in (its cash line's). Absent on a rule saved before reserves carried one: unknown, so it must be restated. */
     reserveCurrency?: CurrencyCode;
   };
+  /** Advisor UX phase 1: the advisor's reviewed tax treatment. Absent: not recorded. */
+  taxTreatment?: AccountTaxTreatmentRecord;
   createdAt: string;
   updatedAt: string;
 }

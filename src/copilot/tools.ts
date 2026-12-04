@@ -19,6 +19,7 @@ import { redactIdentity } from "./redaction";
 import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, questionLabel, questionStatus } from "@/engines/clientDiscovery";
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
+import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
 import {
   briefReadiness,
@@ -69,7 +70,11 @@ export interface AllocationRunView {
   objectiveRefs: DiscoveryQuestionId[];
   /** What the client said (the recorded answer, quoted by Stratovell) and how it supports the decision (the model's words). */
   clientBasis: { question: DiscoveryQuestionId; label: string; said: string; supports: string }[];
-  question: { text: string; decides: string } | null;
+  /**
+   * The question, when the outcome is ask. `about` (advisor UX phase 1): the accounts and holdings it names, as this
+   * workspace's IDs, read in the browser from a Use in Claude draft before its labels are translated; never sent.
+   */
+  question: { text: string; decides: string; about?: { accountIds: string[]; holdingIds: string[] } } | null;
   briefReady: boolean;
   briefIssues: string[];
   /** Questions outside the materiality rule that aren't reviewed: shown as unknown, never assumed. */
@@ -286,6 +291,21 @@ const weight = (ctx: CopilotContext, part: number | null) => {
 
 // What the model is told about valuation, so it can't present a partial
 // figure as complete.
+// Advisor UX phase 1: the tax facts as the advisor recorded them. "unknown" is the advisor's explicit answer;
+// "not_recorded" means nobody has recorded it. Nothing is inferred from an account's type.
+const TAX_FACTS_NOTE =
+  "tax_treatment and cost_basis are the advisor's own records. \"unknown\" means the advisor recorded that it isn't known (don't ask for it again; decide with it unknown, or ask about something else). \"not_recorded\" means it hasn't been recorded yet. Tax treatment is never inferred from an account's type. A cost basis is in the holding's own currency; no gain or tax is estimated.";
+function accountTaxTreatment(ctx: CopilotContext, accountId: string): string {
+  const a = ctx.snapshot.accounts.find((x) => x.id === accountId);
+  const t = a ? taxTreatmentStatus(a) : null;
+  return !t || t.status === "not_recorded" ? "not_recorded" : t.status === "unknown" ? "unknown" : t.value!;
+}
+function holdingCostBasis(h: NormalizedHolding | undefined) {
+  if (!h) return { cost_basis: null, cost_basis_currency: null, cost_basis_status: "not_recorded" as const };
+  const c = costBasisStatus(h);
+  return { cost_basis: c.amount, cost_basis_currency: c.amount == null ? null : c.currency, cost_basis_status: c.status };
+}
+
 function valuationNote(ctx: CopilotContext) {
   const unvalued = ctx.holdings.filter((h) => reportingValue(h) == null);
   const s = valuationSummary(ctx.holdings);
@@ -473,7 +493,9 @@ function getHolding(ctx: CopilotContext, input: z.infer<typeof GetHoldingInput>)
     reporting_value: round(reportingValue(h)),
     valuation_status: h.valuation.status,
     pct_of_investible: h.isLiability ? null : weight(ctx, reportingValue(h)),
-    cost_basis: h.costBasis ?? null,
+    ...holdingCostBasis(h),
+    account_tax_treatment: accountTaxTreatment(ctx, h.accountId),
+    tax_facts_note: TAX_FACTS_NOTE,
     expense_ratio_pct: h.expenseRatioPct ?? null,
     liquidity: h.liquidity ?? null,
     is_liability: !!h.isLiability,
@@ -652,7 +674,7 @@ function scopeOverview(ctx: CopilotContext) {
       scope: d.scope.chosen ? "selected accounts" : "every investment account",
     },
     reporting_currency: ctx.reportingCurrency,
-    scope_accounts: d.scope.accounts.map((a) => ({ account_id: a.id, name: a.name, current: money2(a.current), proposed: money2(a.proposed) })),
+    scope_accounts: d.scope.accounts.map((a) => ({ account_id: a.id, name: a.name, tax_treatment: accountTaxTreatment(ctx, a.id), current: money2(a.current), proposed: money2(a.proposed) })),
     ...scopeSummary(d),
     // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts.
     targets_note:
@@ -666,7 +688,9 @@ function scopeOverview(ctx: CopilotContext) {
       current: money2(p.current),
       proposed: money2(p.proposed),
       proposed_only: p.proposedOnly,
+      ...holdingCostBasis(p.proposedOnly ? undefined : ctx.holding(p.id)),
     })),
+    tax_facts_note: TAX_FACTS_NOTE,
     // Outside the scope: shown as context, never in the weights.
     household_context: {
       outside_scope_total: money2(d.context.total),

@@ -110,3 +110,36 @@ export function referenceWarning(refs: readonly string[]): { lead: string; detai
     detail: `${quoted} ${one ? "names a holding or account" : "name holdings or accounts"} by the Claude share's labels in a way Stratovell couldn't match safely, so ${one ? "it is" : "they are"} left exactly as written. Edit the action's text on Recommendations to name ${one ? "it" : "them"} before ${one ? "it reaches" : "they reach"} the proposal.`,
   };
 }
+
+// Advisor UX phase 1: which share labels a question names, for the answer card only. Wider than translation: a range
+// ("Holdings 1–4", "Holdings 1 to 4", "Holdings 1 through 4") selects every label in it, since the card only shows the
+// rows to answer and changes nothing. The text itself is still translated (or left as written) exactly as above.
+const RANGE = /^([1-9]\d*)\s*(?:[-–—]|\s(?:to|through|thru)\s)\s*([1-9]\d*)$/i;
+const MAX_RANGE = 200;
+
+/** The label numbers a question names, by family, in the order written; decimals, percentages and odd forms name none. */
+export function referencedLabels(text: string): Record<Family, number[]> {
+  const out: Record<Family, number[]> = { Holding: [], Account: [] };
+  for (const m of text.matchAll(PHRASE)) {
+    const word = m[1];
+    const family = (word[0].toUpperCase() + word.slice(1).toLowerCase()).replace(/s$/, "") as Family;
+    if (!(word === family || word === `${family}s`)) continue;
+    const next = text.charAt((m.index ?? 0) + m[0].length);
+    if (/^[\w]/.test(next)) continue;
+    const written = m[2].trim();
+    if (/[.%]/.test(written)) continue;
+    const numbers: number[] = [];
+    // Split the list on its separators; each part is one label or one range.
+    for (const part of written.split(/\s*,\s*|\s*,?\s+(?:and|or|&)\s+|\s*[&+/]\s*/i)) {
+      if (!part) continue;
+      const r = RANGE.exec(part);
+      if (r) {
+        const [lo, hi] = [Number(r[1]), Number(r[2])];
+        if (hi < lo || hi - lo > MAX_RANGE) continue;
+        for (let n = lo; n <= hi; n++) numbers.push(n);
+      } else if (/^[1-9]\d*$/.test(part)) numbers.push(Number(part));
+    }
+    for (const n of numbers) if (!out[family].includes(n)) out[family].push(n);
+  }
+  return out;
+}

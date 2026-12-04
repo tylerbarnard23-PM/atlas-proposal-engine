@@ -2,6 +2,7 @@ import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Reco
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
 import { contentHash } from "@/engines/snapshotRecord";
+import { TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot } from "./snapshot";
 
 // #123: what "Use in Claude" may share. The advisor previews exactly this on the consent page and approves it before
@@ -24,6 +25,9 @@ import type { CopilotSnapshot } from "./snapshot";
 //     (src/copilot/connectorMask.ts); the real IDs never leave it.
 //   - Import completeness (c4a4964, finding 3): each statement with holdings in scope travels as "Statement N" with its
 //     recorded completeness, and holdings keep only their link to it.
+// Advisor UX phase 1: an account's reviewed tax treatment travels as its structured value and review date only (never
+// the registration, institution or name), and a holding's explicit unknown cost basis as its date. A value outside
+// the known set isn't shared.
 
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
@@ -91,6 +95,8 @@ export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 export interface ShareMap {
   /** Share-scoped ID → real ID. */
   ids: Record<string, string>;
+  /** "Account 2" / "Holding 3" → the real account or holding ID (advisor UX phase 1: what a question names). */
+  refs: Record<string, string>;
   /** Label → real name ("Holding 3" → its asset name), longest label first. */
   labels: [string, string][];
   /** The active alternative's real name. */
@@ -109,6 +115,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     return masked;
   };
   const labels: [string, string][] = [];
+  const refs: Record<string, string> = {};
   // Labels apply with or without the salt (so the server's re-check never keeps a name); only the map needs the salt.
   const label = (text: string, real: string | undefined) => {
     if (salt && real && real !== text) labels.push([text, real]);
@@ -136,6 +143,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
   // Labels, in the scope's order.
   const accountLabel = new Map(accounts.map((a, i) => [a.id, label(`Account ${i + 1}`, a.name)]));
   const holdingLabel = new Map(holdings.map((h, i) => [h.id, label(`Holding ${i + 1}`, h.assetName)]));
+  for (const [id, l] of [...accountLabel, ...holdingLabel]) refs[l] = id;
   // A named security to retain, or a restricted one, that is a holding in scope: relabelled, so the engines still match it.
   const relabel = (list: string[] | undefined) => {
     if (!list) return list;
@@ -194,6 +202,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
           id: m("acc", a.id),
           name: accountLabel.get(a.id),
           ...(a.funding ? { funding: { ...pick(a.funding, ["reserve", "reserveCurrency"]), cashHoldingId: m("h", a.funding.cashHoldingId) } } : {}),
+          ...(a.taxTreatment && a.taxTreatment.value in TAX_TREATMENT_LABEL ? { taxTreatment: pick(a.taxTreatment, ["value", "reviewedAt"]) } : {}),
         }) as unknown as Account
     ),
     holdings: holdings.map((h) => {
@@ -208,6 +217,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
         valuationSource: valuationSource(h.valuationSource),
         ...(approved ? { proposalApprovedValue: { ...pick(approved, ["amount", "currency", "lockedAt"]), source: valuationSource(approved.source) } } : {}),
         ...(doc ? { sourceTrace: { sourceDocumentId: doc, sourceType: h.sourceTrace!.sourceType } } : {}),
+        ...(h.costBasisUnknown && h.costBasis == null ? { costBasisUnknown: pick(h.costBasisUnknown, ["recordedAt"]) } : {}),
         dataQuality: [],
       } as unknown as Holding;
     }),
@@ -271,7 +281,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     } as unknown as WorkingDraft,
     alternatives: [],
   };
-  return { inputs, map: salt ? { ids, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
+  return { inputs, map: salt ? { ids, refs, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
 }
 
 /** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */
@@ -289,6 +299,23 @@ export interface ConnectorPreview {
   emptyScope: boolean;
   /** Every piece of free text that is shared, word for word. */
   freeText: { what: string; text: string }[];
+  /** Advisor UX phase 1: the tax facts the advisor recorded that are shared, by label (not recorded ones aren't listed). */
+  taxFacts: { label: string; fact: "Tax treatment" | "Cost basis"; value: string }[];
+}
+
+/** How a shared tax fact reads on the consent and update previews. */
+function taxFactsOf(inputs: ConnectorInputs): ConnectorPreview["taxFacts"] {
+  const out: ConnectorPreview["taxFacts"] = [];
+  for (const a of inputs.accounts) {
+    const t = taxTreatmentStatus(a);
+    if (t.status !== "not_recorded") out.push({ label: a.name, fact: "Tax treatment", value: t.value ? TAX_TREATMENT_LABEL[t.value] : "Unknown (you recorded that it isn't known)" });
+  }
+  for (const h of inputs.holdings) {
+    const c = costBasisStatus(h);
+    if (c.status === "recorded") out.push({ label: h.assetName, fact: "Cost basis", value: `${c.currency} ${c.amount!.toLocaleString("en-US", { maximumFractionDigits: 2 })}` });
+    else if (c.status === "unknown") out.push({ label: h.assetName, fact: "Cost basis", value: "Unknown (you recorded that it isn't known)" });
+  }
+  return out;
 }
 
 export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
@@ -314,5 +341,6 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
     reportingCurrency: inputs.client.proposalOutputCurrency || "USD",
     emptyScope: inputs.accounts.length === 0,
     freeText,
+    taxFacts: taxFactsOf(inputs),
   };
 }

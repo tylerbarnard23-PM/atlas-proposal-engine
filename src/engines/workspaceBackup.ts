@@ -187,6 +187,12 @@ function schemas(strict: boolean) {
     createdAt: date,
     updatedAt: date,
   });
+  // Advisor UX phase 1 (additive, optional, still v11): the advisor's reviewed tax treatment of an account, never
+  // inferred from its type, and a holding's explicit unknown cost basis. Older envelopes stay strict without them.
+  const accountV11 = account.extend({
+    taxTreatment: obj({ value: z.enum(["taxable", "tax_deferred", "tax_exempt", "unknown"]), reviewedAt: date }).optional(),
+  });
+  const holdingV11 = holding.extend({ costBasisUnknown: obj({ recordedAt: date }).optional() });
   const clientV10 = obj({
     id,
     fullName: text(),
@@ -578,8 +584,8 @@ function schemas(strict: boolean) {
     inputs: obj({
       client: clientSchema,
       advisor,
-      accounts: z.array(account),
-      holdings: z.array(holding),
+      accounts: z.array(withBrief ? accountV11 : account),
+      holdings: z.array(withBrief ? holdingV11 : holding),
       recommendations: z.array(withBrief ? recommendationV11 : recommendation),
       proposal,
       sections: z.array(section),
@@ -600,7 +606,7 @@ function schemas(strict: boolean) {
   const engagementV10 = engagementV9.extend({ pdfHistory: z.array(pdfJobV10), snapshots: z.array(snapshotV10) });
   // v11 (#109): the client's discovery, also frozen in versions approved from now on.
   const snapshot = snapshotOf(client, true);
-  const engagementV11 = engagementV10.extend({ client, recommendations: z.array(recommendationV11), snapshots: z.array(snapshot) });
+  const engagementV11 = engagementV10.extend({ client, accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),

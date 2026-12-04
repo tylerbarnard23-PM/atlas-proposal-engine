@@ -4,11 +4,11 @@ Accepted by the owner on 4 December 2026 from the [advisor UX review](../researc
 
 | # | Finding | Phase | Status |
 |---|---|---|---|
-| 1 | Claude's questions are a dead end: nowhere to answer a question about account tax treatment or cost basis, and Stratovell already knew part of the answer | 1 | First slice in progress: the answer card on Stratovell AI |
-| 2 | Discovery misses facts a proposal depends on: tax treatment per account, cost basis, ages, income, outside assets, a scored risk profile tied to targets | 1 (tax treatment, cost basis), 3 (the rest) | Tax treatment and explicit unknown cost basis in the Phase 1 slice; the rest planned |
-| 3 | Imported data is mislabelled or silently incomplete: statement rows shown as "Manual", low confidence on a clean table, an unexplained quality score, missing cost basis never reported | 1 | Source label in the Phase 1 slice; the import summary, confidence and score explanation planned |
+| 1 | Claude's questions are a dead end: nowhere to answer a question about account tax treatment or cost basis, and Stratovell already knew part of the answer | 1 | First slice in draft PR #126: the answer card on Stratovell AI, shared back through the same share |
+| 2 | Discovery misses facts a proposal depends on: tax treatment per account, cost basis, ages, income, outside assets, a scored risk profile tied to targets | 1 (tax treatment, cost basis), 3 (the rest) | Reviewed account tax treatment and explicit unknown cost basis in PR #126; the rest planned |
+| 3 | Imported data is mislabelled or silently incomplete: statement rows shown as "Manual", low confidence on a clean table, an unexplained quality score, missing cost basis never reported | 1 | Statement source label in PR #126; the import summary, confidence and score explanation planned |
 | 4 | The navigation follows the system, not the advisor's job: 17 entries with overlaps, titles that differ from menu labels, exchange rates shown for a single-currency client, seed samples in real workspaces | 2 | Planned, own PR |
-| 5 | Status signals contradict each other: an empty client scores 100, three counts for one readiness, "keep the current mix" can't be issued, a "Claude is not connected" badge while it is | 1 | Connector badge in the Phase 1 slice; the rest planned |
+| 5 | Status signals contradict each other: an empty client scores 100, three counts for one readiness, "keep the current mix" can't be issued, a "Claude is not connected" badge while it is | 1 | Connector badge in PR #126; the rest planned |
 | 6 | One client per browser, no client list, and leaving the sample or restoring a backup is confusing | 2 | Planned, own PR (storage is a separate owner decision) |
 
 ## Phase 1: make today's flow work end to end

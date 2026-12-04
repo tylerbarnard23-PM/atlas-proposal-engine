@@ -2,7 +2,7 @@ import type { AgentContext } from "./context";
 import type { CopilotResult } from "./agent";
 import { MASK_PREFIXES, SHARED_ALTERNATIVE_NAME, connectorShare, maskId, type ConnectorSource } from "./connectorInputs";
 import { materialBasis } from "@/engines/allocationBasis";
-import { isReferenceLabel, referenceMap, translateReferences } from "./shareReferences";
+import { isReferenceLabel, referenceMap, referencedLabels, translateReferences } from "./shareReferences";
 
 // #123 (Codex's re-review of #125, finding 2): Use in Claude shares share-scoped identifiers and labels only. The
 // browser keeps the way back: a random salt, sent inside the sealed engagement, from which it rebuilds the map from its
@@ -82,6 +82,23 @@ export function unmaskShareResult(result: CopilotResult, engagement: ShareEngage
     return v;
   };
   const out = walk(result, true) as CopilotResult;
+  // Advisor UX phase 1: what Claude's question names ("Account 1", "Holdings 1–4"), read from its own words before
+  // translation, so the answer card can show those rows. Ranges are read here only; the text keeps them as written.
+  const asked = result.allocation?.question?.text;
+  if (asked && out.allocation?.question) {
+    const named = referencedLabels(asked);
+    const ref = (family: string) => (n: number) => map!.refs[`${family} ${n}`];
+    out.allocation = {
+      ...out.allocation,
+      question: {
+        ...out.allocation.question,
+        about: {
+          accountIds: named.Account.map(ref("Account")).filter((x): x is string => !!x),
+          holdingIds: named.Holding.map(ref("Holding")).filter((x): x is string => !!x),
+        },
+      },
+    };
+  }
   if (ambiguous.size > 0) out.unresolvedReferences = [...ambiguous];
   if (unmatched > 0) return { ok: false, error: "This proposal refers to accounts, holdings or actions that are no longer in this engagement, so it can't be matched. Share the engagement again." };
   const ccy = ws.client.proposalOutputCurrency || "USD";
