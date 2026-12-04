@@ -37,6 +37,14 @@ The approved [valuation scope and safe-retirement plan](docs/roadmap/VALUATION_S
 - Naming #35: **Stratovell** (Stratovell Proposal System, formerly Atlas Proposal Engine) was selected by Tyler on 17 November 2026; the visible rename is in PR #90 ([screening](docs/roadmap/D5_NAMING_SCREENING.md); not trademark or legal clearance). Counsel's clearance and the announcement gate remain before LinkedIn. Technical identities keep the `atlas-proposal-engine` name; preserve browser storage and working links.
 - This roadmap does not merge, deploy, change hosting, run a new live model, purchase data or authorize external trading.
 
+## Advisor UX review — 4 December 2026
+
+The owner's live use of the released connector, and a page-by-page walkthrough with the fictional Okafor engagement, found six problems that stop a working advisor, not just a demo ([review](docs/research/2026-12-04-advisor-ux-review.md)). Accepted by the owner on 4 December 2026, in three phases, as [Advisor UX phases](docs/roadmap/ADVISOR_UX_PHASES.md):
+
+- **Phase 1, make today's flow work end to end:** answer Claude's question where it's shown (1), report and label imported data truthfully (3), and status that tells the truth (5). Its first slice, the answer card with reviewed account tax treatment, explicit unknown cost basis, Share answer with Claude, the connector badge and statement source labels, is in its own PR.
+- **Phase 2, organise around the advisor's job:** a four-stage navigation (4), a client list as home with backup restore as "Add client" (6), each in its own PR.
+- **Phase 3, deepen the planning:** a scored risk-tolerance questionnaire and the client facts a proposal depends on (2), in its own PR.
+
 ## Client-data privacy prerequisite
 
 [PII protection plan](docs/roadmap/PII_PROTECTION.md), tracking [#59](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/59), is a cross-cutting prerequisite for the accepted roadmap. R01–R25 numbering remains unchanged.
