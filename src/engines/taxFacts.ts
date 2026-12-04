@@ -1,4 +1,5 @@
 import type { Account, AccountTaxTreatment, AccountTaxTreatmentAnswer, Holding } from "@/domain/types";
+import { accountTypeName } from "@/domain/accountTaxonomy";
 
 // Advisor UX phase 1: the two tax facts an allocation question most often turns on, as the advisor records them. An
 // account's tax treatment is a reviewed, structured record, never inferred from its type ("brokerage" alone says nothing
@@ -54,3 +55,28 @@ export function withCostBasis(h: Holding, basis: number | "unknown", at: string)
 
 /** Cash has no cost basis to ask about. */
 export const hasCostBasisQuestion = (h: Pick<Holding, "assetClass" | "isLiability">) => h.assetClass !== "cash" && h.assetClass !== "liability" && !h.isLiability;
+
+/**
+ * Codex's review of 54743d3 (finding 5): what an advisor typed as a cost basis, read strictly. Plain digits ("312500",
+ * "312500.50") or digits grouped in threes with commas ("312,500", "1,250,000.75") only; anything else (a lone comma,
+ * "1,50", a sign, letters, an empty entry) is invalid and returns null, so a mistyped entry never becomes an amount.
+ * An explicit zero ("0") is a valid amount, distinct from Unknown and from an invalid entry.
+ */
+export function parseCostBasisInput(text: string): number | null {
+  const t = text.trim();
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t)) return null;
+  const n = Number(t.replace(/,/g, ""));
+  return validCostBasis(n) ? n : null;
+}
+
+/** The message shown when an entry isn't an amount. */
+export const COST_BASIS_INPUT_HELP = "Enter an amount like 312,500 or 312500.50 (zero or more).";
+
+/**
+ * Codex's review of 54743d3 (finding 3): how a new proposal names an account's type: the type alone ("Brokerage"), with
+ * the tax treatment only when the advisor recorded one ("Brokerage · Tax-exempt"). Never inferred from the type.
+ */
+export function accountTypeAndTax(a: Pick<Account, "type" | "taxTreatment">): string {
+  const t = taxTreatmentStatus(a);
+  return t.status === "recorded" ? `${accountTypeName(a.type)} \u00b7 ${TAX_TREATMENT_LABEL[t.value!]}` : accountTypeName(a.type);
+}

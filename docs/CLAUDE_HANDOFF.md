@@ -6,12 +6,19 @@
 - **What changed:**
   - **Records:** an account's reviewed tax treatment (`Account.taxTreatment`, structured, never inferred from the type) and an explicit unknown cost basis (`Holding.costBasisUnknown`; the amount reuses `costBasis`), in `src/engines/taxFacts.ts`. Additive at store v11; the v11 backup schema accepts them, older envelopes stay strict.
   - **Share and tools:** shared as value and date only; Claude's `get_scope_overview` and `get_holding` report the status (`not_recorded`, `unknown`, or the value).
-  - **Answer card** (`QuestionAnswers`): Claude's question beside the account and holdings it names (`referencedLabels` reads lists and ranges; `questionRows`), with what is on file, an entry or Unknown. The answer is saved to the records, and **Share answer with Claude** updates the same share (`ShareUpdate` with an answer summary).
+  - **Answer card** (`QuestionAnswers`): Claude's question beside the account and holdings it names (`questionReferences` reads lists and ranges; `questionRows`), with what is on file, an entry or Unknown. The answer is saved to the records, and **Share answer with Claude** updates the same share (`ShareUpdate` with an answer summary).
   - **Badge:** `connectorBadge` describes Use in Claude.
   - **Source:** statement holdings read "Statement" plus the date (`holdingSourceLabel`; display only).
   - **Labels:** live screens name the type "Brokerage" (`accountTypeName`). `ACCOUNT_TYPE_LABELS` is unchanged, so approved versions and PDFs render as before.
 - **Evidence:** [advisor-answers-2026-12-04](evidence/advisor-answers-2026-12-04/README.md), 27 of 27 browser checks, before (main) and after, plus `tests/advisorAnswers.test.ts` (11, fictional Okafor fixture).
-- **Next:** Codex review of #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
+- **Codex's review of 54743d3, five findings fixed** (impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7419666287)):
+  - **References:** the owner `draft` response carries the share's own index, and `unmaskShareResult` reads labels by it, whatever the workspace order is now. A reference that doesn't resolve completely withholds every row and is named (`about.unresolved`).
+  - **Tax re-review:** `MaterialBasis.tax` is optional and compared only when recorded.
+  - **PDF wording:** `SnapshotInputs.accountWording` marks new versions; older ones reprint as approved.
+  - **Routing and share button:** account types and retirement questions don't open the card. Share answer follows `answeredRows` (a fact that differs from `factsWhenAsked`), not staleness.
+  - **Amounts:** `parseCostBasisInput` reads them strictly, on the card and in Add holding.
+  - Evidence: [codex-review-54743d3-2026-12-04](evidence/codex-review-54743d3-2026-12-04/README.md), 22 of 22. Tests: `advisorAnswers.test.ts`, 24.
+- **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
 - **Open:** the owner deletes the draft release `video-raw-1` by hand.
 
 ## Earlier checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`

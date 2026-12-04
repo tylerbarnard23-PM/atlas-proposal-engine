@@ -73,9 +73,10 @@ export interface AfterResult {
   /**
    * A clarifying question: answer it where the brief is recorded, or (advisor UX phase 1) on its own card when it asks
    * about facts Stratovell records (`answerHere`). `answered`: it was answered there after coming through Use in
-   * Claude, so the next step is sharing the answer through that share.
+   * Claude, so the next step is sharing the answer through that share. `unclear` (Codex's review of 54743d3): it names
+   * an account or holding that couldn't be resolved, so nothing is offered to edit until Claude says which it means.
    */
-  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean };
+  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -91,6 +92,8 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
   if (r.question?.answered && r.question.viaConnector)
     return { key: "share_answer", label: "Share answer with Claude", note: "You answered Claude's question here. Check exactly what will be shared, share it through the same connection, then ask Claude to continue in the same conversation." };
+  if (r.question?.answerHere && r.question.unclear)
+    return { key: "answer", label: "See what needs clarifying", note: `${r.question.viaConnector ? "Claude" : "The analysis"} asked: \u201c${r.question.text}\u201d It names an account or holding Stratovell can't match exactly, so nothing is offered to edit; ${r.question.viaConnector ? "return to the same Claude conversation and ask which one it means" : "prepare the proposal again"}.` };
   if (r.question?.answerHere)
     return { key: "answer", label: "Answer the question", note: `${r.question.viaConnector ? "Claude" : "The analysis"} needs an answer before it proposes a mix: \u201c${r.question.text}\u201d Answer it beside the accounts and holdings it names below, or choose Unknown.` };
   if (r.question)

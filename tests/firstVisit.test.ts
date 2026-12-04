@@ -177,7 +177,9 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     // A question stays the next step while current; advisor UX phase 1: also once answered on its card after coming
     // through Use in Claude (sharing the answer is then the step). Any other stale question isn't one.
     expect(page).toMatch(/const asking = result\?\.allocation\?\.outcome === "ask" && result\.allocation\.question \? result\.allocation\.question : null;/);
-    expect(page).toMatch(/const answeredForShare = answerHere && stale && !!fromShare;/);
+    // Codex's review of 54743d3 (finding 4): sharing the answer follows an actual answer to the displayed question, not staleness.
+    expect(page).toMatch(/const answeredHere = !!askingRows && answeredRows\(askingRows, asking!\.about\?\.factsWhenAsked\)\.length > 0;/);
+    expect(page).toMatch(/const answeredForShare = answeredHere && !!fromShare;/);
     expect(page).toMatch(/const askNow = asking && \(!stale \|\| answeredForShare\) \? asking : null;/);
     expect(page).toMatch(/href: reviewHref\(addedPendingIds\)/);
     // The stale rule itself is unchanged: any change of client, alternative or input revision.

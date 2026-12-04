@@ -21,6 +21,7 @@ import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
+import type { QuestionAbout } from "./questionFacts";
 import {
   briefReadiness,
   checkGroup,
@@ -73,8 +74,9 @@ export interface AllocationRunView {
   /**
    * The question, when the outcome is ask. `about` (advisor UX phase 1): the accounts and holdings it names, as this
    * workspace's IDs, read in the browser from a Use in Claude draft before its labels are translated; never sent.
+   * Codex's review of 54743d3: with any reference it couldn't resolve, and the facts Claude had when it asked.
    */
-  question: { text: string; decides: string; about?: { accountIds: string[]; holdingIds: string[] } } | null;
+  question: { text: string; decides: string; about?: QuestionAbout } | null;
   briefReady: boolean;
   briefIssues: string[];
   /** Questions outside the materiality rule that aren't reviewed: shown as unknown, never assumed. */

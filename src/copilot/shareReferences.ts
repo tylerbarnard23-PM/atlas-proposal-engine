@@ -6,7 +6,7 @@
 
 /** The label families translated here: "Holding 3" / "Holdings 3 and 4", "Account 2" / "Accounts 2 and 5". */
 const FAMILIES = ["Holding", "Account"] as const;
-type Family = (typeof FAMILIES)[number];
+export type Family = (typeof FAMILIES)[number];
 const LABEL = /^(Holding|Account) ([1-9]\d*)$/;
 
 /** The share's labels for these families, by number: "Holding 3" → its investment's name. */
@@ -113,21 +113,33 @@ export function referenceWarning(refs: readonly string[]): { lead: string; detai
 
 // Advisor UX phase 1: which share labels a question names, for the answer card only. Wider than translation: a range
 // ("Holdings 1–4", "Holdings 1 to 4", "Holdings 1 through 4") selects every label in it, since the card only shows the
-// rows to answer and changes nothing. The text itself is still translated (or left as written) exactly as above.
+// rows to answer. The text itself is still translated (or left as written) exactly as above.
+// Codex's review of 54743d3 (finding 1): every reference phrase counts, in any case, and one that can't be read whole
+// (a decimal, a percentage, a reversed or oversized range, a letter straight after) is reported as unclear rather than
+// skipped, so the card asks for clarification instead of falling back to everything in scope.
 const RANGE = /^([1-9]\d*)\s*(?:[-–—]|\s(?:to|through|thru)\s)\s*([1-9]\d*)$/i;
 const MAX_RANGE = 200;
 
-/** The label numbers a question names, by family, in the order written; decimals, percentages and odd forms name none. */
-export function referencedLabels(text: string): Record<Family, number[]> {
-  const out: Record<Family, number[]> = { Holding: [], Account: [] };
+/** One reference phrase in a question, as written. */
+export interface QuestionReference {
+  /** The phrase exactly as written, e.g. "Holdings 2 and 99". */
+  written: string;
+  family: Family;
+  /** The label numbers it names, in the order written (ranges expanded). */
+  numbers: number[];
+  /** Whether it could be read whole; an unclear phrase names nothing for certain. */
+  clear: boolean;
+}
+
+/** Every holding or account reference phrase in a question, in the order written. */
+export function questionReferences(text: string): QuestionReference[] {
+  const out: QuestionReference[] = [];
   for (const m of text.matchAll(PHRASE)) {
     const word = m[1];
     const family = (word[0].toUpperCase() + word.slice(1).toLowerCase()).replace(/s$/, "") as Family;
-    if (!(word === family || word === `${family}s`)) continue;
-    const next = text.charAt((m.index ?? 0) + m[0].length);
-    if (/^[\w]/.test(next)) continue;
     const written = m[2].trim();
-    if (/[.%]/.test(written)) continue;
+    const next = text.charAt((m.index ?? 0) + m[0].length);
+    let clear = !/^[\w]/.test(next) && !/[.%]/.test(written);
     const numbers: number[] = [];
     // Split the list on its separators; each part is one label or one range.
     for (const part of written.split(/\s*,\s*|\s*,?\s+(?:and|or|&)\s+|\s*[&+/]\s*/i)) {
@@ -135,11 +147,13 @@ export function referencedLabels(text: string): Record<Family, number[]> {
       const r = RANGE.exec(part);
       if (r) {
         const [lo, hi] = [Number(r[1]), Number(r[2])];
-        if (hi < lo || hi - lo > MAX_RANGE) continue;
-        for (let n = lo; n <= hi; n++) numbers.push(n);
+        if (hi < lo || hi - lo > MAX_RANGE) clear = false;
+        else for (let n = lo; n <= hi; n++) numbers.push(n);
       } else if (/^[1-9]\d*$/.test(part)) numbers.push(Number(part));
+      else clear = false;
     }
-    for (const n of numbers) if (!out[family].includes(n)) out[family].push(n);
+    if (numbers.length === 0) clear = false;
+    out.push({ written: m[0], family, numbers: [...new Set(numbers)], clear });
   }
   return out;
 }

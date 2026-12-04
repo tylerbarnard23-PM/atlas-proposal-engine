@@ -5,8 +5,9 @@ import Link from "next/link";
 import { Check, Pencil } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import type { Account, AccountTaxTreatmentAnswer, Holding } from "@/domain/types";
-import { TAX_TREATMENTS, TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus, validCostBasis } from "@/engines/taxFacts";
-import { questionRows, type QuestionAbout } from "@/copilot/questionFacts";
+import { COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, costBasisStatus, parseCostBasisInput, taxTreatmentStatus } from "@/engines/taxFacts";
+import { answeredRows, clarification, questionRows, type QuestionAbout } from "@/copilot/questionFacts";
+import { questionHref } from "./proposalStep";
 import { ShareUpdate } from "@/components/connector/ShareUpdate";
 import { CONTINUE_PROMPT } from "@/components/connector/useConnector";
 import { Button } from "@/components/ui/Button";
@@ -17,13 +18,16 @@ import { formatCurrency, formatTimestampDate } from "@/utils/formatting";
 // each account or holding the question is about: the fact already on file, or a place to enter it or record that it
 // is unknown. Each answer is saved to the account or holding itself, so Accounts & Assets, the next share and the
 // proposal all read the same value. Nothing is inferred: an account's tax treatment is only what the advisor confirms.
+// Codex's review of 54743d3: a reference that can't be resolved completely withholds every row and is named (finding
+// 1); "Share answer with Claude" appears only once a displayed fact differs from the one Claude had (finding 4); a
+// question that also asks about the client's objectives links to them (finding 4); an amount is read strictly (finding 5).
 
 const UNKNOWN_NOTE = "Unknown (recorded by you)";
 
 export interface QuestionAnswersProps {
   question: { text: string; about?: QuestionAbout };
   scopeAccountIds: string[] | null;
-  /** The engagement changed since the result (an answer recorded here does that). */
+  /** The engagement changed since the result (an answer recorded here does that, but so does any other edit). */
   stale: boolean;
   /** The Use in Claude share the question came through, if any: the answer is shared back through it. */
   share: { id: string; grantHours: number } | null;
@@ -37,7 +41,20 @@ export function QuestionAnswers(p: QuestionAnswersProps) {
   const accounts = useAtlasStore((s) => s.accounts);
   const holdings = useAtlasStore((s) => s.holdings);
   const rows = React.useMemo(() => questionRows(p.question.text, p.question.about, { accounts, holdings }, p.scopeAccountIds), [p.question, accounts, holdings, p.scopeAccountIds]);
-  if (rows.kinds.length === 0 || (rows.accounts.length === 0 && rows.holdings.length === 0)) return null;
+  if (rows.kinds.length === 0) return null;
+  if (rows.unresolved.length > 0)
+    return (
+      <section className="rounded-md ring-1 ring-inset ring-warning-500/40 bg-white px-3 py-3 space-y-2" aria-labelledby="question-answers-h" id="question-answers" tabIndex={-1} data-testid="question-answers" data-state="unclear">
+        <h4 id="question-answers-h" className="text-[14px] font-semibold text-ink-900">
+          Clarify the question first
+        </h4>
+        <p className="text-[13px] text-ink-800" data-testid="question-answers-unclear">
+          {clarification(rows.unresolved)}
+        </p>
+        <p className="text-[13px] text-ink-700">{p.share ? "Return to the same Claude conversation and ask it which account or holding it means." : "Prepare the proposal again so the question names the accounts and holdings it means."}</p>
+      </section>
+    );
+  if (rows.accounts.length === 0 && rows.holdings.length === 0) return null;
 
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? "";
   const facts = [
@@ -45,7 +62,9 @@ export function QuestionAnswers(p: QuestionAnswersProps) {
     ...rows.holdings.map((h) => ({ id: h.id, subject: h.assetName, fact: "Cost basis", ...basisText(h) })),
   ];
   const missing = facts.filter((f) => f.value == null).length;
-  const answered = facts.filter((f): f is typeof f & { value: string } => f.value != null);
+  // What the advisor answered: a displayed fact that differs from the one Claude had when it asked.
+  const answeredIds = new Set(answeredRows(rows, p.question.about?.factsWhenAsked).map((a) => a.id));
+  const answered = facts.filter((f): f is typeof f & { value: string } => f.value != null && answeredIds.has(f.id));
 
   return (
     <section className="rounded-md ring-1 ring-inset ring-warning-500/40 bg-white px-3 py-3 space-y-3" aria-labelledby="question-answers-h" id="question-answers" tabIndex={-1} data-testid="question-answers" data-missing={missing}>
@@ -84,17 +103,27 @@ export function QuestionAnswers(p: QuestionAnswersProps) {
         </div>
       )}
 
+      {rows.asksBrief && (
+        <p className="text-[13px] text-ink-700" data-testid="question-answers-brief">
+          Claude&apos;s question also asks about the client&apos;s objectives (such as when they retire or need withdrawals). Record that in{" "}
+          <Link href={questionHref(p.question.text)} className="text-navy-700 underline underline-offset-2">
+            Client objectives
+          </Link>
+          .
+        </p>
+      )}
+
       <p className="text-[13px] text-ink-800" data-testid="question-answers-status">
         {missing === 0 ? "Every fact the question asks about is on file." : `${missing} still to answer. Enter what you know, or choose Unknown.`}
       </p>
 
       {p.share ? (
-        p.stale ? (
+        answered.length > 0 ? (
           p.shareOpen ? (
             <ShareUpdate shareId={p.share.id} grantHours={p.share.grantHours} onCancel={() => p.onShareOpen(false)} answer={{ summary: answered }} />
           ) : (
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => p.onShareOpen(true)} disabled={answered.length === 0} data-testid="question-share-answer">
+              <Button onClick={() => p.onShareOpen(true)} data-testid="question-share-answer">
                 Share answer with Claude
               </Button>
               <span className="text-2xs text-ink-500">You&apos;ll see exactly what will be shared before anything is sent.</span>
@@ -107,7 +136,7 @@ export function QuestionAnswers(p: QuestionAnswersProps) {
         )
       ) : p.onPrepareAgain ? (
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={p.stale ? "primary" : "secondary"} onClick={p.onPrepareAgain} disabled={answered.length === 0} data-testid="question-prepare-again">
+          <Button variant={answered.length > 0 ? "primary" : "secondary"} onClick={p.onPrepareAgain} disabled={answered.length === 0} data-testid="question-prepare-again">
             Prepare the proposal again
           </Button>
           <span className="text-2xs text-ink-500">The analysis reads the answers you recorded here.</span>
@@ -210,8 +239,10 @@ function CostBasisRow({ holding, accountName }: { holding: Holding; accountName:
   const [text, setText] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const onFile = c.status !== "not_recorded" && !editing;
-  function save(basis: number | "unknown") {
-    if (basis !== "unknown" && !validCostBasis(basis)) return setError("Enter an amount of zero or more.");
+  // Codex's review of 54743d3 (finding 5): the entry is read strictly; an invalid one is refused, never turned into an amount.
+  function save(entry: string | "unknown") {
+    const basis = entry === "unknown" ? "unknown" : parseCostBasisInput(entry);
+    if (basis === null) return setError(`${COST_BASIS_INPUT_HELP} If it isn't known, choose Unknown.`);
     if (!record(holding.id, basis)) return setError("This holding is no longer in the engagement.");
     setError(null);
     setEditing(false);
@@ -248,13 +279,17 @@ function CostBasisRow({ holding, accountName }: { holding: Holding; accountName:
             className="h-8 w-36"
             placeholder="Cost basis"
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setError(null);
+            }}
+            aria-invalid={error ? true : undefined}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && text.trim()) save(Number(text.replace(/,/g, "")));
+              if (e.key === "Enter" && text.trim()) save(text);
             }}
             data-testid="answer-holding-input"
           />
-          <Button size="sm" disabled={!text.trim()} onClick={() => save(Number(text.replace(/,/g, "")))} data-testid="answer-holding-save">
+          <Button size="sm" disabled={!text.trim()} onClick={() => save(text)} data-testid="answer-holding-save">
             Save
           </Button>
           <Button size="sm" variant="secondary" onClick={() => save("unknown")} data-testid="answer-holding-unknown">

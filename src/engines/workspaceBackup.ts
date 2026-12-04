@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { AdvisorProfile, AllocationStrategy, ApprovedSnapshot, Disclosure, Holding, ModelRevision, Recommendation, SnapshotInputs, SourceDocument, StrategyRevision, WorkingDraft } from "@/domain/types";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
+import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -335,7 +336,7 @@ function schemas(strict: boolean) {
   // its judgment beside the weights when proposed; what approved actions achieve is always recalculated.
   const classWeight = obj({ assetClass, pct: finite.min(0).max(100) });
   const strategyQuestion = z.enum(["objectives", "timeHorizon", "liquidity", "income", "lossWillingness", "lossAbility", "taxSensitivity", "securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
-  const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional() });
+  const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional(), tax: text().optional() });
   // #119 review (finding 6): the same whole-record rules as creation (allowed and unique classes, coverage,
   // totals, a hold consistent with its weights, the alternative's mix); refused with the reason, before restore.
   const allocationStrategy = obj({
@@ -595,7 +596,8 @@ function schemas(strict: boolean) {
       sourceDocuments: z.array(sourceDocument),
       models: z.array(modelRevision),
       strategies: z.array(strategyRevision),
-      ...(withBrief ? { clientBrief: presentedBrief.optional() } : {}),
+      // Codex's review of 54743d3 (finding 3): a version approved from then on names the accounts table's wording.
+      ...(withBrief ? { clientBrief: presentedBrief.optional(), accountWording: z.literal(ACCOUNT_WORDING).optional() } : {}),
     }),
     results: obj({ reportingCurrency: currency, current: classTotals, proposed: classTotals, blocked: z.number().int().min(0), unresolved: z.number().int().min(0) }),
     fingerprint: text(),

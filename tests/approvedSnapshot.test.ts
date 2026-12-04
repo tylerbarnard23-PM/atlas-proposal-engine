@@ -717,6 +717,8 @@ describe("PR #110 review: new versions present the frozen client brief; historic
   const historical = (m: M, v: ApprovedSnapshot): ApprovedSnapshot => {
     const inputs = { ...v.inputs, recommendations: v.inputs.recommendations.map(withoutOrigin) };
     delete inputs.clientBrief;
+    // Nor did it have the accounts wording marker (Codex's review of 54743d3, finding 3), so it reprints "Taxable Brokerage".
+    delete inputs.accountWording;
     const base = { ...v, inputs };
     return { ...base, fingerprint: m.snapshotFingerprint(base) };
   };

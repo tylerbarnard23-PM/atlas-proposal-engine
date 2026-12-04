@@ -594,6 +594,11 @@ export interface MaterialBasis {
   fx: string;
   /** The in-scope accounts' funding rules (eligible cash line, reserve). Recipe 2 and later. */
   funding?: string;
+  /**
+   * Codex's review of 54743d3 (finding 2): the in-scope accounts' recorded tax treatment and the in-scope investments'
+   * cost basis. Absent on a basis recorded before it, which is then not compared on it.
+   */
+  tax?: string;
 }
 
 /**
@@ -1219,6 +1224,11 @@ export interface SnapshotInputs {
    * before it has none and renders exactly as it always did. Covered by the fingerprint.
    */
   clientBrief?: PresentedClientBrief;
+  /**
+   * Codex's review of 54743d3 (finding 3): the accounts table's wording, as for the brief: present on a version approved
+   * from then on (type plus the recorded tax treatment), absent on an older one, which reprints as approved.
+   */
+  accountWording?: "type-and-tax-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

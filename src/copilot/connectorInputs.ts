@@ -4,6 +4,7 @@ import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery
 import { contentHash } from "@/engines/snapshotRecord";
 import { TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot } from "./snapshot";
+import { accountFact, holdingFact } from "./questionFacts";
 
 // #123: what "Use in Claude" may share. The advisor previews exactly this on the consent page and approves it before
 // anything leaves the browser; the server applies the same rules again to what it receives (without the salt), so an
@@ -282,6 +283,34 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     alternatives: [],
   };
   return { inputs, map: salt ? { ids, refs, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
+}
+
+/**
+ * Codex's review of 54743d3 (finding 1): a share's own labels, read from the inputs stored with it, so a returned draft
+ * and its question are read in the share's terms even after the workspace's order changes. Share-scoped IDs and labels
+ * only, and the tax facts as shared (the same comparable values the answer card uses); returned to the owner only.
+ */
+export interface ShareIndex {
+  accounts: { label: string; id: string; fact: string | null }[];
+  holdings: { label: string; id: string; fact: string | null }[];
+  /** The proposed-investment, manager and strategy labels, by the shared action they belong to. */
+  destinations: { label: string; rec: string; part: "name" | "manager" | "strategy" }[];
+}
+
+export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings" | "recommendations">): ShareIndex {
+  const destinations: ShareIndex["destinations"] = [];
+  for (const r of inputs.recommendations ?? []) {
+    const d = r.destination;
+    if (!d) continue;
+    if (d.name) destinations.push({ label: d.name, rec: r.id, part: "name" });
+    if (d.strategy?.manager) destinations.push({ label: d.strategy.manager, rec: r.id, part: "manager" });
+    if (d.strategy?.name) destinations.push({ label: d.strategy.name, rec: r.id, part: "strategy" });
+  }
+  return {
+    accounts: (inputs.accounts ?? []).map((a) => ({ label: a.name, id: a.id, fact: accountFact(a) })),
+    holdings: (inputs.holdings ?? []).map((h) => ({ label: h.assetName, id: h.id, fact: holdingFact(h) })),
+    destinations,
+  };
 }
 
 /** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */

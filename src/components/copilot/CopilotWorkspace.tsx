@@ -33,7 +33,7 @@ import type { ShareView } from "@/server/connector/connector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
 import { currentShare, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
 import { aiWorkFacts, connectorBadge, questionHref } from "./proposalStep";
-import { questionFactKinds } from "@/copilot/questionFacts";
+import { answeredRows, factsOf, questionFactKinds, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -297,7 +297,8 @@ export function CopilotWorkspace({
       if (data.live && "run" in data.live) setLastRun(data.live as LiveRunInfo);
       if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
       const r = data as CopilotResult;
-      setResult(r);
+      // Codex's review of 54743d3 (finding 4): a question is measured against the facts the analysis read.
+      setResult(withFactsWhenAsked(r, factsOf(request.snapshot)));
       setSelected(new Set(r.drafts.map((d) => d.id)));
     } catch (e) {
       setError(controller.signal.aborted ? "Cancelled. Nothing was added." : (e as Error).message);
@@ -395,7 +396,7 @@ export function CopilotWorkspace({
           if (next.state !== "ok" || !r?.result) return setShare(next);
           // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
           // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
-          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot);
+          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot, r.index);
           if (!mapped.ok) {
             if (resultFrom.current === shareId) clearShareResult();
             return setShare({ state: "unmatched" });
@@ -455,10 +456,14 @@ export function CopilotWorkspace({
   // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
   const addedPendingIds = [...addedHere].filter((id) => state.recommendations.some((r) => r.id === id && !r.approvedByAdvisor && r.status !== "excluded"));
   const asking = result?.allocation?.outcome === "ask" && result.allocation.question ? result.allocation.question : null;
-  // Advisor UX phase 1: a question about facts Stratovell records is answered on its card, below. Once answered (the
-  // engagement changed), a question that came through Use in Claude leads to sharing the answer through that share.
+  // Advisor UX phase 1: a question about facts Stratovell records is answered on its card, below. Once answered, a
+  // question that came through Use in Claude leads to sharing the answer through that share. Codex's review of
+  // 54743d3 (finding 4): "answered" means a fact the card shows now differs from the one Claude had when it asked; an
+  // unrelated edit makes the result stale but answers nothing.
   const answerHere = !!asking && questionFactKinds(asking.text).length > 0;
-  const answeredForShare = answerHere && stale && !!fromShare;
+  const askingRows = answerHere ? questionRows(asking!.text, asking!.about, state, result?.context.scopeAccountIds ?? null) : null;
+  const answeredHere = !!askingRows && answeredRows(askingRows, asking!.about?.factsWhenAsked).length > 0;
+  const answeredForShare = answeredHere && !!fromShare;
   const askNow = asking && (!stale || answeredForShare) ? asking : null;
   function toAnswerCard(openShare: boolean) {
     if (openShare) setAnswerShareOpen(true);
@@ -479,7 +484,7 @@ export function CopilotWorkspace({
             text: askNow.text,
             href: questionHref(askNow.text, result?.allocation?.objectiveRefs),
             viaConnector: !!fromShare,
-            ...(answerHere ? { answerHere: true, answered: answeredForShare, onAnswer: () => toAnswerCard(answeredForShare) } : {}),
+            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard(answeredForShare) } : {}),
           },
         }
       : {}),

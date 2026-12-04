@@ -24,7 +24,7 @@ import type { Account, AccountTaxTreatmentAnswer, AccountType, AssetClass, Holdi
 import { formatCalendarDate, formatCurrency, localCalendarDay, safeId, todayIso } from "@/utils/formatting";
 import { HoldingSourceBadge, ValuationSourceLine } from "@/components/ui/SourceTag";
 import { AccountTaxTreatment } from "@/components/accounts/AccountTaxTreatment";
-import { TAX_TREATMENTS, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
+import { COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, parseCostBasisInput } from "@/engines/taxFacts";
 import { holdingsNeedingReview, type ReviewReason } from "@/engines/complianceEngine";
 import { formatTotal, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
@@ -641,7 +641,9 @@ function AddHoldingForm({
     }
   }, [accountId]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const canSave = !!accountId && assetName.trim().length > 0;
+  // The same strict reading as the answer card: a mistyped cost basis is refused, never turned into an amount.
+  const basis = costBasis.trim() ? parseCostBasisInput(costBasis) : undefined;
+  const canSave = !!accountId && assetName.trim().length > 0 && basis !== null;
   const computedValue =
     marketValue !== ""
       ? Number(marketValue)
@@ -665,7 +667,7 @@ function AddHoldingForm({
       quantity: quantity ? Number(quantity) : undefined,
       price: price ? Number(price) : undefined,
       nativeMarketValue: sign * Math.abs(computedValue || 0),
-      costBasis: costBasis ? Number(costBasis) : undefined,
+      costBasis: basis ?? undefined,
       valuationDate,
       valuationSource: { kind: "advisor_entered", asOf: valuationDate, confidence: "high" },
       quoteType: "advisor_entered",
@@ -764,7 +766,8 @@ function AddHoldingForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <Label>Cost basis (optional)</Label>
-          <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} inputMode="decimal" />
+          <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} inputMode="decimal" aria-invalid={basis === null ? true : undefined} />
+          {basis === null && <p className="mt-1 text-[12px] text-negative-600" role="alert">{COST_BASIS_INPUT_HELP}</p>}
         </div>
         <div>
           <Label>Valuation date</Label>
