@@ -34,8 +34,18 @@ export function withTaxTreatment(a: Account, value: AccountTaxTreatmentAnswer, a
   return { ...a, taxTreatment: { value, reviewedAt: at }, updatedAt: at };
 }
 
-/** A cost basis the advisor can record: a finite, non-negative amount in the holding's currency. */
-export const validCostBasis = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+/**
+ * The one cost-basis precision rule (finding 3 on ef52acc): an amount in the holding's currency, in whole cents (at most
+ * two decimal places). Entry accepts no more, the store records no more, and every comparison (what Claude had when it
+ * asked, whether the advisor answered, a strategy's tax fingerprint) uses this same cents value. An amount stored with
+ * more decimals by an import is compared at its cents value.
+ */
+export const COST_BASIS_DECIMALS = 2;
+export const costBasisCents = (n: number): number => Math.round(n * 100);
+const inWholeCents = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 * Math.max(1, Math.abs(n));
+
+/** A cost basis the advisor can record: a finite, non-negative amount in whole cents, in the holding's currency. */
+export const validCostBasis = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && inWholeCents(n);
 
 /**
  * The holding with the advisor's answer about its cost basis: an amount (in its own currency) or "unknown". Null when
@@ -58,19 +68,20 @@ export const hasCostBasisQuestion = (h: Pick<Holding, "assetClass" | "isLiabilit
 
 /**
  * Codex's review of 54743d3 (finding 5): what an advisor typed as a cost basis, read strictly. Plain digits ("312500",
- * "312500.50") or digits grouped in threes with commas ("312,500", "1,250,000.75") only; anything else (a lone comma,
- * "1,50", a sign, letters, an empty entry) is invalid and returns null, so a mistyped entry never becomes an amount.
+ * "312500.50") or digits grouped in threes with commas ("312,500", "1,250,000.75"), with at most two decimal places
+ * (the precision rule above); anything else (a lone comma, "1,50", "10.005", a sign, letters, an empty entry) is
+ * invalid and returns null, so a mistyped entry never becomes an amount.
  * An explicit zero ("0") is a valid amount, distinct from Unknown and from an invalid entry.
  */
 export function parseCostBasisInput(text: string): number | null {
   const t = text.trim();
-  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(t)) return null;
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(t)) return null;
   const n = Number(t.replace(/,/g, ""));
   return validCostBasis(n) ? n : null;
 }
 
 /** The message shown when an entry isn't an amount. */
-export const COST_BASIS_INPUT_HELP = "Enter an amount like 312,500 or 312500.50 (zero or more).";
+export const COST_BASIS_INPUT_HELP = "Enter an amount like 312,500 or 312500.50 (zero or more, at most two decimal places).";
 
 /**
  * Codex's review of 54743d3 (finding 3): how a new proposal names an account's type: the type alone ("Brokerage"), with

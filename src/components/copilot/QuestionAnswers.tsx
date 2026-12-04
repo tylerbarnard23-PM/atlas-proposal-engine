@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, Pencil } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import type { Account, AccountTaxTreatmentAnswer, Holding } from "@/domain/types";
-import { COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, costBasisStatus, parseCostBasisInput, taxTreatmentStatus } from "@/engines/taxFacts";
+import { COST_BASIS_DECIMALS, COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, costBasisCents, costBasisStatus, parseCostBasisInput, taxTreatmentStatus } from "@/engines/taxFacts";
 import { answeredRows, clarification, questionRows, type QuestionAbout } from "@/copilot/questionFacts";
 import { questionHref } from "./proposalStep";
 import { ShareUpdate } from "@/components/connector/ShareUpdate";
@@ -262,7 +262,8 @@ function CostBasisRow({ holding, accountName }: { holding: Holding; accountName:
           value={c.status === "recorded" ? formatCurrency(c.amount!, c.currency) : UNKNOWN_NOTE}
           when={c.recordedAt ? `recorded ${formatTimestampDate(c.recordedAt)}` : null}
           onChange={() => {
-            setText(c.amount != null ? String(c.amount) : "");
+            // Prefilled at the recorded precision (whole cents), so saving it unchanged is valid and changes no fact.
+            setText(c.amount != null ? (costBasisCents(c.amount) / 100).toFixed(COST_BASIS_DECIMALS).replace(/\.00$/, "") : "");
             setEditing(true);
           }}
           testId="answer-holding-on-file"

@@ -1,5 +1,5 @@
 import type { Account, Holding } from "@/domain/types";
-import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
+import { COST_BASIS_DECIMALS, costBasisCents, costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
 import { questionReferences } from "./shareReferences";
 
 // Advisor UX phase 1 (finding 1 of the 4 December 2026 review): Claude's clarifying question, answered where it is
@@ -63,7 +63,8 @@ export function accountFact(a: Pick<Account, "taxTreatment">): string | null {
 }
 export function holdingFact(h: Pick<Holding, "costBasis" | "costBasisUnknown" | "currency">): string | null {
   const c = costBasisStatus(h);
-  return c.status === "recorded" ? `${c.currency} ${Math.round(c.amount! * 100) / 100}` : c.status === "unknown" ? "unknown" : null;
+  // The one precision rule: compared in whole cents, as entered and as fingerprinted.
+  return c.status === "recorded" ? `${c.currency} ${(costBasisCents(c.amount!) / 100).toFixed(COST_BASIS_DECIMALS)}` : c.status === "unknown" ? "unknown" : null;
 }
 
 /** Every in-scope fact a question could ask about, keyed by ID: the baseline an answer is measured against. */

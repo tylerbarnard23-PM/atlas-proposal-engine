@@ -4,7 +4,7 @@ import { answerHash, conflictsOf, QUESTIONS, questionStatus } from "./clientDisc
 import { contentHash } from "./snapshotRecord";
 import { scopeAccountIds } from "./allocationDesk";
 import { normalizeHoldings } from "./normalizationEngine";
-import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "./taxFacts";
+import { costBasisCents, costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "./taxFacts";
 
 // #119 (review of d004791, findings 4 and 6): what an allocation strategy was
 // decided on, whether those facts have changed since, and whether a strategy
@@ -40,8 +40,9 @@ const cents = (n: number | null) => (n == null ? null : Math.round(n * 100) / 10
  * - scope: the alternative's accounts;
  * - tax (Codex's review of 54743d3, finding 2): the in-scope accounts' tax treatment as the advisor recorded it, and the
  *   in-scope investments' cost basis (recorded amount and currency, Unknown, or not recorded). Review dates aren't part
- *   of it, so confirming the same value again isn't a change. Compared only when the recorded basis has it, so a
- *   strategy recorded before it, and every approved version's frozen inputs, are judged exactly as before.
+ *   of it, so confirming the same value again isn't a change. A cost basis is compared in whole cents (the one
+ *   precision rule, costBasisCents). A working strategy recorded before it asks for one re-review (LEGACY_TAX); an
+ *   approved version's frozen copy without it is judged as approved.
  */
 export function materialBasis(src: BasisSource, strategyScope: string[], alternativeScope: string[]): MaterialBasis {
   const inScope = new Set(strategyScope);
@@ -81,7 +82,7 @@ export function materialBasis(src: BasisSource, strategyScope: string[], alterna
       .filter((h) => inScope.has(h.accountId) && hasCostBasisQuestion(h))
       .map((h) => {
         const b = costBasisStatus(h);
-        return [h.id, b.status, cents(b.amount), b.status === "recorded" ? b.currency : null];
+        return [h.id, b.status, b.amount == null ? null : costBasisCents(b.amount), b.status === "recorded" ? b.currency : null];
       })
       .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
   };
@@ -110,6 +111,9 @@ const PART_LABEL: Record<Exclude<keyof MaterialBasis, "recipe">, string> = {
   tax: "the tax facts in its scope (an account's tax treatment or a holding's cost basis)",
 };
 
+/** Why a working strategy recorded before the tax facts were part of its basis asks for one re-review. */
+export const LEGACY_TAX = "its basis was recorded before the tax facts in its scope were checked (re-review once to record them)";
+
 /**
  * What changed since the strategy was decided (or last re-reviewed by the advisor), in words; empty when nothing material did.
  * A record from before this check (no recorded basis) needs one re-review.
@@ -122,12 +126,15 @@ export function strategyChanges(s: AllocationStrategy, src: BasisSource, alterna
   // so a version approved then still issues under the same conditions. A live workspace asks for one re-review.
   if (!current) return opts.frozen ? [] : [recorded ? "its basis was recorded by an earlier check" : "its basis wasn't recorded (prepared before this check)"];
   const now = materialBasis(src, s.basis.scopeAccountIds!, alternativeScope);
-  // A part the recorded basis doesn't have (the tax facts, before they were recorded) isn't compared.
-  const optional = new Set<keyof typeof PART_LABEL>(["tax"]);
-  return (Object.keys(PART_LABEL) as (keyof typeof PART_LABEL)[])
-    .filter((k) => !(optional.has(k) && recorded![k] === undefined))
+  const changed = (Object.keys(PART_LABEL) as (keyof typeof PART_LABEL)[])
+    .filter((k) => !(k === "tax" && recorded!.tax === undefined))
     .filter((k) => recorded![k] !== now[k])
     .map((k) => PART_LABEL[k]);
+  // A basis recorded before the tax facts were part of it has no tax baseline to compare (finding 2 on ef52acc). A
+  // working strategy asks for one re-review, which records the current basis, tax facts included; an approved
+  // version's frozen copy is judged as approved, so its issuance and reprints are unchanged.
+  if (recorded!.tax === undefined && !opts.frozen) changed.push(LEGACY_TAX);
+  return changed;
 }
 
 /** Approved strategies whose facts changed, for readiness. */

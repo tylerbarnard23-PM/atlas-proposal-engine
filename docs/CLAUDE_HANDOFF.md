@@ -18,6 +18,11 @@
   - **Routing and share button:** account types and retirement questions don't open the card. Share answer follows `answeredRows` (a fact that differs from `factsWhenAsked`), not staleness.
   - **Amounts:** `parseCostBasisInput` reads them strictly, on the card and in Add holding.
   - Evidence: [codex-review-54743d3-2026-12-04](evidence/codex-review-54743d3-2026-12-04/README.md), 22 of 22. Tests: `advisorAnswers.test.ts`, 24.
+- **Round 3 on #126** (impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7423028842)):
+  - **Numbered references:** "Holding #2", "No. 2" and "Holding #2 and Holding 4" resolve by the share index. Any other numbered reference (position 3, lot 2, a bare #3) withholds every row. A general question still shows all holdings.
+  - **Legacy tax baseline:** a working strategy whose basis has no `tax` needs one re-review (`LEGACY_TAX`) before a new version. Frozen versions still issue and reprint unchanged.
+  - **Cost-basis precision:** one rule in `taxFacts.ts` (two decimals, compared in whole cents) for entry, the card and `factsWhenAsked`.
+  - Tests: `advisorAnswers.test.ts`, 27.
 - **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
 - **Open:** the owner deletes the draft release `video-raw-1` by hand.
 
