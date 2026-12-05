@@ -2,8 +2,8 @@ import type { AgentContext } from "./context";
 import type { CopilotResult } from "./agent";
 import { MASK_PREFIXES, SHARED_ALTERNATIVE_NAME, connectorShare, maskId, type ConnectorSource, type ShareIndex } from "./connectorInputs";
 import { materialBasis } from "@/engines/allocationBasis";
-import { isReferenceLabel, questionReferences, referenceMap, translateReferences } from "./shareReferences";
-import { factsOf, type QuestionAbout, type UnresolvedReference } from "./questionFacts";
+import { isReferenceLabel, questionReferenceSpans, referenceMap, translateReferences } from "./shareReferences";
+import { factsOf, qualifiersOf, wordsOf, type NamedSpan, type QuestionAbout, type UnresolvedReference } from "./questionFacts";
 
 // #123 (Codex's re-review of #125, finding 2): Use in Claude shares share-scoped identifiers and labels only. The
 // browser keeps the way back: a random salt, sent inside the sealed engagement, from which it rebuilds the map from its
@@ -103,7 +103,9 @@ export function unmaskShareResult(
   if (asked && out.allocation?.question) {
     const about: QuestionAbout = { accountIds: [], holdingIds: [] };
     const unresolved: UnresolvedReference[] = [];
-    for (const r of questionReferences(asked)) {
+    const words = wordsOf(asked);
+    const spans: NamedSpan[] = [];
+    for (const r of questionReferenceSpans(asked)) {
       if (!r.clear) {
         unresolved.push({ written: r.written, missing: [] });
         continue;
@@ -116,6 +118,15 @@ export function unmaskShareResult(
       }
       const list = r.family === "Account" ? about.accountIds : about.holdingIds;
       for (const l of labelsOf) if (!list.includes(pairs.refs[l])) list.push(pairs.refs[l]);
+      const covered = words.map((w, i) => [w, i] as const).filter(([w]) => w.start >= r.at && w.end <= r.end).map(([, i]) => i);
+      if (covered.length) spans.push({ kind: r.family === "Account" ? "account" : "investment", from: covered[0], to: covered[covered.length - 1], ids: labelsOf.map((l) => pairs.refs[l]) });
+    }
+    // Codex's re-review of 63e6c4f: an account written with a holding is a constraint on it. "Holding 3 in Account 1"
+    // when Holding 3 isn't in Account 1 is a contradiction, clarified rather than shown.
+    for (const [s, q] of qualifiersOf(words, spans)) {
+      if (!("accounts" in q)) continue;
+      if (s.ids.every((id) => q.accounts.includes(ws.holdings.find((h) => h.id === id)?.accountId ?? ""))) continue;
+      unresolved.push({ written: asked.slice(words[q.from].start, words[q.to].end), missing: [], reason: "not_in_account" });
     }
     if (unresolved.length) about.unresolved = unresolved;
     about.factsWhenAsked = index ? sharedFacts(index, ids) : factsOf(ws);

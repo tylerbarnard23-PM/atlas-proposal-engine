@@ -34,7 +34,12 @@
   - **Names:** name, ticker and account are read together. "the Joint Brokerage" names that account when it alone has those words.
   - **Cents:** `validCostBasis` tolerates floating-point error only. `setHoldings` follows the write rule too.
   - Evidence: [codex-review-ae608a8-2026-12-05](evidence/codex-review-ae608a8-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 40.
-- **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
+- **Round 6 on #126** (re-review of 63e6c4f; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7443269523)):
+  - **Pairing:** a named account constrains only the investment it is written with (`qualifiersOf` in `questionFacts.ts`): "VTI in the Joint Brokerage and BND in the Rollover IRA" is those two; "VTI in both accounts" is both. An investment the named account doesn't hold is `not_in_account`, with no rows. An investment written with no account must match exactly one holding.
+  - **Share labels:** "Holding N in Account M" gets the same check in `connectorMask`.
+  - Evidence: [codex-review-63e6c4f-2026-12-05](evidence/codex-review-63e6c4f-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 45.
+- **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Navigation, client list and risk questionnaire are their own PRs, and so is the two-tab persistence issue.
+- **Video 2** (paused until #126 ships): the fictional Okafor client in one Stratovell tab, Claude in its own tab. The rehearsal still to do is the real connector journey: Claude's question, the advisor's answer, approval, final PDF and Stop sharing. It needs the owner's own Claude, so a real Anthropic call or production change waits for the owner's approval.
 - **Open:** the owner deletes the draft release `video-raw-1` by hand.
 
 ## Earlier checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`

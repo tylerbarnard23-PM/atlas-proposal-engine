@@ -1038,3 +1038,157 @@ describe("Codex's re-review of ae608a8", () => {
   });
 
 });
+
+describe("Codex's re-review of 63e6c4f", () => {
+  describe("an account named in a question constrains only the investment it qualifies", () => {
+    const IRA = "acc_okafor_rollover_ira";
+    const IRA_VTI = "h_okafor_ira_vti";
+    const BND = "h_okafor_joint_bnd";
+    const IRA_BND = "h_okafor_ira_bnd";
+    const bnd = (id: string, acc: string) => holding(id, "Vanguard Total Bond Market ETF", "fixed_income", 50_000, { identifier: { type: "ticker", value: "BND" } }, acc);
+    /** A second fictional account: VTI again, and BND in either account or both. */
+    const withIra = (m: M, bndIn: string[] = [OKAFOR_ACC, IRA]) =>
+      m.useAtlasStore.setState({
+        accounts: [...store(m).accounts, account(IRA, "Okafor Rollover IRA")] as never,
+        holdings: [
+          ...store(m).holdings,
+          holding(IRA_VTI, "Vanguard Total Stock Market ETF", "equity", 120_000, { identifier: { type: "ticker", value: "VTI" } }, IRA),
+          ...(bndIn.includes(OKAFOR_ACC) ? [bnd(BND, OKAFOR_ACC)] : []),
+          ...(bndIn.includes(IRA) ? [bnd(IRA_BND, IRA)] : []),
+        ] as never,
+      });
+    const both = [OKAFOR_ACC, IRA];
+    const page = { accountIds: [], holdingIds: [] };
+
+    it("reproduced failure 1: “Apple Inc. in the Rollover IRA” shows no editable rows and asks, since the IRA holds no Apple", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { aboutByName, clarification, questionRows } = await import("@/copilot/questionFacts");
+      for (const [q, written] of [
+        ["What is the cost basis of Apple Inc. in the Rollover IRA?", "Apple Inc. in the Rollover IRA"],
+        ["What is the cost basis of Apple Inc. in the Okafor Rollover IRA?", "Apple Inc. in the Okafor Rollover IRA"],
+        ["What is the cost basis of the Rollover IRA's Apple Inc.?", "Rollover IRA's Apple Inc"],
+        ["What is the cost basis of Apple Inc. in the Joint Brokerage and the Rollover IRA?", "Apple Inc. in the Joint Brokerage and the Rollover IRA"],
+      ] as const) {
+        const rows = questionRows(q, page, store(m), both);
+        expect([rows.holdings, rows.accounts, rows.unresolved], q).toEqual([[], [], [{ written, missing: [], reason: "not_in_account" }]]);
+        expect(clarification(rows.unresolved), q).toBe(`Claude's question names “${written}”, and that investment isn't held in the account named with it, so nothing is offered to edit here until it's clear.`);
+      }
+      // The tax question about the same pairing is clarified too, not answered for the IRA alone.
+      expect(questionRows("Is Apple Inc. in the Rollover IRA taxable?", page, store(m), both).accounts).toEqual([]);
+      // Where the account does hold it, it resolves.
+      expect(aboutByName("What is the cost basis of Apple Inc. in the Joint Brokerage?", store(m).accounts, store(m).holdings)).toEqual({ accountIds: [OKAFOR_ACC], holdingIds: [AAPL] });
+    });
+
+    it("reproduced failure 2: “VTI in the Joint Brokerage and BND in the Rollover IRA” offers exactly those two positions", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { aboutByName, questionRows } = await import("@/copilot/questionFacts");
+      for (const q of [
+        "What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?",
+        "What is the cost basis of the Vanguard Total Stock Market ETF (VTI) held in the Okafor Joint Brokerage, and of the Vanguard Total Bond Market ETF (BND) in the Okafor Rollover IRA?",
+        "What is the cost basis of the Joint Brokerage's VTI and the Rollover IRA's BND?",
+      ]) {
+        const rows = questionRows(q, page, store(m), both);
+        expect([rows.unresolved, rows.holdings.map((h) => h.id)], q).toEqual([[], [VTI, IRA_BND]]);
+        expect(rows.holdings.map((h) => `${h.identifier?.value} ${store(m).accounts.find((a) => a.id === h.accountId)!.name}`), q).toEqual(["VTI Okafor Joint Brokerage", "BND Okafor Rollover IRA"]);
+      }
+      expect(aboutByName("What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?", store(m).accounts, store(m).holdings)).toEqual({ accountIds: [OKAFOR_ACC, IRA], holdingIds: [VTI, IRA_BND] });
+      // The other way round is the other two.
+      expect(questionRows("What is the cost basis of BND in the Joint Brokerage and VTI in the Rollover IRA?", page, store(m), both).holdings.map((h) => h.id)).toEqual([BND, IRA_VTI]);
+    });
+
+    it("a pairing whose account doesn't hold the investment, or that isn't clear, asks before any row is shown", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m, [OKAFOR_ACC]);
+      const { clarification, questionRows } = await import("@/copilot/questionFacts");
+      // BND only in the joint account: "BND in the Rollover IRA" isn't held there, so neither position is offered.
+      let rows = questionRows("What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?", page, store(m), both);
+      expect([rows.holdings, rows.unresolved]).toEqual([[], [{ written: "BND in the Rollover IRA", missing: [], reason: "not_in_account" }]]);
+      expect(clarification(rows.unresolved)).toContain("that investment isn't held in the account named with it");
+      // BND in both accounts: an investment no account is written with is ambiguous; an account named elsewhere in the
+      // question no longer narrows it.
+      const m2 = await load();
+      okafor(m2);
+      withIra(m2);
+      for (const q of [
+        "What is the cost basis of VTI and BND?",
+        "What is the cost basis of VTI in the Joint Brokerage and BND?",
+        "What is the cost basis of BND, and of VTI in the Joint Brokerage?",
+        "In the Joint Brokerage, what is the cost basis of VTI?",
+        "What is the cost basis of VTI in the Joint Brokerage? And BND?",
+      ]) {
+        rows = questionRows(q, page, store(m2), both);
+        expect([rows.holdings.length, rows.accounts.length], q).toEqual([0, 0]);
+        expect(rows.unresolved.length, q).toBeGreaterThan(0);
+        expect(rows.unresolved.every((u) => u.reason === "ambiguous"), q).toBe(true);
+      }
+      // Both investments, one account written after the two of them: each is the one in that account.
+      for (const q of ["What is the cost basis of VTI and BND in the Rollover IRA?", "What is the cost basis of VTI/BND in the Rollover IRA?"]) {
+        expect(questionRows(q, page, store(m2), both).holdings.map((h) => h.id), q).toEqual([IRA_VTI, IRA_BND]);
+      }
+      // A slash list with no account names both, so it is asked about rather than read as naming nothing.
+      expect(questionRows("What is the cost basis of VTI/BND?", page, store(m2), both).unresolved.map((u) => u.written)).toEqual(["VTI", "BND"]);
+      // A list sharing an account that holds only one of them is clarified as a whole.
+      rows = questionRows("What is the cost basis of Apple Inc. and VTI in the Rollover IRA?", page, store(m2), both);
+      expect([rows.holdings, rows.unresolved]).toEqual([[], [{ written: "Apple Inc. and VTI in the Rollover IRA", missing: [], reason: "not_in_account" }]]);
+    });
+
+    it("the valid case is kept: VTI in both accounts, asked for explicitly", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { aboutByName, questionRows } = await import("@/copilot/questionFacts");
+      for (const q of [
+        "What is the cost basis of VTI in both accounts?",
+        "What is the cost basis of VTI in both of the client's accounts?",
+        "What is the cost basis of VTI in the Joint Brokerage and the Rollover IRA?",
+        "What is the cost basis of VTI in both the Joint Brokerage and the Rollover IRA?",
+        "What is the cost basis of VTI in the Joint Brokerage and in the Rollover IRA?",
+        "What is the cost basis of VTI in the Joint Brokerage and VTI in the Rollover IRA?",
+      ]) {
+        const rows = questionRows(q, page, store(m), both);
+        expect([rows.unresolved, rows.holdings.map((h) => h.id)], q).toEqual([[], [VTI, IRA_VTI]]);
+      }
+      // Kept from earlier rounds.
+      expect(aboutByName("What is the cost basis of Apple Inc. and VTI in the Okafor Joint Brokerage?", store(m).accounts, store(m).holdings)).toEqual({ accountIds: [OKAFOR_ACC], holdingIds: [AAPL, VTI] });
+      expect(questionRows("What is the cost basis of VTI in the Okafor Rollover IRA?", page, store(m), both).holdings.map((h) => h.id)).toEqual([IRA_VTI]);
+      // "Both" means two: with VTI in a third account it is ambiguous.
+      m.useAtlasStore.setState({
+        accounts: [...store(m).accounts, account("acc_okafor_trust", "Okafor Family Trust")] as never,
+        holdings: [...store(m).holdings, holding("h_okafor_trust_vti", "Vanguard Total Stock Market ETF", "equity", 10_000, { identifier: { type: "ticker", value: "VTI" } }, "acc_okafor_trust")] as never,
+      });
+      expect(questionRows("What is the cost basis of VTI in both accounts?", page, store(m), [...both, "acc_okafor_trust"]).unresolved.map((u) => u.reason)).toEqual(["ambiguous"]);
+    });
+
+    it("the share's labels are held to the same constraint: “Holding N in Account M” must be in that account", async () => {
+      const m = await load();
+      okafor(m, (s) => {
+        withIra(m);
+        s.setDraftScope(both);
+      });
+      const s = await share(m);
+      const labelOf = Object.fromEntries(Object.entries(s.shared.map.refs).map(([l, id]) => [id, l]));
+      const [joint, ira, vtiJoint, bndIra] = [labelOf[OKAFOR_ACC], labelOf[IRA], labelOf[VTI], labelOf[IRA_BND]];
+      expect([joint, ira, vtiJoint, bndIra].every(Boolean)).toBe(true);
+      const { clarification } = await import("@/copilot/questionFacts");
+      // Paired as held: those two, nothing unresolved.
+      await ask(s.token, `What is the cost basis of ${vtiJoint} in ${joint} and ${bndIra} in ${ira}?`);
+      let r = await returned(m, s);
+      expect(r.allocation.question!.about).toMatchObject({ holdingIds: [VTI, IRA_BND] });
+      expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+      // Paired against what is held: clarified, no rows (shared again, in the same order: one decision per share).
+      const s2 = await share(m);
+      expect(s2.shared.map.refs).toEqual(s.shared.map.refs);
+      await ask(s2.token, `What is the cost basis of ${vtiJoint} in ${ira}?`);
+      r = await returned(m, s2);
+      expect(r.allocation.question!.about!.unresolved).toEqual([{ written: `${vtiJoint} in ${ira}`, missing: [], reason: "not_in_account" }]);
+      const rows = (await import("@/copilot/questionFacts")).questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+      expect([rows.accounts.length, rows.holdings.length]).toEqual([0, 0]);
+      expect(clarification(rows.unresolved)).toContain("that investment isn't held in the account named with it");
+    });
+  });
+});

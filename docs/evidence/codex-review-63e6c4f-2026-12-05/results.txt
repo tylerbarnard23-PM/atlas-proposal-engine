@@ -1,0 +1,27 @@
+FAIL  [prev] “What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?” → VTI Okafor Joint Brokerage + BND Okafor Rollover IRA
+      {"seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA","BND Okafor Joint Brokerage","BND Okafor Rollover IRA"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Stock Market ETF · Okafor Rollover IRA · value $120,000.00 Cost basis of Vanguard Total Stock M","Vanguard Total Bond Market ETF · Okafor Joint Brokerage · value $60,000.00 Cost basis of Vanguard Total Bond M","Vanguard Total Bond Market ETF · Okafor Rollover IRA · value $45,000.00 Cost basis of Vanguard Total Bond Mark"],"unclear":""}
+FAIL  [prev] “What is the cost basis of Apple Inc. in the Rollover IRA?” → no editable rows, asks
+      {"seen":["AAPL Okafor Joint Brokerage"],"rows":["Apple Inc. · Okafor Joint Brokerage · value $879,320.00 Cost basis of Apple Inc. in USD USD Save Unknown"],"unclear":""}
+FAIL  [prev] “What is the cost basis of VTI in both accounts?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"seen":[],"rows":[],"unclear":"Claude's question names “VTI”, and that matches more than one account or holding here, and Stratovell can't tell which one Claude means, so nothing is offered to edit here until it's clear."}
+PASS  [prev] “What is the cost basis of VTI in the Joint Brokerage and the Rollover IRA?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Stock Market ETF · Okafor Rollover IRA · value $120,000.00 Cost basis of Vanguard Total Stock M"],"unclear":""}
+PASS  [prev] “What is the cost basis of VTI and BND?” → no editable rows, asks
+      {"seen":[],"rows":[],"unclear":"Claude's question names “VTI”, “BND”, and each of those matches more than one account or holding here, and Stratovell can't tell which one Claude means, so nothing is offered to edit here until it's clear."}
+FAIL  [prev] “What is the cost basis of VTI in the Joint Brokerage and BND?” → no editable rows, asks
+      {"seen":["VTI Okafor Joint Brokerage","BND Okafor Joint Brokerage"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Bond Market ETF · Okafor Joint Brokerage · value $60,000.00 Cost basis of Vanguard Total Bond M"],"unclear":""}
+PASS  [after] “What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?” → VTI Okafor Joint Brokerage + BND Okafor Rollover IRA
+      {"seen":["VTI Okafor Joint Brokerage","BND Okafor Rollover IRA"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Bond Market ETF · Okafor Rollover IRA · value $45,000.00 Cost basis of Vanguard Total Bond Mark"],"unclear":""}
+PASS  [after] “What is the cost basis of Apple Inc. in the Rollover IRA?” → no editable rows, asks
+      {"seen":[],"rows":[],"unclear":"Claude's question names “Apple Inc. in the Rollover IRA”, and that investment isn't held in the account named with it, so nothing is offered to edit here until it's clear."}
+PASS  [after] “What is the cost basis of VTI in both accounts?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Stock Market ETF · Okafor Rollover IRA · value $120,000.00 Cost basis of Vanguard Total Stock M"],"unclear":""}
+PASS  [after] “What is the cost basis of VTI in the Joint Brokerage and the Rollover IRA?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA"],"rows":["Vanguard Total Stock Market ETF · Okafor Joint Brokerage · value $567,625.00 Cost basis of Vanguard Total Stoc","Vanguard Total Stock Market ETF · Okafor Rollover IRA · value $120,000.00 Cost basis of Vanguard Total Stock M"],"unclear":""}
+PASS  [after] “What is the cost basis of VTI and BND?” → no editable rows, asks
+      {"seen":[],"rows":[],"unclear":"Claude's question names “VTI”, “BND”, and each of those matches more than one account or holding here, and Stratovell can't tell which one Claude means, so nothing is offered to edit here until it's clear."}
+PASS  [after] “What is the cost basis of VTI in the Joint Brokerage and BND?” → no editable rows, asks
+      {"seen":[],"rows":[],"unclear":"Claude's question names “BND”, and that matches more than one account or holding here, and Stratovell can't tell which one Claude means, so nothing is offered to edit here until it's clear."}
+
+prev: 2 of 6 passed (63e6c4f)
+after: 6 of 6 passed (this branch)

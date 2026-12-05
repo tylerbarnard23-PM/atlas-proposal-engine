@@ -144,7 +144,12 @@ export interface QuestionReference {
 
 /** Every holding or account reference phrase in a question, in the order written. */
 export function questionReferences(text: string): QuestionReference[] {
-  const out: (QuestionReference & { at: number })[] = [];
+  return questionReferenceSpans(text).map(({ at: _at, end: _end, ...r }) => (void _at, void _end, r));
+}
+
+/** The same phrases, with where each is written (from `at` up to `end`), so the words between them can be read. */
+export function questionReferenceSpans(text: string): (QuestionReference & { at: number; end: number })[] {
+  const out: (QuestionReference & { at: number; end: number })[] = [];
   const taken: [number, number][] = [];
   for (const m of text.matchAll(PHRASE)) {
     taken.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
@@ -166,15 +171,15 @@ export function questionReferences(text: string): QuestionReference[] {
       else clear = false;
     }
     if (numbers.length === 0) clear = false;
-    out.push({ written: m[0], family, numbers: [...new Set(numbers)], clear, at: m.index ?? 0 });
+    out.push({ written: m[0], family, numbers: [...new Set(numbers)], clear, at: m.index ?? 0, end: (m.index ?? 0) + m[0].length });
   }
   // Finding 1 on ef52acc: any other numbered reference ("#3", "position 3", "lot 2", "security #4") can't be matched to
   // what was shared, so it is reported as unclear rather than read as a question that names nothing.
   for (const m of text.matchAll(OTHER_NUMBERED)) {
     const at = m.index ?? 0;
     if (taken.some(([a, b]) => at >= a && at < b)) continue;
-    out.push({ written: m[0].trim(), family: "Holding", numbers: [], clear: false, at });
+    out.push({ written: m[0].trim(), family: "Holding", numbers: [], clear: false, at, end: at + m[0].trim().length });
   }
-  return out.sort((a, b) => a.at - b.at).map(({ at: _at, ...r }) => (void _at, r));
+  return out.sort((a, b) => a.at - b.at);
 }
 
