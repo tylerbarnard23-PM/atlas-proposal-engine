@@ -23,6 +23,12 @@
   - **Legacy tax baseline:** a working strategy whose basis has no `tax` needs one re-review (`LEGACY_TAX`) before a new version. Frozen versions still issue and reprint unchanged.
   - **Cost-basis precision:** one rule in `taxFacts.ts` (two decimals, compared in whole cents) for entry, the card and `factsWhenAsked`.
   - Tests: `advisorAnswers.test.ts`, 27.
+- **Round 4 on #126** (re-review of 06b9e91; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7439186254)):
+  - **Compact references:** "Holding#2" resolves by the share index. "position#3" and "Stock#3" are unresolved.
+  - **Names:** a name or ticker that matches more than one holding (unless a named account settles it), or one outside the scope, shows no rows (`UnresolvedReference.reason`).
+  - **One cents value:** `costBasisStatus` returns `costBasisAmount`, and the share carries it. Raw records and frozen versions keep the stored amount.
+  - **Store validation:** `upsertHolding` and `patchHolding` refuse a new or changed non-cent amount and return false.
+  - Evidence: [codex-review-06b9e91-2026-12-05](evidence/codex-review-06b9e91-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 33.
 - **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
 - **Open:** the owner deletes the draft release `video-raw-1` by hand.
 

@@ -23,8 +23,13 @@ export function taxTreatmentStatus(a: Pick<Account, "taxTreatment">): { status: 
   return { status: "recorded", value: t.value, reviewedAt: t.reviewedAt };
 }
 
+/**
+ * A holding's cost basis as every reader sees it (the re-review of 06b9e91): the answer card, the consent preview, what
+ * is shared, Claude's tools and the re-review check all read this one cents value (`costBasisAmount`). The stored record
+ * is never rewritten: an import's raw amount stays as it was read.
+ */
 export function costBasisStatus(h: Pick<Holding, "costBasis" | "costBasisUnknown" | "currency">): { status: FactStatus; amount: number | null; currency: string; recordedAt: string | null } {
-  if (h.costBasis != null && Number.isFinite(h.costBasis)) return { status: "recorded", amount: h.costBasis, currency: h.currency, recordedAt: null };
+  if (h.costBasis != null && Number.isFinite(h.costBasis)) return { status: "recorded", amount: costBasisAmount(h.costBasis), currency: h.currency, recordedAt: null };
   if (h.costBasisUnknown) return { status: "unknown", amount: null, currency: h.currency, recordedAt: h.costBasisUnknown.recordedAt };
   return { status: "not_recorded", amount: null, currency: h.currency, recordedAt: null };
 }
@@ -42,6 +47,11 @@ export function withTaxTreatment(a: Account, value: AccountTaxTreatmentAnswer, a
  */
 export const COST_BASIS_DECIMALS = 2;
 export const costBasisCents = (n: number): number => Math.round(n * 100);
+/** The same value as an amount (100.004 reads 100, 312500.505 reads 312500.51): what is shown, shared and compared. */
+export const costBasisAmount = (n: number): number => {
+  const v = costBasisCents(n) / 100;
+  return Object.is(v, -0) ? 0 : v;
+};
 const inWholeCents = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 * Math.max(1, Math.abs(n));
 
 /** A cost basis the advisor can record: a finite, non-negative amount in whole cents, in the holding's currency. */
@@ -61,6 +71,18 @@ export function withCostBasis(h: Holding, basis: number | "unknown", at: string)
   const { costBasisUnknown: _was, ...rest } = h;
   void _was;
   return { ...rest, costBasis: basis, updatedAt: at };
+}
+
+/**
+ * The same validation for every advisor write to the store (the card, Add holding, a holding's edit, a patch): a cost
+ * basis that is new or changed must be one that can be recorded. One left exactly as it was stored (an import's raw
+ * amount, kept by an unrelated edit or an Undo) passes unchanged; a cleared one is a removal, not an amount.
+ */
+export function costBasisWriteAllowed(before: Pick<Holding, "costBasis"> | undefined, after: Pick<Holding, "costBasis">): boolean {
+  const next = after.costBasis;
+  if (next == null) return true;
+  if (before && Object.is(before.costBasis, next)) return true;
+  return validCostBasis(next);
 }
 
 /** Cash has no cost basis to ask about. */

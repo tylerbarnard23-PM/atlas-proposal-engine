@@ -30,10 +30,11 @@ export const isReferenceLabel = (label: string) => LABEL.test(label);
 // "to", "through", "thru"). Taken whole (an atomic lookahead, so a shorter match is never tried), it is either a clear
 // list, translated entirely, or ambiguous, kept exactly as written and reported. A reference is never part-translated.
 // A number may carry a marker ("#2", "No. 2", "number 2"; finding 1 on ef52acc): "Holding #2" is the label "Holding 2".
+// Written compactly ("Holding#2", "Holdings#1-#4"; the re-review of 06b9e91), a "#" may follow the word directly.
 const MARK = String.raw`(?:#\s*|no\.\s*|number\s+)`;
 const NUMBER = String.raw`${MARK}?\d+(?:[.,]\d+)*%?`;
 const JOIN = String.raw`(?:\s*[,/&+\-–—]\s*|\s*,?\s+(?:and|or|to|through|thru)\s+)`;
-const PHRASE = new RegExp(String.raw`(?<![\w])(holdings?|accounts?)(?=(\s+${NUMBER}(?:${JOIN}${NUMBER})*))\2`, "gi");
+const PHRASE = new RegExp(String.raw`(?<![\w])(holdings?|accounts?)(?=((?:\s+|(?=#))${NUMBER}(?:${JOIN}${NUMBER})*))\2`, "gi");
 // The only clear forms: one label number for the singular word; for the plural word, "N", "N, M", "N and M",
 // "N, M and K" (with or without a serial comma; "or" and "&" as well). Anything else in the phrase is ambiguous.
 const LABEL_NUMBER = `${MARK}?[1-9]\\d*`;
@@ -125,9 +126,10 @@ export function referenceWarning(refs: readonly string[]): { lead: string; detai
 const RANGE = /^([1-9]\d*)\s*(?:[-–—]|\s(?:to|through|thru)\s)\s*([1-9]\d*)$/i;
 const MAX_RANGE = 200;
 
-// Numbered references that aren't share labels: a "#N" on its own, or a position, asset, security, lot or investment by
-// number. Nothing was shared under those numbers, so they can't be resolved.
-const OTHER_NUMBERED = new RegExp(String.raw`(?<![\w#])(?:(?:positions?|assets?|securit(?:y|ies)|lots?|investments?)\s+${MARK}?\d+(?:\s*[-–—]\s*\d+)?|#\s*\d+)`, "gi");
+// Numbered references that aren't share labels: a "#N" on its own or after any word ("#3", "Stock#3"), or a position,
+// asset, security, lot or investment by number, compact or not ("position#3", "lot 2"). Nothing was shared under those
+// numbers, so they can't be resolved.
+const OTHER_NUMBERED = new RegExp(String.raw`(?<![\w#])(?:positions?|assets?|securit(?:y|ies)|lots?|investments?)(?:\s+${MARK}?|\s*#\s*)\d+(?:\s*[-–—]\s*\d+)?|(?<!#)#\s*\d+`, "gi");
 
 /** One reference phrase in a question, as written. */
 export interface QuestionReference {

@@ -5,7 +5,7 @@ import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import * as React from "react";
-import { ACC, CASH, EQUITY, NOW, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
 import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
@@ -687,6 +687,193 @@ describe("Codex's review of 54743d3", () => {
       const src = (await import("node:fs")).readFileSync("src/components/copilot/QuestionAnswers.tsx", "utf8");
       expect(src).toMatch(/parseCostBasisInput\(entry\)/);
       expect(src).not.toMatch(/Number\(text/);
+    });
+  });
+});
+
+// Codex's re-review of 06b9e91: compact references, named holdings that are ambiguous or missing, and one cents value
+// for a cost basis everywhere it is read, with the forms and the store refusing the same writes.
+describe("Codex's re-review of 06b9e91", () => {
+  const four = (m: M) => okafor(m, () => m.useAtlasStore.setState({ holdings: store(m).holdings.slice(0, 4) }));
+  const rowsOf = async (m: M, r: Awaited<ReturnType<typeof returned>>) => (await import("@/copilot/questionFacts")).questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+  const IRA = "acc_okafor_rollover_ira";
+  const IRA_VTI = "h_okafor_ira_vti";
+  const IRA_TDF = "h_okafor_ira_tdf";
+  /** A second fictional account holding VTI again and a fund held nowhere else. */
+  const withIra = (m: M) =>
+    m.useAtlasStore.setState({
+      accounts: [...store(m).accounts, account(IRA, "Okafor Rollover IRA")] as never,
+      holdings: [
+        ...store(m).holdings,
+        holding(IRA_VTI, "Vanguard Total Stock Market ETF", "equity", 120_000, { identifier: { type: "ticker", value: "VTI" } }, IRA),
+        holding(IRA_TDF, "Fictional Target Date 2045 Fund", "equity", 80_000, {}, IRA),
+      ] as never,
+    });
+
+  describe("finding 1: compact references resolve against the original share; anything ambiguous or missing is asked first", () => {
+    it("“Holding#2” is the holding shared as Holding 2, even after the holdings are reordered", async () => {
+      const m = await load();
+      four(m);
+      const s = await share(m);
+      await ask(s.token, "What is the cost basis of Holding#2?");
+      m.useAtlasStore.setState({ holdings: [...store(m).holdings].reverse() });
+      let r = await returned(m, s);
+      expect(r.allocation.question!.about).toMatchObject({ accountIds: [], holdingIds: [NVDA] });
+      expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+      expect(r.allocation.question!.text).toBe("What is the cost basis of NVIDIA Corporation?");
+      const rows = await rowsOf(m, r);
+      expect([rows.named, rows.holdings.map((h) => h.id)]).toEqual([true, [NVDA]]);
+      // Shared again in today's (reversed) order, "Holding#2 and Holding#4" are that share's 2 and 4, whatever comes next.
+      const s2 = await share(m);
+      await ask(s2.token, "What is the cost basis of Holding#2 and Holding#4?");
+      m.useAtlasStore.setState({ holdings: [...store(m).holdings].reverse() });
+      r = await returned(m, s2);
+      expect(r.allocation.question!.about).toMatchObject({ holdingIds: [MSFT, AAPL] });
+      expect(r.allocation.question!.text).toBe("What is the cost basis of Microsoft Corporation and Apple Inc.?");
+    });
+
+    it("“Holding#2 and Holding#9”, “position#3” and “Stock#3” show no editable rows until clarified", async () => {
+      const m = await load();
+      four(m);
+      const { clarification } = await import("@/copilot/questionFacts");
+      for (const [text, unresolved, says] of [
+        ["What is the cost basis of Holding#2 and Holding#9?", [{ written: "Holding#9", missing: ["Holding 9"] }], "Holding 9 wasn't in what you shared"],
+        ["What is the cost basis of position#3?", [{ written: "position#3", missing: [] }], "can't tell exactly"],
+        ["What is the cost basis of Stock#3?", [{ written: "#3", missing: [] }], "can't tell exactly"],
+      ] as const) {
+        const s = await share(m);
+        await ask(s.token, text);
+        const r = await returned(m, s);
+        expect(r.allocation.question!.about!.unresolved, text).toEqual(unresolved);
+        const rows = await rowsOf(m, r);
+        expect([rows.accounts.length, rows.holdings.length], text).toEqual([0, 0]);
+        expect(clarification(rows.unresolved), text).toContain(says);
+      }
+    });
+
+    it("a named holding that matches more than one, or one outside the proposal's scope, is asked about before any row is shown", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { clarification, questionRows } = await import("@/copilot/questionFacts");
+      const page = { accountIds: [], holdingIds: [] };
+      const both = [OKAFOR_ACC, IRA];
+      // "VTI" is held in both accounts: ambiguous, so nothing to edit, and the card says why.
+      let rows = questionRows("What is the cost basis of VTI?", page, store(m), both);
+      expect([rows.holdings, rows.unresolved]).toEqual([[], [{ written: "VTI", missing: [], reason: "ambiguous" }]]);
+      expect(clarification(rows.unresolved)).toBe("Claude's question names “VTI”, and that matches more than one account or holding here, and Stratovell can't tell which one Claude means, so nothing is offered to edit here until it's clear.");
+      rows = questionRows("What is the cost basis of Vanguard Total Stock Market ETF and Apple Inc.?", page, store(m), both);
+      expect([rows.holdings.length, rows.unresolved]).toEqual([0, [{ written: "Vanguard Total Stock Market ETF", missing: [], reason: "ambiguous" }]]);
+      // Naming the account settles it.
+      rows = questionRows("What is the cost basis of VTI in the Okafor Rollover IRA?", page, store(m), both);
+      expect([rows.unresolved, rows.holdings.map((h) => h.id)]).toEqual([[], [IRA_VTI]]);
+      // A holding outside the proposal's scope is reported, not skipped (it used to fall back to every holding in scope).
+      rows = questionRows("What is the cost basis of the Fictional Target Date 2045 Fund?", page, store(m), [OKAFOR_ACC]);
+      expect([rows.holdings, rows.unresolved]).toEqual([[], [{ written: "Fictional Target Date 2045 Fund", missing: [], reason: "out_of_scope" }]]);
+      expect(clarification(rows.unresolved)).toContain("that isn't in this proposal's scope");
+      // A unique name resolves as before; a question naming nothing still shows everything in scope.
+      expect(questionRows("What is the cost basis of Apple Inc.?", page, store(m), both).holdings.map((h) => h.id)).toEqual([AAPL]);
+      rows = questionRows("What are the unrealized gains across the portfolio?", page, store(m), [OKAFOR_ACC]);
+      expect([rows.named, rows.unresolved, rows.holdings.length]).toEqual([false, [], 7]);
+    });
+  });
+
+  describe("finding 2: one cents value for a cost basis everywhere it is read; the raw record and historical PDFs are kept", () => {
+    it("an imported 100.004 is USD 100.00 on the card, the consent preview, Claude's tool and the share's index; the stored record keeps 100.004", async () => {
+      const m = await load();
+      four(m);
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: 100.004 } : h)) });
+      const { costBasisStatus } = await import("@/engines/taxFacts");
+      const { holdingFact } = await import("@/copilot/questionFacts");
+      const aapl = () => store(m).holdings.find((h) => h.id === AAPL)!;
+      // The answer card reads costBasisStatus (shown) and holdingFact (compared).
+      expect(costBasisStatus(aapl()).amount).toBe(100);
+      expect(holdingFact(aapl())).toBe("USD 100.00");
+      const s = await share(m);
+      // What is shared and what the consent page summarises.
+      expect(s.shared.inputs.holdings[0].costBasis).toBe(100);
+      expect(s.shared.preview.taxFacts).toContainEqual({ label: "Holding 1", fact: "Cost basis", value: "USD 100" });
+      // Claude's tools read the same value.
+      expect(await json(s.token, "get_holding", { holding_id: s.shared.inputs.holdings[0].id })).toMatchObject({ cost_basis: 100, cost_basis_currency: "USD", cost_basis_status: "recorded" });
+      const scope = await json(s.token, "get_scope_overview");
+      expect((scope.positions as { holding_id: string; cost_basis: number | null }[]).find((p) => p.holding_id === s.shared.inputs.holdings[0].id)!.cost_basis).toBe(100);
+      // The share's index (what Claude had when it asked).
+      const o = await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId });
+      expect(o.body.index!.holdings[0].fact).toBe("USD 100.00");
+      // The raw import is unchanged in the store.
+      expect(aapl().costBasis).toBe(100.004);
+      // A value already in cents is shared unchanged, and sharing twice (as the server applies it) changes nothing.
+      const { connectorInputs } = await import("@/copilot/connectorInputs");
+      const again = connectorInputs(s.shared.inputs as never);
+      expect(again.holdings[0].costBasis).toBe(100);
+    });
+
+    it("the re-review check compares the same cents: re-recording 100 is no change, 100.01 is; the approved version keeps the raw record and reprints byte for byte", async () => {
+      const m = await load();
+      portfolio(m, "growth", (s) => s.recordAccountTaxTreatment(ACC, "taxable"));
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === EQUITY ? { ...h, costBasis: 280_000.004 } : h)) });
+      const r = await prepare(m);
+      store(m).acceptAgentDrafts(r.drafts, r.context);
+      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      const made = store(m).approveVersion("Fictional version from an imported cost basis.");
+      if (!made.ok) throw new Error(made.failing.join("; "));
+      const v1 = made.snapshot;
+      expect(v1.inputs.holdings.find((h) => h.id === EQUITY)!.costBasis).toBe(280_000.004);
+      const html = () => m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(store(m).snapshots.find((x) => x.id === v1.id)!, { variant: "final", presentation: "issued", issuedAt: NOW.toISOString(), timeZone: "UTC" }) as never));
+      const printed = html();
+      const frozen = JSON.stringify(v1);
+      const { strategiesNeedingReview } = await import("@/engines/allocationBasis");
+      const needing = () => {
+        const s = store(m);
+        return strategiesNeedingReview({ ...s, reportingCurrency: "USD", drafts: [s.workingDraft, ...s.alternatives] } as never);
+      };
+      expect(needing()).toEqual([]);
+      // The advisor confirms the amount at its cents value: the same fact, no re-review.
+      expect(store(m).recordHoldingCostBasis(EQUITY, 280_000)).toBe(true);
+      expect(needing()).toEqual([]);
+      expect(store(m).approveVersion("Same cents.").ok).toBe(true);
+      // One cent more is a change that needs a re-review.
+      expect(store(m).recordHoldingCostBasis(EQUITY, 280_000.01)).toBe(true);
+      expect(needing()).toHaveLength(1);
+      // Version 1 is untouched: its frozen record keeps the raw import and reprints byte for byte, and the route accepts it.
+      expect(JSON.stringify(store(m).snapshots.find((x) => x.id === v1.id))).toBe(frozen);
+      expect(html()).toBe(printed);
+      expect(m.snapshotReadiness(v1, NOW).filter((c) => !c.passed).map((c) => c.label)).toEqual([]);
+      const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+      const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ snapshot: v1, timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
+      expect(res.status).toBe(200);
+    });
+
+    it("the forms and the store refuse the same writes; an import's raw amount, left unchanged, is kept", async () => {
+      const m = await load();
+      four(m);
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: 100.004 } : h)) });
+      const aapl = () => store(m).holdings.find((h) => h.id === AAPL)!;
+      const fresh = (id: string, costBasis: number) => ({ ...aapl(), id, costBasis });
+      // A new holding: the same rule as Add holding.
+      expect(store(m).upsertHolding(fresh("h_new_bad", 10.005))).toBe(false);
+      expect(store(m).holdings.some((h) => h.id === "h_new_bad")).toBe(false);
+      expect(store(m).upsertHolding(fresh("h_new_neg", -5))).toBe(false);
+      expect(store(m).upsertHolding(fresh("h_new_ok", 10.05))).toBe(true);
+      // A changed amount on an existing holding, through either write.
+      expect(store(m).upsertHolding({ ...aapl(), costBasis: 50.555 })).toBe(false);
+      expect(store(m).patchHolding(AAPL, { costBasis: 0.001 })).toBe(false);
+      expect(store(m).patchHolding(AAPL, { costBasis: Number.NaN })).toBe(false);
+      expect(aapl().costBasis).toBe(100.004);
+      // An unrelated edit, or an Undo that writes the record back, keeps the raw import.
+      expect(store(m).patchHolding(AAPL, { advisorVerification: "advisor_reviewed" })).toBe(true);
+      expect(store(m).upsertHolding({ ...aapl(), assetName: "Apple Inc." })).toBe(true);
+      expect(aapl().costBasis).toBe(100.004);
+      // A valid amount, or clearing it, is written.
+      expect(store(m).patchHolding(AAPL, { costBasis: 100.01 })).toBe(true);
+      expect(aapl().costBasis).toBe(100.01);
+      expect(store(m).patchHolding(AAPL, { costBasis: undefined })).toBe(true);
+      // The forms read entry with the same rule and refuse an invalid amount before it reaches the store.
+      const { parseCostBasisInput, validCostBasis } = await import("@/engines/taxFacts");
+      for (const typed of ["10.005", "50.555", "-5", "0.001"]) expect(parseCostBasisInput(typed), typed).toBeNull();
+      for (const n of [10.005, 50.555, -5, 0.001]) expect(validCostBasis(n), String(n)).toBe(false);
+      const fs = await import("node:fs");
+      for (const f of ["src/app/accounts-assets/page.tsx", "src/app/import-center/page.tsx"]) expect(fs.readFileSync(f, "utf8"), f).toMatch(/basis === null/);
     });
   });
 });

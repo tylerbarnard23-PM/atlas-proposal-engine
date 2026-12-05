@@ -1,5 +1,5 @@
 import type { Account, Holding } from "@/domain/types";
-import { COST_BASIS_DECIMALS, costBasisCents, costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
+import { COST_BASIS_DECIMALS, costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
 import { questionReferences } from "./shareReferences";
 
 // Advisor UX phase 1 (finding 1 of the 4 December 2026 review): Claude's clarifying question, answered where it is
@@ -41,6 +41,11 @@ export interface UnresolvedReference {
   written: string;
   /** The labels it names that weren't in what was shared ("Holding 99"); empty when the phrase can't be read whole. */
   missing: string[];
+  /**
+   * Why a name (a run on this page) can't be resolved: it matches more than one account or holding, or one outside
+   * this proposal's scope. Absent for a share label.
+   */
+  reason?: "ambiguous" | "out_of_scope";
 }
 
 /** The accounts and holdings a question names, as this workspace's IDs. */
@@ -63,8 +68,8 @@ export function accountFact(a: Pick<Account, "taxTreatment">): string | null {
 }
 export function holdingFact(h: Pick<Holding, "costBasis" | "costBasisUnknown" | "currency">): string | null {
   const c = costBasisStatus(h);
-  // The one precision rule: compared in whole cents, as entered and as fingerprinted.
-  return c.status === "recorded" ? `${c.currency} ${(costBasisCents(c.amount!) / 100).toFixed(COST_BASIS_DECIMALS)}` : c.status === "unknown" ? "unknown" : null;
+  // The one precision rule: costBasisStatus reads the cents value, as entered, shared and fingerprinted.
+  return c.status === "recorded" ? `${c.currency} ${c.amount!.toFixed(COST_BASIS_DECIMALS)}` : c.status === "unknown" ? "unknown" : null;
 }
 
 /** Every in-scope fact a question could ask about, keyed by ID: the baseline an answer is measured against. */
@@ -80,14 +85,47 @@ const words = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
 /**
  * The accounts and holdings a question names by their own names (a run in this workspace, where the tools gave real
  * names). Short names (under four characters) aren't matched, so "IRA" in prose never picks an account named "IRA".
+ * The re-review of 06b9e91: a name or ticker that matches more than one account or holding is ambiguous, unless exactly
+ * one of them is in an account the question also names ("VTI in the Joint Brokerage"). It is reported, never guessed,
+ * and the card asks before offering anything to edit. A longer name that contains a shorter one counts once.
  */
-export function aboutByName(text: string, accounts: Pick<Account, "id" | "name">[], holdings: Pick<Holding, "id" | "assetName" | "identifier">[]): QuestionAbout {
-  const t = ` ${words(text)} `;
-  const has = (name: string | undefined) => !!name && words(name).length >= 4 && t.includes(words(name));
-  return {
-    accountIds: accounts.filter((a) => has(a.name)).map((a) => a.id),
-    holdingIds: holdings.filter((h) => has(h.assetName) || symbolIn(text, h.identifier?.type === "ticker" ? h.identifier.value : undefined)).map((h) => h.id),
+export function aboutByName(text: string, accounts: Pick<Account, "id" | "name">[], holdings: Pick<Holding, "id" | "accountId" | "assetName" | "identifier">[]): QuestionAbout {
+  let rest = ` ${words(text)} `;
+  // Each name written, longest first, so "Vanguard Total Stock Market ETF" isn't also read as "Vanguard Total Stock".
+  const names = [...new Set([...accounts.map((a) => a.name), ...holdings.map((h) => h.assetName)].filter((n): n is string => !!n && words(n).length >= 4).map(words))].sort((a, b) => b.length - a.length);
+  const written = new Set<string>();
+  for (const n of names) {
+    if (!rest.includes(n)) continue;
+    written.add(n);
+    rest = rest.split(n).join(" \u0000 ");
+  }
+  const unresolved: UnresolvedReference[] = [];
+  const pickOne = <T extends { id: string }>(shown: string, matches: T[], within?: (m: T) => boolean): string[] => {
+    if (matches.length <= 1) return matches.map((m) => m.id);
+    const narrowed = within ? matches.filter(within) : [];
+    if (narrowed.length === 1) return [narrowed[0].id];
+    unresolved.push({ written: shown, missing: [], reason: "ambiguous" });
+    return [];
   };
+  const accountIds: string[] = [];
+  for (const n of written) {
+    const matches = accounts.filter((a) => a.name && words(a.name) === n);
+    if (matches.length) accountIds.push(...pickOne(matches[0].name!, matches));
+  }
+  const inNamedAccount = (h: Pick<Holding, "accountId">) => accountIds.includes(h.accountId);
+  const holdingIds: string[] = [];
+  const add = (ids: string[]) => ids.forEach((id) => !holdingIds.includes(id) && holdingIds.push(id));
+  for (const n of written) {
+    const matches = holdings.filter((h) => h.assetName && words(h.assetName) === n);
+    if (matches.length) add(pickOne(matches[0].assetName, matches, inNamedAccount));
+  }
+  const tickers = [...new Set(holdings.map((h) => (h.identifier?.type === "ticker" ? h.identifier.value : undefined)).filter((t): t is string => symbolIn(text, t)))];
+  for (const t of tickers) {
+    const matches = holdings.filter((h) => h.identifier?.type === "ticker" && h.identifier.value === t && !holdingIds.includes(h.id));
+    // A holding already named by its name isn't named again by its ticker.
+    if (matches.length) add(pickOne(t, matches, inNamedAccount));
+  }
+  return { accountIds, holdingIds, ...(unresolved.length ? { unresolved } : {}) };
 }
 
 export interface QuestionRows {
@@ -127,12 +165,18 @@ export function questionRows(
   const labelled = questionReferences(text);
   const resolvedByShare = !!about && (about.accountIds.length > 0 || about.holdingIds.length > 0);
   if (labelled.length > 0 && !resolvedByShare) return none(labelled.map((r) => ({ written: r.written, missing: [] })));
-  const named = resolvedByShare ? about! : aboutByName(text, scopeAccounts, scopeHoldings);
+  // Names are read against the whole workspace, so one outside this proposal's scope is reported, not skipped.
+  const named = resolvedByShare ? about! : aboutByName(text, ws.accounts, ws.holdings);
+  if (named.unresolved?.length) return none(named.unresolved);
   const namedAccounts = scopeAccounts.filter((a) => named.accountIds.includes(a.id));
   const namedHoldings = named.holdingIds.map((id) => scopeHoldings.find((h) => h.id === id)).filter((h): h is Holding => !!h);
   // A named account or holding that is no longer in this proposal's scope is a reference that can't be resolved.
   const gone = [...named.accountIds.filter((id) => !namedAccounts.some((a) => a.id === id)), ...named.holdingIds.filter((id) => !namedHoldings.some((h) => h.id === id))];
-  if (gone.length > 0) return none([{ written: "", missing: [] }]);
+  if (gone.length > 0) {
+    if (resolvedByShare) return none([{ written: "", missing: [] }]);
+    const nameOf = (id: string) => ws.accounts.find((a) => a.id === id)?.name ?? ws.holdings.find((h) => h.id === id)?.assetName ?? "";
+    return none(gone.map((id) => ({ written: nameOf(id), missing: [], reason: "out_of_scope" as const })));
+  }
   const anyNamed = namedAccounts.length > 0 || namedHoldings.length > 0;
 
   let accounts: Account[] = [];
@@ -173,7 +217,14 @@ export function clarification(unresolved: UnresolvedReference[]): string {
   if (written.length === 0) return "An account or holding Claude's question names is no longer in this proposal's scope, so nothing is offered to edit here until it's clear.";
   const quoted = [...new Set(written.map((u) => `\u201c${u.written}\u201d`))].join(", ");
   const missing = [...new Set(written.flatMap((u) => u.missing))];
-  const why = missing.length ? `${missing.join(", ")} ${missing.length === 1 ? "wasn't" : "weren't"} in what you shared` : "Stratovell can't tell exactly which account or holding that means";
+  const reasons = new Set(written.map((u) => u.reason));
+  const why = missing.length
+    ? `${missing.join(", ")} ${missing.length === 1 ? "wasn't" : "weren't"} in what you shared`
+    : reasons.size === 1 && reasons.has("ambiguous")
+      ? `${written.length === 1 ? "that matches" : "each of those matches"} more than one account or holding here, and Stratovell can't tell which one Claude means`
+      : reasons.size === 1 && reasons.has("out_of_scope")
+        ? `${written.length === 1 ? "that isn't" : "those aren't"} in this proposal's scope`
+        : "Stratovell can't tell exactly which account or holding that means";
   return `Claude's question names ${quoted}, and ${why}, so nothing is offered to edit here until it's clear.`;
 }
 

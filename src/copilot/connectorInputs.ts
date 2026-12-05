@@ -2,7 +2,7 @@ import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Reco
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
 import { contentHash } from "@/engines/snapshotRecord";
-import { TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
+import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot } from "./snapshot";
 import { accountFact, holdingFact } from "./questionFacts";
 
@@ -218,6 +218,9 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
         valuationSource: valuationSource(h.valuationSource),
         ...(approved ? { proposalApprovedValue: { ...pick(approved, ["amount", "currency", "lockedAt"]), source: valuationSource(approved.source) } } : {}),
         ...(doc ? { sourceTrace: { sourceDocumentId: doc, sourceType: h.sourceTrace!.sourceType } } : {}),
+        // The one cents value (the re-review of 06b9e91): Claude's tools, the consent preview and the share's index read
+        // what is shared, so it is the value the answer card shows and the re-review check compares, never more decimals.
+        ...(h.costBasis != null && Number.isFinite(h.costBasis) ? { costBasis: costBasisAmount(h.costBasis) } : {}),
         ...(h.costBasisUnknown && h.costBasis == null ? { costBasisUnknown: pick(h.costBasisUnknown, ["recordedAt"]) } : {}),
         dataQuality: [],
       } as unknown as Holding;
