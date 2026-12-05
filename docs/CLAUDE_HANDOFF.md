@@ -29,6 +29,11 @@
   - **One cents value:** `costBasisStatus` returns `costBasisAmount`, and the share carries it. Raw records and frozen versions keep the stored amount.
   - **Store validation:** `upsertHolding` and `patchHolding` refuse a new or changed non-cent amount and return false.
   - Evidence: [codex-review-06b9e91-2026-12-05](evidence/codex-review-06b9e91-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 33.
+- **Round 5 on #126** (re-review of ae608a8; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7441131660)):
+  - **Undo:** value review restores only the fields its action changed (`src/engines/valueReview.ts`). A later cost-basis answer survives, and a failed restore keeps Undo.
+  - **Names:** name, ticker and account are read together. "the Joint Brokerage" names that account when it alone has those words.
+  - **Cents:** `validCostBasis` tolerates floating-point error only. `setHoldings` follows the write rule too.
+  - Evidence: [codex-review-ae608a8-2026-12-05](evidence/codex-review-ae608a8-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 40.
 - **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Then video 2 resumes (task paused until this ships). Navigation, client list and risk questionnaire are their own PRs.
 - **Open:** the owner deletes the draft release `video-raw-1` by hand.
 

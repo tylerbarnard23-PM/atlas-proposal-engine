@@ -877,3 +877,164 @@ describe("Codex's re-review of 06b9e91", () => {
     });
   });
 });
+
+// Codex's re-review of ae608a8: value-review Undo restores only what its action changed, an investment's name, ticker
+// and named account are read together, and the cents rule refuses a sub-cent amount at any size, on every store write.
+describe("Codex's re-review of ae608a8", () => {
+  const four = (m: M) => okafor(m, () => m.useAtlasStore.setState({ holdings: store(m).holdings.slice(0, 4) }));
+  describe("finding 1: value-review Undo restores only the fields its action changed", () => {
+    // The component's own steps (ValueReviewTable): remember the fields, correct the value, and Undo, through the store.
+    async function correctThenAnswerThenUndo(original: number) {
+      const m = await load();
+      okafor(m, () => m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: original } : h)) }));
+      const { rememberBefore, valueCorrection, undoReview, CORRECTION_FIELDS } = await import("@/engines/valueReview");
+      const aapl = () => store(m).holdings.find((h) => h.id === AAPL)!;
+      const before = aapl();
+      let remembered = new Map<string, ReturnType<typeof rememberBefore>>([[AAPL, rememberBefore(undefined, before, CORRECTION_FIELDS)]]);
+      expect(store(m).patchHolding(AAPL, valueCorrection(900_000, "Corrected by advisor from $879,320.00", "2026-12-05"))).toBe(true);
+      expect(aapl()).toMatchObject({ nativeMarketValue: 900_000, quoteType: "advisor_entered", costBasis: original });
+      // Later, on Stratovell AI, the advisor answers Claude's question with a new basis.
+      expect(store(m).recordHoldingCostBasis(AAPL, parseFloat("150.00"))).toBe(true);
+      const undone = undoReview(remembered, [AAPL], store(m).patchHolding);
+      remembered = undone.remaining;
+      expect(undone.restored).toEqual([AAPL]);
+      expect(remembered.has(AAPL)).toBe(false);
+      return { before, after: aapl() };
+    }
+
+    for (const original of [100.0, 100.004]) {
+      it(`original basis ${original.toFixed(original === 100 ? 2 : 3)}: correct the value, record 150.00, Undo; the original valuation and the 150.00 basis both survive`, async () => {
+        const { before, after } = await correctThenAnswerThenUndo(original);
+        for (const f of ["nativeMarketValue", "valuationSource", "quoteType", "priceFreshness", "advisorVerification", "proposalApprovedValue"] as const) expect(after[f], f).toEqual(before[f]);
+        expect(after.costBasis).toBe(150);
+        expect(after.costBasisUnknown).toBeUndefined();
+      });
+    }
+
+    it("an Undo whose restore fails stays available; Confirm then Correct is undone in full", async () => {
+      const m = await load();
+      okafor(m);
+      const { rememberBefore, valueCorrection, undoReview, CONFIRM_FIELDS, CORRECTION_FIELDS } = await import("@/engines/valueReview");
+      const nvda = () => store(m).holdings.find((h) => h.id === NVDA)!;
+      const before = nvda();
+      // Confirm first, then correct: the earliest value of each field is what Undo puts back.
+      let rec = rememberBefore(undefined, nvda(), CONFIRM_FIELDS);
+      store(m).setHoldingsVerification([NVDA], "advisor_approved");
+      rec = rememberBefore(rec, nvda(), CORRECTION_FIELDS);
+      store(m).patchHolding(NVDA, valueCorrection(700_000, "Corrected", "2026-12-05"));
+      expect(rec.advisorVerification).toBe(before.advisorVerification);
+      // A restore that fails (here, refused) keeps the record; trying again succeeds.
+      const remembered = new Map<string, typeof rec>([[NVDA, rec]]);
+      const failed = undoReview(remembered, [NVDA], () => false);
+      expect([failed.restored, failed.remaining.has(NVDA)]).toEqual([[], true]);
+      const done = undoReview(failed.remaining, [NVDA], store(m).patchHolding);
+      expect([done.restored, done.remaining.has(NVDA)]).toEqual([[NVDA], false]);
+      expect(nvda()).toMatchObject({ nativeMarketValue: before.nativeMarketValue, advisorVerification: before.advisorVerification, quoteType: before.quoteType, valuationSource: before.valuationSource });
+      // The component uses exactly these steps: field-scoped patches, never a whole-record write.
+      const src = (await import("node:fs")).readFileSync("src/components/review/ValueReviewTable.tsx", "utf8");
+      expect(src).toMatch(/remember\(\[h\.id\], CORRECTION_FIELDS\)/);
+      expect(src).toMatch(/remember\(ids, CONFIRM_FIELDS\)/);
+      expect(src).toMatch(/patchHolding\(h\.id, valueCorrection\(/);
+      expect(src).toMatch(/undoReview\(snapshots, ids, patchHolding\)/);
+      expect(src).not.toMatch(/upsertHolding/);
+    });
+  });
+
+  describe("finding 2: the investment's name, ticker and named account are read together", () => {
+    const IRA = "acc_okafor_rollover_ira";
+    const IRA_VTI = "h_okafor_ira_vti";
+    const withIra = (m: M) =>
+      m.useAtlasStore.setState({
+        accounts: [...store(m).accounts, account(IRA, "Okafor Rollover IRA")] as never,
+        holdings: [...store(m).holdings, holding(IRA_VTI, "Vanguard Total Stock Market ETF", "equity", 120_000, { identifier: { type: "ticker", value: "VTI" } }, IRA)] as never,
+      });
+
+    it("“Vanguard Total Stock Market ETF (VTI) in the Joint Brokerage” offers only the joint account's VTI", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { aboutByName, questionRows } = await import("@/copilot/questionFacts");
+      const both = [OKAFOR_ACC, IRA];
+      const page = { accountIds: [], holdingIds: [] };
+      for (const q of [
+        "What is the cost basis of Vanguard Total Stock Market ETF (VTI) in the Joint Brokerage?",
+        "What is the cost basis of Vanguard Total Stock Market ETF (VTI) in the Okafor Joint Brokerage?",
+        "What is the cost basis of VTI in the Joint Brokerage?",
+      ]) {
+        const rows = questionRows(q, page, store(m), both);
+        expect([rows.unresolved, rows.holdings.map((h) => h.id)], q).toEqual([[], [VTI]]);
+      }
+      expect(aboutByName("What is the cost basis of Vanguard Total Stock Market ETF (VTI) in the Joint Brokerage?", store(m).accounts, store(m).holdings)).toEqual({ accountIds: [OKAFOR_ACC], holdingIds: [VTI] });
+      // Both accounts named: both holdings, one per account.
+      expect(questionRows("What is the cost basis of VTI in the Joint Brokerage and the Rollover IRA?", page, store(m), both).holdings.map((h) => h.id)).toEqual([VTI, IRA_VTI]);
+    });
+
+    it("a genuinely ambiguous question asks for clarification", async () => {
+      const m = await load();
+      okafor(m);
+      withIra(m);
+      const { clarification, questionRows } = await import("@/copilot/questionFacts");
+      const both = [OKAFOR_ACC, IRA];
+      const page = { accountIds: [], holdingIds: [] };
+      for (const q of [
+        "What is the cost basis of Vanguard Total Stock Market ETF (VTI)?",
+        "What is the cost basis of VTI?",
+        "What is the cost basis of VTI in the Okafor accounts?",
+      ]) {
+        const rows = questionRows(q, page, store(m), both);
+        expect([rows.holdings.length, rows.accounts.length], q).toEqual([0, 0]);
+        expect(rows.unresolved.map((u) => u.reason), q).toEqual(["ambiguous"]);
+        expect(clarification(rows.unresolved), q).toContain("matches more than one account or holding");
+      }
+      // Two accounts with the same words: "the Joint Brokerage" no longer names one, so VTI stays ambiguous.
+      m.useAtlasStore.setState({ accounts: store(m).accounts.map((a) => (a.id === IRA ? { ...a, name: "Adeyemi Joint Brokerage" } : a)) });
+      expect(questionRows("What is the cost basis of VTI in the Joint Brokerage?", page, store(m), both).unresolved.map((u) => u.reason)).toEqual(["ambiguous"]);
+    });
+  });
+
+  describe("finding 3: 500000.004 is refused on every advisor store write; 500000.00 and 500000.01 are accepted", () => {
+    it("the rule itself, and the entry forms", async () => {
+      const { validCostBasis, parseCostBasisInput } = await import("@/engines/taxFacts");
+      for (const bad of [500_000.004, 500_000.005, 100.004, 1_000_000_000.004, 0.004]) expect(validCostBasis(bad), String(bad)).toBe(false);
+      for (const ok of [500_000, 500_000.0, 500_000.01, 0.1 + 0.2, 1_234_567.89, 99_999_999.99, 123_456_789_012.34]) expect(validCostBasis(ok), String(ok)).toBe(true);
+      expect(parseCostBasisInput("500000.004")).toBeNull();
+      expect(parseCostBasisInput("500,000.00")).toBe(500_000);
+      expect(parseCostBasisInput("500000.01")).toBe(500_000.01);
+    });
+
+    it("recordHoldingCostBasis, upsertHolding, patchHolding and setHoldings refuse a new or changed 500000.004, accept 500000.00 and 500000.01, and keep an unchanged raw import", async () => {
+      const m = await load();
+      four(m);
+      const aapl = () => store(m).holdings.find((h) => h.id === AAPL)!;
+      const nvda = () => store(m).holdings.find((h) => h.id === NVDA)!;
+      const BAD = 500_000.004;
+      // A new amount, through each write.
+      expect(store(m).recordHoldingCostBasis(AAPL, BAD)).toBe(false);
+      expect(store(m).upsertHolding({ ...aapl(), costBasis: BAD })).toBe(false);
+      expect(store(m).upsertHolding({ ...aapl(), id: "h_new", costBasis: BAD })).toBe(false);
+      expect(store(m).patchHolding(AAPL, { costBasis: BAD })).toBe(false);
+      expect(store(m).setHoldings(store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: BAD } : h)))).toBe(false);
+      expect([aapl().costBasis, store(m).holdings.some((h) => h.id === "h_new")]).toEqual([undefined, false]);
+      // Valid amounts, through each write.
+      expect(store(m).recordHoldingCostBasis(AAPL, 500_000.0)).toBe(true);
+      expect(store(m).patchHolding(AAPL, { costBasis: 500_000.01 })).toBe(true);
+      expect(store(m).upsertHolding({ ...aapl(), costBasis: 500_000 })).toBe(true);
+      expect(store(m).setHoldings(store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: 500_000.01 } : h)))).toBe(true);
+      expect(aapl().costBasis).toBe(500_000.01);
+      // A changed amount, from a valid one to 500000.004, through each write.
+      expect(store(m).recordHoldingCostBasis(AAPL, BAD)).toBe(false);
+      expect(store(m).upsertHolding({ ...aapl(), costBasis: BAD })).toBe(false);
+      expect(store(m).patchHolding(AAPL, { costBasis: BAD })).toBe(false);
+      expect(store(m).setHoldings(store(m).holdings.map((h) => (h.id === AAPL ? { ...h, costBasis: BAD } : h)))).toBe(false);
+      expect(aapl().costBasis).toBe(500_000.01);
+      // An import stored 500000.004 (raw): unrelated edits, through each write, keep it unchanged.
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === NVDA ? { ...h, costBasis: BAD } : h)) });
+      expect(store(m).patchHolding(NVDA, { advisorVerification: "advisor_reviewed" })).toBe(true);
+      expect(store(m).upsertHolding({ ...nvda(), assetName: "NVIDIA Corporation" })).toBe(true);
+      expect(store(m).setHoldings(store(m).holdings.map((h) => (h.id === NVDA ? { ...h, quoteType: "advisor_entered" } : h)))).toBe(true);
+      store(m).setHoldingsVerification([NVDA], "advisor_approved");
+      expect(nvda().costBasis).toBe(BAD);
+    });
+  });
+
+});

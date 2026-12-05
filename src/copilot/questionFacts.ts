@@ -80,50 +80,113 @@ export function factsOf(ws: { accounts: Pick<Account, "id" | "taxTreatment">[]; 
 /** A ticker written as a whole word, in capitals as tickers are ("VTI", not "vti" in prose). */
 const symbolIn = (text: string, symbol: string | undefined) =>
   !!symbol && symbol.length >= 2 && new RegExp(`(?<![\\w])${symbol.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`).test(text);
-const words = (s: string) => s.toLowerCase().replace(/\s+/g, " ").trim();
+// Words as written, lowercased, without the punctuation around them ("(VTI)", "Brokerage?", "Inc." → "vti",
+// "brokerage", "inc"), so a name is matched as a run of whole words.
+const tokens = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, ""))
+    .filter(Boolean);
+const startsOf = (hay: string[], run: string[]) => {
+  const out: number[] = [];
+  for (let i = 0; i + run.length <= hay.length; i++) if (run.every((w, j) => hay[i + j] === w)) out.push(i);
+  return out;
+};
+/** Long enough to be a name rather than a word in prose (four characters or more). */
+const nameLike = (run: string[]) => run.join(" ").length >= 4;
 
 /**
  * The accounts and holdings a question names by their own names (a run in this workspace, where the tools gave real
  * names). Short names (under four characters) aren't matched, so "IRA" in prose never picks an account named "IRA".
- * The re-review of 06b9e91: a name or ticker that matches more than one account or holding is ambiguous, unless exactly
- * one of them is in an account the question also names ("VTI in the Joint Brokerage"). It is reported, never guessed,
- * and the card asks before offering anything to edit. A longer name that contains a shorter one counts once.
+ *
+ * The re-review of ae608a8: the investment's name, its ticker and the account named with it are read together.
+ *   - Accounts: the full name, or two or more of its words in a row that name that account alone ("the Joint
+ *     Brokerage" for "Okafor Joint Brokerage"). A full name shared by two accounts is ambiguous.
+ *   - Investments: each name or ticker written is a mention. Mentions that can mean the same holdings (the name and
+ *     its ticker, "Vanguard Total Stock Market ETF (VTI)") are one reference, matching what they all match.
+ *   - A reference matching one holding names it. Matching several, it names the ones in the named accounts, one per
+ *     account ("VTI in the Joint Brokerage" is the joint account's VTI). Otherwise it is ambiguous: reported, never
+ *     guessed, and the card asks before offering anything to edit.
+ *   - A longer name that contains a shorter one counts once.
  */
 export function aboutByName(text: string, accounts: Pick<Account, "id" | "name">[], holdings: Pick<Holding, "id" | "accountId" | "assetName" | "identifier">[]): QuestionAbout {
-  let rest = ` ${words(text)} `;
-  // Each name written, longest first, so "Vanguard Total Stock Market ETF" isn't also read as "Vanguard Total Stock".
-  const names = [...new Set([...accounts.map((a) => a.name), ...holdings.map((h) => h.assetName)].filter((n): n is string => !!n && words(n).length >= 4).map(words))].sort((a, b) => b.length - a.length);
-  const written = new Set<string>();
-  for (const n of names) {
-    if (!rest.includes(n)) continue;
-    written.add(n);
-    rest = rest.split(n).join(" \u0000 ");
+  const T = tokens(text);
+  const used = new Set<number>();
+  const take = (run: string[]) => {
+    const at = startsOf(T, run).filter((i) => run.every((_, j) => !used.has(i + j)));
+    at.forEach((i) => run.forEach((_, j) => used.add(i + j)));
+    return at;
+  };
+  // Full names first, longest first, so "Vanguard Total Stock Market ETF" isn't also read as "Vanguard Total Stock".
+  const fullNames = [...new Map([...accounts.map((a) => a.name), ...holdings.map((h) => h.assetName)].filter((n): n is string => !!n).map((n) => [tokens(n).join(" "), n] as const)).entries()]
+    .map(([key]) => tokens(key))
+    .filter(nameLike)
+    .sort((a, b) => b.length - a.length);
+  const found = new Map<string, number>(); // a full name written → where it first appears
+  for (const run of fullNames) {
+    const at = take(run);
+    if (at.length) found.set(run.join(" "), at[0]);
   }
   const unresolved: UnresolvedReference[] = [];
-  const pickOne = <T extends { id: string }>(shown: string, matches: T[], within?: (m: T) => boolean): string[] => {
-    if (matches.length <= 1) return matches.map((m) => m.id);
-    const narrowed = within ? matches.filter(within) : [];
-    if (narrowed.length === 1) return [narrowed[0].id];
-    unresolved.push({ written: shown, missing: [], reason: "ambiguous" });
-    return [];
-  };
+  const key = (n: string | undefined) => (n ? tokens(n).join(" ") : "");
+
   const accountIds: string[] = [];
-  for (const n of written) {
-    const matches = accounts.filter((a) => a.name && words(a.name) === n);
-    if (matches.length) accountIds.push(...pickOne(matches[0].name!, matches));
+  for (const [n] of found) {
+    const matches = accounts.filter((a) => key(a.name) === n);
+    if (matches.length > 1) unresolved.push({ written: matches[0].name!, missing: [], reason: "ambiguous" });
+    else if (matches.length === 1) accountIds.push(matches[0].id);
   }
-  const inNamedAccount = (h: Pick<Holding, "accountId">) => accountIds.includes(h.accountId);
+  // Two or more of an account's words in a row, naming that account alone, in words no full name took.
+  for (const a of accounts) {
+    if (accountIds.includes(a.id) || !a.name) continue;
+    const w = tokens(a.name);
+    for (let len = w.length - 1; len >= 2 && !accountIds.includes(a.id); len--) {
+      for (let i = 0; i + len <= w.length; i++) {
+        const run = w.slice(i, i + len);
+        if (!nameLike(run)) continue;
+        const elsewhere = accounts.some((b) => b.id !== a.id && b.name && startsOf(tokens(b.name), run).length > 0);
+        if (elsewhere) continue;
+        if (startsOf(T, run).some((s) => run.every((_, j) => !used.has(s + j)))) {
+          accountIds.push(a.id);
+          break;
+        }
+      }
+    }
+  }
+
+  // Each investment mention: what it matches, where it was written, and how.
+  type Mention = { shown: string; at: number; ids: Set<string> };
+  const mentions: Mention[] = [];
+  for (const [n, at] of found) {
+    const ids = holdings.filter((h) => key(h.assetName) === n).map((h) => h.id);
+    if (ids.length) mentions.push({ shown: holdings.find((h) => h.id === ids[0])!.assetName, at, ids: new Set(ids) });
+  }
+  for (const t of new Set(holdings.map((h) => (h.identifier?.type === "ticker" ? h.identifier.value : undefined)).filter((x): x is string => symbolIn(text, x)))) {
+    const ids = holdings.filter((h) => h.identifier?.type === "ticker" && h.identifier.value === t).map((h) => h.id);
+    const at = T.indexOf(t.toLowerCase());
+    mentions.push({ shown: t, at: at < 0 ? T.length : at, ids: new Set(ids) });
+  }
+  mentions.sort((a, b) => a.at - b.at);
+  // Mentions that can mean the same holdings are one reference.
+  const groups: Mention[][] = [];
+  for (const m of mentions) {
+    const joined = groups.filter((g) => g.some((x) => [...x.ids].some((id) => m.ids.has(id))));
+    const merged = [...joined.flat(), m];
+    for (const g of joined) groups.splice(groups.indexOf(g), 1);
+    groups.push(merged);
+  }
+  groups.sort((a, b) => Math.min(...a.map((x) => x.at)) - Math.min(...b.map((x) => x.at)));
   const holdingIds: string[] = [];
-  const add = (ids: string[]) => ids.forEach((id) => !holdingIds.includes(id) && holdingIds.push(id));
-  for (const n of written) {
-    const matches = holdings.filter((h) => h.assetName && words(h.assetName) === n);
-    if (matches.length) add(pickOne(matches[0].assetName, matches, inNamedAccount));
-  }
-  const tickers = [...new Set(holdings.map((h) => (h.identifier?.type === "ticker" ? h.identifier.value : undefined)).filter((t): t is string => symbolIn(text, t)))];
-  for (const t of tickers) {
-    const matches = holdings.filter((h) => h.identifier?.type === "ticker" && h.identifier.value === t && !holdingIds.includes(h.id));
-    // A holding already named by its name isn't named again by its ticker.
-    if (matches.length) add(pickOne(t, matches, inNamedAccount));
+  for (const g of groups) {
+    const all = g.map((x) => x.ids);
+    const common = [...all[0]].filter((id) => all.every((ids) => ids.has(id)));
+    const candidates = holdings.filter((h) => common.includes(h.id));
+    const within = candidates.filter((h) => accountIds.includes(h.accountId));
+    const onePerAccount = within.length > 0 && new Set(within.map((h) => h.accountId)).size === within.length;
+    const named = candidates.length === 1 ? candidates : onePerAccount ? within : null;
+    if (named) named.forEach((h) => !holdingIds.includes(h.id) && holdingIds.push(h.id));
+    else unresolved.push({ written: g.map((x) => x.shown).join(" / "), missing: [], reason: "ambiguous" });
   }
   return { accountIds, holdingIds, ...(unresolved.length ? { unresolved } : {}) };
 }

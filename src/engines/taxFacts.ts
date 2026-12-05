@@ -52,7 +52,13 @@ export const costBasisAmount = (n: number): number => {
   const v = costBasisCents(n) / 100;
   return Object.is(v, -0) ? 0 : v;
 };
-const inWholeCents = (n: number) => Math.abs(n * 100 - Math.round(n * 100)) < 1e-6 * Math.max(1, Math.abs(n));
+// Whole cents up to floating-point representation error only (a few units in the last place of the amount in cents),
+// never a fraction of a cent: the re-review of ae608a8 found 500000.004 accepted by a tolerance that grew with the
+// amount. 0.1 + 0.2 and 1,234,567.89 are whole cents; 500000.004 and 100.004 are not.
+const inWholeCents = (n: number) => {
+  const c = n * 100;
+  return Math.abs(c - Math.round(c)) <= 1e-9 + Math.abs(c) * Number.EPSILON * 8;
+};
 
 /** A cost basis the advisor can record: a finite, non-negative amount in whole cents, in the holding's currency. */
 export const validCostBasis = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && inWholeCents(n);

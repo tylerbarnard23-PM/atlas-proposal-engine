@@ -142,7 +142,8 @@ export interface AtlasActions {
    */
   upsertHolding: (holding: Holding) => boolean;
   removeHolding: (id: string) => void;
-  setHoldings: (holdings: Holding[]) => void;
+  /** Replaces the holdings. Returns false (nothing changes) when any would add or change a cost basis the rule refuses. */
+  setHoldings: (holdings: Holding[]) => boolean;
   upsertRecommendation: (rec: Recommendation) => void;
   removeRecommendation: (id: string) => void;
   /** Sets the value-check state of several holdings at once (Confirm all, and its Undo). */
@@ -520,7 +521,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           holdings: s.holdings.filter((h) => h.id !== id),
           recommendations: markRemovedLinks(s.recommendations, { holdingIds: new Set([id]), accountIds: new Set() }, todayIso()),
         })),
-      setHoldings: (holdings) => set({ holdings }),
+      setHoldings: (holdings) => {
+        const was = new Map(get().holdings.map((h) => [h.id, h]));
+        if (!holdings.every((h) => costBasisWriteAllowed(was.get(h.id), h))) return false;
+        set({ holdings });
+        return true;
+      },
       // Every save goes through the edit rules: a material change to an
       // approved recommendation clears its approval (see withApprovalRule).
       upsertRecommendation: (rec) =>
