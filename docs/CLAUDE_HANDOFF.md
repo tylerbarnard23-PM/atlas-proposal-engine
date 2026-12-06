@@ -1,5 +1,13 @@
 # Handoff
 
+## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, on `main` `d740840`)
+
+- **Problem:** the workspace was saved whole from whichever tab wrote last, so a second tab's edit erased the first tab's change (PR #126 "For review"). Video 2 needs no loss with a second Stratovell tab open.
+- **Fix** (`src/store/tabSync.ts`; impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): a tab follows other tabs' saves (storage events, focus, visibility, back-forward cache), adopts the latest save before every store action, refuses a write when the saved copy changed under it (alert), and never writes over a newer store version (reload alert). No persisted shape change: store v11, migrations unchanged. The holding drawer applies changes to the holding as saved now; value-review Undo is dropped after following another tab. `setInsights` saves only changed checks (two Stratovell AI tabs echoed otherwise).
+- **Evidence:** `tests/tabSync.test.ts` (16; 10 fail without the fix). Browser: [cross-tab-2026-12-06](evidence/cross-tab-2026-12-06/README.md), after 12 of 12, `main` 5 of 12; no echo on 17 of 17 pages.
+- **With PR #126:** its answer card saves through the same store actions, so it is covered; expect small merge conflicts in `ValueReviewTable.tsx` and `useStore.ts`.
+- **Next:** Codex's review of #127. Merge and deploy only on the owner's instruction, pinned to the reviewed head.
+
 ## Current checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
 
 - **Part 2 impact note** (posted before editing): [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616). Off unless `STRATOVELL_CONNECTOR=1` with an https origin, Postgres and credential keys (`src/server/connector/config.ts`); needs `npm run hosted:migrate` for `0002_connector`. The API-key path checks only its own migration.

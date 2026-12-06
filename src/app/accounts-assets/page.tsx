@@ -5,7 +5,7 @@ import { FxNotice } from "@/components/market-data/FxNotice";
 import { ImportNotice } from "@/components/import/ImportNotice";
 import Link from "next/link";
 import { Plus, FilePlus2, Wallet, CheckCircle2, ArrowRight } from "lucide-react";
-import { useAtlasStore } from "@/store/useStore";
+import { syncWithOtherTabs, useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { PageHeader, SectionDivider } from "@/components/ui/Section";
@@ -52,6 +52,11 @@ function Inner() {
   const removeHolding = useAtlasStore((s) => s.removeHolding);
   const { holdings, reportingCurrency } = useNormalizedHoldings();
   const [active, setActive] = React.useState<Holding | null>(null);
+  // #127: the drawer shows the holding as saved now, so a change saved in another tab meanwhile is shown and kept.
+  const liveActive = useAtlasStore((s) => (active ? s.holdings.find((h) => h.id === active.id) : undefined));
+  React.useEffect(() => {
+    if (active && !liveActive) setActive(null); // removed in another tab: nothing left to edit
+  }, [active, liveActive]);
   const [addAccountOpen, setAddAccountOpen] = React.useState(false);
   const [addHoldingOpen, setAddHoldingOpen] = React.useState(false);
   const [presetAccountId, setPresetAccountId] = React.useState<string | undefined>();
@@ -218,7 +223,7 @@ function Inner() {
         {active && (
           <HoldingDetail
             key={active.id}
-            holding={active}
+            holding={liveActive ?? active}
             valued={holdings.find((h) => h.id === active.id)}
             reportingCurrency={reportingCurrency}
             pendingCount={pending.filter((p) => p.holding.id !== active.id).length}
@@ -227,7 +232,16 @@ function Inner() {
               if (next) setActive(next.holding);
             }}
             onSave={(patch) => {
-              const updated: Holding = { ...active, ...patch, updatedAt: new Date().toISOString() };
+              // #127: the change applies to the holding as saved now (another tab may have changed it since the
+              // drawer opened), not to the copy the drawer opened with.
+              // If another tab removed it, nothing is saved and the drawer closes, so it is never added back.
+              syncWithOtherTabs();
+              const current = useAtlasStore.getState().holdings.find((h) => h.id === active.id);
+              if (!current) {
+                setActive(null);
+                return;
+              }
+              const updated: Holding = { ...current, ...patch, updatedAt: new Date().toISOString() };
               upsertHolding(updated);
               setActive(updated);
             }}

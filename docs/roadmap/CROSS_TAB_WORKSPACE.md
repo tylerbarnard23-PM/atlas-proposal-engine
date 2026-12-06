@@ -29,9 +29,19 @@ The comparison is on the saved text itself, so any writer counts: another tab, a
 | **Forms open across a change** | **Affected, display only.** A form opened before another tab's change and saved after it writes what it shows. Two paths are tightened: the holding detail drawer applies its change to the current record rather than the copy it opened with, and value-review Undo is dropped when this tab adopts another tab's save (Undo is a per-visit convenience; PR #126 separately makes it restore only its own fields). A notice tells the advisor this tab was updated. |
 | **Privacy and authority** | Nothing leaves the browser. No new service, key, provider or model; no Anthropic call. Fictional data only in tests and browser checks. The advisor's authority is unchanged. |
 
+## Changes since the note
+The note above is as written before the first code edit. What the implementation added:
+- **Re-derived portfolio checks (`setInsights`).** The two-tab sweep of every page found that Portfolio checks, on Stratovell AI, saves the checks it re-derives after every change, each time with new random ids and a new time. Two such tabs re-saved each other's identical checks without end. `setInsights` now saves only when a check itself changed (ignoring the id and the derivation time). An unchanged check keeps the id and time it was first saved with; nothing reads either from the saved copy (dismissals use `insightKey`). It is the only store path whose behavior changes in one tab: it no longer re-saves identical checks.
+- **Background saves.** If such a save of derived checks is refused in a race, the tab follows the latest save and shows the routine "updated" notice, not the "your last change wasn't saved" alert, since the advisor changed nothing (`tabSync.inBackground`).
+- **The holding drawer** also shows the holding as saved now, not only saves onto it: its own buttons read fields such as the note and the value from the holding they show. If another tab removed the holding, the drawer closes and nothing is saved, so it is never added back.
+- **Alerts stay in view.** The "wasn't saved" and "newer version" alerts stick under the top bar; the routine update scrolls with the page and can be dismissed.
+
 ## Limits
 - `localStorage` has no compare-and-set across tabs, and browsers pass a write to other tabs after a few milliseconds. Two writes from two tabs inside that window can't see each other. Edits made by hand in two tabs can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.
+- A page effect that saves re-derived data with fresh ids or times would make two tabs re-save each other's work. The sweep checks every page for it ([echo-sweep.cjs](../evidence/cross-tab-2026-12-06/echo-sweep.cjs)); a new page that saves derived data should be added to it.
+- Only the holding drawer and value-review Undo were changed for forms open across another tab's change. Any other form that keeps its own copy of a record while open, and is saved after another tab changed that same record, writes what it shows; the notice tells the advisor that this tab was updated. Store actions themselves always apply to the latest save.
+- A tab adopting another tab's save shows the routine notice even when only re-derived checks changed.
 
 ## Checks
 - `tests/tabSync.test.ts` (Vitest).

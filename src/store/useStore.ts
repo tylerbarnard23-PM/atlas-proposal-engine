@@ -55,6 +55,7 @@ import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
+import { createTabSync, freshBeforeActions } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
@@ -88,6 +89,18 @@ export const WORKSPACE_SAVED_AT_LOAD: boolean = (() => {
     return false;
   }
 })();
+
+/**
+ * #127: two tabs, one saved workspace. This tab never writes over a save it hasn't seen: it adopts another tab's save
+ * before each action, refuses a write when the saved copy changed under it, and never writes over a newer version.
+ */
+export const tabSync = createTabSync<AtlasState>({
+  key: ACTIVE_STORAGE_KEY,
+  version: STORE_VERSION,
+  area: () => window.localStorage,
+});
+/** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
+export const syncWithOtherTabs = (): boolean => tabSync.freshen();
 
 export interface AtlasState {
   client: ClientProfile;
@@ -447,6 +460,16 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   return state;
 }
 
+/** The same checks, apart from the random id and the derivation time each one is given when it is derived. */
+function sameInsights(a: Insight[], b: Insight[]): boolean {
+  const content = (list: Insight[]) =>
+    JSON.stringify(
+      list.map(({ id: _id, ...rest }) => rest),
+      (key, value) => (key === "generatedAt" ? undefined : value)
+    );
+  return a.length === b.length && content(a) === content(b);
+}
+
 // The draft after a change, with the inputs it is now edited against.
 function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraft: WorkingDraft } {
   const now = new Date().toISOString();
@@ -465,7 +488,9 @@ function guardApproval(prev: Recommendation | undefined, next: Recommendation): 
 
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
   persist(
-    (set, get) => ({
+    (set, get) =>
+      // #127: every action first adopts a save another tab made since this tab last read or wrote (src/store/tabSync.ts).
+      freshBeforeActions({
       ...seedState(),
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
@@ -533,7 +558,13 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           next.splice(Math.max(0, Math.min(index, next.length)), 0, rec);
           return { recommendations: next };
         }),
-      setInsights: (insights) => set({ insights }),
+      // #127: the checks are re-derived whenever holdings change, each time with new random ids and a new derivation time.
+      // Saving only when a check itself changed keeps two open tabs from re-saving each other's identical checks back
+      // and forth. An unchanged check keeps the id and time it was first saved with.
+      setInsights: (insights) => {
+        if (sameInsights(get().insights, insights)) return;
+        tabSync.inBackground(() => set({ insights }));
+      },
       dismissInsight: (d) =>
         set((s) => ({ dismissedInsights: [d, ...s.dismissedInsights.filter((x) => x.key !== d.key)] })),
       restoreInsight: (key) => set((s) => ({ dismissedInsights: s.dismissedInsights.filter((x) => x.key !== key) })),
@@ -872,7 +903,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Check the save first, with exactly what persist will write: if the
         // browser refuses it (e.g. storage full), nothing has changed yet.
         try {
-          storage?.setItem(STORAGE_KEY, JSON.stringify({ state: after, version: STORE_VERSION }));
+          const text = JSON.stringify({ state: after, version: STORE_VERSION });
+          storage?.setItem(STORAGE_KEY, text);
+          // #127: this tab's own write, so the save that follows isn't mistaken for another tab's.
+          if (storage) tabSync.adopt(text);
         } catch (err) {
           return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
         }
@@ -889,17 +923,21 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           try {
             if (savedBefore === null) storage?.removeItem(STORAGE_KEY);
             else storage?.setItem(STORAGE_KEY, savedBefore);
+            if (storage) tabSync.adopt(savedBefore);
           } catch {
             // nothing more can be done; the in-memory workspace is intact
           }
           return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
         }
       },
-    }),
+    }, tabSync.freshen),
     {
       name: ACTIVE_STORAGE_KEY,
+      // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.
+      storage: typeof window === "undefined" ? undefined : tabSync.storage,
       onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
+        // Adopting another tab's save writes nothing back, so two tabs never echo each other.
+        if (!tabSync.refreshing()) state?.setHasHydrated(true);
       },
       version: STORE_VERSION,
       // v2: the seeded fictional advisor no longer carries real credential
@@ -909,6 +947,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
     }
   )
 );
+
+if (typeof window !== "undefined") {
+  tabSync.connect(() => void useAtlasStore.persist?.rehydrate());
+  if (typeof window.addEventListener === "function") tabSync.listen(window);
+}
 
 // Server-safe snapshot used by API routes that don't have access to localStorage.
 export function serverSnapshot(): AtlasState {
