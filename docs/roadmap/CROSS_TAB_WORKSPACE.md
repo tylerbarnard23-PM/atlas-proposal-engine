@@ -36,6 +36,51 @@ The note above is as written before the first code edit. What the implementation
 - **The holding drawer** also shows the holding as saved now, not only saves onto it: its own buttons read fields such as the note and the value from the holding they show. If another tab removed the holding, the drawer closes and nothing is saved, so it is never added back.
 - **Alerts stay in view.** The "wasn't saved" and "newer version" alerts stick under the top bar; the routine update scrolls with the page and can be dismissed.
 
+## Review of 0a074fe: one coordinated write per workspace (impact note, written before editing)
+
+**Change.** Every write to a workspace's saved copy is now one compare-and-write. That covers store saves, a backup restore, and the restore's rollback.
+- It runs inside a Web Lock named for the workspace key (`stratovell-workspace:<key>`). Same-origin tabs share the lock, so no other Stratovell tab can read or write that key between the check and the write.
+- Inside the lock, the write:
+  - reads the saved copy;
+  - refuses if the copy is from a newer store version, or isn't the save this write was based on;
+  - otherwise writes.
+- The advisor's key and the sample's key have separate locks.
+- In a browser without Web Locks, the same compare-and-write runs at once, as in 0a074fe.
+
+**Store saves.**
+- Each save records the save it was based on: what this tab last read or wrote, or its own save queued just before. Saves land in the order they were made.
+- If another tab's save landed first, this tab's save is refused. The tab adopts the winning save and shows the "wasn't saved" alert.
+- If this tab adopts another tab's save while its own saves are still waiting, those changes are gone. That is reported as "wasn't saved", not as a routine update.
+
+**Backup restore and rollback.** `restoreWorkspace` runs as one coordinated operation and returns a Promise.
+- It is refused, writing nothing, if:
+  - the saved copy is from a newer store version ("Reload this tab first"), or
+  - another tab saved since this tab last read it. This tab then shows that save, and the advisor can restore again.
+- If applying the restored workspace fails, the rollback runs inside the same lock. It writes the previous copy back only if the saved copy is still the restored text; otherwise it keeps the winning save and tells the advisor.
+
+| Area | Impact |
+|---|---|
+| **Persisted state** | **Shape: N/A.** The envelope stays `{ state, version }`, store v11; `migrateAtlasState` is unchanged.<br>**Write path: affected.** `src/store/tabSync.ts` gains the coordinated write; `useStore.ts` restore and rollback use it. |
+| **Store paths** | **Affected.** `restoreWorkspace` returns `Promise<{ ok: true } \| { ok: false; error }>`.<br>Consumers: `WorkspaceBackupPanel` (awaits it) and the 8 suites that restore a backup (they await it).<br>Every other action is unchanged and synchronous; only its save waits for the lock. |
+| **Backups** | **Format: N/A.** Restore is refused over a newer-format save, or over a save this tab hasn't seen; the existing restore error area shows the reason. |
+| **Engine, readiness, desk, alternatives, money, Copilot and connector, transitions** | **N/A.** No calculation, gate, share or tool changes. |
+| **Privacy and authority** | Nothing leaves the browser. No new service, key, provider or model. Fictional data only. |
+
+**Tests (deterministic, with an injected lock manager).**
+- Overlapping saves from two tabs: the first lands, and the second is refused, adopts it and alerts.
+- The check and the write run in one lock grant.
+- Restore over a newer-format save: refused, the newer save kept.
+- Restore after another tab's save: refused, that save kept.
+- Rollback after another tab has saved: the winner kept, and the advisor told.
+- The sample and the advisor's locks are separate.
+- Without Web Locks, writes run at once.
+
+**Browser.** Two tabs on an isolated origin hold the real Web Lock to force overlapping saves. The refused tab shows the alert and the winning save is the one kept. A restore over a newer-format save shows the refusal and keeps that save.
+
+**Limits.**
+- `localStorage` itself isn't transactional. The lock coordinates every writer built with this change.
+- A tab still running an older build doesn't take the lock. Its write can still race, and the compare catches what it can.
+
 ## Limits
 - `localStorage` has no compare-and-set across tabs, and browsers pass a write to other tabs after a few milliseconds. Two writes from two tabs inside that window can't see each other. Edits made by hand in two tabs can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.
