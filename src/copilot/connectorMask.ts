@@ -3,7 +3,7 @@ import type { CopilotResult } from "./agent";
 import { MASK_PREFIXES, SHARED_ALTERNATIVE_NAME, connectorShare, maskId, type ConnectorSource, type ShareIndex } from "./connectorInputs";
 import { materialBasis } from "@/engines/allocationBasis";
 import { isReferenceLabel, questionReferenceSpans, referenceMap, translateReferences } from "./shareReferences";
-import { factsOf, qualifiersOf, wordsOf, type NamedSpan, type QuestionAbout, type UnresolvedReference } from "./questionFacts";
+import { factsOf, qualifiersOf, wordsOf, type NamedSpan, type Qualifier, type QuestionAbout, type UnresolvedReference } from "./questionFacts";
 
 // #123 (Codex's re-review of #125, finding 2): Use in Claude shares share-scoped identifiers and labels only. The
 // browser keeps the way back: a random salt, sent inside the sealed engagement, from which it rebuilds the map from its
@@ -121,12 +121,23 @@ export function unmaskShareResult(
       const covered = words.map((w, i) => [w, i] as const).filter(([w]) => w.start >= r.at && w.end <= r.end).map(([, i]) => i);
       if (covered.length) spans.push({ kind: r.family === "Account" ? "account" : "investment", from: covered[0], to: covered[covered.length - 1], ids: labelsOf.map((l) => pairs.refs[l]) });
     }
-    // Codex's re-review of 63e6c4f: an account written with a holding is a constraint on it. "Holding 3 in Account 1"
-    // when Holding 3 isn't in Account 1 is a contradiction, clarified rather than shown.
+    // Codex's re-reviews of 63e6c4f and 17ea818: the accounts written with a holding are checked as a whole against the
+    // original share. Every holding must have been shared in one of those accounts, and every one of those accounts must
+    // hold one of them: "Holding 1 in Account 1 and Account 2" and "Holding 1 in both accounts", with Holding 1 shared
+    // only in Account 1, are clarified rather than shown. "Both" and "all" mean the share's own accounts.
+    // A list sharing one qualifier ("Holding 4 and Holding 9 in both accounts") is checked as a whole, like one phrase
+    // ("Holdings 4 and 9 in both accounts").
+    const sharedIn = sharedAccounts(index, ids, ws, pairs.refs);
+    const lists = new Map<number, { from: number; q: Qualifier; ids: string[] }>();
     for (const [s, q] of qualifiersOf(words, spans)) {
-      if (!("accounts" in q)) continue;
-      if (s.ids.every((id) => q.accounts.includes(ws.holdings.find((h) => h.id === id)?.accountId ?? ""))) continue;
-      unresolved.push({ written: asked.slice(words[q.from].start, words[q.to].end), missing: [], reason: "not_in_account" });
+      const l = lists.get(q.to) ?? { from: q.from, q, ids: [] };
+      lists.set(q.to, { ...l, from: Math.min(l.from, q.from), ids: [...l.ids, ...s.ids] });
+    }
+    for (const [to, { from, q, ids: listed }] of lists) {
+      const held = new Set(listed.map((id) => sharedIn.holding.get(id) ?? ""));
+      const named = "accounts" in q ? q.accounts : q.every === "both" && sharedIn.accounts.length !== 2 ? [] : sharedIn.accounts;
+      if (named.length > 0 && [...held].every((a) => named.includes(a)) && named.every((a) => held.has(a))) continue;
+      unresolved.push({ written: asked.slice(words[from].start, words[to].end), missing: [], reason: "not_in_account" });
     }
     if (unresolved.length) about.unresolved = unresolved;
     about.factsWhenAsked = index ? sharedFacts(index, ids) : factsOf(ws);
@@ -179,6 +190,20 @@ function indexLabels(index: ShareIndex, ids: Record<string, string>, ws: Connect
     if (real && real !== d.label) labels.push([d.label, real]);
   }
   return { labels: labels.sort((a, b) => b[0].length - a[0].length), refs };
+}
+
+/**
+ * The accounts as shared and the account each holding was shared in, by this workspace's IDs: from the share's own
+ * index, or, for an index without the account (an older client), from the workspace now.
+ */
+function sharedAccounts(index: ShareIndex | null | undefined, ids: Record<string, string>, ws: ConnectorSource, refs: Record<string, string>): { accounts: string[]; holding: Map<string, string> } {
+  const holding = new Map<string, string>();
+  if (index && index.holdings.every((h) => h.account)) {
+    for (const h of index.holdings) if (ids[h.id] && ids[h.account!]) holding.set(ids[h.id], ids[h.account!]);
+    return { accounts: index.accounts.map((a) => ids[a.id]).filter(Boolean), holding };
+  }
+  for (const h of ws.holdings) holding.set(h.id, h.accountId);
+  return { accounts: Object.entries(refs).filter(([l]) => l.startsWith("Account ")).map(([, id]) => id), holding };
 }
 
 /** The facts as shared, by this workspace's IDs (an answer is a displayed fact that differs from these). */

@@ -295,7 +295,8 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
  */
 export interface ShareIndex {
   accounts: { label: string; id: string; fact: string | null }[];
-  holdings: { label: string; id: string; fact: string | null }[];
+  /** Each holding as shared; `account` is the share-scoped ID of the account it was shared in. */
+  holdings: { label: string; id: string; fact: string | null; account?: string }[];
   /** The proposed-investment, manager and strategy labels, by the shared action they belong to. */
   destinations: { label: string; rec: string; part: "name" | "manager" | "strategy" }[];
 }
@@ -311,7 +312,7 @@ export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings"
   }
   return {
     accounts: (inputs.accounts ?? []).map((a) => ({ label: a.name, id: a.id, fact: accountFact(a) })),
-    holdings: (inputs.holdings ?? []).map((h) => ({ label: h.assetName, id: h.id, fact: holdingFact(h) })),
+    holdings: (inputs.holdings ?? []).map((h) => ({ label: h.assetName, id: h.id, fact: holdingFact(h), account: h.accountId })),
     destinations,
   };
 }

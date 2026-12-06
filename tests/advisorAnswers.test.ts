@@ -1073,7 +1073,7 @@ describe("Codex's re-review of 63e6c4f", () => {
       ] as const) {
         const rows = questionRows(q, page, store(m), both);
         expect([rows.holdings, rows.accounts, rows.unresolved], q).toEqual([[], [], [{ written, missing: [], reason: "not_in_account" }]]);
-        expect(clarification(rows.unresolved), q).toBe(`Claude's question names “${written}”, and that investment isn't held in the account named with it, so nothing is offered to edit here until it's clear.`);
+        expect(clarification(rows.unresolved), q).toBe(`Claude's question names “${written}”, and that investment isn't held in every account named with it, so nothing is offered to edit here until it's clear.`);
       }
       // The tax question about the same pairing is clarified too, not answered for the IRA alone.
       expect(questionRows("Is Apple Inc. in the Rollover IRA taxable?", page, store(m), both).accounts).toEqual([]);
@@ -1108,7 +1108,7 @@ describe("Codex's re-review of 63e6c4f", () => {
       // BND only in the joint account: "BND in the Rollover IRA" isn't held there, so neither position is offered.
       let rows = questionRows("What is the cost basis of VTI in the Joint Brokerage and BND in the Rollover IRA?", page, store(m), both);
       expect([rows.holdings, rows.unresolved]).toEqual([[], [{ written: "BND in the Rollover IRA", missing: [], reason: "not_in_account" }]]);
-      expect(clarification(rows.unresolved)).toContain("that investment isn't held in the account named with it");
+      expect(clarification(rows.unresolved)).toContain("that investment isn't held in every account named with it");
       // BND in both accounts: an investment no account is written with is ambiguous; an account named elsewhere in the
       // question no longer narrows it.
       const m2 = await load();
@@ -1188,7 +1188,92 @@ describe("Codex's re-review of 63e6c4f", () => {
       expect(r.allocation.question!.about!.unresolved).toEqual([{ written: `${vtiJoint} in ${ira}`, missing: [], reason: "not_in_account" }]);
       const rows = (await import("@/copilot/questionFacts")).questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
       expect([rows.accounts.length, rows.holdings.length]).toEqual([0, 0]);
-      expect(clarification(rows.unresolved)).toContain("that investment isn't held in the account named with it");
+      expect(clarification(rows.unresolved)).toContain("that investment isn't held in every account named with it");
+    });
+  });
+});
+
+describe("Codex's re-review of 17ea818", () => {
+  describe("a numbered holding is checked against every account written with it, as shared", () => {
+    const IRA = "acc_okafor_rollover_ira";
+    const IRA_VTI = "h_okafor_ira_vti";
+    const IRA_BND = "h_okafor_ira_bnd";
+    /** The joint account as shared, plus a fictional IRA holding VTI and BND; both accounts in scope. */
+    const twoAccounts = async () => {
+      const m = await load();
+      okafor(m, (s) => {
+        m.useAtlasStore.setState({
+          accounts: [...store(m).accounts, account(IRA, "Okafor Rollover IRA")] as never,
+          holdings: [
+            ...store(m).holdings,
+            holding(IRA_VTI, "Vanguard Total Stock Market ETF", "equity", 120_000, { identifier: { type: "ticker", value: "VTI" } }, IRA),
+            holding(IRA_BND, "Vanguard Total Bond Market ETF", "fixed_income", 45_000, { identifier: { type: "ticker", value: "BND" } }, IRA),
+          ] as never,
+        });
+        s.setDraftScope([OKAFOR_ACC, IRA]);
+      });
+      return m;
+    };
+    /** One question through a fresh share (one decision per share), as Stratovell AI maps it back. */
+    const askedThrough = async (m: M, text: (l: Record<string, string>) => string) => {
+      const s = await share(m);
+      const label = Object.fromEntries(Object.entries(s.shared.map.refs).map(([l, id]) => [id, l]));
+      await ask(s.token, text(label));
+      const r = await returned(m, s);
+      const { questionRows } = await import("@/copilot/questionFacts");
+      const rows = questionRows(r.allocation.question!.text, r.allocation.question!.about, store(m), r.context.scopeAccountIds);
+      return { about: r.allocation.question!.about!, rows, label };
+    };
+    const num = (l: string) => l.split(" ")[1];
+
+    it("“Holding 1 in Account 1 and Account 2” and “Holding 1 in both accounts” ask, with zero editable rows", async () => {
+      const m = await twoAccounts();
+      const { clarification } = await import("@/copilot/questionFacts");
+      for (const phrase of [
+        (l: Record<string, string>) => `${l[AAPL]} in ${l[OKAFOR_ACC]} and ${l[IRA]}`,
+        (l: Record<string, string>) => `${l[AAPL]} in Accounts ${num(l[OKAFOR_ACC])} and ${num(l[IRA])}`,
+        (l: Record<string, string>) => `${l[AAPL]} in both accounts`,
+        (l: Record<string, string>) => `${l[AAPL]} in all accounts`,
+        (l: Record<string, string>) => `${l[AAPL]} and ${l[VTI]} in ${l[OKAFOR_ACC]} and ${l[IRA]}`,
+      ]) {
+        const { about, rows, label } = await askedThrough(m, (l) => `What is the cost basis of ${phrase(l)}?`);
+        const written = phrase(label);
+        expect(about.unresolved, written).toEqual([{ written, missing: [], reason: "not_in_account" }]);
+        expect([rows.accounts.length, rows.holdings.length], written).toEqual([0, 0]);
+        expect(clarification(rows.unresolved), written).toBe(`Claude's question names \u201c${written}\u201d, and that investment isn't held in every account named with it, so nothing is offered to edit here until it's clear.`);
+      }
+    });
+
+    it("valid pairs are kept, “Holding 1 in Account 1 and Holding 2 in Account 2” included", async () => {
+      const m = await twoAccounts();
+      for (const [phrase, ids] of [
+        [(l: Record<string, string>) => `${l[AAPL]} in ${l[OKAFOR_ACC]} and ${l[IRA_BND]} in ${l[IRA]}`, [AAPL, IRA_BND]],
+        [(l: Record<string, string>) => `${l[VTI]} and ${l[IRA_VTI]} in both accounts`, [VTI, IRA_VTI]],
+        [(l: Record<string, string>) => `${l[VTI]} and ${l[IRA_VTI]} in ${l[OKAFOR_ACC]} and ${l[IRA]}`, [VTI, IRA_VTI]],
+        [(l: Record<string, string>) => `${l[AAPL]} in ${l[OKAFOR_ACC]}`, [AAPL]],
+      ] as const) {
+        const { about, rows, label } = await askedThrough(m, (l) => `What is the cost basis of ${phrase(l)}?`);
+        expect(about.unresolved, phrase(label)).toBeUndefined();
+        expect(rows.holdings.map((h) => h.id), phrase(label)).toEqual(ids);
+      }
+    });
+
+    it("the pairing is the one shared, even after the holding moves to another account here", async () => {
+      const m = await twoAccounts();
+      const s = await share(m);
+      const label = Object.fromEntries(Object.entries(s.shared.map.refs).map(([l, id]) => [id, l]));
+      // After the share, Apple is moved to the IRA here: the question is still read against what was shared.
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === AAPL ? { ...h, accountId: IRA } : h)) });
+      await ask(s.token, `What is the cost basis of ${label[AAPL]} in ${label[IRA]}?`);
+      let r = await returned(m, s);
+      expect(r.allocation.question!.about!.unresolved).toEqual([{ written: `${label[AAPL]} in ${label[IRA]}`, missing: [], reason: "not_in_account" }]);
+      const s2 = await share(m);
+      const label2 = Object.fromEntries(Object.entries(s2.shared.map.refs).map(([l, id]) => [id, l]));
+      // Shared again after the move, the IRA is where it was shared.
+      await ask(s2.token, `What is the cost basis of ${label2[AAPL]} in ${label2[IRA]}?`);
+      r = await returned(m, s2);
+      expect(r.allocation.question!.about!.unresolved).toBeUndefined();
+      expect(r.allocation.question!.about!.holdingIds).toEqual([AAPL]);
     });
   });
 });

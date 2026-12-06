@@ -416,8 +416,8 @@ export function clarification(unresolved: UnresolvedReference[]): string {
         ? `${written.length === 1 ? "that isn't" : "those aren't"} in this proposal's scope`
         : reasons.size === 1 && reasons.has("not_in_account")
           ? written.length === 1
-            ? "that investment isn't held in the account named with it"
-            : "those investments aren't held in the accounts named with them"
+            ? "that investment isn't held in every account named with it"
+            : "those investments aren't held in every account named with them"
           : "Stratovell can't tell exactly which account or holding that means";
   return `Claude's question names ${quoted}, and ${why}, so nothing is offered to edit here until it's clear.`;
 }
