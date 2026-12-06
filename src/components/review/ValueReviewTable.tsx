@@ -11,6 +11,7 @@ import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import type { Account, Holding, SourceDocument } from "@/domain/types";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
 import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
+import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
 import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
 import { useOtherTabAdoptions } from "@/components/layout/useTabSync";
@@ -87,14 +88,15 @@ export function ValueReviewTable({
   highlight?: boolean;
 }) {
   const rawHoldings = useAtlasStore((s) => s.holdings);
-  const upsertHolding = useAtlasStore((s) => s.upsertHolding);
+  const patchHolding = useAtlasStore((s) => s.patchHolding);
   const setVerification = useAtlasStore((s) => s.setHoldingsVerification);
   const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
   const docs = React.useMemo(() => new Map(sourceDocuments.map((d) => [d.id, d])), [sourceDocuments]);
   const rawById = React.useMemo(() => new Map(rawHoldings.map((h) => [h.id, h])), [rawHoldings]);
 
-  // Snapshots taken before each change made here, for Undo.
-  const [snapshots, setSnapshots] = React.useState<Map<string, Holding>>(new Map());
+  // For Undo: the fields each change here touched, as they were before it (src/engines/valueReview.ts). Undo restores
+  // those fields only, so a later answer on another field (a cost basis recorded on Stratovell AI) is kept.
+  const [snapshots, setSnapshots] = React.useState<Map<string, UndoRecord>>(new Map());
   const [lastBulk, setLastBulk] = React.useState<string[] | null>(null);
   // #127: Undo restores this visit's earlier copies of holdings. Once this tab adopts another tab's save, those copies
   // could write over that tab's change, so Undo is dropped (the notice says this tab was updated).
@@ -111,19 +113,19 @@ export function ValueReviewTable({
   const confirmedCount = holdings.length - pending.length;
   const cleanPending = pending.filter(isClean);
 
-  function remember(ids: string[]) {
+  function remember(ids: string[], fields: readonly ReviewField[]) {
     setSnapshots((prev) => {
       const next = new Map(prev);
       for (const id of ids) {
         const raw = rawById.get(id);
-        if (raw && !next.has(id)) next.set(id, raw);
+        if (raw) next.set(id, rememberBefore(next.get(id), raw, fields));
       }
       return next;
     });
   }
 
   function confirm(ids: string[]) {
-    remember(ids);
+    remember(ids, CONFIRM_FIELDS);
     setVerification(ids, "advisor_approved");
     setSelected((prev) => {
       const next = new Set(prev);
@@ -133,39 +135,20 @@ export function ValueReviewTable({
   }
 
   function undo(ids: string[]) {
-    for (const id of ids) {
-      const snap = snapshots.get(id);
-      if (snap) upsertHolding(snap);
-    }
-    setSnapshots((prev) => {
-      const next = new Map(prev);
-      ids.forEach((id) => next.delete(id));
-      return next;
-    });
-    if (lastBulk && ids.length === lastBulk.length) setLastBulk(null);
+    // A restore that fails keeps its Undo, so it can be tried again.
+    const { restored } = undoReview(snapshots, ids, patchHolding);
+    setSnapshots((prev) => undoReview(prev, restored, () => true).remaining);
+    if (lastBulk && ids.length === lastBulk.length && restored.length === ids.length) setLastBulk(null);
   }
 
   function correct(h: Holding, value: number) {
     const raw = rawById.get(h.id);
     if (!raw) return;
-    remember([h.id]);
+    remember([h.id], CORRECTION_FIELDS);
     const was = formatCurrency(h.nativeMarketValue, h.currency);
     const from = raw.valuationSource.note ?? (raw.sourceTrace?.sourceDocumentId ? docs.get(raw.sourceTrace.sourceDocumentId)?.fileName : undefined);
-    upsertHolding({
-      ...raw,
-      nativeMarketValue: value,
-      proposalApprovedValue: undefined,
-      valuationSource: {
-        kind: "advisor_override",
-        asOf: todayIso(),
-        confidence: "high",
-        note: `Corrected by advisor from ${was}${from ? ` (${from})` : ""}`,
-      },
-      quoteType: "advisor_entered",
-      priceFreshness: "manual",
-      advisorVerification: "advisor_reviewed",
-      updatedAt: todayIso(),
-    });
+    // Only the fields a correction changes: the rest of the holding (its cost basis included) is left as it is now.
+    patchHolding(h.id, valueCorrection(value, `Corrected by advisor from ${was}${from ? ` (${from})` : ""}`, todayIso()));
   }
 
   function bulkConfirm(ids: string[], label: string) {

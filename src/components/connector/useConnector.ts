@@ -4,6 +4,7 @@ import * as React from "react";
 import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
+import type { ShareIndex } from "@/copilot/connectorInputs";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
@@ -125,6 +126,8 @@ export interface OpenedShare {
   result: CopilotResult | null;
   engagement: ShareEngagement;
   expiresAt: string;
+  /** Codex's review of 54743d3 (finding 1): the share's own labels, read from what was shared. */
+  index?: ShareIndex;
 }
 export const openShare = async (grantId: string) => (await ownerCall<OpenedShare>({ action: "draft", grant_id: grantId })) ?? null;
 

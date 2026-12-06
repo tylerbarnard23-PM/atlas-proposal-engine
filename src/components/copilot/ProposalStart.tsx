@@ -34,7 +34,7 @@ export interface ProposalStartProps {
   onPrepare: () => void;
   preparing: boolean;
   /** What this page's last result leads to: review the draft, answer its question, or approve what was added. */
-  after: { review?: { onReview: () => void }; question?: { text: string; href: string; viaConnector?: boolean }; added?: { pending: number; href: string } };
+  after: { review?: { onReview: () => void }; question?: { text: string; href: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; onAnswer?: () => void }; added?: { pending: number; href: string } };
   /** The quiet fictional-sample link: run the labelled scripted example here, or open the sample first. */
   sample: { inPlace: boolean; onRun: () => void };
   /** Use in Claude on this site: its status, this browser's shares, and the share for the engagement open here. */
@@ -142,6 +142,10 @@ export function ProposalStart(p: ProposalStartProps) {
     ) : step.key === "prepare" || step.key === "busy" ? (
       <Button size="lg" onClick={p.onPrepare} loading={p.preparing || step.key === "busy"} disabled={step.key === "busy"} iconLeft={<LayoutGrid className="h-4 w-4" />} data-testid="proposal-primary">
         {p.preparing ? "Preparing…" : step.label}
+      </Button>
+    ) : step.key === "share_answer" || (step.key === "answer" && p.after.question?.onAnswer) ? (
+      <Button size="lg" onClick={p.after.question?.onAnswer} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
+        {step.label}
       </Button>
     ) : step.key === "review" ? (
       <Button size="lg" onClick={p.after.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">

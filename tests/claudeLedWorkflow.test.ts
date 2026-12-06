@@ -193,7 +193,7 @@ describe("2. Claude is the only source of AI recommendations", () => {
   it("the prompt and the checks tool treat a rule flag as a fact to analyze, not a recommendation", async () => {
     const m = await load();
     expect(m.PROMPT_VERSION).toBe("claude-led-2026-11-21");
-    expect(m.TOOLS_VERSION).toBe("claude-led-2026-11-28-allocation"); // #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review)
+    expect(m.TOOLS_VERSION).toBe("claude-led-2026-12-04-tax-facts"); // #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review); advisor UX phase 1: tax treatment and cost-basis status
     const tool = m.COPILOT_TOOLS.find((t: { name: string }) => t.name === "list_insights")!;
     expect(tool.description).toMatch(/product default/i);
     expect(tool.description).toMatch(/not a recommendation/i);

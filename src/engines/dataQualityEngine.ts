@@ -21,7 +21,8 @@ export function evaluateHoldingQuality(h: Holding): DataQualityIssue[] {
     issues.push({ code: "STALE_VALUATION", severity: "warning", message: "Valuation older than 35 days." });
   }
   if (h.costBasis == null && (h.assetClass === "equity" || h.assetClass === "fixed_income")) {
-    issues.push({ code: "MISSING_COST_BASIS", severity: "info", message: "Cost basis not provided." });
+    // Advisor UX phase 1: the advisor's explicit "unknown" is said as such; the basis is still missing.
+    issues.push({ code: "MISSING_COST_BASIS", severity: "info", message: h.costBasisUnknown ? "Cost basis recorded as unknown by the advisor." : "Cost basis not provided." });
   }
   if (!h.liquidity) {
     issues.push({ code: "MISSING_LIQUIDITY", severity: "info", message: "Liquidity not classified." });

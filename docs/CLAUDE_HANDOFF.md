@@ -1,15 +1,59 @@
 # Handoff
 
-## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, on `main` `d740840`)
+## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, updated with `main` `757e88f`)
 
 - **Problem:** the workspace was saved whole from whichever tab wrote last, so a second tab's edit erased the first tab's change (PR #126 "For review"). Video 2 needs no loss with a second Stratovell tab open.
 - **Fix** (`src/store/tabSync.ts`; impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): a tab follows other tabs' saves (storage events, focus, visibility, back-forward cache), adopts the latest save before every store action, refuses a write when the saved copy changed under it (alert), and never writes over a newer store version (reload alert). No persisted shape change: store v11, migrations unchanged. The holding drawer applies changes to the holding as saved now; value-review Undo is dropped after following another tab. `setInsights` saves only changed checks (two Stratovell AI tabs echoed otherwise).
 - **Evidence:** `tests/tabSync.test.ts` (16; 10 fail without the fix). Browser: [cross-tab-2026-12-06](evidence/cross-tab-2026-12-06/README.md), after 12 of 12, `main` 5 of 12; no echo on 17 of 17 pages.
 - **Review of 0a074fe** (impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): every check-and-write of a workspace's saved copy runs as one operation inside a Web Lock named for its key. Store saves, backup restore and its rollback all go through it, and `restoreWorkspace` now returns a Promise. A restore skips the pre-action adopt, is refused over a newer-format save or a save this tab hasn't seen (including one adopted while it waited), and its rollback never writes over another tab's save. Evidence: `tests/tabSync.test.ts` (25; the 8 new behaviour tests fail on `b5c7731`, the no-locks guard passes on both). Browser: [cross-tab-locks-2026-12-06](evidence/cross-tab-locks-2026-12-06/README.md), 14 of 14.
 - **With PR #126:** its answer card saves through the same store actions, so it is covered; expect small merge conflicts in `ValueReviewTable.tsx` and `useStore.ts`.
+- **Review of 38920cc** (impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): a restore confirms the workspace it previewed, and a successful restore drops saves queued before it.
 - **Next:** Codex's review of #127. Merge and deploy only on the owner's instruction, pinned to the reviewed head.
 
-## Current checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
+## Checkpoint — 4 December 2026: advisor UX phase 1, first slice, PR #126 (merged 6 December as `757e88f`, pinned to `76ef150`) from `feat/answer-claude-questions` (from `main` d740840)
+
+- **Why:** the owner's live test of the Okafor engagement stopped on Claude's question ("Is Account 1 taxable or tax-deferred… cost basis… on Holdings 1–4?"), which had nowhere to be answered. The UX review and its three phases are in [ADVISOR_UX_PHASES.md](roadmap/ADVISOR_UX_PHASES.md) and [the review](research/2026-12-04-advisor-ux-review.md).
+- **What changed:**
+  - **Records:** an account's reviewed tax treatment (`Account.taxTreatment`, structured, never inferred from the type) and an explicit unknown cost basis (`Holding.costBasisUnknown`; the amount reuses `costBasis`), in `src/engines/taxFacts.ts`. Additive at store v11; the v11 backup schema accepts them, older envelopes stay strict.
+  - **Share and tools:** shared as value and date only; Claude's `get_scope_overview` and `get_holding` report the status (`not_recorded`, `unknown`, or the value).
+  - **Answer card** (`QuestionAnswers`): Claude's question beside the account and holdings it names (`questionReferences` reads lists and ranges; `questionRows`), with what is on file, an entry or Unknown. The answer is saved to the records, and **Share answer with Claude** updates the same share (`ShareUpdate` with an answer summary).
+  - **Badge:** `connectorBadge` describes Use in Claude.
+  - **Source:** statement holdings read "Statement" plus the date (`holdingSourceLabel`; display only).
+  - **Labels:** live screens name the type "Brokerage" (`accountTypeName`). `ACCOUNT_TYPE_LABELS` is unchanged, so approved versions and PDFs render as before.
+- **Evidence:** [advisor-answers-2026-12-04](evidence/advisor-answers-2026-12-04/README.md), 27 of 27 browser checks, before (main) and after, plus `tests/advisorAnswers.test.ts` (11, fictional Okafor fixture).
+- **Codex's review of 54743d3, five findings fixed** (impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7419666287)):
+  - **References:** the owner `draft` response carries the share's own index, and `unmaskShareResult` reads labels by it, whatever the workspace order is now. A reference that doesn't resolve completely withholds every row and is named (`about.unresolved`).
+  - **Tax re-review:** `MaterialBasis.tax` is optional and compared only when recorded.
+  - **PDF wording:** `SnapshotInputs.accountWording` marks new versions; older ones reprint as approved.
+  - **Routing and share button:** account types and retirement questions don't open the card. Share answer follows `answeredRows` (a fact that differs from `factsWhenAsked`), not staleness.
+  - **Amounts:** `parseCostBasisInput` reads them strictly, on the card and in Add holding.
+  - Evidence: [codex-review-54743d3-2026-12-04](evidence/codex-review-54743d3-2026-12-04/README.md), 22 of 22. Tests: `advisorAnswers.test.ts`, 24.
+- **Round 3 on #126** (impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7423028842)):
+  - **Numbered references:** "Holding #2", "No. 2" and "Holding #2 and Holding 4" resolve by the share index. Any other numbered reference (position 3, lot 2, a bare #3) withholds every row. A general question still shows all holdings.
+  - **Legacy tax baseline:** a working strategy whose basis has no `tax` needs one re-review (`LEGACY_TAX`) before a new version. Frozen versions still issue and reprint unchanged.
+  - **Cost-basis precision:** one rule in `taxFacts.ts` (two decimals, compared in whole cents) for entry, the card and `factsWhenAsked`.
+  - Tests: `advisorAnswers.test.ts`, 27.
+- **Round 4 on #126** (re-review of 06b9e91; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7439186254)):
+  - **Compact references:** "Holding#2" resolves by the share index. "position#3" and "Stock#3" are unresolved.
+  - **Names:** a name or ticker that matches more than one holding (unless a named account settles it), or one outside the scope, shows no rows (`UnresolvedReference.reason`).
+  - **One cents value:** `costBasisStatus` returns `costBasisAmount`, and the share carries it. Raw records and frozen versions keep the stored amount.
+  - **Store validation:** `upsertHolding` and `patchHolding` refuse a new or changed non-cent amount and return false.
+  - Evidence: [codex-review-06b9e91-2026-12-05](evidence/codex-review-06b9e91-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 33.
+- **Round 5 on #126** (re-review of ae608a8; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7441131660)):
+  - **Undo:** value review restores only the fields its action changed (`src/engines/valueReview.ts`). A later cost-basis answer survives, and a failed restore keeps Undo.
+  - **Names:** name, ticker and account are read together. "the Joint Brokerage" names that account when it alone has those words.
+  - **Cents:** `validCostBasis` tolerates floating-point error only. `setHoldings` follows the write rule too.
+  - Evidence: [codex-review-ae608a8-2026-12-05](evidence/codex-review-ae608a8-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 40.
+- **Round 6 on #126** (re-review of 63e6c4f; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7443269523)):
+  - **Pairing:** a named account constrains only the investment it is written with (`qualifiersOf` in `questionFacts.ts`): "VTI in the Joint Brokerage and BND in the Rollover IRA" is those two; "VTI in both accounts" is both. An investment the named account doesn't hold is `not_in_account`, with no rows. An investment written with no account must match exactly one holding.
+  - **Share labels:** "Holding N in Account M" gets the same check in `connectorMask`.
+  - Evidence: [codex-review-63e6c4f-2026-12-05](evidence/codex-review-63e6c4f-2026-12-05/README.md). Tests: `advisorAnswers.test.ts`, 45.
+- **Round 7 on #126** (re-review of 17ea818; impact note [#126 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/126#issuecomment-7450754059)): in the label path, the whole pairing is checked against the original share. Every holding must have been shared in a named account, and every named account must hold one of them. "Both" and "all" mean the share's accounts. A list sharing one qualifier is checked together. `ShareIndex.holdings[].account` records the shared account. Evidence: [codex-review-17ea818-2026-12-06](evidence/codex-review-17ea818-2026-12-06/README.md). Tests: `advisorAnswers.test.ts`, 48.
+- **Next:** Codex's independent review of the fixes on #126. Merge and deploy need the owner's approval. Navigation, client list and risk questionnaire are their own PRs, and so is the two-tab persistence issue.
+- **Video 2** (paused until #126 ships): the fictional Okafor client in one Stratovell tab, Claude in its own tab. The rehearsal still to do is the real connector journey: Claude's question, the advisor's answer, approval, final PDF and Stop sharing. It needs the owner's own Claude, so a real Anthropic call or production change waits for the owner's approval.
+- **Open:** the owner deletes the draft release `video-raw-1` by hand.
+
+## Earlier checkpoint — 1 December 2026: #123 part 2 (Use in Claude connector) in a draft PR from `feat/use-in-claude`, stacked on part 1's draft PR from `feat/first-visit-sample`
 
 - **Part 2 impact note** (posted before editing): [#123 comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/123#issuecomment-7323135616). Off unless `STRATOVELL_CONNECTOR=1` with an https origin, Postgres and credential keys (`src/server/connector/config.ts`); needs `npm run hosted:migrate` for `0002_connector`. The API-key path checks only its own migration.
 - **What it is:** a remote MCP server at `/api/mcp` with OAuth 2.1 (PKCE S256, dynamic registration restricted to Claude's callbacks, RFC 8414/9728 metadata, RFC 7009 revocation) in `src/server/connector/`.

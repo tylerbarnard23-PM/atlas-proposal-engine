@@ -1,0 +1,19 @@
+FAIL  [prev] Claude asks “What is the cost basis of Holding 1 in Account 1 and Account 2?” → zero editable rows, asks
+      {"cardText":"What is the cost basis of Apple Inc. in Okafor Joint Brokerage and Okafor Rollover IRA? What the answer decides: Whether to rebalance now or later. No mix is pr","seen":["AAPL Okafor Joint Brokerage"],"editable":3,"unclear":""}
+FAIL  [prev] Claude asks “What is the cost basis of Holding 1 in both accounts?” → zero editable rows, asks
+      {"cardText":"What is the cost basis of Apple Inc. in both accounts? What the answer decides: Whether to rebalance now or later. No mix is proposed and nothing is ready to ap","seen":["AAPL Okafor Joint Brokerage"],"editable":3,"unclear":""}
+PASS  [prev] Claude asks “What is the cost basis of Holding 1 in Account 1 and Holding 11 in Account 2?” → AAPL Okafor Joint Brokerage + BND Okafor Rollover IRA
+      {"cardText":"What is the cost basis of Apple Inc. in Okafor Joint Brokerage and Vanguard Total Bond Market ETF in Okafor Rollover IRA? What the answer decides: Whether to re","seen":["AAPL Okafor Joint Brokerage","BND Okafor Rollover IRA"],"editable":6,"unclear":""}
+PASS  [prev] Claude asks “What is the cost basis of Holding 4 and Holding 9 in both accounts?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"cardText":"What is the cost basis of Vanguard Total Stock Market ETF and Vanguard Total Stock Market ETF in both accounts? What the answer decides: Whether to rebalance no","seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA"],"editable":6,"unclear":""}
+PASS  [after] Claude asks “What is the cost basis of Holding 1 in Account 1 and Account 2?” → zero editable rows, asks
+      {"cardText":"What is the cost basis of Apple Inc. in Okafor Joint Brokerage and Okafor Rollover IRA? What the answer decides: Whether to rebalance now or later. No mix is pr","seen":[],"editable":0,"unclear":"Claude's question names “Holding 1 in Account 1 and Account 2”, and that investment isn't held in every account named with it, so nothing is offered to edit here until it's clear."}
+PASS  [after] Claude asks “What is the cost basis of Holding 1 in both accounts?” → zero editable rows, asks
+      {"cardText":"What is the cost basis of Apple Inc. in both accounts? What the answer decides: Whether to rebalance now or later. No mix is proposed and nothing is ready to ap","seen":[],"editable":0,"unclear":"Claude's question names “Holding 1 in both accounts”, and that investment isn't held in every account named with it, so nothing is offered to edit here until it's clear."}
+PASS  [after] Claude asks “What is the cost basis of Holding 1 in Account 1 and Holding 11 in Account 2?” → AAPL Okafor Joint Brokerage + BND Okafor Rollover IRA
+      {"cardText":"What is the cost basis of Apple Inc. in Okafor Joint Brokerage and Vanguard Total Bond Market ETF in Okafor Rollover IRA? What the answer decides: Whether to re","seen":["AAPL Okafor Joint Brokerage","BND Okafor Rollover IRA"],"editable":6,"unclear":""}
+PASS  [after] Claude asks “What is the cost basis of Holding 4 and Holding 9 in both accounts?” → VTI Okafor Joint Brokerage + VTI Okafor Rollover IRA
+      {"cardText":"What is the cost basis of Vanguard Total Stock Market ETF and Vanguard Total Stock Market ETF in both accounts? What the answer decides: Whether to rebalance no","seen":["VTI Okafor Joint Brokerage","VTI Okafor Rollover IRA"],"editable":6,"unclear":""}
+
+prev: 2 of 4 passed (17ea818)
+after: 4 of 4 passed (this branch)
