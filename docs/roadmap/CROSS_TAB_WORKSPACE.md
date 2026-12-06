@@ -86,6 +86,35 @@ The note above is as written before the first code edit. What the implementation
 - **A restore waiting for the lock is refused if this tab adopts another tab's save meanwhile.** The `storage` event can reach the tab before the restore is granted, and then the saved copy matches what the tab last read. The restore therefore records the tab's adoption count when it is asked for, as saves already do, and refuses if it changed.
 - **The restore preview is refreshed after a refusal.** "Replaces the current workspace" then describes what this tab now shows, so a second attempt is confirmed against the right workspace.
 
+## Review of 38920cc: a restore confirms the workspace it previewed (impact note, written before editing)
+
+Codex reproduced two restore cases at `38920cc`.
+1. **A stale confirmation.** The restore preview describes the workspace the tab showed when the backup was chosen. If that workspace then changes (an edit in this tab, or another tab's save this tab adopts), "Replace current workspace" still restored over it. The advisor confirmed one workspace and replaced another.
+2. **A queued save overwrote a successful restore.** A store action in this tab while a restore waited for the lock queued a save of the pre-restore workspace behind it. The restore succeeded but never invalidated that save, so it then landed. The tab showed the restored workspace, but a reload brought back the old one, with no warning.
+
+**Change.**
+- **The confirmation is tied to the workspace shown at the preview.** When a backup is chosen, the panel records the workspace this tab shows: exactly the text persist would save. `restoreWorkspace(next, { shown })` checks it inside the restore's coordinated operation, before anything is written. If it differs, the restore is refused and writes nothing.
+- **A change refreshes the preview.** While a preview is open, any change to the workspace this tab shows refreshes it. "Replaces the current workspace" then describes the new workspace, and a note says the workspace changed and the restore needs confirming again. A click counts only for the preview on screen when it was made. "Replace current workspace" is disabled while a restore runs.
+- **A successful restore invalidates every save made before it.** It advances the tab's adoption count (`epoch`), as adopting another tab's save does. A save queued against the pre-restore workspace is dropped, not written. With the confirmation check, an edit made while the restore waits refuses the restore instead, and that edit's save then lands as usual. So a dropped save can only come from a caller that passes no `shown`.
+- **After reload, the restored workspace is the one that was shown.** The tests and the browser check compare the workspace a fresh load reads with the one the restoring tab displays.
+
+| Area | Impact |
+|---|---|
+| **Persisted state** | **Shape: N/A.** The envelope stays `{ state, version }`, store v11; `migrateAtlasState` is unchanged.<br>**Write path: affected.** `tabSync.replace` gains a still-shown check inside the lock, and a successful replacement advances `epoch`. |
+| **Store paths** | **Affected.** `restoreWorkspace(next, opts?: { shown?: string })` adds a "changed" refusal. A new `shownWorkspace()` returns the text persist would save.<br>Consumers: `WorkspaceBackupPanel` (passes `shown`); the suites that restore a backup call it without `shown`, as before. |
+| **Backups** | **Format: N/A.** The preview is recomputed when the workspace changes. Restore is refused when the confirmed preview is out of date. |
+| **Engine, readiness, desk, alternatives, money, Copilot and connector, transitions** | **N/A.** No calculation, gate, share or tool changes. |
+| **Privacy and authority** | Nothing leaves the browser. The advisor's confirmation now binds to what they saw. Fictional data only. |
+
+**Tests (deterministic, injected lock manager):**
+- The workspace changes after the preview, by an edit in this tab or another tab's save adopted. The restore is refused with nothing written, and confirming again restores.
+- A save queued behind a successful restore is dropped. The saved copy is the restored workspace, and a fresh load shows what the restoring tab shows.
+- An edit while the restore waits refuses the restore, and the edit is saved.
+
+**Browser:**
+- A preview open while another tab saves refreshes and asks for confirmation again.
+- A restore followed by a reload shows the restored workspace.
+
 ## Limits
 - `localStorage` has no compare-and-set of its own. Tabs on this build take the workspace's Web Lock around every check and write, so their writes can't interleave. A tab on an older build, or a browser without Web Locks, writes without it: two writes from such tabs inside the few milliseconds before the browser passes a write to other tabs can't see each other. Edits made by hand can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.
