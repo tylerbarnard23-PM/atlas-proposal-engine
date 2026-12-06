@@ -105,15 +105,17 @@ export function WorkspaceBackupPanel() {
     }
   }
 
-  function replace() {
+  async function replace() {
     if (!pending) return;
     const state = useAtlasStore.getState();
-    const result = restoreWorkspace(restoredState(pending.backup, { advisor: state.advisor, disclosures: state.disclosures }, { replaceFirm }));
+    const result = await restoreWorkspace(restoredState(pending.backup, { advisor: state.advisor, disclosures: state.disclosures }, { replaceFirm }));
     if (result.ok) {
       setMessage(`Restored ${pending.preview.incoming.clientName} from ${pending.fileName}. Readiness checks and the FX confirmation were re-evaluated as of now.`);
       reset();
     } else {
       setErrors([result.error]);
+      // #127: a refusal may have brought in another tab's save, so describe what a second attempt would now replace.
+      setPending({ ...pending, preview: backupPreview(pending.backup, useAtlasStore.getState(), new Date()) });
     }
   }
 

@@ -538,7 +538,7 @@ describe("backup and restore", () => {
     expect(restored.workingDraft).toEqual(before.workingDraft);
     const rowsBefore = desk(m).rows;
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
     expect(desk(m).rows).toEqual(rowsBefore);
   });
 

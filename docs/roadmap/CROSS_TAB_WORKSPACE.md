@@ -70,7 +70,7 @@ The note above is as written before the first code edit. What the implementation
 - Overlapping saves from two tabs: the first lands, and the second is refused, adopts it and alerts.
 - The check and the write run in one lock grant.
 - Restore over a newer-format save: refused, the newer save kept.
-- Restore after another tab's save: refused, that save kept.
+- Restore after another tab's save: refused, that save kept. Also refused when this tab adopted that save while the restore waited for the lock.
 - Rollback after another tab has saved: the winner kept, and the advisor told.
 - The sample and the advisor's locks are separate.
 - Without Web Locks, writes run at once.
@@ -81,8 +81,13 @@ The note above is as written before the first code edit. What the implementation
 - `localStorage` itself isn't transactional. The lock coordinates every writer built with this change.
 - A tab still running an older build doesn't take the lock. Its write can still race, and the compare catches what it can.
 
+**Changes since the note (found while testing).**
+- **A restore skips the pre-action adopt.** Every store action first adopts another tab's save. For a restore, that adopted a save the advisor hadn't seen and then wrote the backup over it. `restoreWorkspace` is now exempt (`freshBeforeActions(…, ["restoreWorkspace"])`), so its own check inside the lock refuses instead.
+- **A restore waiting for the lock is refused if this tab adopts another tab's save meanwhile.** The `storage` event can reach the tab before the restore is granted, and then the saved copy matches what the tab last read. The restore therefore records the tab's adoption count when it is asked for, as saves already do, and refuses if it changed.
+- **The restore preview is refreshed after a refusal.** "Replaces the current workspace" then describes what this tab now shows, so a second attempt is confirmed against the right workspace.
+
 ## Limits
-- `localStorage` has no compare-and-set across tabs, and browsers pass a write to other tabs after a few milliseconds. Two writes from two tabs inside that window can't see each other. Edits made by hand in two tabs can't land that close; this is recorded, not hidden.
+- `localStorage` has no compare-and-set of its own. Tabs on this build take the workspace's Web Lock around every check and write, so their writes can't interleave. A tab on an older build, or a browser without Web Locks, writes without it: two writes from such tabs inside the few milliseconds before the browser passes a write to other tabs can't see each other. Edits made by hand can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.
 - A page effect that saves re-derived data with fresh ids or times would make two tabs re-save each other's work. The sweep checks every page for it ([echo-sweep.cjs](../evidence/cross-tab-2026-12-06/echo-sweep.cjs)); a new page that saves derived data should be added to it.
 - Only the holding drawer and value-review Undo were changed for forms open across another tab's change. Any other form that keeps its own copy of a record while open, and is saved after another tab changed that same record, writes what it shows; the notice tells the advisor that this tab was updated. Store actions themselves always apply to the latest save.
@@ -91,4 +96,5 @@ The note above is as written before the first code edit. What the implementation
 ## Checks
 - `tests/tabSync.test.ts` (Vitest).
 - Playwright with two tabs on an isolated `*.localhost` origin and fictional data: [docs/evidence/cross-tab-2026-12-06](../evidence/cross-tab-2026-12-06/README.md).
+- Playwright with the real Web Lock held to force overlapping saves and restores: [docs/evidence/cross-tab-locks-2026-12-06](../evidence/cross-tab-locks-2026-12-06/README.md).
 - Required: `npm run typecheck`, `TZ=UTC npx vitest run`, `TZ=UTC npm run eval`, `npm run build`.

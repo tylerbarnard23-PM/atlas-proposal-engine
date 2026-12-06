@@ -193,7 +193,7 @@ describe("#109 persistence and backups", () => {
     store(m).startNewClient();
     const parsed = m.parseBackup(exported.text, ids(m));
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, store(m), { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, store(m), { replaceFirm: false }))).toEqual({ ok: true });
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();

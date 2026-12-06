@@ -55,7 +55,7 @@ import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
-import { createTabSync, freshBeforeActions } from "./tabSync";
+import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
@@ -98,6 +98,8 @@ export const tabSync = createTabSync<AtlasState>({
   key: ACTIVE_STORAGE_KEY,
   version: STORE_VERSION,
   area: () => window.localStorage,
+  // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
+  locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
 });
 /** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
 export const syncWithOtherTabs = (): boolean => tabSync.freshen();
@@ -207,7 +209,11 @@ export interface AtlasActions {
    * all or nothing: the browser save is checked before anything changes, and
    * if it fails the current workspace stays exactly as it was (R23a).
    */
-  restoreWorkspace: (next: RestoredWorkspace) => { ok: true } | { ok: false; error: string };
+  /**
+   * Replaces the workspace with a backup, as one coordinated write (#127): refused over a newer version's save or a save
+   * another tab made since this tab last read it; a failed restore rolls back only over its own write.
+   */
+  restoreWorkspace: (next: RestoredWorkspace) => Promise<{ ok: true } | { ok: false; error: string }>;
   /**
    * #119: the advisor's explicit re-review of an allocation strategy after a material change (scope, brief,
    * holdings or rates). Records the note and the facts as they are now; the strategy keeps its own scope and
@@ -893,44 +899,34 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         };
         set({ recommendations: s.recommendations.map((r) => (r.id === id ? { ...r, allocationStrategy: reviewed, updatedAt: now } : r)) });
       },
-      restoreWorkspace: (next) => {
+      restoreWorkspace: async (next) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
-        const storage = typeof window !== "undefined" ? window.localStorage : undefined;
         const before = get();
-        const savedBefore = storage?.getItem(STORAGE_KEY) ?? null;
         const after = { ...before, ...next, hasHydrated: true };
-        // Check the save first, with exactly what persist will write: if the
-        // browser refuses it (e.g. storage full), nothing has changed yet.
-        try {
-          const text = JSON.stringify({ state: after, version: STORE_VERSION });
-          storage?.setItem(STORAGE_KEY, text);
-          // #127: this tab's own write, so the save that follows isn't mistaken for another tab's.
-          if (storage) tabSync.adopt(text);
-        } catch (err) {
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
-        }
-        try {
-          set({ ...next, hasHydrated: true });
-          return { ok: true };
-        } catch (err) {
-          // Undo both: the in-memory workspace and the saved copy.
-          try {
-            set(before);
-          } catch {
-            // the saved copy is put back below
-          }
-          try {
-            if (savedBefore === null) storage?.removeItem(STORAGE_KEY);
-            else storage?.setItem(STORAGE_KEY, savedBefore);
-            if (storage) tabSync.adopt(savedBefore);
-          } catch {
-            // nothing more can be done; the in-memory workspace is intact
-          }
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
+        // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
+        // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
+        const text = JSON.stringify({ state: after, version: STORE_VERSION });
+        const r = await tabSync.replace(
+          text,
+          () => set({ ...next, hasHydrated: true }),
+          () => set(before)
+        );
+        if (r.ok) return { ok: true };
+        switch (r.why) {
+          case "newer":
+            return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
+          case "refused":
+            return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "kept":
+            return { ok: false, error: `The restored workspace couldn't be applied (${r.error}), and another Stratovell tab saved changes meanwhile, so that save was kept. This tab now shows it.` };
+          default:
+            return { ok: false, error: `The browser couldn't save the restored workspace (${r.error ?? "unknown error"}). Nothing was changed.` };
         }
       },
-    }, tabSync.freshen),
+      // A restore replaces the whole workspace, so it must not first adopt a save the advisor hasn't seen and then write
+      // over it: tabSync.replace refuses instead, and this tab shows that save.
+    }, tabSync.freshen, ["restoreWorkspace"]),
     {
       name: ACTIVE_STORAGE_KEY,
       // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.

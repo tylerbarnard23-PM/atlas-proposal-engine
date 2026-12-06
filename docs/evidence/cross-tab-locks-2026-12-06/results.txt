@@ -1,0 +1,15 @@
+PASS  both saves wait for the workspace's lock; nothing is written yet: {"queued":3}
+PASS  the first save lands; the overlapping one is not written over it: ["Fictional Okafor Joint (tab A)"]
+PASS  tab B tells the advisor its change wasn't saved and shows the winning save: {"kind":"refused","text":"Another Stratovell tab saved changes first, so your last change in this tab wasn't saved. This tab now shows the latest "}
+PASS  tab A, whose save won, shows no alert: {"kind":null}
+PASS  made again in tab B, the change is saved on top of the winner
+PASS  restore over a newer-format save is refused and says why: Nothing was exported, restored or changed. A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was ke
+PASS  the newer-format save is kept, unchanged
+PASS  tab A says to reload: {"kind":"newer"}
+PASS  the restore and tab B's save overlap (both wait for the lock): {"queued":3}
+PASS  the restore is refused and tells the advisor: Nothing was exported, restored or changed. Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was
+PASS  tab B's winning save is kept
+PASS  the restore preview now describes the workspace a second attempt would replace: {"accounts":16,"preview":"REPLACES THE CURRENT WORKSPACE Jonathan & Helena Blackwell 16 accounts"}
+PASS  restoring again replaces the workspace, as the advisor chose: Restored Jonathan & Helena Blackwell from backup-fictional.json. Readiness checks and the FX confirmation were re-evalua
+PASS  tab B follows the restore: {"kind":"updated"}
+14/14 passed

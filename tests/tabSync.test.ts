@@ -232,7 +232,7 @@ describe("unchanged behavior", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     a.useAtlasStore.getState().startNewClient();
     expect(saved().state.client.fullName).not.toBe("Fictional Backup Household");
-    const r = a.useAtlasStore.getState().restoreWorkspace(backup.restoredState(parsed.backup, { advisor: a.useAtlasStore.getState().advisor, disclosures: DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+    const r = await a.useAtlasStore.getState().restoreWorkspace(backup.restoredState(parsed.backup, { advisor: a.useAtlasStore.getState().advisor, disclosures: DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     expect(r).toEqual({ ok: true });
     expect(a.tabSync.notice()).toBeNull(); // restore's own write isn't mistaken for another tab's
     expect(saved().state.client.fullName).toBe("Fictional Backup Household");
@@ -337,5 +337,240 @@ describe("re-derived portfolio checks don't echo between tabs (found by the two-
     sync.storage.setItem("k", { state: { n: 9 }, version: 1 });
     expect(JSON.parse(data.get("k")!).state.n).toBe(3);
     expect(sync.notice()?.kind).toBe("refused");
+  });
+});
+
+// The review of 0a074fe: the check and the write are one coordinated operation per workspace, and backup restore and its
+// rollback go through it. A stand-in for the browser's Web Locks makes the order of every grant explicit, so overlapping
+// saves from two tabs are reproduced exactly rather than by timing.
+describe("one coordinated write per workspace (the review of 0a074fe)", () => {
+  /** navigator.locks for one origin: one exclusive lock per name, each request waiting until the test grants it. */
+  function manualLocks() {
+    const queue: { name: string; run: () => unknown; resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
+    const names: string[] = [];
+    return {
+      names,
+      waiting: () => queue.length,
+      request<T>(name: string, run: () => T | Promise<T>): Promise<T> {
+        names.push(name);
+        return new Promise<T>((resolve, reject) => queue.push({ name, run, resolve: resolve as (v: unknown) => void, reject }));
+      },
+      /** Grants the oldest waiting request and runs it to the end before anything else can be granted. */
+      grant() {
+        const q = queue.shift();
+        if (!q) throw new Error("nothing is waiting for the lock");
+        try {
+          q.resolve(q.run());
+        } catch (e) {
+          q.reject(e);
+        }
+      },
+      grantAll() {
+        while (queue.length) this.grant();
+      },
+    };
+  }
+  const withLocks = () => {
+    const locks = manualLocks();
+    (win as unknown as { navigator: unknown }).navigator = { locks };
+    return locks;
+  };
+  /** Every read and write of the advisor's saved copy, in order. */
+  function logStorage() {
+    const log: string[] = [];
+    const { getItem, setItem } = ls;
+    ls.getItem = (k: string) => {
+      if (k === STORAGE_KEY) log.push("check");
+      return getItem(k);
+    };
+    ls.setItem = (k: string, v: string) => {
+      if (k === STORAGE_KEY) log.push("write");
+      setItem(k, v);
+    };
+    return { log, stop: () => Object.assign(ls, { getItem, setItem }) };
+  }
+  async function backupOf(t: Tab, fullName: string) {
+    const backup = await import("@/engines/workspaceBackup");
+    const { DISCLOSURE_LIBRARY } = await import("@/domain/disclosureLibrary");
+    const ids = { disclosureIds: DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const exported = backup.exportBackup({ ...t.useAtlasStore.getState(), client: { ...t.useAtlasStore.getState().client, fullName } }, new Date("2026-12-06T12:00:00Z"), ids);
+    if (!exported.ok) throw new Error(exported.errors.join("; "));
+    const parsed = backup.parseBackup(exported.text, ids);
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    return backup.restoredState(parsed.backup, { advisor: t.useAtlasStore.getState().advisor, disclosures: DISCLOSURE_LIBRARY }, { replaceFirm: false });
+  }
+
+  it("overlapping saves: both tabs change the workspace before either save lands; the first lands, the second is refused, tells its advisor and keeps the winner", async () => {
+    const a = await tab();
+    const b = await tab();
+    const locks = withLocks();
+    const loaded = ls.getItem(STORAGE_KEY);
+    // Both tabs make a change on the same saved copy; neither save has landed yet.
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit in tab A" });
+    b.useAtlasStore.getState().upsertHolding({ ...holding(b, "h_aapl"), costBasis: 398_765.43 });
+    expect(locks.waiting()).toBe(2);
+    expect(locks.names).toEqual(["stratovell-workspace:atlas-proposal-engine", "stratovell-workspace:atlas-proposal-engine"]);
+    expect(ls.getItem(STORAGE_KEY)).toBe(loaded);
+    // Tab A's save is granted first: its check and its write happen inside the one grant.
+    const io = logStorage();
+    locks.grant();
+    const winner = ls.getItem(STORAGE_KEY);
+    expect(io.log).toEqual(["check", "write", "check"]);
+    expect(saved().state.client.preferredName).toBe("Fictional edit in tab A");
+    // Tab B's save, made on the copy A replaced, is refused inside its own grant: it never writes.
+    io.log.length = 0;
+    locks.grant();
+    io.stop();
+    expect(io.log[0]).toBe("check");
+    expect(io.log).not.toContain("write");
+    expect(ls.getItem(STORAGE_KEY)).toBe(winner);
+    expect(b.tabSync.notice()?.kind).toBe("refused");
+    expect(b.useAtlasStore.getState().client.preferredName).toBe("Fictional edit in tab A");
+    expect(holding(b, "h_aapl").costBasis).not.toBe(398_765.43);
+    // Made again in tab B, the change is saved on top of the winner.
+    b.useAtlasStore.getState().upsertHolding({ ...holding(b, "h_aapl"), costBasis: 398_765.43 });
+    locks.grantAll();
+    expect(saved().state.client.preferredName).toBe("Fictional edit in tab A");
+    expect(saved().state.holdings.find((h) => h.id === "h_aapl")!.costBasis).toBe(398_765.43);
+  });
+
+  it("a tab that follows another tab's save while its own save is still waiting says its change wasn't saved, and never lands it", async () => {
+    const a = await tab();
+    const b = await tab();
+    const locks = withLocks();
+    b.useAtlasStore.getState().setAdvisor({ firmName: "Fictional Firm from tab B" });
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit in tab A" });
+    locks.grant(); // tab B's save lands
+    const winner = ls.getItem(STORAGE_KEY);
+    storageEvent(win); // tab A hears it before its own save is granted
+    expect(a.tabSync.notice()?.kind).toBe("refused");
+    expect(a.useAtlasStore.getState().advisor.firmName).toBe("Fictional Firm from tab B");
+    locks.grantAll(); // tab A's discarded save
+    expect(ls.getItem(STORAGE_KEY)).toBe(winner);
+    expect(saved().state.client.preferredName).not.toBe("Fictional edit in tab A");
+  });
+
+  it("each workspace has its own lock: the sample's and the advisor's", async () => {
+    const advisor = await tab();
+    const { openSample } = await import("@/engines/sampleSession");
+    expect(openSample(ls)).toEqual({ ok: true });
+    const sample = await tab();
+    expect([advisor.tabSync.lockName, sample.tabSync.lockName]).toEqual(["stratovell-workspace:atlas-proposal-engine", "stratovell-workspace:stratovell-sample-workspace"]);
+  });
+
+  it("restore over a newer-format save is refused: nothing is written, the advisor is told, and the newer save is kept", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const newerText = JSON.stringify({ state: { ...a.useAtlasStore.getState(), client: { ...a.useAtlasStore.getState().client, fullName: "Saved by a newer version" } }, version: a.STORE_VERSION + 1 });
+    ls.setItem(STORAGE_KEY, newerText);
+    const writes = writesTo();
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next);
+    locks.grantAll();
+    const r = await pending;
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("A newer version of Stratovell saved this workspace") });
+    expect(ls.getItem(STORAGE_KEY)).toBe(newerText);
+    expect(writesTo()).toBe(writes);
+    expect(a.tabSync.notice()?.kind).toBe("newer");
+    expect(a.useAtlasStore.getState().client.fullName).not.toBe("Fictional Backup Household");
+  });
+
+  it("restore after another tab has saved is refused: that save is kept and shown, and the advisor can restore again", async () => {
+    const a = await tab();
+    const b = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    b.useAtlasStore.getState().setAdvisor({ firmName: "Fictional Firm from tab B" });
+    locks.grantAll();
+    const winner = ls.getItem(STORAGE_KEY);
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next);
+    locks.grantAll();
+    const r = await pending;
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored") });
+    expect(ls.getItem(STORAGE_KEY)).toBe(winner);
+    expect(a.useAtlasStore.getState().advisor.firmName).toBe("Fictional Firm from tab B");
+    // Now that this tab shows the latest save, restoring again replaces it, as the advisor chose.
+    const again = a.useAtlasStore.getState().restoreWorkspace(next);
+    locks.grantAll();
+    expect(await again).toEqual({ ok: true });
+    expect(saved().state.client.fullName).toBe("Fictional Backup Household");
+    expect(a.tabSync.notice()?.kind).toBe("updated");
+  });
+
+  it("a restore waiting for the lock while another tab's save lands, and this tab adopts it, is refused rather than written over it", async () => {
+    const a = await tab();
+    const b = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    b.useAtlasStore.getState().setAdvisor({ firmName: "Fictional Firm from tab B" }); // tab B's save holds its place first
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next); // the advisor restores in tab A meanwhile
+    locks.grant(); // tab B's save lands
+    const winner = ls.getItem(STORAGE_KEY);
+    storageEvent(win); // tab A hears it and shows it before its restore is granted
+    expect(a.useAtlasStore.getState().advisor.firmName).toBe("Fictional Firm from tab B");
+    locks.grantAll();
+    const r = await pending;
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("so the backup wasn't restored and that save was kept") });
+    expect(ls.getItem(STORAGE_KEY)).toBe(winner);
+    expect(a.useAtlasStore.getState().client.fullName).not.toBe("Fictional Backup Household");
+  });
+
+  it("rollback after another tab has saved keeps that save: the failed restore never writes the old copy over it", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const savedBefore = ls.getItem(STORAGE_KEY);
+    // Applying the restore fails, and meanwhile a writer outside the lock (a tab on an older build) saves.
+    const otherText = JSON.stringify({ state: { ...a.useAtlasStore.getState(), client: { ...a.useAtlasStore.getState().client, fullName: "Saved meanwhile by another tab" } }, version: a.STORE_VERSION });
+    let fail = true;
+    const unsubscribe = a.useAtlasStore.subscribe(() => {
+      if (!fail) return;
+      fail = false;
+      ls.setItem(STORAGE_KEY, otherText);
+      throw new Error("Fictional failure applying the restore");
+    });
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next);
+    locks.grantAll();
+    const r = await pending;
+    unsubscribe();
+    locks.grantAll();
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("another Stratovell tab saved changes meanwhile, so that save was kept") });
+    expect(ls.getItem(STORAGE_KEY)).toBe(otherText);
+    expect(ls.getItem(STORAGE_KEY)).not.toBe(savedBefore);
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Saved meanwhile by another tab");
+    expect(a.tabSync.notice()?.kind).toBe("refused");
+  });
+
+  it("a failed restore with no other save rolls back to the previous copy, inside the same coordinated operation", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const savedBefore = ls.getItem(STORAGE_KEY);
+    const nameBefore = a.useAtlasStore.getState().client.fullName;
+    let fail = true;
+    const unsubscribe = a.useAtlasStore.subscribe(() => {
+      if (!fail) return;
+      fail = false;
+      throw new Error("Fictional failure applying the restore");
+    });
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next);
+    expect(locks.waiting()).toBe(1);
+    locks.grant();
+    const r = await pending;
+    unsubscribe();
+    expect(locks.waiting()).toBe(0); // nothing the restore or its undo set is saved separately
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Nothing was changed") });
+    expect(ls.getItem(STORAGE_KEY)).toBe(savedBefore);
+    expect(a.useAtlasStore.getState().client.fullName).toBe(nameBefore);
+    expect(a.tabSync.notice()).toBeNull();
+  });
+
+  it("without Web Locks, each write runs at once, as before", async () => {
+    const a = await tab();
+    a.useAtlasStore.getState().setClient({ preferredName: "Saved at once" });
+    expect(saved().state.client.preferredName).toBe("Saved at once");
+    const r = await a.useAtlasStore.getState().restoreWorkspace(await backupOf(a, "Fictional Backup Household"));
+    expect(r).toEqual({ ok: true });
+    expect(saved().state.client.fullName).toBe("Fictional Backup Household");
   });
 });

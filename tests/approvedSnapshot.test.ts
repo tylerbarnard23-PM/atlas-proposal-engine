@@ -636,7 +636,7 @@ describe("persistence", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     store(m).startNewClient();
     expect(store(m).snapshots).toEqual([]); // versions belong to the engagement
-    expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, store(m), { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, store(m), { replaceFirm: false }))).toEqual({ ok: true });
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();
