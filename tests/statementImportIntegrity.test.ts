@@ -397,7 +397,7 @@ describe("dates and classes survive confirmation, backup and reload", () => {
     const parsed = m.parseBackup(exported.text, ids);
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
     const restored = m.useAtlasStore.getState();
     expect(pick(restored)).toEqual(pick(before));
     vi.resetModules();

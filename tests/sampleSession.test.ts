@@ -204,7 +204,7 @@ describe("with the real store: tabs, edits and reloads", () => {
     const sample = await tab();
     sample.useAtlasStore.getState().startNewClient(); // even if it ran in the sample (the app leads out of the sample first)
     expect(ls.getItem(STORAGE_KEY)).toBe(saved);
-    const restored = sample.useAtlasStore.getState().restoreWorkspace({ client: { ...sample.useAtlasStore.getState().client, fullName: "Fictional Backup" } } as never);
+    const restored = await sample.useAtlasStore.getState().restoreWorkspace({ client: { ...sample.useAtlasStore.getState().client, fullName: "Fictional Backup" } } as never);
     expect(restored).toMatchObject({ ok: false, error: expect.stringMatching(/Leave the sample first/) });
     expect(ls.getItem(STORAGE_KEY)).toBe(saved);
     // The UI leads out of the sample before either action runs.

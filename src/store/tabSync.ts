@@ -1,0 +1,393 @@
+// #127: two Stratovell tabs, one saved workspace. The workspace is saved whole, so a tab must never write over a save
+// it hasn't seen (docs/roadmap/CROSS_TAB_WORKSPACE.md). The rules, each with a test (tests/tabSync.test.ts):
+//   - A tab remembers the exact saved text it last read or wrote.
+//   - Before every store action, a tab whose saved copy has changed adopts it first, so the action applies on top of
+//     the other tab's change (`freshen`).
+//   - A write goes ahead only if the saved copy is still the text this tab last read or wrote. Otherwise it is refused,
+//     the tab adopts the latest save, and the advisor is told that the last change here wasn't saved.
+//   - A save from a newer store version is never written over: this tab stops saving and asks for a reload.
+//   - Adopting a save writes nothing back, so two tabs never echo each other.
+//   - The review of 0a074fe: the check and the write are one coordinated operation per workspace. Every write to the
+//     saved copy (a store save, a backup restore and its rollback) runs inside a Web Lock named for the workspace's key,
+//     which every same-origin tab shares, so no other Stratovell tab can read or write that copy between the check and
+//     the write. Without Web Locks, the same compare-and-write runs at once.
+// Nothing is added to what is saved: the envelope stays `{ state, version }`.
+
+import type { PersistStorage, StorageValue } from "zustand/middleware";
+
+export interface StorageArea {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+  removeItem(key: string): void;
+}
+
+/** The Web Locks API (`navigator.locks`), or a stand-in in tests: one exclusive lock per name, granted in order. */
+export interface LockManagerLike {
+  request<T>(name: string, callback: () => T | Promise<T>): Promise<T>;
+}
+
+/** Why a coordinated replacement of the saved copy (a backup restore) didn't happen, or was undone. */
+export type ReplaceOutcome =
+  | { ok: true }
+  | {
+      ok: false;
+      /**
+       * newer: the saved copy is from a newer version. refused: another tab saved since this tab last read it.
+       * failed: the browser refused the write, or applying it failed and it was rolled back. kept: applying it failed and
+       * another writer had saved meanwhile, so that save was kept rather than rolled back over. changed: the workspace
+       * this tab shows is no longer the one the advisor confirmed replacing.
+       */
+      why: "newer" | "refused" | "failed" | "kept" | "changed";
+      error?: string;
+    };
+
+/** What this tab tells the advisor after another tab's save. */
+export type TabSyncNotice =
+  /** This tab now shows changes saved in another tab. */
+  | { kind: "updated"; at: string }
+  /** Another tab saved first, so this tab's last change wasn't saved; this tab now shows the latest save. */
+  | { kind: "refused"; at: string }
+  /** A newer version of Stratovell saved this workspace; this tab saves nothing until it is reloaded. */
+  | { kind: "newer"; at: string; version: number };
+
+/** The store version a saved text was written with, read without parsing the whole workspace when possible. */
+export function savedVersionOf(raw: string): number | null {
+  const tail = /"version":(\d+)\}\s*$/.exec(raw.slice(-40));
+  if (tail) return Number(tail[1]);
+  try {
+    const v = (JSON.parse(raw) as { version?: unknown })?.version;
+    return typeof v === "number" ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface TabSync<S> {
+  /** The storage persist saves through. */
+  storage: PersistStorage<S>;
+  /** Adopts another tab's save if there is one; true when it did. Called before every store action. */
+  freshen(): boolean;
+  /** Records text this tab wrote to the saved copy directly, so it counts as this tab's own. */
+  adopt(raw: string | null): void;
+  /**
+   * Replaces the saved copy with `text` and runs `apply`, as one coordinated operation (a backup restore). Refused,
+   * writing nothing, over a newer version or a save this tab hasn't seen. If `apply` throws, `undo` runs and the
+   * previous copy is written back, only if the saved copy is still `text`; otherwise the other save is kept and adopted.
+   * `stillShown`, checked inside the operation before anything is written, refuses it ("changed") when the workspace
+   * this tab shows is no longer the one the advisor confirmed. A replacement that succeeds drops every save this tab
+   * queued before it: they were made on the workspace it replaced.
+   */
+  replace(text: string | (() => string), apply: () => void, undo: () => void, stillShown?: () => boolean): Promise<ReplaceOutcome>;
+  /** The lock name every write to this workspace's saved copy runs under. */
+  lockName: string;
+  /** Runs a save of derived data (re-derived checks): if it is refused, the advisor isn't told a change was lost. */
+  inBackground(save: () => void): void;
+  /** Connects the store's rehydrate (called once, after the store exists). */
+  connect(rehydrate: () => void): void;
+  /** True while this tab is adopting another tab's save (hydration must not write it back). */
+  refreshing(): boolean;
+  /** Listens to the window for other tabs' saves. Returns the cleanup. */
+  listen(win: Window): () => void;
+  /** The current notice, for the banner. */
+  notice(): TabSyncNotice | null;
+  dismiss(): void;
+  subscribe(cb: () => void): () => void;
+  /** Counts the saves this tab has adopted from other tabs (per-visit state such as Undo resets when it changes). */
+  adoptions(): number;
+}
+
+export function createTabSync<S>(opts: {
+  key: string;
+  version: number;
+  area: () => StorageArea | undefined;
+  /** The browser's Web Locks (the window's `navigator.locks`); none means each write runs at once. */
+  locks?: () => LockManagerLike | undefined;
+  now?: () => Date;
+}): TabSync<S> {
+  const now = opts.now ?? (() => new Date());
+  const lockName = `stratovell-workspace:${opts.key}`;
+  /** Bumped whenever this tab adopts another tab's save: a save queued before it carries discarded state. */
+  let epoch = 0;
+  /** This tab's saves waiting for the lock, and how many of them carry the advisor's own changes. */
+  let waiting = 0;
+  let waitingByAdvisor = 0;
+  /** True while a coordinated replacement runs: it writes the saved copy itself, so saves it triggers are skipped. */
+  let replacing = false;
+  /** The saved text this tab last read or wrote; undefined until the first read. */
+  let lastKnown: string | null | undefined;
+  /** The newer store version that stopped this tab saving. */
+  let newer: number | null = null;
+  let rehydrate: (() => void) | null = null;
+  let adopting = false;
+  /** True while a background save of derived data runs: refusing it loses nothing the advisor did. */
+  let background = false;
+  let adopted = 0;
+  let current: TabSyncNotice | null = null;
+  const listeners = new Set<() => void>();
+
+  const area = (): StorageArea | undefined => {
+    try {
+      return opts.area();
+    } catch {
+      return undefined;
+    }
+  };
+  const read = (): string | null | undefined => {
+    try {
+      return area()?.getItem(opts.key) ?? null;
+    } catch {
+      return undefined;
+    }
+  };
+  /** Runs `op` as one coordinated operation on this workspace's saved copy: inside its Web Lock, or at once without one. */
+  const coordinated = <T>(op: () => T): T | Promise<T> => {
+    let lm: LockManagerLike | undefined;
+    try {
+      lm = opts.locks?.();
+    } catch {
+      lm = undefined;
+    }
+    return lm ? lm.request(lockName, op) : op();
+  };
+  const show = (n: TabSyncNotice | null) => {
+    // A refusal or a newer version stays on screen until dismissed; a later routine update doesn't hide it.
+    if (n?.kind === "updated" && current && current.kind !== "updated") return;
+    current = n;
+    listeners.forEach((cb) => cb());
+  };
+  const isNewer = (raw: string | null | undefined): boolean => {
+    if (raw == null) return false;
+    const v = savedVersionOf(raw);
+    if (v == null || v <= opts.version) return false;
+    newer = v;
+    show({ kind: "newer", at: now().toISOString(), version: v });
+    return true;
+  };
+
+  /** Adopts the saved copy (unless it is from a newer version); `why` is the notice to show. */
+  const adoptLatest = (why: "updated" | "refused") => {
+    if (isNewer(read())) return;
+    if (!rehydrate) return;
+    epoch += 1;
+    adopting = true;
+    try {
+      rehydrate();
+    } finally {
+      adopting = false;
+    }
+    adopted += 1;
+    show({ kind: why, at: now().toISOString() });
+  };
+
+  const storage: PersistStorage<S> = {
+    getItem: (name) => {
+      const raw = area()?.getItem(name) ?? null;
+      lastKnown = raw;
+      if (raw == null) return null;
+      isNewer(raw);
+      return JSON.parse(raw) as StorageValue<S>;
+    },
+    setItem: (name, value) => {
+      if (!area() || replacing) return;
+      if (newer != null) {
+        show({ kind: "newer", at: now().toISOString(), version: newer });
+        return;
+      }
+      const text = JSON.stringify(value);
+      const made = epoch;
+      const byAdvisor = !background;
+      waiting += 1;
+      if (byAdvisor) waitingByAdvisor += 1;
+      const done = () => {
+        waiting -= 1;
+        if (byAdvisor) waitingByAdvisor -= 1;
+      };
+      // The check and the write, as one coordinated operation. This tab's saves land in the order they were made, so
+      // what it last read or wrote is the save each one was made on, unless another tab's save came between.
+      const land = () => {
+        try {
+          const s = area();
+          // This tab adopted another tab's save after this one was made: its state was discarded (already reported).
+          if (!s || made !== epoch) return;
+          const saved = s.getItem(name);
+          if (isNewer(saved)) return;
+          if (lastKnown !== undefined && saved !== lastKnown) {
+            // Another tab saved since this tab last read or wrote: never write over it. A refused background save of
+            // derived data lost nothing the advisor did, so it is reported as a routine update.
+            adoptLatest(byAdvisor ? "refused" : "updated");
+            return;
+          }
+          s.setItem(name, text);
+          lastKnown = text;
+        } finally {
+          done();
+        }
+      };
+      return coordinated(land);
+    },
+    removeItem: (name) => {
+      area()?.removeItem(name);
+      lastKnown = null;
+    },
+  };
+
+  const freshen = (): boolean => {
+    if (adopting || replacing || lastKnown === undefined || newer != null) return false;
+    const raw = read();
+    if (raw === undefined || raw === lastKnown) return false;
+    // Changes this tab made that are still waiting to be saved are discarded by adopting: they weren't saved.
+    adoptLatest(waitingByAdvisor > 0 ? "refused" : "updated");
+    return true;
+  };
+
+  const replace = (textOf: string | (() => string), apply: () => void, undo: () => void, stillShown?: () => boolean): Promise<ReplaceOutcome> => {
+    // The workspace the advisor chose to replace: adopting another tab's save while this waits for the lock changes it.
+    const made = epoch;
+    const op = (): ReplaceOutcome => {
+      const s = area();
+      replacing = true;
+      try {
+        if (!s) {
+          if (stillShown && !stillShown()) return { ok: false, why: "changed" };
+          try {
+            apply();
+            return { ok: true };
+          } catch (err) {
+            try {
+              undo();
+            } catch {
+              /* nothing more to undo */
+            }
+            return { ok: false, why: "failed", error: (err as Error).message };
+          }
+        }
+        const before = s.getItem(opts.key);
+        if (isNewer(before)) return { ok: false, why: "newer" };
+        const changed = lastKnown !== undefined && before !== lastKnown;
+        if (changed || made !== epoch) {
+          // Another tab saved since the advisor chose to restore: keep that save, show it, and let them restore again.
+          replacing = false;
+          if (changed) adoptLatest("updated");
+          return { ok: false, why: "refused" };
+        }
+        // The advisor confirmed replacing the workspace on screen when the preview was made; this tab has changed since.
+        if (stillShown && !stillShown()) return { ok: false, why: "changed" };
+        // Made now, inside the operation, from the workspace this tab shows as it runs: what is saved is what is shown.
+        let text: string;
+        try {
+          text = typeof textOf === "function" ? textOf() : textOf;
+          s.setItem(opts.key, text);
+        } catch (err) {
+          return { ok: false, why: "failed", error: (err as Error).message };
+        }
+        lastKnown = text;
+        try {
+          apply();
+          // Saves this tab queued before the restore carry the workspace it replaced: drop them, so none lands over it.
+          epoch += 1;
+          return { ok: true };
+        } catch (err) {
+          // Rollback, inside the same coordinated operation, and only over this replacement's own text.
+          try {
+            undo();
+          } catch {
+            /* the saved copy is handled below */
+          }
+          const nowSaved = s.getItem(opts.key);
+          if (nowSaved !== text) {
+            // Another writer (a tab on a build without the lock) saved meanwhile: keep that save and show it.
+            replacing = false;
+            adoptLatest("refused");
+            return { ok: false, why: "kept", error: (err as Error).message };
+          }
+          try {
+            if (before === null) s.removeItem(opts.key);
+            else s.setItem(opts.key, before);
+            lastKnown = before;
+          } catch {
+            /* the in-memory workspace is restored; the saved copy keeps the replacement */
+          }
+          return { ok: false, why: "failed", error: (err as Error).message };
+        }
+      } finally {
+        replacing = false;
+      }
+    };
+    try {
+      return Promise.resolve(coordinated(op));
+    } catch (err) {
+      return Promise.resolve({ ok: false, why: "failed", error: (err as Error).message });
+    }
+  };
+
+  return {
+    storage,
+    freshen,
+    adopt: (raw) => {
+      lastKnown = raw;
+    },
+    replace,
+    lockName,
+    inBackground: (save) => {
+      background = true;
+      try {
+        save();
+      } finally {
+        background = false;
+      }
+    },
+    connect: (fn) => {
+      rehydrate = fn;
+    },
+    refreshing: () => adopting,
+    listen: (win) => {
+      const onStorage = (e: StorageEvent) => {
+        let ours = e.key === opts.key || e.key === null;
+        try {
+          ours = ours && (e.storageArea == null || e.storageArea === win.localStorage);
+        } catch {
+          /* storage blocked: keep the key check */
+        }
+        if (ours) freshen();
+      };
+      const onVisible = () => {
+        if (win.document?.visibilityState !== "hidden") freshen();
+      };
+      const onShow = () => freshen();
+      win.addEventListener("storage", onStorage);
+      win.addEventListener("focus", onShow);
+      win.addEventListener("pageshow", onShow);
+      win.document?.addEventListener("visibilitychange", onVisible);
+      return () => {
+        win.removeEventListener("storage", onStorage);
+        win.removeEventListener("focus", onShow);
+        win.removeEventListener("pageshow", onShow);
+        win.document?.removeEventListener("visibilitychange", onVisible);
+      };
+    },
+    notice: () => current,
+    dismiss: () => show(null),
+    subscribe: (cb) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    adoptions: () => adopted,
+  };
+}
+
+/**
+ * Wraps every action a store creator returns so it first adopts another tab's save. Actions named in `checkedInstead`
+ * are left alone: they check the saved copy themselves, inside one coordinated operation, and refuse rather than adopt.
+ */
+export function freshBeforeActions<T extends object>(result: T, freshen: () => unknown, checkedInstead: readonly string[] = []): T {
+  const out = { ...result } as Record<string, unknown>;
+  for (const [name, value] of Object.entries(result)) {
+    if (typeof value !== "function" || checkedInstead.includes(name)) continue;
+    const action = value as (...args: unknown[]) => unknown;
+    out[name] = (...args: unknown[]) => {
+      freshen();
+      return action(...args);
+    };
+  }
+  return out as T;
+}

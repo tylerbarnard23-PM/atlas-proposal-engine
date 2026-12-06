@@ -154,7 +154,7 @@ describe("relinking after the linked account was deleted", () => {
     const parsed = m.parseBackup(exported.text, ids(m));
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
 
     vi.resetModules(); // a fresh page, hydrating from the saved key
     const fresh = await load();

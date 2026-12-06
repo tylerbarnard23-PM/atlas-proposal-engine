@@ -57,6 +57,7 @@ import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
+import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
@@ -90,6 +91,25 @@ export const WORKSPACE_SAVED_AT_LOAD: boolean = (() => {
     return false;
   }
 })();
+
+/**
+ * #127: two tabs, one saved workspace. This tab never writes over a save it hasn't seen: it adopts another tab's save
+ * before each action, refuses a write when the saved copy changed under it, and never writes over a newer version.
+ */
+export const tabSync = createTabSync<AtlasState>({
+  key: ACTIVE_STORAGE_KEY,
+  version: STORE_VERSION,
+  area: () => window.localStorage,
+  // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
+  locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
+});
+/** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
+export const syncWithOtherTabs = (): boolean => tabSync.freshen();
+/**
+ * #127, the review of 38920cc: the workspace this tab shows, exactly as persist would save it. A restore preview records
+ * it, and the restore is refused if it changed before the restore runs.
+ */
+export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getState());
 
 export interface AtlasState {
   client: ClientProfile;
@@ -208,7 +228,13 @@ export interface AtlasActions {
    * all or nothing: the browser save is checked before anything changes, and
    * if it fails the current workspace stays exactly as it was (R23a).
    */
-  restoreWorkspace: (next: RestoredWorkspace) => { ok: true } | { ok: false; error: string };
+  /**
+   * Replaces the workspace with a backup, as one coordinated write (#127): refused over a newer version's save or a save
+   * another tab made since this tab last read it; a failed restore rolls back only over its own write. With `shown`
+   * (`shownWorkspace()` when the advisor's preview was made), it is also refused when this tab no longer shows that
+   * workspace, so a confirmation never applies to a workspace the advisor didn't see.
+   */
+  restoreWorkspace: (next: RestoredWorkspace, opts?: { shown?: string }) => Promise<{ ok: true } | { ok: false; error: string; changed?: true }>;
   /**
    * #119: the advisor's explicit re-review of an allocation strategy after a material change (scope, brief,
    * holdings or rates). Records the note and the facts as they are now; the strategy keeps its own scope and
@@ -461,6 +487,16 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   return state;
 }
 
+/** The same checks, apart from the random id and the derivation time each one is given when it is derived. */
+function sameInsights(a: Insight[], b: Insight[]): boolean {
+  const content = (list: Insight[]) =>
+    JSON.stringify(
+      list.map(({ id: _id, ...rest }) => rest),
+      (key, value) => (key === "generatedAt" ? undefined : value)
+    );
+  return a.length === b.length && content(a) === content(b);
+}
+
 // The draft after a change, with the inputs it is now edited against.
 function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraft: WorkingDraft } {
   const now = new Date().toISOString();
@@ -479,7 +515,9 @@ function guardApproval(prev: Recommendation | undefined, next: Recommendation): 
 
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
   persist(
-    (set, get) => ({
+    (set, get) =>
+      // #127: every action first adopts a save another tab made since this tab last read or wrote (src/store/tabSync.ts).
+      freshBeforeActions({
       ...seedState(),
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
@@ -572,7 +610,13 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           next.splice(Math.max(0, Math.min(index, next.length)), 0, rec);
           return { recommendations: next };
         }),
-      setInsights: (insights) => set({ insights }),
+      // #127: the checks are re-derived whenever holdings change, each time with new random ids and a new derivation time.
+      // Saving only when a check itself changed keeps two open tabs from re-saving each other's identical checks back
+      // and forth. An unchanged check keeps the id and time it was first saved with.
+      setInsights: (insights) => {
+        if (sameInsights(get().insights, insights)) return;
+        tabSync.inBackground(() => set({ insights }));
+      },
       dismissInsight: (d) =>
         set((s) => ({ dismissedInsights: [d, ...s.dismissedInsights.filter((x) => x.key !== d.key)] })),
       restoreInsight: (key) => set((s) => ({ dismissedInsights: s.dismissedInsights.filter((x) => x.key !== key) })),
@@ -901,44 +945,47 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         };
         set({ recommendations: s.recommendations.map((r) => (r.id === id ? { ...r, allocationStrategy: reviewed, updatedAt: now } : r)) });
       },
-      restoreWorkspace: (next) => {
+      restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
-        const storage = typeof window !== "undefined" ? window.localStorage : undefined;
-        const before = get();
-        const savedBefore = storage?.getItem(STORAGE_KEY) ?? null;
-        const after = { ...before, ...next, hasHydrated: true };
-        // Check the save first, with exactly what persist will write: if the
-        // browser refuses it (e.g. storage full), nothing has changed yet.
-        try {
-          storage?.setItem(STORAGE_KEY, JSON.stringify({ state: after, version: STORE_VERSION }));
-        } catch (err) {
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
-        }
-        try {
-          set({ ...next, hasHydrated: true });
-          return { ok: true };
-        } catch (err) {
-          // Undo both: the in-memory workspace and the saved copy.
-          try {
-            set(before);
-          } catch {
-            // the saved copy is put back below
-          }
-          try {
-            if (savedBefore === null) storage?.removeItem(STORAGE_KEY);
-            else storage?.setItem(STORAGE_KEY, savedBefore);
-          } catch {
-            // nothing more can be done; the in-memory workspace is intact
-          }
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
+        // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
+        // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
+        // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
+        // exactly the workspace this tab then shows.
+        let before = get();
+        const r = await tabSync.replace(
+          () => {
+            before = get();
+            return JSON.stringify({ state: { ...before, ...next, hasHydrated: true }, version: STORE_VERSION });
+          },
+          () => set({ ...next, hasHydrated: true }),
+          () => set(before),
+          opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
+        );
+        if (r.ok) return { ok: true };
+        switch (r.why) {
+          case "newer":
+            return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
+          case "refused":
+            return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "changed":
+            return { ok: false, changed: true, error: "This workspace changed after the restore preview was made, so the backup wasn't restored. The preview now shows the workspace it would replace; confirm again if you still want to." };
+          case "kept":
+            return { ok: false, error: `The restored workspace couldn't be applied (${r.error}), and another Stratovell tab saved changes meanwhile, so that save was kept. This tab now shows it.` };
+          default:
+            return { ok: false, error: `The browser couldn't save the restored workspace (${r.error ?? "unknown error"}). Nothing was changed.` };
         }
       },
-    }),
+      // A restore replaces the whole workspace, so it must not first adopt a save the advisor hasn't seen and then write
+      // over it: tabSync.replace refuses instead, and this tab shows that save.
+    }, tabSync.freshen, ["restoreWorkspace"]),
     {
       name: ACTIVE_STORAGE_KEY,
+      // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.
+      storage: typeof window === "undefined" ? undefined : tabSync.storage,
       onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
+        // Adopting another tab's save writes nothing back, so two tabs never echo each other.
+        if (!tabSync.refreshing()) state?.setHasHydrated(true);
       },
       version: STORE_VERSION,
       // v2: the seeded fictional advisor no longer carries real credential
@@ -948,6 +995,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
     }
   )
 );
+
+if (typeof window !== "undefined") {
+  tabSync.connect(() => void useAtlasStore.persist?.rehydrate());
+  if (typeof window.addEventListener === "function") tabSync.listen(window);
+}
 
 // Server-safe snapshot used by API routes that don't have access to localStorage.
 export function serverSnapshot(): AtlasState {
