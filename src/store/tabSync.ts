@@ -34,9 +34,10 @@ export type ReplaceOutcome =
       /**
        * newer: the saved copy is from a newer version. refused: another tab saved since this tab last read it.
        * failed: the browser refused the write, or applying it failed and it was rolled back. kept: applying it failed and
-       * another writer had saved meanwhile, so that save was kept rather than rolled back over.
+       * another writer had saved meanwhile, so that save was kept rather than rolled back over. changed: the workspace
+       * this tab shows is no longer the one the advisor confirmed replacing.
        */
-      why: "newer" | "refused" | "failed" | "kept";
+      why: "newer" | "refused" | "failed" | "kept" | "changed";
       error?: string;
     };
 
@@ -72,8 +73,11 @@ export interface TabSync<S> {
    * Replaces the saved copy with `text` and runs `apply`, as one coordinated operation (a backup restore). Refused,
    * writing nothing, over a newer version or a save this tab hasn't seen. If `apply` throws, `undo` runs and the
    * previous copy is written back, only if the saved copy is still `text`; otherwise the other save is kept and adopted.
+   * `stillShown`, checked inside the operation before anything is written, refuses it ("changed") when the workspace
+   * this tab shows is no longer the one the advisor confirmed. A replacement that succeeds drops every save this tab
+   * queued before it: they were made on the workspace it replaced.
    */
-  replace(text: string, apply: () => void, undo: () => void): Promise<ReplaceOutcome>;
+  replace(text: string | (() => string), apply: () => void, undo: () => void, stillShown?: () => boolean): Promise<ReplaceOutcome>;
   /** The lock name every write to this workspace's saved copy runs under. */
   lockName: string;
   /** Runs a save of derived data (re-derived checks): if it is refused, the advisor isn't told a change was lost. */
@@ -236,7 +240,7 @@ export function createTabSync<S>(opts: {
     return true;
   };
 
-  const replace = (text: string, apply: () => void, undo: () => void): Promise<ReplaceOutcome> => {
+  const replace = (textOf: string | (() => string), apply: () => void, undo: () => void, stillShown?: () => boolean): Promise<ReplaceOutcome> => {
     // The workspace the advisor chose to replace: adopting another tab's save while this waits for the lock changes it.
     const made = epoch;
     const op = (): ReplaceOutcome => {
@@ -244,6 +248,7 @@ export function createTabSync<S>(opts: {
       replacing = true;
       try {
         if (!s) {
+          if (stillShown && !stillShown()) return { ok: false, why: "changed" };
           try {
             apply();
             return { ok: true };
@@ -265,7 +270,12 @@ export function createTabSync<S>(opts: {
           if (changed) adoptLatest("updated");
           return { ok: false, why: "refused" };
         }
+        // The advisor confirmed replacing the workspace on screen when the preview was made; this tab has changed since.
+        if (stillShown && !stillShown()) return { ok: false, why: "changed" };
+        // Made now, inside the operation, from the workspace this tab shows as it runs: what is saved is what is shown.
+        let text: string;
         try {
+          text = typeof textOf === "function" ? textOf() : textOf;
           s.setItem(opts.key, text);
         } catch (err) {
           return { ok: false, why: "failed", error: (err as Error).message };
@@ -273,6 +283,8 @@ export function createTabSync<S>(opts: {
         lastKnown = text;
         try {
           apply();
+          // Saves this tab queued before the restore carry the workspace it replaced: drop them, so none lands over it.
+          epoch += 1;
           return { ok: true };
         } catch (err) {
           // Rollback, inside the same coordinated operation, and only over this replacement's own text.

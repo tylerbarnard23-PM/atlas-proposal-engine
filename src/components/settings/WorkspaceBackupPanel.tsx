@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, Download, Upload } from "lucide-react";
-import { useAtlasStore } from "@/store/useStore";
+import { shownWorkspace, useAtlasStore } from "@/store/useStore";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import {
@@ -32,7 +32,11 @@ const CONFIRMATION_LABEL: Record<BackupPreview["incoming"]["fxConfirmation"], st
   invalid: "not valid (its times are unreadable, in the future or inconsistent)",
 };
 
-type Pending = { backup: WorkspaceBackup; preview: BackupPreview; fileName: string };
+/**
+ * `shown` is the workspace this tab showed when the preview was made (#127, the review of 38920cc): confirming restores
+ * over that workspace only. `changed` marks a preview refreshed because the workspace changed after it was made.
+ */
+type Pending = { backup: WorkspaceBackup; preview: BackupPreview; fileName: string; shown: string; changed?: boolean };
 
 export function WorkspaceBackupPanel() {
   const restoreWorkspace = useAtlasStore((s) => s.restoreWorkspace);
@@ -43,6 +47,27 @@ export function WorkspaceBackupPanel() {
   const [pending, setPending] = React.useState<Pending | null>(null);
   const [errors, setErrors] = React.useState<string[] | null>(null);
   const [message, setMessage] = React.useState<string | null>(null);
+  const [restoring, setRestoring] = React.useState(false);
+  const restoringRef = React.useRef(false);
+  const pendingRef = React.useRef<Pending | null>(null);
+  pendingRef.current = pending;
+
+  /** The preview again, against the workspace this tab shows now; a confirmation must be given for it afresh. */
+  const refreshed = React.useCallback((p: Pending, changed: boolean): Pending => {
+    return { ...p, preview: backupPreview(p.backup, useAtlasStore.getState(), new Date()), shown: shownWorkspace(), changed: p.changed || changed };
+  }, []);
+
+  // While a preview is open, any change to the workspace this tab shows (an edit here, or another tab's save it follows)
+  // refreshes the preview, so the advisor confirms the workspace that would actually be replaced.
+  const open = pending !== null;
+  React.useEffect(() => {
+    if (!open) return;
+    return useAtlasStore.subscribe(() => {
+      const cur = pendingRef.current;
+      if (!cur || restoringRef.current || shownWorkspace() === cur.shown) return;
+      setPending(refreshed(cur, true));
+    });
+  }, [open, refreshed]);
   const [replaceFirm, setReplaceFirm] = React.useState(false);
   const fileInput = React.useRef<HTMLInputElement>(null);
 
@@ -98,7 +123,7 @@ export function WorkspaceBackupPanel() {
         if (fileInput.current) fileInput.current.value = "";
         return;
       }
-      setPending({ backup: parsed.backup, preview: backupPreview(parsed.backup, useAtlasStore.getState(), new Date()), fileName: file.name });
+      setPending({ backup: parsed.backup, preview: backupPreview(parsed.backup, useAtlasStore.getState(), new Date()), fileName: file.name, shown: shownWorkspace() });
     } catch (err) {
       setErrors([`${file.name} couldn't be checked (${(err as Error).message || "unknown error"}).`]);
       if (fileInput.current) fileInput.current.value = "";
@@ -106,16 +131,25 @@ export function WorkspaceBackupPanel() {
   }
 
   async function replace() {
-    if (!pending) return;
+    if (!pending || restoringRef.current) return;
     const state = useAtlasStore.getState();
-    const result = await restoreWorkspace(restoredState(pending.backup, { advisor: state.advisor, disclosures: state.disclosures }, { replaceFirm }));
+    restoringRef.current = true;
+    setRestoring(true);
+    let result: Awaited<ReturnType<typeof restoreWorkspace>>;
+    try {
+      // Confirmed for the workspace this preview describes: refused if this tab shows another one by the time it runs.
+      result = await restoreWorkspace(restoredState(pending.backup, { advisor: state.advisor, disclosures: state.disclosures }, { replaceFirm }), { shown: pending.shown });
+    } finally {
+      restoringRef.current = false;
+      setRestoring(false);
+    }
     if (result.ok) {
       setMessage(`Restored ${pending.preview.incoming.clientName} from ${pending.fileName}. Readiness checks and the FX confirmation were re-evaluated as of now.`);
       reset();
     } else {
       setErrors([result.error]);
       // #127: a refusal may have brought in another tab's save, so describe what a second attempt would now replace.
-      setPending({ ...pending, preview: backupPreview(pending.backup, useAtlasStore.getState(), new Date()) });
+      setPending(refreshed(pending, result.changed === true || shownWorkspace() !== pending.shown));
     }
   }
 
@@ -185,6 +219,11 @@ export function WorkspaceBackupPanel() {
         {p && pending && (
           <div data-testid="backup-preview" className="rounded-md ring-1 ring-inset ring-ink-200 px-4 py-3 space-y-3 text-[13px] text-ink-800">
             <div className="font-semibold">Restore {pending.fileName}?</div>
+            {pending.changed && (
+              <div role="status" data-testid="backup-preview-changed" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-ink-800">
+                This workspace changed after you chose the backup. The preview below now shows the workspace it would replace: check it, then confirm again.
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <div className="text-2xs uppercase tracking-wide text-ink-500">From the backup</div>
@@ -240,8 +279,8 @@ export function WorkspaceBackupPanel() {
               Readiness checks apply as usual after restoring: a recorded FX confirmation is re-checked against today&apos;s date and the rates, never renewed.
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="danger" onClick={replace} data-testid="backup-replace">
-                Replace current workspace
+              <Button variant="danger" onClick={replace} disabled={restoring} data-testid="backup-replace">
+                {restoring ? "Restoring…" : "Replace current workspace"}
               </Button>
               <Button variant="secondary" onClick={exportWorkspace}>
                 Export current workspace first

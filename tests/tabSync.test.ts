@@ -565,6 +565,116 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     expect(a.tabSync.notice()).toBeNull();
   });
 
+  // The review of 38920cc. `reloaded` is a fresh load of the saved copy: what the advisor would see after a reload.
+  const agreesAfterReload = async (t: Tab) => {
+    const reloaded = await tab();
+    expect(reloaded.shownWorkspace()).toBe(t.shownWorkspace());
+    return reloaded;
+  };
+
+  it("a confirmation is tied to the previewed workspace: an edit in this tab after the preview refuses the restore, writing nothing; confirming again restores", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const shown = a.shownWorkspace(); // the preview is made
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit after the preview" });
+    locks.grantAll();
+    const edited = ls.getItem(STORAGE_KEY);
+    const writes = writesTo();
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next, { shown });
+    locks.grantAll();
+    expect(await pending).toMatchObject({ ok: false, changed: true, error: expect.stringContaining("changed after the restore preview was made, so the backup wasn't restored") });
+    expect(writesTo()).toBe(writes);
+    expect(ls.getItem(STORAGE_KEY)).toBe(edited);
+    expect(a.useAtlasStore.getState().client.preferredName).toBe("Fictional edit after the preview");
+    await agreesAfterReload(a);
+    // A fresh confirmation, for the workspace now shown, restores.
+    const again = a.useAtlasStore.getState().restoreWorkspace(next, { shown: a.shownWorkspace() });
+    locks.grantAll();
+    expect(await again).toEqual({ ok: true });
+    expect(saved().state.client.fullName).toBe("Fictional Backup Household");
+    const reloaded = await agreesAfterReload(a);
+    expect(reloaded.useAtlasStore.getState().client.fullName).toBe("Fictional Backup Household");
+  });
+
+  it("a confirmation is tied to the previewed workspace: another tab's save adopted after the preview refuses the restore and keeps that save", async () => {
+    const a = await tab();
+    const b = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const shown = a.shownWorkspace();
+    b.useAtlasStore.getState().setAdvisor({ firmName: "Fictional Firm from tab B" });
+    locks.grantAll();
+    const winner = ls.getItem(STORAGE_KEY);
+    storageEvent(win); // tab A follows it: the workspace on screen is no longer the one previewed
+    expect(a.useAtlasStore.getState().advisor.firmName).toBe("Fictional Firm from tab B");
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next, { shown });
+    locks.grantAll();
+    expect(await pending).toMatchObject({ ok: false, changed: true });
+    expect(ls.getItem(STORAGE_KEY)).toBe(winner);
+    await agreesAfterReload(a);
+  });
+
+  it("an edit while the restore waits for the lock refuses the restore; the edit's save then lands, and reload shows what the tab shows", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const shown = a.shownWorkspace();
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next, { shown });
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit while the restore waits" }); // queued behind it
+    expect(locks.waiting()).toBe(2);
+    locks.grantAll();
+    expect(await pending).toMatchObject({ ok: false, changed: true });
+    expect(saved().state.client.preferredName).toBe("Fictional edit while the restore waits");
+    expect(saved().state.client.fullName).not.toBe("Fictional Backup Household");
+    await agreesAfterReload(a);
+  });
+
+  it("Codex's case: a save queued behind a successful restore, made on the pre-restore workspace, is dropped and never overwrites it", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next); // no preview token: nothing refuses it
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit on the old workspace" });
+    expect(locks.waiting()).toBe(2);
+    locks.grant(); // the restore
+    expect(await pending).toEqual({ ok: true });
+    const restored = ls.getItem(STORAGE_KEY);
+    locks.grant(); // the queued save of the pre-restore workspace
+    expect(ls.getItem(STORAGE_KEY)).toBe(restored);
+    expect(saved().state.client.fullName).toBe("Fictional Backup Household");
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Fictional Backup Household");
+    expect(a.tabSync.notice()).toBeNull();
+    const reloaded = await agreesAfterReload(a);
+    expect(reloaded.useAtlasStore.getState().client.fullName).toBe("Fictional Backup Household");
+    // The next change is saved on top of the restored workspace.
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit after the restore" });
+    locks.grantAll();
+    expect(saved().state.client).toMatchObject({ fullName: "Fictional Backup Household", preferredName: "Fictional edit after the restore" });
+  });
+
+  it("a failed restore rolls back to the workspace as it was when the restore ran, so an edit made while it waited is kept in memory and saved", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const next = await backupOf(a, "Fictional Backup Household");
+    const pending = a.useAtlasStore.getState().restoreWorkspace(next);
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit while the restore waits" });
+    let fail = true;
+    const unsubscribe = a.useAtlasStore.subscribe(() => {
+      if (!fail) return;
+      fail = false;
+      throw new Error("Fictional failure applying the restore");
+    });
+    locks.grant(); // the restore fails and rolls back
+    const r = await pending;
+    unsubscribe();
+    locks.grantAll(); // the edit's own save
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("Nothing was changed") });
+    expect(a.useAtlasStore.getState().client.preferredName).toBe("Fictional edit while the restore waits");
+    expect(saved().state.client.preferredName).toBe("Fictional edit while the restore waits");
+    await agreesAfterReload(a);
+  });
+
   it("without Web Locks, each write runs at once, as before", async () => {
     const a = await tab();
     a.useAtlasStore.getState().setClient({ preferredName: "Saved at once" });

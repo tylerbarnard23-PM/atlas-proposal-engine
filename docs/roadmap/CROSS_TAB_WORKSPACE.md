@@ -115,6 +115,10 @@ Codex reproduced two restore cases at `38920cc`.
 - A preview open while another tab saves refreshes and asks for confirmation again.
 - A restore followed by a reload shows the restored workspace.
 
+**Changes since the note (found while testing).**
+- **The restore's text and rollback point are taken when the operation runs,** not when the restore is asked for. A restore that failed after an edit made while it waited rolled memory back to before that edit, while the edit's save still landed: memory and the saved copy disagreed until reload. Now the rollback point includes the edit, and the saved text is the workspace the tab shows when the restore runs.
+- **The no-storage path** also checks the confirmation.
+
 ## Limits
 - `localStorage` has no compare-and-set of its own. Tabs on this build take the workspace's Web Lock around every check and write, so their writes can't interleave. A tab on an older build, or a browser without Web Locks, writes without it: two writes from such tabs inside the few milliseconds before the browser passes a write to other tabs can't see each other. Edits made by hand can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.

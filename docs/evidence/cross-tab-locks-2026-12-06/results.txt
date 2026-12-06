@@ -12,4 +12,9 @@ PASS  tab B's winning save is kept
 PASS  the restore preview now describes the workspace a second attempt would replace: {"accounts":16,"preview":"REPLACES THE CURRENT WORKSPACE Jonathan & Helena Blackwell 16 accounts"}
 PASS  restoring again replaces the workspace, as the advisor chose: Restored Jonathan & Helena Blackwell from backup-fictional.json. Readiness checks and the FX confirmation were re-evalua
 PASS  tab B follows the restore: {"kind":"updated"}
-14/14 passed
+PASS  no change note while the previewed workspace is the one shown
+PASS  another tab's save while the preview is open refreshes it and asks for confirmation again: {"before":15,"after":16,"note":"This workspace changed after you chose the backup. The preview below now shows the workspa"}
+PASS  the fresh confirmation restores the backup: Restored Jonathan & Helena Blackwell from backup-fictional.json. Readiness check
+PASS  after reload, the displayed workspace is the saved restored one: {"shownBefore":"15/25","shownAfter":"15/25","saved":"15/25"}
+PASS  tab B follows the restore
+19/19 passed

@@ -158,6 +158,42 @@ const errorsText = async (page) => ((await page.locator('[data-testid="backup-er
     await ctx.close();
   }
 
+  // 4. The review of 38920cc: the preview is open when another tab saves. It refreshes, asks for a fresh confirmation,
+  // and after the restore a reload shows exactly the restored workspace.
+  {
+    const ctx = await newCtx();
+    const A = await open(ctx, "A", "/settings", "Settings");
+    const B = await open(ctx, "B");
+    const file = await backupFile(A);
+    await chooseBackup(A, file);
+    const replacesCount = async () => Number(/REPLACES THE CURRENT WORKSPACE[\s\S]*?(\d+) accounts/i.exec(await A.locator('[data-testid="backup-preview"]').innerText())?.[1]);
+    const before = await replacesCount();
+    check("no change note while the previewed workspace is the one shown", (await A.locator('[data-testid="backup-preview-changed"]').count()) === 0);
+    await addAccount(B, "Fictional Okafor Trust (tab B)");
+    await A.locator('[data-testid="backup-preview-changed"]').waitFor({ timeout: 5000 }).catch(() => {});
+    const after = await replacesCount();
+    const note = (await A.locator('[data-testid="backup-preview-changed"]').count()) ? await A.locator('[data-testid="backup-preview-changed"]').innerText() : "";
+    check("another tab's save while the preview is open refreshes it and asks for confirmation again", /confirm again/.test(note) && after === before + 1, { before, after, note: note.slice(0, 90) });
+    await A.locator('[data-testid="backup-preview"]').scrollIntoViewIfNeeded();
+    await shot(A, "06-preview-refreshed-confirm-again");
+    await A.locator('[data-testid="backup-replace"]').click();
+    await A.locator('[data-testid="backup-message"]').waitFor({ timeout: 10000 }).catch(() => {});
+    const msg = (await A.locator('[data-testid="backup-message"]').count()) ? await A.locator('[data-testid="backup-message"]').innerText() : "";
+    const s = await saved(A);
+    check("the fresh confirmation restores the backup", msg.startsWith("Restored ") && !accountNames(s).includes("Fictional Okafor Trust (tab B)"), msg.slice(0, 80));
+    const shownBefore = await A.evaluate(() => document.body.innerText.match(/(\d+) accounts\s*(\d+) holdings/)?.slice(1).join("/"));
+    await A.reload();
+    await A.getByRole("heading", { name: "Settings" }).first().waitFor();
+    await pause(A, 1000);
+    const s2 = await saved(A);
+    const shownAfter = await A.evaluate(() => document.body.innerText.match(/(\d+) accounts\s*(\d+) holdings/)?.slice(1).join("/"));
+    check("after reload, the displayed workspace is the saved restored one", shownAfter === shownBefore && shownAfter === `${s2.state.accounts.length}/${s2.state.holdings.length}` && JSON.stringify(s2) === JSON.stringify(s), { shownBefore, shownAfter, saved: `${s2.state.accounts.length}/${s2.state.holdings.length}` });
+    await shot(A, "07-after-reload-restored");
+    await pause(B, 800);
+    check("tab B follows the restore", (await B.getByText("Fictional Okafor Trust (tab B)").count()) === 0);
+    await ctx.close();
+  }
+
   await browser.close();
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));
   const failed = results.filter((r) => !r.pass).length;

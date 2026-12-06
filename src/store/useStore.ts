@@ -105,6 +105,11 @@ export const tabSync = createTabSync<AtlasState>({
 });
 /** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
 export const syncWithOtherTabs = (): boolean => tabSync.freshen();
+/**
+ * #127, the review of 38920cc: the workspace this tab shows, exactly as persist would save it. A restore preview records
+ * it, and the restore is refused if it changed before the restore runs.
+ */
+export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getState());
 
 export interface AtlasState {
   client: ClientProfile;
@@ -225,9 +230,11 @@ export interface AtlasActions {
    */
   /**
    * Replaces the workspace with a backup, as one coordinated write (#127): refused over a newer version's save or a save
-   * another tab made since this tab last read it; a failed restore rolls back only over its own write.
+   * another tab made since this tab last read it; a failed restore rolls back only over its own write. With `shown`
+   * (`shownWorkspace()` when the advisor's preview was made), it is also refused when this tab no longer shows that
+   * workspace, so a confirmation never applies to a workspace the advisor didn't see.
    */
-  restoreWorkspace: (next: RestoredWorkspace) => Promise<{ ok: true } | { ok: false; error: string }>;
+  restoreWorkspace: (next: RestoredWorkspace, opts?: { shown?: string }) => Promise<{ ok: true } | { ok: false; error: string; changed?: true }>;
   /**
    * #119: the advisor's explicit re-review of an allocation strategy after a material change (scope, brief,
    * holdings or rates). Records the note and the facts as they are now; the strategy keeps its own scope and
@@ -938,18 +945,22 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         };
         set({ recommendations: s.recommendations.map((r) => (r.id === id ? { ...r, allocationStrategy: reviewed, updatedAt: now } : r)) });
       },
-      restoreWorkspace: async (next) => {
+      restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
-        const before = get();
-        const after = { ...before, ...next, hasHydrated: true };
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
-        const text = JSON.stringify({ state: after, version: STORE_VERSION });
+        // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
+        // exactly the workspace this tab then shows.
+        let before = get();
         const r = await tabSync.replace(
-          text,
+          () => {
+            before = get();
+            return JSON.stringify({ state: { ...before, ...next, hasHydrated: true }, version: STORE_VERSION });
+          },
           () => set({ ...next, hasHydrated: true }),
-          () => set(before)
+          () => set(before),
+          opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
         );
         if (r.ok) return { ok: true };
         switch (r.why) {
@@ -957,6 +968,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
           case "refused":
             return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "changed":
+            return { ok: false, changed: true, error: "This workspace changed after the restore preview was made, so the backup wasn't restored. The preview now shows the workspace it would replace; confirm again if you still want to." };
           case "kept":
             return { ok: false, error: `The restored workspace couldn't be applied (${r.error}), and another Stratovell tab saved changes meanwhile, so that save was kept. This tab now shows it.` };
           default:
