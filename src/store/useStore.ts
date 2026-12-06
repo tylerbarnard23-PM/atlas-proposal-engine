@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
   Account,
+  AccountTaxTreatmentAnswer,
   AdvisorProfile,
   ApprovedSnapshot,
   AssetClass,
@@ -53,6 +54,7 @@ import type { RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
+import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 
@@ -134,15 +136,27 @@ export interface AtlasActions {
   setAdvisor: (patch: Partial<AdvisorProfile>) => void;
   upsertAccount: (account: Account) => void;
   removeAccount: (id: string) => void;
-  upsertHolding: (holding: Holding) => void;
+  /**
+   * Adds or replaces a holding. Returns false (nothing changes) when it would write a new or changed cost basis that
+   * can't be recorded (costBasisWriteAllowed), the same rule as the forms; an import's raw amount, unchanged, passes.
+   */
+  upsertHolding: (holding: Holding) => boolean;
   removeHolding: (id: string) => void;
-  setHoldings: (holdings: Holding[]) => void;
+  /** Replaces the holdings. Returns false (nothing changes) when any would add or change a cost basis the rule refuses. */
+  setHoldings: (holdings: Holding[]) => boolean;
   upsertRecommendation: (rec: Recommendation) => void;
   removeRecommendation: (id: string) => void;
   /** Sets the value-check state of several holdings at once (Confirm all, and its Undo). */
   setHoldingsVerification: (ids: string[], verification: Holding["advisorVerification"]) => void;
   /** Merges fields into one holding (used by the in-place "Data to complete" fixes). */
-  patchHolding: (id: string, patch: Partial<Holding>) => void;
+  patchHolding: (id: string, patch: Partial<Holding>) => boolean;
+  /** Advisor UX phase 1: the advisor's reviewed tax treatment for an account (or Unknown), dated now. Never inferred. */
+  recordAccountTaxTreatment: (accountId: string, value: AccountTaxTreatmentAnswer) => void;
+  /**
+   * Advisor UX phase 1: the advisor's answer about a holding's cost basis: an amount in the holding's own currency, or
+   * "unknown". Returns false (nothing changes) for an amount that can't be recorded or a holding that isn't here.
+   */
+  recordHoldingCostBasis: (holdingId: string, basis: number | "unknown") => boolean;
   /** Puts a deleted recommendation back at its old position (Undo). */
   restoreRecommendation: (rec: Recommendation, index: number) => void;
   setInsights: (insights: Insight[]) => void;
@@ -492,18 +506,27 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             todayIso()
           ),
         })),
-      upsertHolding: (h) =>
+      upsertHolding: (h) => {
+        const was = get().holdings.find((x) => x.id === h.id);
+        if (!costBasisWriteAllowed(was, was ? { ...was, ...h } : h)) return false;
         set((s) => ({
           holdings: s.holdings.some((x) => x.id === h.id)
             ? s.holdings.map((x) => (x.id === h.id ? { ...x, ...h } : x))
             : [...s.holdings, h],
-        })),
+        }));
+        return true;
+      },
       removeHolding: (id) =>
         set((s) => ({
           holdings: s.holdings.filter((h) => h.id !== id),
           recommendations: markRemovedLinks(s.recommendations, { holdingIds: new Set([id]), accountIds: new Set() }, todayIso()),
         })),
-      setHoldings: (holdings) => set({ holdings }),
+      setHoldings: (holdings) => {
+        const was = new Map(get().holdings.map((h) => [h.id, h]));
+        if (!holdings.every((h) => costBasisWriteAllowed(was.get(h.id), h))) return false;
+        set({ holdings });
+        return true;
+      },
       // Every save goes through the edit rules: a material change to an
       // approved recommendation clears its approval (see withApprovalRule).
       upsertRecommendation: (rec) =>
@@ -514,10 +537,26 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         })),
       removeRecommendation: (id) =>
         set((s) => ({ recommendations: s.recommendations.filter((r) => r.id !== id) })),
-      patchHolding: (id, patch) =>
+      patchHolding: (id, patch) => {
+        const was = get().holdings.find((h) => h.id === id);
+        if (!was || !costBasisWriteAllowed(was, { ...was, ...patch })) return false;
         set((s) => ({
           holdings: s.holdings.map((h) => (h.id === id ? { ...h, ...patch, updatedAt: todayIso() } : h)),
-        })),
+        }));
+        return true;
+      },
+      recordAccountTaxTreatment: (accountId, value) =>
+        set((s) => {
+          const at = new Date().toISOString();
+          return { accounts: s.accounts.map((a) => (a.id === accountId ? withTaxTreatment(a, value, at) : a)) };
+        }),
+      recordHoldingCostBasis: (holdingId, basis) => {
+        const h = get().holdings.find((x) => x.id === holdingId);
+        const next = h ? withCostBasis(h, basis, new Date().toISOString()) : null;
+        if (!next) return false;
+        set((s) => ({ holdings: s.holdings.map((x) => (x.id === holdingId ? next : x)) }));
+        return true;
+      },
       setHoldingsVerification: (ids, verification) =>
         set((s) => {
           const target = new Set(ids);

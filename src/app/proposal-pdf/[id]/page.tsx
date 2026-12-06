@@ -6,6 +6,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { presentedClientBrief } from "@/engines/clientDiscovery";
+import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { ProposalPdfTemplate } from "@/pdf/templates/ProposalPdfTemplate";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { reviewedAlternative } from "@/engines/approvedSnapshot";
@@ -59,6 +60,7 @@ function Inner() {
       models={models}
       modelPin={modelPin}
       clientBrief={presentedClientBrief(client)}
+      accountWording={ACCOUNT_WORDING}
       now={now.toISOString()}
       variant={variant}
     />

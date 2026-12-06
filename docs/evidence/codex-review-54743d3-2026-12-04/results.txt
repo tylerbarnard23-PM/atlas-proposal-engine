@@ -1,0 +1,24 @@
+PASS  [prev] Okafor engagement restored
+PASS  [prev] The test client's question returns a review link
+PASS  [prev] The card shows Account 1 and Holdings 1–4 by name: ["Apple Inc.","NVIDIA Corporation","Microsoft Corporation","Vanguard Total Stock Market ETF"]
+PASS  [prev] (prev) Before any answer: {"shareButtons":0,"step":"answer"}
+PASS  [prev] (prev) “1,50” is saved as $150: {"appleBasis":150}
+PASS  [prev] Answered: Taxable, Apple $312,500, NVIDIA Unknown; the step is Share answer with Claude: share_answer
+PASS  [prev] Claude's tools read the shared answer (no retyping): {"account":"taxable","h1":["recorded",312500],"h2":["unknown",null]}
+PASS  [prev] (prev) The retirement question opens the tax answer card (the IRA word routes it there): {"card":"Answer here The question names no account or holding, so these are everything in this proposal's scope it could be about. What is already on file is shown; ente"}
+PASS  [prev] (prev) “Holdings 2 and 99” shows NVIDIA only and drops 99 silently: ["NVIDIA Corporation"]
+PASS  [prev] (prev) The PDF says Taxable Brokerage for an account recorded tax-exempt: Okafor Joint Brokerage Taxable Brokerage Harborview Sample Custody US USD 8 $3.45M
+PASS  [after] Okafor engagement restored
+PASS  [after] The test client's question returns a review link
+PASS  [after] The card shows Account 1 and Holdings 1–4 by name: ["Apple Inc.","NVIDIA Corporation","Microsoft Corporation","Vanguard Total Stock Market ETF"]
+PASS  [after] Before any answer, there is no Share answer with Claude button: {"shareButtons":0,"step":"answer"}
+PASS  [after] “1,50” is refused with the expected format; nothing is saved: {"appleText":"Apple Inc. · Okafor Joint Brokerage · value $879,320.00 Cost basis of Apple Inc. in USD USD Save Unknown Enter an amount like 312,500 or 312500.50 (zero or more). If it isn't known, choose Unknown."}
+PASS  [after] Answered: Taxable, Apple $312,500, NVIDIA Unknown; the step is Share answer with Claude: share_answer
+PASS  [after] The answer summary lists what was answered, not what Claude already had: Your answer, as it is now recorded in this engagement: Okafor Joint Brokerage, tax treatment: Taxable Apple Inc., cost basis: $312,500.00 NVIDIA Corporation, cost basis: Unknown It goes to the Claude conversation you already connected, inside the updated engagement below (Claude sees the share's labels, not these names). Nothing is sent until you choose.
+PASS  [after] Claude's tools read the shared answer (no retyping): {"account":"taxable","h1":["recorded",312500],"h2":["unknown",null]}
+PASS  [after] The retirement question opens no tax selector and leads to Client objectives: {"selectors":0,"qText":"When will you retire and begin withdrawals from the IRA? What the answer decides: Whether to rebalance now or later. No mix is proposed and nothing is ready to approve. Record and review the answer in Client objectives, then prepare the proposal again."}
+PASS  [after] “Holdings 2 and 99”: no rows to edit; the card names Holding 99 and asks for clarification: {"rowsShown":[],"unclear":"Claude's question names “Holdings 2 and 99”, and Holding 99 wasn't in what you shared, so nothing is offered to edit here until it's clear."}
+PASS  [after] The step says what needs clarifying
+PASS  [after] The PDF's accounts table says Brokerage · Tax-exempt, never Taxable Brokerage: Okafor Joint Brokerage Brokerage · Tax-exempt Harborview Sample Custody US USD 8 $3.45M
+
+22/22 passed

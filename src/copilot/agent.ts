@@ -11,8 +11,8 @@ export const COPILOT_MODEL = "claude-opus-5-5";
 export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
 export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-11-28`;
-/** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. */
-export const TOOLS_VERSION = "claude-led-2026-11-28-allocation";
+/** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. */
+export const TOOLS_VERSION = "claude-led-2026-12-04-tax-facts";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";

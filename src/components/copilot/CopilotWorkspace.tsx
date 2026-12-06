@@ -29,9 +29,11 @@ import { AllocationProposal } from "./AllocationProposal";
 import { ProposalStart } from "./ProposalStart";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
+import type { ShareView } from "@/server/connector/connector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
 import { currentShare, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
-import { aiWorkFacts, questionHref } from "./proposalStep";
+import { aiWorkFacts, connectorBadge, questionHref } from "./proposalStep";
+import { answeredRows, factsOf, questionFactKinds, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -194,6 +196,20 @@ export function ModeBadge({ mode, model, live, hosted }: { mode: CopilotMode; mo
   );
 }
 
+/** The connector's state for the engagement open here, from this browser's shares (see connectorBadge). */
+export function ConnectorBadge({ shares }: { shares: { id: string; engagement: ShareView["engagement"]; hasDraft: boolean; createdAt: string; expiresAt: string }[] | null }) {
+  const clientId = useAtlasStore((s) => s.client.id);
+  const alternativeId = useAtlasStore((s) => s.workingDraft.id);
+  // The badge reads whether a live share exists, not whether it is current; the revision isn't needed here.
+  const share = shares ? currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: "" }) : null;
+  const b = connectorBadge(share, shares !== null);
+  return (
+    <Badge tone={b.tone} className="whitespace-nowrap" title={b.title} data-testid="copilot-mode" data-connector="true">
+      {b.label}
+    </Badge>
+  );
+}
+
 export function CopilotWorkspace({
   initialQuestion = "",
   prefill = null,
@@ -203,6 +219,7 @@ export function CopilotWorkspace({
   shareId: shareParam = null,
   update: updateParam = false,
   connector = null,
+  shares: sharesProp,
 }: {
   initialQuestion?: string;
   /** Replaces only the question in the box (each new `seq` once); the conversation, answer and drafts stay. Nothing runs. */
@@ -219,6 +236,8 @@ export function CopilotWorkspace({
   update?: boolean;
   /** #123: Use in Claude's status on this site, read by the page (null while checking, or in the panel). */
   connector?: ConnectorStatus | null;
+  /** This browser's shares, when the page already reads them (for its badge); read here otherwise. */
+  shares?: { shares: ShareView[] | null; refresh: () => void };
 }) {
   const state = useAtlasStore();
   const accept = useAtlasStore((s) => s.acceptAgentDrafts);
@@ -278,7 +297,8 @@ export function CopilotWorkspace({
       if (data.live && "run" in data.live) setLastRun(data.live as LiveRunInfo);
       if (!res.ok) throw new Error(data.error ?? `Request failed (${res.status})`);
       const r = data as CopilotResult;
-      setResult(r);
+      // Codex's review of 54743d3 (finding 4): a question is measured against the facts the analysis read.
+      setResult(withFactsWhenAsked(r, factsOf(request.snapshot)));
       setSelected(new Set(r.drafts.map((d) => d.id)));
     } catch (e) {
       setError(controller.signal.aborted ? "Cancelled. Nothing was added." : (e as Error).message);
@@ -327,6 +347,8 @@ export function CopilotWorkspace({
   // once, without waiting for navigation or focus; actions already added stay in the workspace.
   const stoppedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
+  // Advisor UX phase 1: the answer card's "Share answer with Claude" panel is open.
+  const [answerShareOpen, setAnswerShareOpen] = React.useState(false);
   // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
   // grant it names: the share's id, "run" for an analysis the advisor started here afterwards, or null.
   const resultFrom = React.useRef<string | null>(null);
@@ -343,6 +365,7 @@ export function CopilotWorkspace({
     setAddedHere(new Set());
     setNote(null);
     setFromShare(null);
+    setAnswerShareOpen(false);
   }, []);
   React.useEffect(() => {
     if (!hostedPage || !shareId) return;
@@ -373,7 +396,7 @@ export function CopilotWorkspace({
           if (next.state !== "ok" || !r?.result) return setShare(next);
           // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
           // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
-          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot);
+          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot, r.index);
           if (!mapped.ok) {
             if (resultFrom.current === shareId) clearShareResult();
             return setShare({ state: "unmatched" });
@@ -407,7 +430,8 @@ export function CopilotWorkspace({
   }, [hostedPage, shareId, clientId, alternativeId]);
   // #123: this browser's shares, the one for the engagement and proposal open here, and where its AI-prepared actions
   // stand: they decide the page's one primary action.
-  const { shares, refresh: refreshShares } = useShares(hostedPage && !!connector?.available);
+  const ownShares = useShares(hostedPage && !!connector?.available && !sharesProp);
+  const { shares, refresh: refreshShares } = sharesProp && hostedPage && !!connector?.available ? sharesProp : ownShares;
   // The share named in the review link is the current one (or none): never a newer share for the same proposal.
   const viewing = hostedPage ? shareId : null;
   const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision, opened: viewing });
@@ -431,10 +455,39 @@ export function CopilotWorkspace({
   // preview itself goes stale, as any edit makes it), but what was added still needs approval; a clarifying question
   // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
   const addedPendingIds = [...addedHere].filter((id) => state.recommendations.some((r) => r.id === id && !r.approvedByAdvisor && r.status !== "excluded"));
-  const askNow = result?.allocation?.outcome === "ask" && result.allocation.question && !stale ? result.allocation.question : null;
+  const asking = result?.allocation?.outcome === "ask" && result.allocation.question ? result.allocation.question : null;
+  // Advisor UX phase 1: a question about facts Stratovell records is answered on its card, below. Once answered, a
+  // question that came through Use in Claude leads to sharing the answer through that share. Codex's review of
+  // 54743d3 (finding 4): "answered" means a fact the card shows now differs from the one Claude had when it asked; an
+  // unrelated edit makes the result stale but answers nothing.
+  const answerHere = !!asking && questionFactKinds(asking.text).length > 0;
+  const askingRows = answerHere ? questionRows(asking!.text, asking!.about, state, result?.context.scopeAccountIds ?? null) : null;
+  const answeredHere = !!askingRows && answeredRows(askingRows, asking!.about?.factsWhenAsked).length > 0;
+  const answeredForShare = answeredHere && !!fromShare;
+  const askNow = asking && (!stale || answeredForShare) ? asking : null;
+  function toAnswerCard(openShare: boolean) {
+    if (openShare) setAnswerShareOpen(true);
+    const go = () => {
+      const target = document.getElementById("question-answers");
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+      target.focus({ preventScroll: true });
+    };
+    // After the share panel renders, so the card's full height is known.
+    window.setTimeout(go, 0);
+  }
   const after = {
     ...(reviewReady ? { review: { onReview: review } } : {}),
-    ...(askNow ? { question: { text: askNow.text, href: questionHref(askNow.text, result?.allocation?.objectiveRefs), viaConnector: !!fromShare } } : {}),
+    ...(askNow
+      ? {
+          question: {
+            text: askNow.text,
+            href: questionHref(askNow.text, result?.allocation?.objectiveRefs),
+            viaConnector: !!fromShare,
+            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard(answeredForShare) } : {}),
+          },
+        }
+      : {}),
     ...(addedPendingIds.length ? { added: { pending: addedPendingIds.length, href: reviewHref(addedPendingIds) } } : {}),
   };
   function review() {
@@ -451,7 +504,7 @@ export function CopilotWorkspace({
 
   return (
     <div className="space-y-3">
-      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0)) && (
+      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0 && !answeredForShare)) && (
         <ShareNotice
           share={share}
           shareId={shareId}
@@ -630,6 +683,12 @@ export function CopilotWorkspace({
                 setNote({ tone: "info", text: "Discarded — nothing added." });
               }}
               note={note}
+              answers={{
+                share: fromShare ? { id: fromShare, grantHours: connector?.grantHours ?? 24 } : null,
+                shareOpen: answerShareOpen,
+                onShareOpen: setAnswerShareOpen,
+                onPrepareAgain: !fromShare && run && run.runAs !== "scripted_example" ? () => ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal") : undefined,
+              }}
             />
             </div>
           ) : result.task === "allocation_proposal" ? (

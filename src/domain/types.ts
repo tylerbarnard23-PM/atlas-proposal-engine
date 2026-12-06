@@ -594,6 +594,11 @@ export interface MaterialBasis {
   fx: string;
   /** The in-scope accounts' funding rules (eligible cash line, reserve). Recipe 2 and later. */
   funding?: string;
+  /**
+   * Codex's review of 54743d3 (finding 2): the in-scope accounts' recorded tax treatment and the in-scope investments'
+   * cost basis. Absent on a basis recorded before it, which is then not compared on it.
+   */
+  tax?: string;
 }
 
 /**
@@ -908,7 +913,10 @@ export interface Holding {
    * holding couldn't be valued (no usable FX rate); see NormalizedHolding.valuation.
    */
   reportingMarketValue?: number | null;
+  /** The total cost basis, in the holding's own currency. */
   costBasis?: number;
+  /** Advisor UX phase 1: the advisor's explicit answer that the cost basis isn't known (cleared when one is recorded). */
+  costBasisUnknown?: { recordedAt: string };
   unrealizedGainLoss?: number;
   incomeYieldPct?: number;
   expenseRatioPct?: number;
@@ -940,6 +948,19 @@ export interface Holding {
   updatedAt: string;
 }
 
+/**
+ * The advisor's reviewed record of how an account is taxed (advisor UX phase 1). Never derived from the account's type:
+ * "brokerage" alone says nothing about tax treatment. "unknown" is the advisor's explicit answer that it isn't known;
+ * an account without a record is simply not recorded yet.
+ */
+export type AccountTaxTreatment = "taxable" | "tax_deferred" | "tax_exempt";
+export type AccountTaxTreatmentAnswer = AccountTaxTreatment | "unknown";
+export interface AccountTaxTreatmentRecord {
+  value: AccountTaxTreatmentAnswer;
+  /** When the advisor recorded and reviewed it: entering the value is the review. */
+  reviewedAt: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -964,6 +985,8 @@ export interface Account {
     /** The currency the reserve was stated in (its cash line's). Absent on a rule saved before reserves carried one: unknown, so it must be restated. */
     reserveCurrency?: CurrencyCode;
   };
+  /** Advisor UX phase 1: the advisor's reviewed tax treatment. Absent: not recorded. */
+  taxTreatment?: AccountTaxTreatmentRecord;
   createdAt: string;
   updatedAt: string;
 }
@@ -1201,6 +1224,11 @@ export interface SnapshotInputs {
    * before it has none and renders exactly as it always did. Covered by the fingerprint.
    */
   clientBrief?: PresentedClientBrief;
+  /**
+   * Codex's review of 54743d3 (finding 3): the accounts table's wording, as for the brief: present on a version approved
+   * from then on (type plus the recorded tax treatment), absent on an older one, which reprints as approved.
+   */
+  accountWording?: "type-and-tax-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

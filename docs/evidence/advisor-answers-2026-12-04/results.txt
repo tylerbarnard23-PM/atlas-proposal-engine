@@ -1,0 +1,27 @@
+PASS  [before] Okafor engagement restored
+PASS  [before] (before) Holdings read from the statement show MANUAL
+PASS  [before] (before) Badge before any share
+PASS  [before] The test client sees the account as Account 1
+PASS  [before] The test client's question is accepted and returns a review link
+PASS  [before] (before) Badge with the share live
+PASS  [before] (before) The question sends the advisor to Client objectives, with no field for it
+PASS  [after] Okafor engagement restored
+PASS  [after] Holdings read from the statement say Statement · Nov 30, 2026, not MANUAL
+PASS  [after] The account shows its tax treatment as not recorded (nothing inferred from Brokerage)
+PASS  [after] Badge before any share: Use in Claude · not shared yet
+PASS  [after] The test client sees the account as Account 1
+PASS  [after] Before answering, the shared tax treatment is not_recorded (never inferred from brokerage)
+PASS  [after] The test client's question is accepted and returns a review link
+PASS  [after] Badge with the share live: Claude connected
+PASS  [after] The card shows Claude's account and Holdings 1–4 by name
+PASS  [after] A fact already on file is shown, not asked again (Microsoft: $402,000)
+PASS  [after] The primary step is Answer the question
+PASS  [after] Answers saved beside their rows: Taxable, $312,500, Unknown; one still to answer
+PASS  [after] Saved to the records themselves (the account and holdings Holdings and the proposal read)
+PASS  [after] The primary step is now Share answer with Claude
+PASS  [after] No second, competing update notice above
+PASS  [after] The share panel lists the answer in this workspace's names and the preview lists the tax facts by label
+PASS  [after] One sentence says to return to the same Claude conversation and ask it to continue
+PASS  [after] After sharing: the same share, waiting for Claude, with the continue prompt
+PASS  [after] Claude's tools read the answer: Account 1 taxable; Holdings 1–4 recorded, unknown, recorded, not recorded
+PASS  [after] Accounts & Assets shows the same tax treatment
