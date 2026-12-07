@@ -44,7 +44,7 @@ This is the second of the three advisor-workflow priorities queued on 7 December
 - **Funding** comes from the engine's own result, never estimated:
   - **funded:** the cash lines this recommendation alone decreases;
   - **proceeds:** the cash lines it increases;
-  - **underfunded:** the shortfalls it creates or deepens (`cashShortfallsOf`), alone or together with the other approved recommendations, which is said separately;
+  - **underfunded:** the shortfalls it creates or deepens in the combined approved proposal (`cashShortfallsOf` with it, compared with the same proposal without it). A shortage that only other recommendations cause is never this recommendation's;
   - **none:** no cash moves (net-flat actions, a cash position itself, or no change yet).
 - **A Keep current** is a portfolio-wide hold: `type: "hold"` with no linked holding, account, replacement or destination. This is the shape Stratovell AI's maintain outcome already has. There's no new field.
 - **A change that contradicts it** is any other approved recommendation the engine applies with an effect. It's either a linked replacement or new-investment leg, or one whose standalone application moves a holding's value by half a cent or more. Advisory-only recommendations don't contradict it.
@@ -77,3 +77,30 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
   - the underfunded edit;
   - a Keep current approved and issued as a final PDF.
 - Required: `npm run typecheck`, `TZ=UTC npx vitest run`, `TZ=UTC npm run eval`, `npm run build`.
+
+## Review of 0102b10: funding is decided by the combined approved proposal
+
+Codex found two errors in the first slice, and the owner asked for both to be fixed (7 December):
+1. **A standalone shortage was printed as a blocker.** With USD 25,000 cash, an approved USD 20,000 sale and a USD 40,000 purchase leave USD 5,000 cash, and readiness passes. But the purchase's card and its issued PDF said "Underfunded … Blocks the final PDF", because funding was decided from the purchase alone.
+2. **An unrelated shortage was assigned to the wrong action.** With a sale and a purchase in Account A and an underfunded purchase in Account B, A's sale was reported as "Underfunded: Account B short $9,000.00". The combined shortfalls were compared with the current holdings, not with the proposal without this recommendation.
+
+**The rule now.** With other approved recommendations, a recommendation's funding is its own effect on the combined approved proposal: the proposal with it, compared with the same proposal without it, both from `applyRecommendationsToProposed` in saved order.
+- **Account:** the cash lines that comparison moves name the account supplying the cash (funded) or receiving it (proceeds).
+- **Shortage:** only a shortfall that comparison creates or deepens is the recommendation's. That is the only funding state that says "Blocks the final PDF", and it's the same condition readiness's `trades_funded` check applies to the whole approved proposal.
+- **Said separately:** when the other approved recommendations change the result, the text says "with the other approved recommendations". A shortage the recommendation would have alone, which the others fund, is shown as information ("on its own … short"), never as a blocker.
+- **No other approved recommendations:** unchanged. The comparison is with the current holdings, as before.
+- **Kept blocked:** a purchase the combined proposal can't fund still shows its account and shortfall, still fails `trades_funded`, and still can't be issued.
+
+### Contract impact note (before editing)
+
+| Area | Impact |
+|---|---|
+| **Engine and ordering** | **Affected (display contract):** `previewRecommendation`'s `funding` and its shortfall warnings.<br>- Funding comes from the with/without comparison above. `funding.shortfalls` carries each account's shortfall without this recommendation (`before`).<br>- New `funding.fundedByOthers`: the shortfalls it would have alone that the other approved recommendations fund.<br>- `combined.shortfalls` is measured against the proposal without this recommendation, so the combined line also names only shortages it creates or deepens.<br>- Engine calls, order and the proposal's results are unchanged; `standalone` is unchanged.<br>**Evidence:** regression tests for both of Codex's cases, plus the existing funded, underfunded and proceeds cases. |
+| **Desk and previews** | **Affected (display):** the editor's funding cell and warnings, the saved card. The Allocation desk is unchanged. |
+| **Store paths** | **N/A:** nothing new is stored. |
+| **Readiness** | **Unchanged:** `trades_funded` already checks the whole approved proposal. The tests show the editor, card, readiness and issued PDF agree in both cases. |
+| **PDF** | **Affected (text):** `describeFunding` prints the corrected funding. An issued proposal no longer says one of its actions blocks it. |
+| **Copilot and connector** | **N/A:** `tools.ts` reports the standalone simulation (`standalone.shortfalls`), unchanged. |
+| **Backups, transitions, alternatives** | **N/A.** |
+| **Money semantics** | **Affected (display):** funding lines are the engine's cash lines in the reporting currency, before and after this recommendation within the approved proposal. |
+| **Privacy and authority** | **N/A:** fictional data, no AI call. |
