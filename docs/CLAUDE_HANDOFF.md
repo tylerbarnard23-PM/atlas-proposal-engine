@@ -16,6 +16,7 @@
   - Only shortfalls it creates or deepens are its own. An unrelated account's shortage, and that account's cash, stay out of its funding and its combined line.
   - Tests: the $25k cash + $20k sale + $40k purchase case and the Account A sale beside Account B's $9k shortage, checked across the editor, card, readiness and issued PDF. Browser evidence: 26 of 26.
 - **Merged on 7 December:** #128 (`53d69b6`) and #127 (`81642df`). #129's head became `6f68a72` (conflict resolution with #127) and is in focused review.
+- **Missing tax facts beside each action** ([RECOMMENDATION_TAX_FACTS.md](roadmap/RECOMMENDATION_TAX_FACTS.md)): a draft PR from `feat/rec-tax-facts`, stacked on #130. Information only, with no readiness check.
 - **Next in this slice, in separate PRs:**
   - compare Keep current with Move toward my model;
   - missing tax facts beside the affected actions.
