@@ -1055,7 +1055,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               const effect = effectOf(r);
               if (!effect) return null;
               const m = effect.standalone!.position!;
-              const combined = summarizePreview(effect).combined;
+              // In words: the PDF's font has no arrow glyph (PDF_WORDING_AND_IMPORT_NOTE.md).
+              const combined = summarizePreview(effect, "words").combined;
               return (
                 <div style={{ marginTop: 6 }} data-testid="pdf-rec-effect">
                   <table className="pdf-table">
@@ -1078,7 +1079,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                       </tr>
                     </tbody>
                   </table>
-                  {effect.funding && <p className="pdf-text" style={{ marginTop: 4 }}>{describeFunding(effect.funding, reportingCurrency)}</p>}
+                  {effect.funding && <p className="pdf-text" style={{ marginTop: 4 }}>{describeFunding(effect.funding, reportingCurrency, "words")}</p>}
                   {combined && <p className="pdf-text" style={{ marginTop: 2 }}>{combined}</p>}
                 </div>
               );
@@ -1710,7 +1711,7 @@ function FxRatesUsed({
       )}
       {crosses.map(({ from, r }) => (
         <p key={from} className="pdf-text" style={{ marginTop: 4 }}>
-          {from} → {reportingCurrency} is a cross rate through USD ({r!.legs.map((leg) => `${leg.base}/${leg.quote}`).join(" and ")}).
+          The {from} to {reportingCurrency} rate is a cross rate through USD ({r!.legs.map((leg) => `${leg.base}/${leg.quote}`).join(" and ")}).
         </p>
       ))}
       <p className="pdf-text" style={{ marginTop: 4 }}>
