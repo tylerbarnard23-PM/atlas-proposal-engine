@@ -680,6 +680,139 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
   }
 
+  // ---------- ADVISOR RECORD (Proposal delivery): the decision traced to its evidence and the exact version ----------
+  if (snap && isRecord) {
+    const accountOf = (id: string | undefined) => accounts.find((a) => a.id === id);
+    const withRate = (h: Holding) => (h.currency === reportingCurrency ? null : resolveFxRate(fxRates, h.currency, reportingCurrency));
+    const actions = proposedRecs.filter((r) => !isKeepCurrent(r));
+    const keep = proposedRecs.filter(isKeepCurrent);
+    const failing = snap.readiness.filter((c) => !c.passed);
+    const issues = importIssues(props.sourceDocuments ?? [], props.holdings);
+    const unvalued = holdings.filter((h) => !h.isLiability && reportingValue(h) == null);
+    // The advisor's own text as one sentence: a closing period only when it has no ending punctuation of its own.
+    const sentence = (x: string | undefined, none: string) => {
+      const t = x?.trim();
+      return !t ? `${none}.` : /[.!?]["')\]]?$/.test(t) ? t : `${t}.`;
+    };
+    pages.push(
+      <PageWrap key="trace" title="Decision Trace" eyebrow="R1">
+        <div data-section="decision-trace">
+          <p className="pdf-text">{snapshotMarker(snap, props.timeZone)}</p>
+          <dl className="pdf-kv" style={{ marginTop: 8 }}>
+            <dt>Version</dt><dd>{snap.version}</dd>
+            <dt>Approved</dt><dd>{formatDateTime(snap.approvedAt, { timeZone: props.timeZone })} by {snap.approvedBy.name || "the advisor"}</dd>
+            <dt>Approval note</dt><dd>{snap.note?.trim() || "None recorded"}</dd>
+            <dt>Fingerprint</dt><dd>{snap.fingerprint}: checked against the version&apos;s contents and results when this record was generated</dd>
+            <dt>Alternative</dt><dd>{snap.alternativeName}</dd>
+          </dl>
+
+          <h3 style={h3}>The client&apos;s goal and the evidence for it</h3>
+          {brief ? (
+            <>
+              <p className="pdf-text">
+                Client brief frozen in this version: {brief.counts.answered} of {brief.counts.total} answered, {brief.counts.reviewed} reviewed{brief.lastReviewedAt ? ` (last reviewed ${formatTimestampDate(brief.lastReviewedAt, { timeZone: props.timeZone })})` : ""}.
+              </p>
+              {brief.answers.length > 0 && (
+                <table className="pdf-table">
+                  <thead><tr><th>Question</th><th>Recorded answer</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {brief.answers.map((a) => (
+                      <tr key={a.question}>
+                        <td>{a.label}</td>
+                        <td>{a.answer}{a.clarification ? ` (${a.clarification})` : ""}</td>
+                        <td>{a.status === "reviewed" ? `Reviewed${a.reviewedAt ? ` ${formatTimestampDate(a.reviewedAt, { timeZone: props.timeZone })}` : ""}` : a.status === "review_stale" ? "Changed since review" : "Recorded, not reviewed"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          ) : (
+            <p className="pdf-text">Approved before the client brief existed. {client.investmentObjective ? `Earlier profile objective: ${client.investmentObjective}.` : "No objective was recorded."}</p>
+          )}
+          <p className="pdf-text" data-testid="trace-goal">
+            Shown to the client as: {story.goal.source === "none" ? "goals not recorded" : `${story.goal.source === "earlier_profile" ? "earlier profile, " : ""}${story.goal.objectives ?? ""}${story.goal.timeHorizon ? `; time horizon ${story.goal.timeHorizon}` : ""}`}.
+          </p>
+
+          <h3 style={h3}>The decision</h3>
+          <p className="pdf-text" data-testid="trace-outcome">
+            {story.outcome === "keep_current"
+              ? `Keep current: ${keep.length} approved Keep current recommendation${keep.length === 1 ? "" : "s"}, and no other approved action changes a holding (checked on the version's frozen holdings).`
+              : story.outcome === "change"
+                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${story.changes.length} holding line${story.changes.length === 1 ? "" : "s"} (cash lines included).`
+                : "No approved action changes a holding."}
+          </p>
+          {keep.map((r) => (
+            <div className="pdf-rec" key={r.id} data-testid="trace-keep">
+              <h4>{r.title}</h4>
+              <p className="pdf-text">Reason: {sentence(r.rationale, "none recorded")}</p>
+              <p className="pdf-text">Prepared by: {originLabel(r).label}. In the client PDF: {r.includeInPdf ? "yes" : "no (listed here only)"}.</p>
+            </div>
+          ))}
+          {actions.map((r, idx) => {
+            const h = holdings.find((x) => x.id === r.relatedHoldingId);
+            const effect = effectOf(r);
+            const m = effect?.standalone?.position;
+            const prov = h ? valueProvenance(h) : null;
+            const acct = accountOf(h?.accountId ?? r.relatedAccountId ?? r.destination?.accountId);
+            const treatment = acct ? taxTreatmentStatus(acct) : null;
+            const basis = h ? costBasisStatus(h) : null;
+            const rate = h ? withRate(h) : null;
+            return (
+              <div className="pdf-rec" key={r.id} data-testid="trace-action">
+                <h4>{idx + 1}. {r.title}</h4>
+                <p className="pdf-text">
+                  Type {r.type.replace(/_/g, " ")}; amount {describeAmounts(r, fx) ?? (r.actionAmount != null ? (r.actionAmountUnit === "percent" ? `${r.actionAmount}%` : formatCurrency(r.actionAmount, r.currency)) : "none (advisory)")}.
+                  {m && effect?.holding ? ` Effect on its own: ${effect.holding.name} ${fromTo(m.before, m.after, pdfMoney, "not valued")}.` : ""}
+                  {effect?.funding ? ` ${sentence(describeFunding(effect.funding, reportingCurrency, "words"), "")}` : ""}
+                </p>
+                <p className="pdf-text">Prepared by: {originLabel(r).label}. Prose in the client PDF: {r.includeInPdf ? "yes" : "no (its effect is still shown to the client)"}.</p>
+                <p className="pdf-text">Rationale: {sentence(r.rationale, "none recorded")}</p>
+                {r.clientBenefit && <p className="pdf-text">Client benefit: {sentence(r.clientBenefit, "")}</p>}
+                {r.riskTradeoff && <p className="pdf-text">Risk or tradeoff: {sentence(r.riskTradeoff, "")}</p>}
+                {r.taxNote && <p className="pdf-text">Tax note: {sentence(r.taxNote, "")}</p>}
+                {r.complianceNote && <p className="pdf-text">Compliance note (internal): {sentence(r.complianceNote, "")}</p>}
+                {r.implementationStep && <p className="pdf-text">Implementation step (internal): {sentence(r.implementationStep, "")}</p>}
+                {h && prov && (
+                  <p className="pdf-text" data-testid="trace-evidence">
+                    Evidence for {h.assetName} in {acct?.name ?? h.accountId}: value used {prov.label}{prov.detail ? ` (${prov.detail})` : ""}, {prov.date ? `dated ${formatCalendarDate(prov.date)}` : "undated"}; review status {prov.review}.
+                    {" "}Cost basis: {basis?.status === "recorded" && basis.amount != null ? formatCurrency(basis.amount, basis.currency) : basis?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
+                    {" "}Account tax treatment: {treatment?.status === "recorded" && treatment.value ? TAX_TREATMENT_LABEL[treatment.value] : treatment?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
+                    {rate ? ` Exchange rate ${h.currency}/${reportingCurrency} ${rate.rate} (${rate.source}, ${utcDate(rate.asOf)}${rate.path === "cross" ? ", a cross rate through USD" : ""}).` : ""}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </PageWrap>
+    );
+    pages.push(
+      <PageWrap key="open" title="Unresolved Items and What the Client Sees" eyebrow="R2">
+        <div data-section="record-open">
+          <h3 style={{ ...h3, marginTop: 0 }}>Readiness, rerun on the frozen inputs</h3>
+          <p className="pdf-text" data-testid="record-readiness">
+            {snap.readiness.length - failing.length} of {snap.readiness.length} checks pass{failing.length ? `; not passing: ${failing.map((c) => `${c.label}${c.detail ? ` (${c.detail})` : ""}`).join("; ")}.` : "."}
+          </p>
+          <h3 style={h3}>Open items</h3>
+          <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="record-open-items">
+            {unvalued.map((h) => <li key={h.id}>{h.assetName}: not valued in {reportingCurrency}.</li>)}
+            {issues.map((i) => <li key={`${i.documentId}_${i.kind}`}>{describeImportIssue(i)}.</li>)}
+            {brief?.notDiscussed.length ? <li>Not discussed with the client: {brief.notDiscussed.map((q) => q.label).join(", ")}.</li> : null}
+            {brief?.conflicts.map((c) => <li key={c}>Possible conflict: {c}</li>)}
+            {brief?.missingDetails.map((c) => <li key={c}>Missing detail: {c}</li>)}
+            {unvalued.length + issues.length + (brief ? brief.notDiscussed.length + brief.conflicts.length + brief.missingDetails.length : 0) === 0 && <li>None recorded.</li>}
+          </ul>
+          <h3 style={h3}>What the client PDF shows and withholds</h3>
+          <p className="pdf-text" data-testid="record-withheld">
+            The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
+            {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
+          </p>
+        </div>
+      </PageWrap>
+    );
+  }
+
   // ---------- REVIEWED PACKAGE (D3: an approved version) ----------
   // Always present for a version, whatever the section toggles: the version's
   // identity and basis, and every approved action that changes the numbers,
@@ -817,134 +950,6 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <p className="pdf-text">
           This version is a local Stratovell record: later edits to the workspace or library don&apos;t change it, and a changed proposal needs a new approved version. It is not a tamper-proof record, and it records no client acknowledgement or implementation.
         </p>
-      </PageWrap>
-    );
-  }
-
-  // ---------- ADVISOR RECORD (Proposal delivery): the decision traced to its evidence and the exact version ----------
-  if (snap && isRecord) {
-    const accountOf = (id: string | undefined) => accounts.find((a) => a.id === id);
-    const withRate = (h: Holding) => (h.currency === reportingCurrency ? null : resolveFxRate(fxRates, h.currency, reportingCurrency));
-    const actions = proposedRecs.filter((r) => !isKeepCurrent(r));
-    const keep = proposedRecs.filter(isKeepCurrent);
-    const failing = snap.readiness.filter((c) => !c.passed);
-    const issues = importIssues(props.sourceDocuments ?? [], props.holdings);
-    const unvalued = holdings.filter((h) => !h.isLiability && reportingValue(h) == null);
-    pages.push(
-      <PageWrap key="trace" title="Decision Trace" eyebrow="R1">
-        <div data-section="decision-trace">
-          <p className="pdf-text">{snapshotMarker(snap, props.timeZone)}</p>
-          <dl className="pdf-kv" style={{ marginTop: 8 }}>
-            <dt>Version</dt><dd>{snap.version}</dd>
-            <dt>Approved</dt><dd>{formatDateTime(snap.approvedAt, { timeZone: props.timeZone })} by {snap.approvedBy.name || "the advisor"}</dd>
-            <dt>Approval note</dt><dd>{snap.note?.trim() || "None recorded"}</dd>
-            <dt>Fingerprint</dt><dd>{snap.fingerprint}: checked against the version&apos;s contents and results when this record was generated</dd>
-            <dt>Alternative</dt><dd>{snap.alternativeName}</dd>
-          </dl>
-
-          <h3 style={h3}>The client&apos;s goal and the evidence for it</h3>
-          {brief ? (
-            <>
-              <p className="pdf-text">
-                Client brief frozen in this version: {brief.counts.answered} of {brief.counts.total} answered, {brief.counts.reviewed} reviewed{brief.lastReviewedAt ? ` (last reviewed ${formatTimestampDate(brief.lastReviewedAt, { timeZone: props.timeZone })})` : ""}.
-              </p>
-              {brief.answers.length > 0 && (
-                <table className="pdf-table">
-                  <thead><tr><th>Question</th><th>Recorded answer</th><th>Status</th></tr></thead>
-                  <tbody>
-                    {brief.answers.map((a) => (
-                      <tr key={a.question}>
-                        <td>{a.label}</td>
-                        <td>{a.answer}{a.clarification ? ` (${a.clarification})` : ""}</td>
-                        <td>{a.status === "reviewed" ? `Reviewed${a.reviewedAt ? ` ${formatTimestampDate(a.reviewedAt, { timeZone: props.timeZone })}` : ""}` : a.status === "review_stale" ? "Changed since review" : "Recorded, not reviewed"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            </>
-          ) : (
-            <p className="pdf-text">Approved before the client brief existed. {client.investmentObjective ? `Earlier profile objective: ${client.investmentObjective}.` : "No objective was recorded."}</p>
-          )}
-          <p className="pdf-text" data-testid="trace-goal">
-            Shown to the client as: {story.goal.source === "none" ? "goals not recorded" : `${story.goal.source === "earlier_profile" ? "earlier profile, " : ""}${story.goal.objectives ?? ""}${story.goal.timeHorizon ? `; time horizon ${story.goal.timeHorizon}` : ""}`}.
-          </p>
-
-          <h3 style={h3}>The decision</h3>
-          <p className="pdf-text" data-testid="trace-outcome">
-            {story.outcome === "keep_current"
-              ? `Keep current: ${keep.length} approved Keep current recommendation${keep.length === 1 ? "" : "s"}, and no other approved action changes a holding (checked on the version's frozen holdings).`
-              : story.outcome === "change"
-                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${story.changes.length} holding line${story.changes.length === 1 ? "" : "s"} (cash lines included).`
-                : "No approved action changes a holding."}
-          </p>
-          {keep.map((r) => (
-            <div className="pdf-rec" key={r.id} data-testid="trace-keep">
-              <h4>{r.title}</h4>
-              <p className="pdf-text">Reason: {r.rationale.trim() || "none recorded"}.</p>
-              <p className="pdf-text">Prepared by: {originLabel(r).label}. In the client PDF: {r.includeInPdf ? "yes" : "no (listed here only)"}.</p>
-            </div>
-          ))}
-          {actions.map((r, idx) => {
-            const h = holdings.find((x) => x.id === r.relatedHoldingId);
-            const effect = effectOf(r);
-            const m = effect?.standalone?.position;
-            const prov = h ? valueProvenance(h) : null;
-            const acct = accountOf(h?.accountId ?? r.relatedAccountId ?? r.destination?.accountId);
-            const treatment = acct ? taxTreatmentStatus(acct) : null;
-            const basis = h ? costBasisStatus(h) : null;
-            const rate = h ? withRate(h) : null;
-            return (
-              <div className="pdf-rec" key={r.id} data-testid="trace-action">
-                <h4>{idx + 1}. {r.title}</h4>
-                <p className="pdf-text">
-                  Type {r.type.replace(/_/g, " ")}; amount {describeAmounts(r, fx) ?? (r.actionAmount != null ? (r.actionAmountUnit === "percent" ? `${r.actionAmount}%` : formatCurrency(r.actionAmount, r.currency)) : "none (advisory)")}.
-                  {m && effect?.holding ? ` Effect on its own: ${effect.holding.name} ${fromTo(m.before, m.after, pdfMoney, "not valued")}.` : ""}
-                  {effect?.funding ? ` ${describeFunding(effect.funding, reportingCurrency, "words")}` : ""}
-                </p>
-                <p className="pdf-text">Prepared by: {originLabel(r).label}. Prose in the client PDF: {r.includeInPdf ? "yes" : "no (its effect is still shown to the client)"}.</p>
-                <p className="pdf-text">Rationale: {r.rationale.trim() || "none recorded"}.</p>
-                {r.clientBenefit && <p className="pdf-text">Client benefit: {r.clientBenefit}</p>}
-                {r.riskTradeoff && <p className="pdf-text">Risk or tradeoff: {r.riskTradeoff}</p>}
-                {r.taxNote && <p className="pdf-text">Tax note: {r.taxNote}</p>}
-                {r.complianceNote && <p className="pdf-text">Compliance note (internal): {r.complianceNote}</p>}
-                {r.implementationStep && <p className="pdf-text">Implementation step (internal): {r.implementationStep}</p>}
-                {h && prov && (
-                  <p className="pdf-text" data-testid="trace-evidence">
-                    Evidence for {h.assetName} in {acct?.name ?? h.accountId}: value used {prov.label}{prov.detail ? ` (${prov.detail})` : ""}, {prov.date ? `dated ${formatCalendarDate(prov.date)}` : "undated"}; review status {prov.review}.
-                    {" "}Cost basis: {basis?.status === "recorded" && basis.amount != null ? formatCurrency(basis.amount, basis.currency) : basis?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
-                    {" "}Account tax treatment: {treatment?.status === "recorded" && treatment.value ? TAX_TREATMENT_LABEL[treatment.value] : treatment?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
-                    {rate ? ` Exchange rate ${h.currency}/${reportingCurrency} ${rate.rate} (${rate.source}, ${utcDate(rate.asOf)}${rate.path === "cross" ? ", a cross rate through USD" : ""}).` : ""}
-                  </p>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </PageWrap>
-    );
-    pages.push(
-      <PageWrap key="open" title="Unresolved Items and What the Client Sees" eyebrow="R2">
-        <div data-section="record-open">
-          <h3 style={{ ...h3, marginTop: 0 }}>Readiness, rerun on the frozen inputs</h3>
-          <p className="pdf-text" data-testid="record-readiness">
-            {snap.readiness.length - failing.length} of {snap.readiness.length} checks pass{failing.length ? `; not passing: ${failing.map((c) => `${c.label}${c.detail ? ` (${c.detail})` : ""}`).join("; ")}.` : "."}
-          </p>
-          <h3 style={h3}>Open items</h3>
-          <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="record-open-items">
-            {unvalued.map((h) => <li key={h.id}>{h.assetName}: not valued in {reportingCurrency}.</li>)}
-            {issues.map((i) => <li key={`${i.documentId}_${i.kind}`}>{describeImportIssue(i)}.</li>)}
-            {brief?.notDiscussed.length ? <li>Not discussed with the client: {brief.notDiscussed.map((q) => q.label).join(", ")}.</li> : null}
-            {brief?.conflicts.map((c) => <li key={c}>Possible conflict: {c}</li>)}
-            {brief?.missingDetails.map((c) => <li key={c}>Missing detail: {c}</li>)}
-            {unvalued.length + issues.length + (brief ? brief.notDiscussed.length + brief.conflicts.length + brief.missingDetails.length : 0) === 0 && <li>None recorded.</li>}
-          </ul>
-          <h3 style={h3}>What the client PDF shows and withholds</h3>
-          <p className="pdf-text" data-testid="record-withheld">
-            The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
-            {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
-          </p>
-        </div>
       </PageWrap>
     );
   }

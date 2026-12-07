@@ -196,7 +196,9 @@ describe("the advisor record traces the decision to its evidence and the exact v
     // The decision, each action and its evidence.
     expect(r).toContain("Change: 1 approved action, changing 2 holding lines (cash lines included).");
     expect(r).toContain("Effect on its own: Fictional Core Bond Fund from $125,000.00 to $145,000.00.");
-    expect(r).toContain("Funded from Fictional Taxable Account: Cash from $25,000.00 to $5,000.00");
+    expect(r).toContain("Funded from Fictional Taxable Account: Cash from $25,000.00 to $5,000.00.");
+    expect(r).toContain("Rationale: Bonds are 25% against a 30% model weight; cash above the reserve can close part of the gap. Client benefit");
+    expect(r).not.toContain("..");
     expect(r).toContain("Prepared by: Advisor-authored.");
     expect(r).toContain(`Client benefit: ${BENEFIT}`);
     expect(r).toContain(`Compliance note (internal): ${COMPLIANCE}`);
@@ -205,8 +207,10 @@ describe("the advisor record traces the decision to its evidence and the exact v
     // Unresolved items and the boundary with the client PDF.
     expect(r).toMatch(/Readiness, rerun on the frozen inputs (\d+) of \1 checks pass\./);
     expect(r).toContain("It doesn't include the approval note, compliance notes, implementation steps, where each action came from");
-    // The working record is here, and not the client's story pages.
-    expect(r).toContain("Reviewed Package");
+    // It opens with the trace (R1, R2); the working record follows, and none of the client's story pages.
+    expect(r.indexOf("Decision Trace")).toBeGreaterThan(0);
+    expect(r.indexOf("Decision Trace")).toBeLessThan(r.indexOf("Unresolved Items and What the Client Sees"));
+    expect(r.indexOf("Unresolved Items and What the Client Sees")).toBeLessThan(r.indexOf("Reviewed Package"));
     expect(r).toContain("Approved actions, in order");
     expect(r).toContain("Compliance Checklist");
     expect(r).not.toContain("Your Proposal Your goal");
@@ -219,7 +223,8 @@ describe("the advisor record traces the decision to its evidence and the exact v
     keepCurrent(m);
     const r = render(m, approve(m, "Fictional: keep current."), "advisor_record");
     expect(r).toContain("Keep current: 1 approved Keep current recommendation, and no other approved action changes a holding (checked on the version's frozen holdings).");
-    expect(r).toContain(`Reason: ${KEEP_REASON}.`);
+    expect(r).toContain(`Reason: ${KEEP_REASON}`);
+    expect(r).not.toContain("..");
     expect(r).toContain("Approval note Fictional: keep current.");
     expect(r).toContain("opens with Your Proposal (the goal, what stays the same and why)");
   });
