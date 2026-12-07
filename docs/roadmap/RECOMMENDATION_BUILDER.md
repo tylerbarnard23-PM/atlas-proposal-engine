@@ -104,3 +104,15 @@ Codex found two errors in the first slice, and the owner asked for both to be fi
 | **Backups, transitions, alternatives** | **N/A.** |
 | **Money semantics** | **Affected (display):** funding lines are the engine's cash lines in the reporting currency, before and after this recommendation within the approved proposal. |
 | **Privacy and authority** | **N/A:** fictional data, no AI call. |
+
+## Review of 8c9aaec: a cash line the proposal removes still counts
+
+Codex found that when an account holds no cash line, an approved USD 20,000 sale and an approved USD 20,000 purchase each showed "Funding: no cash moves." on the card and in the PDF.
+- **Why:** the engine creates a synthetic cash line for the account in the proposal without one of them, and omits it when the two net to zero. The with/without comparison only walked the cash lines in the proposal *with* the recommendation, so a line present only without it was never compared.
+
+**The rule now.** The comparison walks the cash lines of both results. A line present only without the recommendation counts as zero with it, so its whole balance is the recommendation's movement.
+- **The sale:** proceeds to the account, cash −$20,000.00 → $0.00 with the other approved recommendations. It ends the purchase's shortfall, which is never attributed to it.
+- **The purchase:** funded from the account, cash $20,000.00 → $0.00 with the other approved recommendations.
+
+**Impact (before editing):** `compare()` in `src/engines/recommendationPreview.ts` only. It's used for the standalone, combined and funding comparisons. Each now also lists a non-liability cash line that exists only in its starting holdings. No engine call, order, result or persisted field changes. The card, editor and PDF read the same funding, and readiness is unchanged. **Evidence:** a regression test for both actions on a fictional account with no cash line, checked across the editor, card, readiness and issued PDF.
+
