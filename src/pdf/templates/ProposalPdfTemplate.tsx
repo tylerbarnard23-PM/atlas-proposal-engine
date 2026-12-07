@@ -788,7 +788,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       </PageWrap>
     );
     pages.push(
-      <PageWrap key="open" title="Unresolved Items and What the Client Sees" eyebrow="R2">
+      <PageWrap key="open" title="Unresolved Items" eyebrow="R2">
         <div data-section="record-open">
           <h3 style={{ ...h3, marginTop: 0 }}>Readiness, rerun on the frozen inputs</h3>
           <p className="pdf-text" data-testid="record-readiness">

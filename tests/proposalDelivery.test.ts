@@ -209,8 +209,8 @@ describe("the advisor record traces the decision to its evidence and the exact v
     expect(r).toContain("It doesn't include the approval note, compliance notes, implementation steps, where each action came from");
     // It opens with the trace (R1, R2); the working record follows, and none of the client's story pages.
     expect(r.indexOf("Decision Trace")).toBeGreaterThan(0);
-    expect(r.indexOf("Decision Trace")).toBeLessThan(r.indexOf("Unresolved Items and What the Client Sees"));
-    expect(r.indexOf("Unresolved Items and What the Client Sees")).toBeLessThan(r.indexOf("Reviewed Package"));
+    expect(r.indexOf("Decision Trace")).toBeLessThan(r.indexOf("R2 Unresolved Items"));
+    expect(r.indexOf("R2 Unresolved Items")).toBeLessThan(r.indexOf("Reviewed Package"));
     expect(r).toContain("Approved actions, in order");
     expect(r).toContain("Compliance Checklist");
     expect(r).not.toContain("Your Proposal Your goal");
