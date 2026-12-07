@@ -1,5 +1,21 @@
 # Handoff
 
+## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f)
+
+- **Order and status.** The owner decided to build the three advisor-workflow slices before recording (#128):
+  1. Import review: draft #129.
+  2. Recommendation builder: this PR.
+  3. Proposal delivery: queued.
+- **Video 2:** paused until the owner resumes it.
+- **This PR:** see [RECOMMENDATION_BUILDER.md](roadmap/RECOMMENDATION_BUILDER.md).
+  - Effect and funding beside the action, on the card and in the PDF, from the one preview engine.
+  - A reasoned Keep current: a portfolio-wide hold, with the new readiness check `keep_current`.
+  - No persisted change.
+- **Next in this slice, in separate PRs:**
+  - compare Keep current with Move toward my model;
+  - missing tax facts beside the affected actions.
+- **Approvals:** merges and deploys need the owner's approval.
+
 ## Current checkpoint — 4 December 2026: advisor UX phase 1, first slice, in draft PR #126 from `feat/answer-claude-questions` (from `main` d740840)
 
 - **Why:** the owner's live test of the Okafor engagement stopped on Claude's question ("Is Account 1 taxable or tax-deferred… cost basis… on Holdings 1–4?"), which had nowhere to be answered. The UX review and its three phases are in [ADVISOR_UX_PHASES.md](roadmap/ADVISOR_UX_PHASES.md) and [the review](research/2026-12-04-advisor-ux-review.md).

@@ -1,6 +1,7 @@
 import type { Recommendation } from "@/domain/types";
 import { needsIntentRestatement } from "./allocationDesk";
 import { knownOrigin } from "./recommendationOrigin";
+import { hasReason, isKeepCurrent } from "./keepCurrent";
 
 /**
  * #113: which records in a view "Approve all eligible" approves. One rule for the button's count, its confirmation
@@ -15,7 +16,8 @@ export function bulkApproval(inView: Recommendation[]): { eligible: Recommendati
   // #123: drafts returned via the connector are AI drafts like Claude's: eligible once sized, approval still the advisor's.
   const authored = inView.filter((r) => kind(r) === "claude" || kind(r) === "connector" || kind(r) === "advisor");
   return {
-    eligible: authored.filter((r) => pending(r) && !needsIntentRestatement(r)),
+    // A Keep current without its reason is approved on its own card, once the reason is written.
+    eligible: authored.filter((r) => pending(r) && !needsIntentRestatement(r) && !(isKeepCurrent(r) && !hasReason(r))),
     unknownPending: inView.filter((r) => pending(r) && (kind(r) == null || kind(r) === "unrecorded")),
     needsSize: authored.filter((r) => pending(r) && needsIntentRestatement(r)),
     anyEligibleApproved: authored.some((r) => r.approvedByAdvisor && r.status !== "excluded"),

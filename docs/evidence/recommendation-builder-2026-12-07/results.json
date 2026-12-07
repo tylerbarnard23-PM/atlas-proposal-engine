@@ -1,0 +1,77 @@
+[
+  {
+    "name": "funded edit: current, proposed and net change, and the account whose cash pays for it",
+    "pass": true,
+    "detail": "{\"current\":\"CURRENT VALUE $125,000.00\",\"proposed\":\"PROPOSED VALUE $145,000.00\",\"net\":\"NET CHANGE +$20,000.00 +16.00%\",\"funding\":\"FUNDING ACCOUNT Fictional Taxable Account Cash $25,000.00 → $5,000.00\"}"
+  },
+  {
+    "name": "underfunded edit: the account and its shortfall, and that it blocks the final PDF, before approval",
+    "pass": true,
+    "detail": "{\"net\":\"NET CHANGE +$40,000.00 +32.00%\",\"funding\":\"FUNDING ACCOUNT (UNDERFUNDED) Fictional Taxable Account short $15,000.00. Blocks the final PDF until it's funded.\",\"status\":\"underfunded\"}"
+  },
+  {
+    "name": "nothing is approved or saved while editing",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "the saved card shows the same funding warning",
+    "pass": true,
+    "detail": "Underfunded: Fictional Taxable Account short $15,000.00. Blocks the final PDF until it's funded."
+  },
+  {
+    "name": "approved: the card shows the funding account",
+    "pass": true,
+    "detail": "Funded from Fictional Taxable Account: Cash $25,000.00 → $5,000.00"
+  },
+  {
+    "name": "the final PDF is issued from approved version 1, with no blocked status",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "issued final PDF: the same figures and funding text as the editor and card",
+    "pass": true,
+    "detail": "1. Add to the core bond fund MEDIUM PRIORIT Y FICTIONAL CORE BOND FUND C U R R E N T VA L U E P R O P O S E D VA L U E NET CHANGE Fictional Taxable Account $125,000.00 $145,000.00 +$20,000.00 (+16.00%) Funded from Fictional Taxable Account: Cash $25,000.00 → $5,000.00 INCREASE Approved by advisor on 12/7/2026 L E M P S A Harbor & Pine Wealth Partners · Pre"
+  },
+  {
+    "name": "Keep current: can't be approved before the reason is written",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "with the reason, it can be approved",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "saved as an approved, portfolio-wide hold with the reason",
+    "pass": true,
+    "detail": "{\"type\":\"hold\",\"approved\":true}"
+  },
+  {
+    "name": "readiness lists the Keep current check as passed",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "issued final PDF: \"No changes are recommended\" first, with the reason",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "holdings unchanged",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "Keep current beside an approved change: the final PDF is blocked, naming the change",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no horizontal page scroll with the preview open",
+    "pass": true,
+    "detail": "{\"overflow\":0}"
+  }
+]

@@ -30,6 +30,9 @@ import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
 import { currentDisclosure } from "@/domain/disclosureLibrary";
 import { describeAmounts } from "@/engines/recommendationAmounts";
+import { previewRecommendation } from "@/engines/recommendationPreview";
+import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engines/keepCurrent";
+import { describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
 import { resolveFxRate } from "@/engines/currencyEngine";
 import { STALE_FX_DAYS, describeFxSources, fxFreshness, utcDate, utcMinute, type FxFreshness } from "@/engines/fxPolicy";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
@@ -358,6 +361,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const proposedRecs = recommendations.filter((r) => r.approvedByAdvisor);
   const approvedRecs = recommendations.filter((r) => r.approvedByAdvisor && r.includeInPdf);
   const remainingRecs = recommendations.filter((r) => !r.approvedByAdvisor && r.includeInPdf);
+  // Recommendation builder: the approved proposal keeps the current holdings, with nothing else changing them,
+  // and the Keep current itself is in the document (its reason is what is printed).
+  const noChange = approvedRecs.some(isKeepCurrent) && isNoChangeProposal(keepCurrentProblems({ holdings, accounts, recommendations, fx: { reportingCurrency, rates: fxRates } }));
+  const pdfMoney = (n: number) => (n < 0 ? `−${formatCurrency(-n, reportingCurrency)}` : formatCurrency(n, reportingCurrency));
 
   // Proposed allocation reflects every advisor-approved recommendation,
   // independent of whether it's included in the PDF prose. Each rec's
@@ -365,6 +372,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // reduce subtracts, increase/buy adds, with offsetting cash flow).
   const now = props.now ? new Date(props.now) : new Date();
   const fx = { reportingCurrency, rates: fxRates, now };
+  // Recommendation builder: the effect each approved linked recommendation shows in the editor, on this document's
+  // holdings, rates and approved set. A version approved under an earlier evaluator rule prints none.
+  const effectOf = (r: Recommendation) => {
+    if (props.evaluator || !r.relatedHoldingId) return null;
+    const p = previewRecommendation({ rec: r, holdings, recommendations, accounts, fx, sourceDocuments: [] });
+    return p.standalone?.applied && p.standalone.position ? p : null;
+  };
   // The rates the calculations below actually use, with their age (#26).
   const fxStatus = fxFreshness({ holdings: props.holdings, accounts, recommendations, fxRates, reportingCurrency, confirmation: props.fxConfirmation ?? null, now });
   // Each rate's own source, not a blanket "ECB" (sources can be mixed).
@@ -948,6 +962,17 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         {approvedRecs.length === 0 && (
           <p className="pdf-text">No advisor-approved recommendations are included in this proposal.</p>
         )}
+        {/* Recommendation builder: a reasoned Keep current with no approved change beside it is stated first. */}
+        {noChange && (
+          <div className="pdf-rec" data-testid="pdf-no-change">
+            <h4>No changes are recommended</h4>
+            {approvedRecs.filter(isKeepCurrent).map((r) => (
+              <p className="pdf-text" key={r.id}>
+                The advisor recommends keeping the current holdings: {r.rationale.trim()}
+              </p>
+            ))}
+          </div>
+        )}
         {approvedRecs.map((r, idx) => (
           <div className="pdf-rec" key={r.id}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
@@ -1025,6 +1050,39 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   </div>
                 );
               })()}
+            {/* Recommendation builder: the editor's figures and funding, from the same engine call and text. */}
+            {(() => {
+              const effect = effectOf(r);
+              if (!effect) return null;
+              const m = effect.standalone!.position!;
+              const combined = summarizePreview(effect).combined;
+              return (
+                <div style={{ marginTop: 6 }} data-testid="pdf-rec-effect">
+                  <table className="pdf-table">
+                    <thead>
+                      <tr>
+                        <th>{effect.holding?.name ?? "Position"}</th>
+                        <th className="right">Current value</th>
+                        <th className="right">Proposed value</th>
+                        <th className="right">Net change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr>
+                        <td>{effect.holding?.accountName}</td>
+                        <td className="right">{pdfMoney(m.before)}</td>
+                        <td className="right">{pdfMoney(m.after)}</td>
+                        <td className="right">
+                          {signedMoney(m.change, reportingCurrency)} ({signedPct(m.pctChange)})
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                  {effect.funding && <p className="pdf-text" style={{ marginTop: 4 }}>{describeFunding(effect.funding, reportingCurrency)}</p>}
+                  {combined && <p className="pdf-text" style={{ marginTop: 2 }}>{combined}</p>}
+                </div>
+              );
+            })()}
             {/* Entered in another currency: the amount, its converted value and the rate used. */}
             {(() => {
               const amounts = describeAmounts(r, fx);

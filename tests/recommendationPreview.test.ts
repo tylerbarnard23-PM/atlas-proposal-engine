@@ -394,7 +394,7 @@ describe("the editor's preview panel as rendered", () => {
     const A = rec({ id: "A", title: "Target 80,000", proposedValue: 80_000, approvedByAdvisor: true, status: "approved" });
     const B = rec({ id: "B", title: "Sell 10%", actionAmount: 10, actionAmountUnit: "percent", approvedByAdvisor: true, status: "approved" });
     const text = await render(preview(A, { holdings: hs, recommendations: [A, B] }));
-    expect(text).toContain("Current value $100,000.00 Proposed value $80,000.00 Change −$20,000.00 Change % −20.00%");
+    expect(text).toContain("Current value $100,000.00 Proposed value $80,000.00 Net change −$20,000.00 −20.00% Cash goes to Brokerage Brokerage cash $10,000.00 → $30,000.00");
     expect(text).toContain("Combined with 1 other approved recommendation, in proposal order: Sell 10%");
     expect(text).toContain("Example Equity: $100,000.00 → $72,000.00 (−$28,000.00, −28.00%)");
     expect(text).toContain("Adding this recommendation changes the combined result by −$18,000.00");
@@ -403,7 +403,7 @@ describe("the editor's preview panel as rendered", () => {
 
   it("renders the #33 screenshot case without an invented cash credit", async () => {
     const text = await render(preview(rec({ type: "reduce", relatedHoldingId: "ubs_cash", relatedAccountId: "ubs", actionAmount: 3, actionAmountUnit: "amount" })));
-    expect(text).toContain("Current value $179,478.88 Proposed value $179,475.88 Change −$3.00 Change % −0.0017%");
+    expect(text).toContain("Current value $179,478.88 Proposed value $179,475.88 Net change −$3.00 −0.0017% Funding account No cash moves");
     expect(text).toContain("No other cash moves: this is a cash position.");
     expect(text).not.toMatch(/credit/i);
   });

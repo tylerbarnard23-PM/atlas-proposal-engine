@@ -50,6 +50,24 @@ export interface PreviewWarning {
   blocksFinal: boolean;
 }
 
+/**
+ * Which account supplies the cash for this recommendation, or receives it, from
+ * the engine's own result (never a negated position change):
+ * - funded: the cash lines it decreases (a purchase, a debt paydown);
+ * - proceeds: the cash lines it increases (a sale, a reduction);
+ * - underfunded: the shortfalls it creates or deepens; `withOthers` when only
+ *   the other approved recommendations, in proposal order, make it short;
+ * - none: no cash moves.
+ */
+export interface RecommendationFunding {
+  status: "funded" | "proceeds" | "underfunded" | "none";
+  accounts: { id: string; name: string }[];
+  /** The cash lines that move (standalone), in the reporting currency. */
+  lines: Movement[];
+  shortfalls: CashShortfall[];
+  withOthers: boolean;
+}
+
 export interface RecommendationPreview {
   state: "advisory" | "linked" | "missing_holding" | "cannot_apply" | "no_change" | "simulated";
   reportingCurrency: CurrencyCode;
@@ -63,6 +81,25 @@ export interface RecommendationPreview {
   standalone: Scenario | null;
   combined: (Scenario & { others: { id: string; title: string }[]; thisChange: number }) | null;
   warnings: PreviewWarning[];
+  /** Null when nothing is simulated (advisory, linked, can't be applied). */
+  funding: RecommendationFunding | null;
+}
+
+function fundingOf(standalone: Scenario, combinedShortfalls: CashShortfall[]): RecommendationFunding {
+  const unique = (xs: { id: string; name: string }[]) => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
+  const lines = standalone.cash;
+  if (standalone.shortfalls.length > 0) {
+    return { status: "underfunded", accounts: unique(standalone.shortfalls.map((s) => ({ id: s.accountId, name: s.accountName }))), lines, shortfalls: standalone.shortfalls, withOthers: false };
+  }
+  if (combinedShortfalls.length > 0) {
+    return { status: "underfunded", accounts: unique(combinedShortfalls.map((s) => ({ id: s.accountId, name: s.accountName }))), lines, shortfalls: combinedShortfalls, withOthers: true };
+  }
+  const down = lines.filter((l) => l.change < 0);
+  const up = lines.filter((l) => l.change > 0);
+  const named = (ls: Movement[]) => unique(ls.map((l) => ({ id: l.accountId, name: l.accountName })));
+  if (down.length > 0) return { status: "funded", accounts: named(down), lines, shortfalls: [], withOthers: false };
+  if (up.length > 0) return { status: "proceeds", accounts: named(up), lines, shortfalls: [], withOthers: false };
+  return { status: "none", accounts: [], lines, shortfalls: [], withOthers: false };
 }
 
 const NET_FLAT = new Set<Recommendation["type"]>(["tax_loss_harvest", "replace_high_fee_fund", "improve_asset_location"]);
@@ -170,10 +207,10 @@ export function previewRecommendation(input: {
   // D2: a linked replacement leg or a proposed-investment purchase only means
   // something with its other legs and the account's funding rule; the
   // Allocation desk evaluates it as a unit.
-  if (rec.linked || (rec.destination && !rec.relatedHoldingId)) return { ...base, state: "linked", standalone: null, combined: null, warnings };
-  if (!rec.relatedHoldingId) return { ...base, state: "advisory", standalone: null, combined: null, warnings };
+  if (rec.linked || (rec.destination && !rec.relatedHoldingId)) return { ...base, state: "linked", standalone: null, combined: null, warnings, funding: null };
+  if (!rec.relatedHoldingId) return { ...base, state: "advisory", standalone: null, combined: null, warnings, funding: null };
   const linked = holdings.find((h) => h.id === rec.relatedHoldingId) as MaybeValued | undefined;
-  if (!linked) return { ...base, state: "missing_holding", standalone: null, combined: null, warnings };
+  if (!linked) return { ...base, state: "missing_holding", standalone: null, combined: null, warnings, funding: null };
   const account = accounts.find((a) => a.id === linked.accountId);
   const holdingInfo = {
     id: linked.id,
@@ -201,7 +238,7 @@ export function previewRecommendation(input: {
       message: `${linked.assetName} can't be valued in ${fx.reportingCurrency} (no ${linked.valuation.currency}/${fx.reportingCurrency} rate), so this recommendation can't be applied until the rate is added in Exchange rates.`,
       blocksFinal: true,
     });
-    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: null, cash: [], shortfalls: [] }, combined: null, warnings };
+    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: null, cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
 
   // Standalone: this recommendation alone. The engine takes its list as the
@@ -213,12 +250,12 @@ export function previewRecommendation(input: {
   const unfunded = alone.blocked.find((b) => b.recommendationIds.includes(rec.id));
   if (unfunded) {
     warnings.unshift({ kind: "funding", message: unfunded.reason, blocksFinal: true });
-    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings };
+    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
   const unresolved = alone.unresolved.find((u) => u.recommendationId === rec.id);
   if (unresolved) {
     warnings.unshift({ kind: "missing_rate", message: unresolved.reason, blocksFinal: true });
-    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings };
+    return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
   const standalone = compare(current, alone.holdings, linked.id, accounts, fx, currentShortfalls, true);
   const shortfallText = (s: CashShortfall) =>
@@ -232,6 +269,7 @@ export function previewRecommendation(input: {
     : [...input.recommendations, rec];
   const otherApproved = inPlace.filter((r) => r.id !== rec.id && r.approvedByAdvisor);
   let combined: RecommendationPreview["combined"] = null;
+  const combinedOnlyShortfalls: CashShortfall[] = [];
   if (otherApproved.length > 0) {
     const withoutThis = applyRecommendationsToProposed(current, otherApproved, accounts, fx);
     const withThis = applyRecommendationsToProposed(current, inPlace.filter((r) => r.id === rec.id || r.approvedByAdvisor), accounts, fx);
@@ -256,6 +294,7 @@ export function previewRecommendation(input: {
       const standaloneShort = new Set(standalone.shortfalls.map((s) => s.accountId));
       for (const s of scenario.shortfalls) {
         if (!standaloneShort.has(s.accountId)) {
+          combinedOnlyShortfalls.push(s);
           warnings.push({ kind: "shortfall", message: `With the other approved recommendations, ${shortfallText(s)}`, blocksFinal: true });
         }
       }
@@ -263,5 +302,13 @@ export function previewRecommendation(input: {
   }
 
   const moved = Math.abs(standalone.position?.change ?? 0) >= EPSILON || standalone.cash.length > 0;
-  return { ...base, state: moved || rec.proposedValue != null ? "simulated" : "no_change", holding: holdingInfo, standalone, combined, warnings };
+  return {
+    ...base,
+    state: moved || rec.proposedValue != null ? "simulated" : "no_change",
+    holding: holdingInfo,
+    standalone,
+    combined,
+    warnings,
+    funding: fundingOf(standalone, combinedOnlyShortfalls),
+  };
 }

@@ -1,4 +1,4 @@
-import type { Movement, RecommendationPreview } from "@/engines/recommendationPreview";
+import type { Movement, RecommendationFunding, RecommendationPreview } from "@/engines/recommendationPreview";
 import { formatCurrency } from "@/utils/formatting";
 
 // Text for the editor's live preview and the saved recommendation cards, from
@@ -99,4 +99,50 @@ export function summarizePreview(p: RecommendationPreview): PreviewSummary {
     cash,
     combined,
   };
+}
+
+/** The funding account, short: the cell beside the action and the PDF's figures. */
+export function fundingAccount(f: RecommendationFunding): string {
+  const names = f.accounts.map((a) => a.name).join(", ");
+  switch (f.status) {
+    case "funded":
+      return names;
+    case "proceeds":
+      return `Proceeds to ${names}`;
+    case "underfunded":
+      return names;
+    default:
+      return "No cash moves";
+  }
+}
+
+/** The funding detail: the cash lines before and after, or the shortfall and what it blocks. */
+export function fundingDetail(f: RecommendationFunding, currency: string): string {
+  const several = new Set(f.lines.map((l) => l.accountId)).size > 1;
+  const line = (l: Movement) => `${l.name}${several ? ` (${l.accountName})` : ""} ${money(l.before, currency)} → ${money(l.after, currency)}`;
+  switch (f.status) {
+    case "funded":
+      return f.lines.filter((l) => l.change < 0).map(line).join("; ");
+    case "proceeds":
+      return f.lines.filter((l) => l.change > 0).map(line).join("; ");
+    case "underfunded":
+      return `${f.shortfalls.map((s) => `short ${formatCurrency(s.shortfall, currency)}`).join("; ")}${f.withOthers ? " with the other approved recommendations" : ""}. Blocks the final PDF until it's funded.`;
+    default:
+      return "";
+  }
+}
+
+/** One sentence: the saved card and the PDF. */
+export function describeFunding(f: RecommendationFunding, currency: string): string {
+  const detail = fundingDetail(f, currency);
+  switch (f.status) {
+    case "funded":
+      return `Funded from ${fundingAccount(f)}: ${detail}`;
+    case "proceeds":
+      return `${fundingAccount(f)}: ${detail}`;
+    case "underfunded":
+      return `Underfunded: ${f.shortfalls.map((s) => `${s.accountName} short ${formatCurrency(s.shortfall, currency)}`).join("; ")}${f.withOthers ? " with the other approved recommendations" : ""}. Blocks the final PDF until it's funded.`;
+    default:
+      return "Funding: no cash moves.";
+  }
 }

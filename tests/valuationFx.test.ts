@@ -494,7 +494,17 @@ describe("the sample workspace is unchanged when every rate is present", () => {
         proposal: { id: "p" } as Proposal, variant: "final",
       })
     );
-    const text = html.replace(/<style[\s\S]*?<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+    // Recommendation builder: each approved linked recommendation adds its effect block (current, proposed, net change,
+    // funding), from the editor's own simulation. Cut here, like the other intended additions; nothing else changes.
+    const effects = html.match(/<div[^>]*data-testid="pdf-rec-effect"[^>]*>[\s\S]*?<\/div>/g) ?? [];
+    expect(effects.length).toBeGreaterThan(0);
+    for (const e of effects) expect(e).toMatch(/Current value[\s\S]*Proposed value[\s\S]*Net change/);
+    const text = effects
+      .reduce((h, e) => h.replace(e, " "), html)
+      .replace(/<style[\s\S]*?<\/style>/g, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/&amp;/g, "&")
+      .replace(/\s+/g, " ");
     // #26 adds one block to the Assumptions page: the rates actually used. The
     // rest of the document is unchanged from the baseline.
     const block =
