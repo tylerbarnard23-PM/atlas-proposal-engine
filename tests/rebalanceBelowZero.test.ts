@@ -248,10 +248,10 @@ describe("the proceeds of a refused rebalance never fund an allocation purchase"
 
 describe("a version approved under the earlier rule stays on record and is refused for the real reason", () => {
   const frozen = () => JSON.parse(fixture("rebalance-oversale-funds-purchase.version.json")) as ApprovedSnapshot;
-  const restored = (m: M) => {
+  const restored = async (m: M) => {
     const parsed = m.parseBackup(fixture("rebalance-oversale-funds-purchase.backup.json"), { disclosureIds: ids(m) });
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
+    expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
   };
 
   it("refuses the version aa1c1c2 approved with equity at -50,000, naming the action", async () => {
@@ -265,7 +265,7 @@ describe("a version approved under the earlier rule stays on record and is refus
 
   it("restores with that version intact and can be backed up again", async () => {
     const m = await load();
-    restored(m);
+    await restored(m);
     const [v] = store(m).snapshots;
     expect(v.fingerprint).toBe(frozen().fingerprint);
     expect(v.results).toEqual(frozen().results);
@@ -276,7 +276,7 @@ describe("a version approved under the earlier rule stays on record and is refus
 
   it("but no new version or final PDF can be made from the restored workspace", async () => {
     const m = await load();
-    restored(m);
+    await restored(m);
     expect(failing(m)).toEqual(expect.arrayContaining(["Proposed trades are funded", EXECUTABLE]));
     expect(store(m).approveVersion("Fictional approval.").ok).toBe(false);
     expect(await postWorkspace(m)).toMatchObject({ status: 422 });

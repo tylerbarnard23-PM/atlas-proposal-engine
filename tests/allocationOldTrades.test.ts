@@ -56,10 +56,10 @@ const postWorkspace = (m: M) => {
 };
 const postVersion = (v: ApprovedSnapshot) => post({ snapshot: v, timeZone: "UTC" });
 /** The trade-only backup aa1c1c2 wrote (its strategy deleted, the holding retained), through the real parser and store. */
-function restore(m: M) {
+async function restore(m: M) {
   const parsed = m.parseBackup(fixture("trade-only-retained.backup.json"), { disclosureIds: ids(m) });
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-  expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
+  expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
 }
 const onlyTrade = (m: M) => {
   const recs = store(m).recommendations;
@@ -105,7 +105,7 @@ describe("a frozen trade-only version from aa1c1c2", () => {
 describe("a trade-only backup from aa1c1c2, restored", () => {
   it("can't be approved as a version or issued from the workspace", async () => {
     const m = await load();
-    restore(m);
+    await restore(m);
     onlyTrade(m);
     expect(approved(m)).toHaveLength(1);
     expect(failing(m)).toEqual([ELIGIBLE]);
@@ -115,7 +115,7 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
 
   it("can be approved and issued once the holding is no longer retained", async () => {
     const m = await load();
-    restore(m);
+    await restore(m);
     store(m).setDiscoveryAnswer("securitiesToRetain", { securities: [] });
     store(m).recordDiscoveryReview();
     expect(failing(m)).toEqual([]);
@@ -126,7 +126,7 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
 
   it("is still recognised after the advisor edits its amount", async () => {
     const m = await load();
-    restore(m);
+    await restore(m);
     const trade = onlyTrade(m);
     store(m).upsertRecommendation({ ...trade, actionAmount: 40_000 });
     store(m).approveAllRecommendations([trade.id]);
@@ -135,7 +135,7 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
 
   it("is still recognised as a copy in a duplicated alternative", async () => {
     const m = await load();
-    restore(m);
+    await restore(m);
     const trade = onlyTrade(m);
     store(m).upsertRecommendation({ ...trade, approvedByAdvisor: false });
     store(m).duplicateDraft("Copy");

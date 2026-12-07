@@ -1,0 +1,49 @@
+"use client";
+
+import * as React from "react";
+import { AlertTriangle, RefreshCw, X } from "lucide-react";
+import { tabSync } from "@/store/useStore";
+import { useTabSyncNotice } from "./useTabSync";
+
+/**
+ * #127: shown when this tab follows a save made in another Stratovell tab. A refused change and a newer version are
+ * alerts that stay in view (under the top bar) until dismissed or reloaded; a routine update is a status the advisor can
+ * dismiss.
+ */
+export function TabSyncBanner() {
+  const notice = useTabSyncNotice();
+  if (!notice) return null;
+  const alert = notice.kind !== "updated";
+  const text =
+    notice.kind === "updated"
+      ? "This tab now shows changes saved in another Stratovell tab. If you had something open for editing here, check it before saving."
+      : notice.kind === "refused"
+        ? "Another Stratovell tab saved changes first, so your last change in this tab wasn't saved. This tab now shows the latest saved work: make that change again if you still need it."
+        : "A newer version of Stratovell saved this workspace in another tab. Changes made in this tab aren't saved. Reload this tab to keep working.";
+  return (
+    <div
+      role={alert ? "alert" : "status"}
+      className={
+        alert
+          ? "sticky top-14 z-30 border-b border-warning-500/40 bg-warning-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
+          : "border-b border-navy-100 bg-navy-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
+      }
+      data-testid="tab-sync-notice"
+      data-kind={notice.kind}
+    >
+      <div className="max-w-[1500px] mx-auto flex items-start gap-2">
+        {alert ? <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning-600" aria-hidden /> : <RefreshCw className="h-4 w-4 mt-0.5 shrink-0 text-navy-700" aria-hidden />}
+        <p className="flex-1">{text}</p>
+        {notice.kind === "newer" ? (
+          <button type="button" className="font-medium text-navy-700 underline underline-offset-2" onClick={() => window.location.reload()} data-testid="tab-sync-reload">
+            Reload this tab
+          </button>
+        ) : (
+          <button type="button" className="text-ink-600 hover:text-ink-900" onClick={() => tabSync.dismiss()} aria-label="Dismiss" data-testid="tab-sync-dismiss">
+            <X className="h-4 w-4" aria-hidden />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
