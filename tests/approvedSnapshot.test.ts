@@ -122,7 +122,7 @@ function approve(m: M, note?: string): ApprovedSnapshot {
   return r.snapshot;
 }
 
-const render = async (m: M, s: ApprovedSnapshot, presentation: "meeting" | "issued" | "draft_copy" = "meeting", issuedAt?: string) => {
+const render = async (m: M, s: ApprovedSnapshot, presentation: "meeting" | "issued" | "draft_copy" | "advisor_record" = "meeting", issuedAt?: string) => {
   const React = await import("react");
   const { renderToStaticMarkup } = await import("react-dom/server");
   return renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(s, { variant: presentation === "draft_copy" ? "draft" : "final", presentation, issuedAt, timeZone: "UTC" })));
@@ -239,7 +239,10 @@ describe("later edits never rewrite an approved version", () => {
     // The meeting view still shows the approved values, not the edited ones.
     const t = text(meetingBefore);
     expect(t).not.toMatch(/Edited after approval/);
-    expect(t).toMatch(/EUR\/USD 1\.1 \(ECB, 2026-10-25\)/);
+    // Proposal delivery: the version's basis (its rates) is in the advisor record, which reads the same frozen version.
+    const record = text(await render(m, v1After, "advisor_record"));
+    expect(record).not.toMatch(/Edited after approval/);
+    expect(record).toMatch(/EUR\/USD 1\.1 \(ECB, 2026-10-25\)/);
   });
 
   it("approving again creates v2 and keeps v1", async () => {
@@ -281,13 +284,19 @@ describe("one template: meeting view, issued PDF and draft copy agree", () => {
     // What the version states.
     const t = text(meeting);
     expect(t).toMatch(/Viewing approved version 1 \(approved .* by .*\)\. Read-only meeting view: not an issued document\./);
-    expect(t).toMatch(/Reviewed Package/);
-    expect(t).toMatch(/Approved actions, in order/);
-    expect(t).toMatch(/1 Fund sleeve: buy USD 40,000 of Equity Manager A — Core Equity \(rev 1\)/);
-    expect(t).toMatch(/Managed Account Story \(synthetic\): eligible cash Cash awaiting allocation, reserve \$5,000(\.00)?; after the approved actions \$5,000(\.00)?\./);
-    expect(t).toMatch(/Readiness checks, rerun on this version's frozen inputs when this document was viewed or exported: (\d+) of \1 pass\./);
+    // Proposal delivery: the client's document leads with Your Proposal; the working record is the advisor record's.
+    expect(t).toMatch(/Your Proposal/);
+    expect(t).not.toMatch(/Reviewed Package|Approved actions, in order|Readiness checks, rerun/);
     expect(t).toContain(v1.fingerprint);
     expect(t).not.toMatch(/NaN|undefined/);
+    const r = text(await render(m, v1, "advisor_record"));
+    expect(r).toMatch(/Reviewed Package/);
+    expect(r).toMatch(/Approved actions, in order/);
+    expect(r).toMatch(/1 Fund sleeve: buy USD 40,000 of Equity Manager A — Core Equity \(rev 1\)/);
+    expect(r).toMatch(/Managed Account Story \(synthetic\): eligible cash Cash awaiting allocation, reserve \$5,000(\.00)?; after the approved actions \$5,000(\.00)?\./);
+    expect(r).toMatch(/Readiness checks, rerun on this version's frozen inputs when this document was viewed or exported: (\d+) of \1 pass\./);
+    expect(r).toContain(v1.fingerprint);
+    expect(r).not.toMatch(/NaN|undefined/);
   });
 
   it("the meeting view's small-screen wrapper holds the same document, unchanged, in a focusable region; its scaling is screen-only", async () => {
@@ -403,14 +412,15 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
       expect(t).toMatch(/Coverage: 100\.0% of the proposed investment-scope value has a known asset class/);
       // Costs and income are labelled with the scope: the EUR fund's 0.20% is context, not the scope's ratio.
       expect(t).toMatch(/Weighted expense ratio, current \(investment scope\) Not applicable/);
-      // Household context: visible, labelled, outside every allocation denominator.
-      expect(t).toMatch(/Household context outside the investment scope/);
-      expect(t).toMatch(/Euro Account \(synthetic\) \$11(\.0)?K/);
-      expect(t).toMatch(/Home mortgage \(synthetic\) -?\$50(\.0)?K/);
-      expect(t).toMatch(/not included in any allocation weight/);
       // Household totals stay available as context.
       expect(t).toMatch(/Household net worth \$61(\.0)?K/);
     }
+    // Household context: visible, labelled, outside every allocation denominator, in the version's advisor record.
+    const r = text(await render(m, v1, "advisor_record"));
+    expect(r).toMatch(/Household context outside the investment scope/);
+    expect(r).toMatch(/Euro Account \(synthetic\) \$11(\.0)?K/);
+    expect(r).toMatch(/Home mortgage \(synthetic\) -?\$50(\.0)?K/);
+    expect(r).toMatch(/not included in any allocation weight/);
   });
 
   it("a later scope change leaves v1 and its document as approved", async () => {
@@ -437,7 +447,7 @@ describe("scope: the desk, the version, the meeting view and the PDF agree", () 
     expect(v1.results.current.total).toBe(100_000);
     expect(v1.results.proposed.total).toBe(100_000);
     const t = text(await render(m, v1));
-    expect(t).toMatch(/Reduce Euro Equity Fund \(synthetic\) by USD 1,100 .*Applied outside the investment scope \(household context; not in the scoped figures\)/);
+    expect(text(await render(m, v1, "advisor_record"))).toMatch(/Reduce Euro Equity Fund \(synthetic\) by USD 1,100 .*Applied outside the investment scope \(household context; not in the scoped figures\)/);
     expect(t).toMatch(/After Proposed portfolio \(investment scope\) \$100(\.0)?K/);
   });
 
@@ -719,6 +729,8 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.clientBrief;
     // Nor did it have the accounts wording marker (Codex's review of 54743d3, finding 3), so it reprints "Taxable Brokerage".
     delete inputs.accountWording;
+    // Nor the delivery layout marker (Proposal delivery), so its client PDF keeps the Reviewed Package as approved.
+    delete inputs.deliveryLayout;
     const base = { ...v, inputs };
     return { ...base, fingerprint: m.snapshotFingerprint(base) };
   };

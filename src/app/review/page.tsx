@@ -65,10 +65,10 @@ function Inner() {
     }
   }
 
-  async function issue(s: ApprovedSnapshot, variant: "draft" | "final") {
-    setBusy(`${s.id}:${variant}`);
+  async function issue(s: ApprovedSnapshot, variant: "draft" | "final", document?: "advisor_record") {
+    setBusy(`${s.id}:${document ?? variant}`);
     setMessage(null);
-    const r = await requestPdf({ proposalId: s.inputs.proposal.id, variant, body: { snapshot: s }, record: state.recordPdfJob, snapshot: { id: s.id, version: s.version } });
+    const r = await requestPdf({ proposalId: s.inputs.proposal.id, variant, body: { snapshot: s }, record: state.recordPdfJob, snapshot: { id: s.id, version: s.version }, document });
     setBusy(null);
     setMessage(r.ok ? { tone: "positive", text: `${r.fileName} downloaded from version ${s.version}.` } : { tone: "negative", text: r.error });
   }
@@ -192,6 +192,12 @@ function Inner() {
                           <Button size="sm" variant="secondary" onClick={() => issue(s, "draft")} loading={busy === `${s.id}:draft`}>
                             Draft copy
                           </Button>
+                          <Button size="sm" variant="secondary" onClick={() => issue(s, "final", "advisor_record")} loading={busy === `${s.id}:advisor_record`} data-testid={`advisor-record-${s.version}`}>
+                            Download advisor record
+                          </Button>
+                        </div>
+                        <div className="text-[12px] text-ink-600">
+                          The final PDF is the client&apos;s: it opens with their goal, what changes or stays the same, and why. The advisor record is yours: it traces this version to its evidence, with the approval note and internal notes the client PDF leaves out.
                         </div>
                         {docs.length > 0 && (
                           <ul className="text-[12px] text-ink-600">

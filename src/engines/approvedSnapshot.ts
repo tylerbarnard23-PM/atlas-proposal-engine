@@ -1,4 +1,5 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import type {
   Account,
   AdvisorProfile,
@@ -114,6 +115,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     clientBrief: presentedClientBrief(ws.client),
     // Codex's review of 54743d3 (finding 3): this version names accounts by type and recorded tax treatment.
     accountWording: ACCOUNT_WORDING,
+    // Proposal delivery: this version's client PDF leads with Your Proposal; its working record is the advisor record.
+    deliveryLayout: DELIVERY_LAYOUT,
   });
   const inputBasis = recordInputBasis(
     { holdings: normalizeHoldings(ws.holdings, ws.fxRates, reportingCurrency), accounts: ws.accounts, actions: approved, fxRates: ws.fxRates, reportingCurrency },
@@ -207,6 +210,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientBrief === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientBrief;
   // Likewise a version approved before the accounts wording marker: its wording isn't a change in the workspace.
   if (s.inputs.accountWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).accountWording;
+  // And a version approved before the delivery layout marker.
+  if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
   if (contentHash(a) === contentHash(b)) return { kind: "matches" };
   const parts = PARTS.filter(({ key }) =>
     key === "alternative" ? canonicalJson(a.alternative) !== canonicalJson(b.alternative) : canonicalJson(a.inputs[key]) !== canonicalJson(b.inputs[key])
@@ -257,9 +262,14 @@ export function snapshotTemplateProps(
     clientBrief: i.clientBrief,
     // Codex's review of 54743d3 (finding 3): an older version reprints its accounts' wording exactly as approved.
     ...(i.accountWording ? { accountWording: i.accountWording } : {}),
+    // Proposal delivery: only a version approved with the marker gets the client-story layout; an older one reprints as approved.
+    ...(i.deliveryLayout ? { deliveryLayout: i.deliveryLayout } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,
+    // Proposal delivery: the advisor record is its own document; every other presentation is the client's.
+    document: opts.presentation === "advisor_record" ? "advisor_record" : "client",
+    sourceDocuments: i.sourceDocuments,
     now: s.approvedAt,
     timeZone: opts.timeZone,
     snapshot: {
@@ -281,7 +291,8 @@ export function snapshotTemplateProps(
 }
 
 /** The name a document from a version is saved under. */
-export function snapshotFileName(s: ApprovedSnapshot, variant: "draft" | "final", issuedAt: Date): string {
+export function snapshotFileName(s: ApprovedSnapshot, variant: "draft" | "final", issuedAt: Date, document: "client" | "advisor_record" = "client"): string {
   const name = (s.inputs.client.householdName ?? s.inputs.client.fullName).replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+  if (document === "advisor_record") return `SAMPLE_${name}_Advisor_Record_v${s.version}_${issuedAt.toISOString().slice(0, 10)}.pdf`;
   return `SAMPLE_${name}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_v${s.version}_${issuedAt.toISOString().slice(0, 10)}.pdf`;
 }

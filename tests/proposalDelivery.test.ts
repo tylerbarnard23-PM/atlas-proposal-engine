@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
+import { ACC, BONDS, EQUITY, NOW, load as loadFixture, portfolio, store, textOf } from "./support/allocationFixture";
+
+vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
+vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+
+// Proposal delivery (#128's third slice, docs/roadmap/PROPOSAL_DELIVERY.md). One approved version, two documents: the
+// client PDF opens with the client's goal, what changes or stays the same, and why; the advisor record traces the
+// decision to its evidence and the exact version, with the internal notes the client PDF leaves out. Fictional
+// one-account portfolio: USD 500,000, of which USD 25,000 is cash.
+
+const storage = vi.hoisted(() => {
+  const data = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => (data.has(k) ? data.get(k)! : null),
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  };
+  (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "" } };
+  return s;
+});
+
+beforeEach(async () => {
+  vi.resetModules();
+  storage.clear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+  (await import("./support/fakeChromium")).chromium.reset();
+});
+afterEach(() => vi.useRealTimers());
+
+async function load() {
+  return { ...(await loadFixture()), fake: (await import("./support/fakeChromium")).chromium, ...(await import("@/engines/proposalStory")), ...(await import("@/engines/snapshotRecord")) };
+}
+type M = Awaited<ReturnType<typeof load>>;
+
+const T = "2026-11-27T12:00:00Z";
+const rec = (id: string, patch: Partial<Recommendation>): Recommendation => ({
+  id,
+  title: id,
+  type: "increase",
+  currency: "USD",
+  rationale: "Fictional rationale.",
+  priority: "medium",
+  status: "approved",
+  includeInPdf: true,
+  approvedByAdvisor: true,
+  createdAt: T,
+  updatedAt: T,
+  ...patch,
+});
+
+// Canaries: internal text that must reach the advisor record and never the client PDF.
+const APPROVAL_NOTE = "APPROVAL-NOTE-CANARY: reviewed with the compliance desk.";
+const COMPLIANCE = "COMPLIANCE-CANARY: suitability file 7.";
+const STEP = "STEP-CANARY: place after the dividend date.";
+const BENEFIT = "Moves the mix toward the 70/30 growth model the client agreed, using cash already held.";
+
+function fundedChange(m: M) {
+  portfolio(m, "growth");
+  store(m).upsertRecommendation(
+    rec("rec_buy", {
+      title: "Add 20,000 to the core bond fund",
+      relatedHoldingId: BONDS,
+      relatedAccountId: ACC,
+      actionAmount: 20_000,
+      actionAmountUnit: "amount",
+      rationale: "Bonds are 25% against a 30% model weight; cash above the reserve can close part of the gap.",
+      clientBenefit: BENEFIT,
+      complianceNote: COMPLIANCE,
+      implementationStep: STEP,
+    })
+  );
+}
+const KEEP_REASON = "The current 70/25/5 mix already fits the client's twenty-year growth objective and high loss ability; trading now would only add cost.";
+function keepCurrent(m: M) {
+  portfolio(m, "growth");
+  store(m).upsertRecommendation(rec("rec_keep", { type: "hold", title: "Keep current holdings", rationale: KEEP_REASON }));
+}
+function approve(m: M, note = APPROVAL_NOTE): ApprovedSnapshot {
+  const v = store(m).approveVersion(note);
+  if (!v.ok) throw new Error(v.failing.join("; "));
+  return v.snapshot;
+}
+const render = (m: M, v: ApprovedSnapshot, presentation: "issued" | "meeting" | "advisor_record") =>
+  textOf(m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(v, { variant: "final", presentation, issuedAt: NOW.toISOString(), timeZone: "UTC" }) as never)));
+
+async function post(body: object, query = "variant=final") {
+  const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+  const res = await POST(new Request(`http://localhost/api/proposals/p1/generate-pdf?${query}`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id: "p1" }) });
+  return { status: res.status, filename: res.headers.get("X-Filename"), error: res.status === 200 ? "" : ((await res.json()) as { error: string }).error };
+}
+const json = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
+
+describe("the client PDF leads with the goal, what changes and why", () => {
+  it("a funded change: the goal, each holding from and to, what stays, and the client benefit; nothing internal", async () => {
+    const m = await load();
+    fundedChange(m);
+    const v = approve(m);
+    expect(v.inputs.deliveryLayout).toBe("client-story-v1");
+    const t = render(m, v, "issued");
+
+    // It leads: Your Proposal comes straight after the cover, before the executive summary.
+    expect(t.indexOf("Your Proposal")).toBeGreaterThan(0);
+    expect(t.indexOf("Your Proposal")).toBeLessThan(t.indexOf("Executive Summary"));
+    expect(t).toContain("Your goal Objectives: Primary: Grow wealth. Time horizon: 20 years.");
+    expect(t).toContain("What changes Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $5,000.00.");
+    expect(t).toContain("Your other 1 holding stays as it is.");
+    // (The text helper puts a space between tags: "fund : …" here is "fund: …" in the document.)
+    expect(t).toContain(`Why Add 20,000 to the core bond fund : ${BENEFIT}`);
+    expect(t).toContain("This proposal covers Fictional Taxable Account.");
+    expect(t).toContain("These are the figures of approved version 1, in USD.");
+    // The exact version is on the client's copy.
+    expect(t).toContain(`Fingerprint ${v.fingerprint}`);
+    expect(t).not.toContain("→");
+
+    // Internal notes and the working record stay out of the client PDF.
+    for (const internal of [APPROVAL_NOTE, COMPLIANCE, STEP, "Reviewed Package", "Approved actions, in order", "Compliance Checklist", "Advisor-authored", "Prepared by", "Readiness checks, rerun", "Advisor record"]) {
+      expect(t, internal).not.toContain(internal);
+    }
+  });
+
+  it("agrees with the frozen version: the story's figures are the version's own results", async () => {
+    const m = await load();
+    fundedChange(m);
+    const v = approve(m);
+    // The version's results, recomputed from its own inputs by the shared evaluator.
+    const results = m.snapshotResults(v);
+    const byClass = Object.fromEntries(results.proposed.byClass.map((c) => [c.assetClass, c.value]));
+    expect(byClass).toEqual({ cash: 5_000, equity: 350_000, fixed_income: 145_000 });
+    const t = render(m, v, "issued");
+    expect(t).toContain(`to ${"$145,000.00"}`);
+    expect(t).toContain(`to ${"$5,000.00"}`);
+    // Later workspace edits never change the version's documents.
+    const before = render(m, v, "issued");
+    store(m).patchHolding(BONDS, { nativeMarketValue: 1 });
+    store(m).upsertRecommendation({ ...store(m).recommendations[0], clientBenefit: "Edited after approval." });
+    expect(render(m, store(m).snapshots[0], "issued")).toBe(before);
+  });
+
+  it("a reasoned Keep current: nothing changes, with the current total, and the advisor's reason", async () => {
+    const m = await load();
+    keepCurrent(m);
+    const holdingsBefore = JSON.stringify(store(m).holdings);
+    const v = approve(m, "Fictional: keep current.");
+    const t = render(m, v, "issued");
+    expect(t).toContain("What stays the same Nothing changes: we recommend keeping your current holdings, $500,000.00 in the investment scope.");
+    expect(t).toContain(`Why ${KEEP_REASON}`);
+    expect(t).not.toContain("What changes");
+    expect(t).not.toContain("Fictional: keep current.");
+    // The recommendations page still states it, as before.
+    expect(t).toContain(`No changes are recommended The advisor recommends keeping the current holdings: ${KEEP_REASON}`);
+    expect(JSON.stringify(store(m).holdings)).toBe(holdingsBefore);
+  });
+
+  it("an approved action whose prose is left out still shows its effect, without a reason", async () => {
+    const m = await load();
+    fundedChange(m);
+    store(m).upsertRecommendation({ ...store(m).recommendations[0], includeInPdf: false });
+    store(m).upsertRecommendation(rec("rec_trim", { type: "reduce", title: "Trim 5,000 from the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 5_000, actionAmountUnit: "amount", clientBenefit: "Keeps equity at the model weight." }));
+    const t = render(m, approve(m), "issued");
+    expect(t).toContain("Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00.");
+    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $345,000.00.");
+    expect(t).toContain("Cash in Fictional Taxable Account: from $25,000.00 to $10,000.00.");
+    expect(t).toContain("Why Add 20,000 to the core bond fund . Trim 5,000 from the equity fund : Keeps equity at the model weight.");
+    expect(t).not.toContain(BENEFIT);
+  });
+});
+
+describe("the advisor record traces the decision to its evidence and the exact version", () => {
+  it("a funded change: version, approval note, goal evidence, each action's evidence and internal notes, readiness and what the client doesn't see", async () => {
+    const m = await load();
+    fundedChange(m);
+    const v = approve(m);
+    const r = render(m, v, "advisor_record");
+    const client = render(m, v, "issued");
+
+    expect(r).toContain("Advisor Decision Record");
+    expect(r).toContain("Advisor record: internal, not for the client.");
+    expect(r).toContain(`Advisor record of approved version 1 (approved`);
+    // The exact version: the same number and fingerprint as the client's copy.
+    expect(r).toContain(`Fingerprint ${v.fingerprint}: checked against the version's contents and results`);
+    expect(client).toContain(v.fingerprint);
+    expect(r).toContain(`Approval note ${APPROVAL_NOTE}`);
+    // The goal and its evidence: the frozen brief, with its review status.
+    expect(r).toMatch(/Objectives Primary: Grow wealth Reviewed /);
+    expect(r).toContain("Shown to the client as: Primary: Grow wealth; time horizon 20 years.");
+    // The decision, each action and its evidence.
+    expect(r).toContain("Change: 1 approved action, changing 2 holding lines (cash lines included).");
+    expect(r).toContain("Effect on its own: Fictional Core Bond Fund from $125,000.00 to $145,000.00.");
+    expect(r).toContain("Funded from Fictional Taxable Account: Cash from $25,000.00 to $5,000.00");
+    expect(r).toContain("Prepared by: Advisor-authored.");
+    expect(r).toContain(`Client benefit: ${BENEFIT}`);
+    expect(r).toContain(`Compliance note (internal): ${COMPLIANCE}`);
+    expect(r).toContain(`Implementation step (internal): ${STEP}`);
+    expect(r).toContain("Evidence for Fictional Core Bond Fund in Fictional Taxable Account: value used Statement value (Fictional allocation-proposal fixture), dated Oct 31, 2026; review status Reviewed. Cost basis: not recorded. Account tax treatment: not recorded.");
+    // Unresolved items and the boundary with the client PDF.
+    expect(r).toMatch(/Readiness, rerun on the frozen inputs (\d+) of \1 checks pass\./);
+    expect(r).toContain("It doesn't include the approval note, compliance notes, implementation steps, where each action came from");
+    // The working record is here, and not the client's story pages.
+    expect(r).toContain("Reviewed Package");
+    expect(r).toContain("Approved actions, in order");
+    expect(r).toContain("Compliance Checklist");
+    expect(r).not.toContain("Your Proposal Your goal");
+    expect(r).not.toContain("Executive Summary");
+    expect(r).not.toContain("→");
+  });
+
+  it("a reasoned Keep current: the reason and the check that nothing else changes a holding", async () => {
+    const m = await load();
+    keepCurrent(m);
+    const r = render(m, approve(m, "Fictional: keep current."), "advisor_record");
+    expect(r).toContain("Keep current: 1 approved Keep current recommendation, and no other approved action changes a holding (checked on the version's frozen holdings).");
+    expect(r).toContain(`Reason: ${KEEP_REASON}.`);
+    expect(r).toContain("Approval note Fictional: keep current.");
+    expect(r).toContain("opens with Your Proposal (the goal, what stays the same and why)");
+  });
+});
+
+describe("the final-PDF route issues both documents from one version", () => {
+  it("the client PDF and the advisor record, each under its own name; the record is refused without a version or for a changed one", async () => {
+    const m = await load();
+    fundedChange(m);
+    const v = json(approve(m));
+    const client = await post({ snapshot: v, timeZone: "UTC" });
+    expect(client).toMatchObject({ status: 200, filename: "SAMPLE_Fictional_Allocation_Client_Wealth_Proposal_v1_2026-11-27.pdf" });
+    const record = await post({ snapshot: v, timeZone: "UTC" }, "variant=final&document=advisor_record");
+    expect(record).toMatchObject({ status: 200, filename: "SAMPLE_Fictional_Allocation_Client_Advisor_Record_v1_2026-11-27.pdf" });
+    const [clientHtml, recordHtml] = m.fake.html.map(textOf);
+    expect(clientHtml).toContain("Your Proposal");
+    expect(clientHtml).not.toContain(APPROVAL_NOTE);
+    expect(recordHtml).toContain("Advisor record: internal, not for the client.");
+    expect(recordHtml).toContain(APPROVAL_NOTE);
+    for (const html of [clientHtml, recordHtml]) expect(html).toContain(v.fingerprint);
+
+    expect(await post({ state: store(m) }, "variant=final&document=advisor_record")).toMatchObject({ status: 400, error: expect.stringMatching(/made from an approved version/) });
+    expect(await post({ snapshot: v }, "variant=final&document=memo")).toMatchObject({ status: 400, error: expect.stringMatching(/Unknown document/) });
+    const changed = json(v);
+    changed.inputs.recommendations[0].complianceNote = "Changed outside Stratovell.";
+    expect(await post({ snapshot: changed }, "variant=final&document=advisor_record")).toMatchObject({ status: 422, error: expect.stringMatching(/don't match its fingerprint/) });
+    // The marker is part of the version: an unknown layout isn't a valid version, and removing it changes the fingerprint.
+    const unknown = json(v) as unknown as { inputs: Record<string, unknown> };
+    unknown.inputs.deliveryLayout = "client-story-v9";
+    expect(await post({ snapshot: unknown })).toMatchObject({ status: 422, error: expect.stringMatching(/Not a valid approved version/) });
+    const stripped = json(v);
+    delete stripped.inputs.deliveryLayout;
+    expect(await post({ snapshot: stripped })).toMatchObject({ status: 422, error: expect.stringMatching(/don't match its fingerprint/) });
+  });
+});
+
+describe("a version approved before the delivery layout reprints as approved", () => {
+  it("its client PDF keeps the Reviewed Package and has no Your Proposal page; its advisor record is still available", async () => {
+    const m = await load();
+    fundedChange(m);
+    const v = approve(m);
+    const inputs = { ...v.inputs };
+    delete inputs.deliveryLayout;
+    const base = { ...v, inputs };
+    const old: ApprovedSnapshot = { ...base, fingerprint: m.snapshotFingerprint(base) };
+    expect(m.snapshotIntegrity(old)).toBeNull();
+    const t = render(m, old, "issued");
+    expect(t).toContain("Reviewed Package");
+    expect(t).toContain(APPROVAL_NOTE);
+    expect(t).not.toContain("Your Proposal");
+    expect(render(m, old, "advisor_record")).toContain("Advisor record: internal, not for the client.");
+    // Its match status ignores the marker it doesn't have.
+    m.useAtlasStore.setState({ snapshots: [old] });
+    expect(m.snapshotStatus(old, store(m), NOW)).toEqual({ kind: "matches" });
+  });
+});
+
+describe("the goal is the brief's, never a guess", () => {
+  it("brief answers, an earlier profile objective, or 'not recorded'", async () => {
+    const m = await load();
+    const client = { investmentObjective: "Long-term growth (earlier profile)." } as never;
+    const brief = (answers: { question: string; answer: string; clarification?: string }[]) => ({ answers }) as never;
+    expect(m.storyGoal(client, brief([{ question: "objectives", answer: "Primary: Preserve wealth", clarification: "Roof repairs next spring." }]))).toEqual({
+      source: "brief",
+      objectives: "Primary: Preserve wealth",
+      clarification: "Roof repairs next spring.",
+      timeHorizon: null,
+    });
+    expect(m.storyGoal(client, brief([]))).toMatchObject({ source: "none", objectives: null });
+    expect(m.storyGoal(client, undefined)).toMatchObject({ source: "earlier_profile", objectives: "Long-term growth (earlier profile)." });
+    expect(m.storyGoal({} as never, undefined)).toMatchObject({ source: "none" });
+  });
+
+  it("a client with no recorded goal: the client PDF says so", async () => {
+    const m = await load();
+    portfolio(m, "growth");
+    store(m).upsertRecommendation(rec("rec_trim", { type: "reduce", title: "Trim 10,000 from the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 10_000, actionAmountUnit: "amount" }));
+    const props = m.snapshotTemplateProps(approve(m), { variant: "final", presentation: "issued", issuedAt: NOW.toISOString(), timeZone: "UTC" });
+    const t = textOf(m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, { ...props, clientBrief: { ...props.clientBrief!, answers: [] } } as never)));
+    expect(t).toContain("Your goal Your goals weren't recorded for this proposal.");
+    expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $340,000.00.");
+  });
+});

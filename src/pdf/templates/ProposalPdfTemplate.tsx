@@ -14,11 +14,16 @@ import type {
   ProposalSection,
   Recommendation,
   FxRate,
+  SourceDocument,
   StrategyRevision,
 } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { ACCOUNT_TYPE_LABELS, type AccountWording } from "@/domain/accountTaxonomy";
-import { accountTypeAndTax } from "@/engines/taxFacts";
+import type { DeliveryLayout } from "@/domain/deliveryLayout";
+import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
+import { fromTo, proposalStory } from "@/engines/proposalStory";
+import { originLabel } from "@/engines/recommendationOrigin";
+import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
@@ -189,13 +194,26 @@ export interface ProposalPdfTemplateProps {
    * before it), it reprints the wording it was approved with.
    */
   accountWording?: AccountWording;
+  /**
+   * Proposal delivery (PROPOSAL_DELIVERY.md): which document to render from these inputs. "client" (the default) is the
+   * client PDF, led by Your Proposal; "advisor_record" is the advisor's internal record of the same approved version.
+   */
+  document?: "client" | "advisor_record";
+  /**
+   * Proposal delivery: present on a new version and a workspace draft, the client PDF leads with Your Proposal and leaves
+   * the version's working record (Reviewed Package, checklist, approval note) to the advisor record; absent (a version
+   * approved before it), the client PDF reprints as approved.
+   */
+  deliveryLayout?: DeliveryLayout;
+  /** A version's frozen import completeness records (forReadiness), listed in the advisor record. Not persisted here. */
+  sourceDocuments?: SourceDocument[];
 }
 
 /**
  * How a version is being shown: the read-only meeting view (viewing, not
  * issuing), a final document issued from it, or a watermarked draft copy.
  */
-export type SnapshotPresentation = "meeting" | "issued" | "draft_copy";
+export type SnapshotPresentation = "meeting" | "issued" | "draft_copy" | "advisor_record";
 
 export interface SnapshotMeta {
   id: string;
@@ -221,6 +239,7 @@ export function snapshotMarker(m: SnapshotMeta, timeZone?: string): string {
   const approved = `approved ${formatDateTime(m.approvedAt, { timeZone })} by ${m.approvedBy.name || "the advisor"}`;
   if (m.presentation === "meeting") return `Viewing approved version ${m.version} (${approved}). Read-only meeting view: not an issued document.`;
   const issued = m.issuedAt ? formatDateTime(m.issuedAt, { timeZone }) : "";
+  if (m.presentation === "advisor_record") return `Advisor record of approved version ${m.version} (${approved}), generated ${issued}. Internal: not for the client.`;
   if (m.presentation === "draft_copy") return `Draft copy of approved version ${m.version} (${approved}), generated ${issued}. Not a final document.`;
   return `Issued ${issued} from approved version ${m.version} (${approved}). Figures are as approved; nothing was refreshed.`;
 }
@@ -346,6 +365,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const today = formatTimestampDate(props.now ?? new Date().toISOString(), { timeZone: props.timeZone, month: "long", locale: client.locale ?? "en-US" });
   const isDraft = variant === "draft";
   const snap = props.snapshot;
+  // Proposal delivery: the advisor record is a version's internal document; without a version there is only the client one.
+  const isRecord = props.document === "advisor_record" && !!snap;
+  // The client-story layout: Your Proposal first, and a version's working record kept for the advisor record.
+  const storyLayout = !!props.deliveryLayout;
   // Branding is re-validated here so an invalid value can never reach the
   // document, whichever caller rendered it.
   const logo = advisor.logoDataUrl && checkLogoDataUrl(advisor.logoDataUrl).ok ? advisor.logoDataUrl : undefined;
@@ -434,7 +457,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const netWorthLabel = desk ? "Household net worth" : "Net Worth";
   const investibleLabel = desk ? "Investment scope" : "Investible Assets";
   const liabilitiesTitle = desk ? "Household liabilities" : "Liabilities";
-  const scopeNote = desk ? " Figures cover the investment scope only; assets outside it and liabilities are household context, listed under Reviewed Package." : "";
+  const scopeNote = desk ? ` Figures cover the investment scope only; assets outside it and liabilities are household context, listed under ${storyLayout && !isRecord ? "Your Proposal" : "Reviewed Package"}.` : "";
   const allocProposedClass = desk ? deskSlices("proposed") : summarize(proposedHoldings, (h) => ASSET_CLASS_LABELS[h.assetClass] ?? "Other");
   // D2a: proposed manager/strategy sleeves in this result, shown in their own
   // section: target (from the pinned model) against funded (the evaluator's
@@ -498,7 +521,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     <div className="pdf-cover" key="cover">
       <div>
         {snap?.blocked && <IssuanceBlocked meta={{ ...snap, blocked: snap.blocked }} timeZone={props.timeZone} />}
-        <div className="pdf-cover-eyebrow">Confidential Wealth Proposal</div>
+        <div className="pdf-cover-eyebrow">{isRecord ? "Advisor Decision Record" : "Confidential Wealth Proposal"}</div>
         {logo && (
           <div style={{ display: "inline-flex", background: "white", borderRadius: 6, padding: "6pt 9pt", marginTop: "0.2in" }}>
             <img src={logo} alt={`${advisor.firmName} logo`} style={{ maxHeight: "0.45in", maxWidth: "2.2in", objectFit: "contain" }} />
@@ -509,6 +532,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       <div>
         <h1 className="pdf-title" style={{ color: "white" }}>{client.householdName ?? client.fullName}</h1>
         <div style={{ marginTop: "0.18in", fontSize: "11pt", color: "rgba(255,255,255,0.85)" }}>{proposal.title}</div>
+        {isRecord && (
+          <div className="pdf-record-label" style={{ marginTop: "0.12in", fontSize: "11pt", color: "#F1E7C7" }}>
+            Advisor record: internal, not for the client. It traces approved version {snap!.version} to its evidence; the client PDF issued from that version prints the same fingerprint.
+          </div>
+        )}
         <div style={{ marginTop: "0.4in", display: "grid", gridTemplateColumns: "1fr 1fr", rowGap: "8pt", columnGap: "0.5in", maxWidth: "5in" }}>
           <div className="pdf-cover-meta">
             <div className="pdf-cover-eyebrow" style={{ marginBottom: 2 }}>Advisor</div>
@@ -557,7 +585,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           </div>
           <div className="right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {logo && <img src={logo} alt="" style={{ maxHeight: "12pt", maxWidth: "0.9in", objectFit: "contain" }} />}
-            {client.householdName ?? client.fullName}
+            {isRecord ? `Advisor record · internal · ${client.householdName ?? client.fullName}` : client.householdName ?? client.fullName}
           </div>
         </div>
         <div style={{ position: "relative", zIndex: 1 }}>{children}</div>
@@ -570,11 +598,93 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
   }
 
+  // ---------- YOUR PROPOSAL (Proposal delivery: the client PDF leads with the decision) ----------
+  // The client's goal, what changes (or that nothing does) and why, from the evaluator's result this document already
+  // computed. Every approved action that changes a holding is shown, even one whose prose is left out.
+  const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange });
+  const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
+  if (!isRecord && storyLayout) {
+    const notValued = `not valued in ${reportingCurrency}`;
+    pages.push(
+      <PageWrap key="story" title="Your Proposal" eyebrow="00">
+        <div data-section="your-proposal">
+          <h3 style={{ ...h3, marginTop: 0 }}>Your goal</h3>
+          {story.goal.source === "none" ? (
+            <p className="pdf-text" data-testid="story-goal">Your goals weren&apos;t recorded for this proposal.</p>
+          ) : (
+            <p className="pdf-text" data-testid="story-goal">
+              {story.goal.source === "earlier_profile" ? "From your earlier profile: " : ""}
+              {story.goal.objectives && <>Objectives: {story.goal.objectives}{story.goal.clarification ? ` (${story.goal.clarification})` : ""}.</>}
+              {story.goal.timeHorizon && <> Time horizon: {story.goal.timeHorizon}.</>}
+            </p>
+          )}
+          {story.outcome === "keep_current" ? (
+            <>
+              <h3 style={h3}>What stays the same</h3>
+              <p className="pdf-text" data-testid="story-outcome">
+                Nothing changes: we recommend keeping your current holdings
+                {investibleTotal.value != null ? `, ${formatCurrency(investibleTotal.value, reportingCurrency)}${desk ? " in the investment scope" : ""}` : ""}.
+              </p>
+              <h3 style={h3}>Why</h3>
+              {story.keepReasons.map((reason, i) => (
+                <p className="pdf-text" key={i} data-testid="story-why">{reason}</p>
+              ))}
+            </>
+          ) : story.outcome === "none" ? (
+            <>
+              <h3 style={h3}>What changes</h3>
+              <p className="pdf-text" data-testid="story-outcome">No approved recommendation changes your holdings in this {snap ? "version" : "draft"}.</p>
+            </>
+          ) : (
+            <>
+              <h3 style={h3}>What changes</h3>
+              <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-outcome">
+                {story.changes.map((c) => (
+                  <li key={c.holdingId}>
+                    {c.name} in {c.accountName}: {fromTo(c.before, c.after, pdfMoney, notValued)}.
+                  </li>
+                ))}
+              </ul>
+              <p className="pdf-text" data-testid="story-unchanged">
+                {story.unchanged.count === 0 ? "No other holding stays as it is." : `Your other ${story.unchanged.count} holding${story.unchanged.count === 1 ? "" : "s"} stay${story.unchanged.count === 1 ? "s" : ""} as ${story.unchanged.count === 1 ? "it is" : "they are"}.`}
+              </p>
+              <h3 style={h3}>Why</h3>
+              <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
+                {story.reasons.map((r) => (
+                  <li key={r.id}>
+                    <strong>{r.title}</strong>
+                    {r.why ? `: ${r.why}` : "."}
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
+          {desk && (
+            <p className="pdf-text" style={{ marginTop: 12 }} data-testid="story-scope">
+              This proposal covers {desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}.
+              {desk.context.accounts.length + desk.liabilities.lines.length > 0
+                ? ` Household context, shown for reference and not included in its figures: ${[
+                    ...desk.context.accounts.map((a) => `${a.name} ${a.value == null ? `not valued in ${reportingCurrency}` : formatCurrency(a.value, reportingCurrency, { compact: true })}`),
+                    ...desk.liabilities.lines.map((l) => `${l.name} ${l.value == null ? `not valued in ${reportingCurrency}` : formatCurrency(l.value, reportingCurrency, { compact: true })}`),
+                  ].join("; ")}.`
+                : ""}
+            </p>
+          )}
+          <p className="pdf-text" style={{ marginTop: 12, color: "#5b6676", fontSize: "9pt" }}>
+            {snap
+              ? `These are the figures of approved version ${snap.version}, in ${reportingCurrency}. The pages that follow show the detail behind them.`
+              : `These are the current draft's figures, in ${reportingCurrency}. The pages that follow show the detail behind them.`}
+          </p>
+        </div>
+      </PageWrap>
+    );
+  }
+
   // ---------- REVIEWED PACKAGE (D3: an approved version) ----------
   // Always present for a version, whatever the section toggles: the version's
   // identity and basis, and every approved action that changes the numbers,
   // in saved order, even one whose prose is left out.
-  if (snap) {
+  if (snap && (isRecord || !storyLayout)) {
     const scopeNames = snap.scopeAccountIds == null ? "Every investment account" : snap.scopeAccountIds.map((id) => accounts.find((a) => a.id === id)?.name ?? id).join(", ") || "None";
     const reserves = reserveStatus(proposedHoldings, accounts);
     // An approved action on an account outside the scope changes household context, not the scoped figures.
@@ -711,8 +821,136 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
   }
 
+  // ---------- ADVISOR RECORD (Proposal delivery): the decision traced to its evidence and the exact version ----------
+  if (snap && isRecord) {
+    const accountOf = (id: string | undefined) => accounts.find((a) => a.id === id);
+    const withRate = (h: Holding) => (h.currency === reportingCurrency ? null : resolveFxRate(fxRates, h.currency, reportingCurrency));
+    const actions = proposedRecs.filter((r) => !isKeepCurrent(r));
+    const keep = proposedRecs.filter(isKeepCurrent);
+    const failing = snap.readiness.filter((c) => !c.passed);
+    const issues = importIssues(props.sourceDocuments ?? [], props.holdings);
+    const unvalued = holdings.filter((h) => !h.isLiability && reportingValue(h) == null);
+    pages.push(
+      <PageWrap key="trace" title="Decision Trace" eyebrow="R1">
+        <div data-section="decision-trace">
+          <p className="pdf-text">{snapshotMarker(snap, props.timeZone)}</p>
+          <dl className="pdf-kv" style={{ marginTop: 8 }}>
+            <dt>Version</dt><dd>{snap.version}</dd>
+            <dt>Approved</dt><dd>{formatDateTime(snap.approvedAt, { timeZone: props.timeZone })} by {snap.approvedBy.name || "the advisor"}</dd>
+            <dt>Approval note</dt><dd>{snap.note?.trim() || "None recorded"}</dd>
+            <dt>Fingerprint</dt><dd>{snap.fingerprint}: checked against the version&apos;s contents and results when this record was generated</dd>
+            <dt>Alternative</dt><dd>{snap.alternativeName}</dd>
+          </dl>
+
+          <h3 style={h3}>The client&apos;s goal and the evidence for it</h3>
+          {brief ? (
+            <>
+              <p className="pdf-text">
+                Client brief frozen in this version: {brief.counts.answered} of {brief.counts.total} answered, {brief.counts.reviewed} reviewed{brief.lastReviewedAt ? ` (last reviewed ${formatTimestampDate(brief.lastReviewedAt, { timeZone: props.timeZone })})` : ""}.
+              </p>
+              {brief.answers.length > 0 && (
+                <table className="pdf-table">
+                  <thead><tr><th>Question</th><th>Recorded answer</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {brief.answers.map((a) => (
+                      <tr key={a.question}>
+                        <td>{a.label}</td>
+                        <td>{a.answer}{a.clarification ? ` (${a.clarification})` : ""}</td>
+                        <td>{a.status === "reviewed" ? `Reviewed${a.reviewedAt ? ` ${formatTimestampDate(a.reviewedAt, { timeZone: props.timeZone })}` : ""}` : a.status === "review_stale" ? "Changed since review" : "Recorded, not reviewed"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </>
+          ) : (
+            <p className="pdf-text">Approved before the client brief existed. {client.investmentObjective ? `Earlier profile objective: ${client.investmentObjective}.` : "No objective was recorded."}</p>
+          )}
+          <p className="pdf-text" data-testid="trace-goal">
+            Shown to the client as: {story.goal.source === "none" ? "goals not recorded" : `${story.goal.source === "earlier_profile" ? "earlier profile, " : ""}${story.goal.objectives ?? ""}${story.goal.timeHorizon ? `; time horizon ${story.goal.timeHorizon}` : ""}`}.
+          </p>
+
+          <h3 style={h3}>The decision</h3>
+          <p className="pdf-text" data-testid="trace-outcome">
+            {story.outcome === "keep_current"
+              ? `Keep current: ${keep.length} approved Keep current recommendation${keep.length === 1 ? "" : "s"}, and no other approved action changes a holding (checked on the version's frozen holdings).`
+              : story.outcome === "change"
+                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${story.changes.length} holding line${story.changes.length === 1 ? "" : "s"} (cash lines included).`
+                : "No approved action changes a holding."}
+          </p>
+          {keep.map((r) => (
+            <div className="pdf-rec" key={r.id} data-testid="trace-keep">
+              <h4>{r.title}</h4>
+              <p className="pdf-text">Reason: {r.rationale.trim() || "none recorded"}.</p>
+              <p className="pdf-text">Prepared by: {originLabel(r).label}. In the client PDF: {r.includeInPdf ? "yes" : "no (listed here only)"}.</p>
+            </div>
+          ))}
+          {actions.map((r, idx) => {
+            const h = holdings.find((x) => x.id === r.relatedHoldingId);
+            const effect = effectOf(r);
+            const m = effect?.standalone?.position;
+            const prov = h ? valueProvenance(h) : null;
+            const acct = accountOf(h?.accountId ?? r.relatedAccountId ?? r.destination?.accountId);
+            const treatment = acct ? taxTreatmentStatus(acct) : null;
+            const basis = h ? costBasisStatus(h) : null;
+            const rate = h ? withRate(h) : null;
+            return (
+              <div className="pdf-rec" key={r.id} data-testid="trace-action">
+                <h4>{idx + 1}. {r.title}</h4>
+                <p className="pdf-text">
+                  Type {r.type.replace(/_/g, " ")}; amount {describeAmounts(r, fx) ?? (r.actionAmount != null ? (r.actionAmountUnit === "percent" ? `${r.actionAmount}%` : formatCurrency(r.actionAmount, r.currency)) : "none (advisory)")}.
+                  {m && effect?.holding ? ` Effect on its own: ${effect.holding.name} ${fromTo(m.before, m.after, pdfMoney, "not valued")}.` : ""}
+                  {effect?.funding ? ` ${describeFunding(effect.funding, reportingCurrency, "words")}` : ""}
+                </p>
+                <p className="pdf-text">Prepared by: {originLabel(r).label}. Prose in the client PDF: {r.includeInPdf ? "yes" : "no (its effect is still shown to the client)"}.</p>
+                <p className="pdf-text">Rationale: {r.rationale.trim() || "none recorded"}.</p>
+                {r.clientBenefit && <p className="pdf-text">Client benefit: {r.clientBenefit}</p>}
+                {r.riskTradeoff && <p className="pdf-text">Risk or tradeoff: {r.riskTradeoff}</p>}
+                {r.taxNote && <p className="pdf-text">Tax note: {r.taxNote}</p>}
+                {r.complianceNote && <p className="pdf-text">Compliance note (internal): {r.complianceNote}</p>}
+                {r.implementationStep && <p className="pdf-text">Implementation step (internal): {r.implementationStep}</p>}
+                {h && prov && (
+                  <p className="pdf-text" data-testid="trace-evidence">
+                    Evidence for {h.assetName} in {acct?.name ?? h.accountId}: value used {prov.label}{prov.detail ? ` (${prov.detail})` : ""}, {prov.date ? `dated ${formatCalendarDate(prov.date)}` : "undated"}; review status {prov.review}.
+                    {" "}Cost basis: {basis?.status === "recorded" && basis.amount != null ? formatCurrency(basis.amount, basis.currency) : basis?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
+                    {" "}Account tax treatment: {treatment?.status === "recorded" && treatment.value ? TAX_TREATMENT_LABEL[treatment.value] : treatment?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
+                    {rate ? ` Exchange rate ${h.currency}/${reportingCurrency} ${rate.rate} (${rate.source}, ${utcDate(rate.asOf)}${rate.path === "cross" ? ", a cross rate through USD" : ""}).` : ""}
+                  </p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </PageWrap>
+    );
+    pages.push(
+      <PageWrap key="open" title="Unresolved Items and What the Client Sees" eyebrow="R2">
+        <div data-section="record-open">
+          <h3 style={{ ...h3, marginTop: 0 }}>Readiness, rerun on the frozen inputs</h3>
+          <p className="pdf-text" data-testid="record-readiness">
+            {snap.readiness.length - failing.length} of {snap.readiness.length} checks pass{failing.length ? `; not passing: ${failing.map((c) => `${c.label}${c.detail ? ` (${c.detail})` : ""}`).join("; ")}.` : "."}
+          </p>
+          <h3 style={h3}>Open items</h3>
+          <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="record-open-items">
+            {unvalued.map((h) => <li key={h.id}>{h.assetName}: not valued in {reportingCurrency}.</li>)}
+            {issues.map((i) => <li key={`${i.documentId}_${i.kind}`}>{describeImportIssue(i)}.</li>)}
+            {brief?.notDiscussed.length ? <li>Not discussed with the client: {brief.notDiscussed.map((q) => q.label).join(", ")}.</li> : null}
+            {brief?.conflicts.map((c) => <li key={c}>Possible conflict: {c}</li>)}
+            {brief?.missingDetails.map((c) => <li key={c}>Missing detail: {c}</li>)}
+            {unvalued.length + issues.length + (brief ? brief.notDiscussed.length + brief.conflicts.length + brief.missingDetails.length : 0) === 0 && <li>None recorded.</li>}
+          </ul>
+          <h3 style={h3}>What the client PDF shows and withholds</h3>
+          <p className="pdf-text" data-testid="record-withheld">
+            The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
+            {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
+          </p>
+        </div>
+      </PageWrap>
+    );
+  }
+
   // ---------- EXECUTIVE SUMMARY ----------
-  if (enabled("executive_summary")) {
+  if (!isRecord && (enabled("executive_summary"))) {
     pages.push(
       <PageWrap key="exec" title="Executive Summary" eyebrow="01">
         {proposal.notes && (
@@ -765,7 +1003,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- CLIENT PROFILE ----------
-  if (enabled("client_profile")) {
+  if (!isRecord && (enabled("client_profile"))) {
     pages.push(
       <PageWrap key="profile" title="Client Profile" eyebrow="02">
         <div className="pdf-grid-2">
@@ -823,7 +1061,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- CURRENT PORTFOLIO ----------
-  if (enabled("current_portfolio")) {
+  if (!isRecord && (enabled("current_portfolio"))) {
     pages.push(
       <PageWrap key="current" title="Current Portfolio" eyebrow="03">
         <div className="pdf-grid-3" style={{ marginBottom: 14 }}>
@@ -846,7 +1084,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- PROPOSED PORTFOLIO ----------
-  if (enabled("proposed_portfolio")) {
+  if (!isRecord && (enabled("proposed_portfolio"))) {
     pages.push(
       <PageWrap key="proposed" title="Proposed Portfolio" eyebrow="04">
         <p className="pdf-text">
@@ -880,7 +1118,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- MANAGER AND STRATEGY SLEEVES (D2a) ----------
-  if (enabled("proposed_portfolio") && sleeveRows.length > 0) {
+  if (!isRecord && (enabled("proposed_portfolio") && sleeveRows.length > 0)) {
     pages.push(
       <PageWrap key="sleeves" title="Manager and Strategy Sleeves" eyebrow="04b">
         <p className="pdf-text">
@@ -956,7 +1194,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- RECOMMENDATIONS ----------
-  if (enabled("recommendations")) {
+  if (!isRecord && (enabled("recommendations"))) {
     pages.push(
       <PageWrap key="recs" title="Advisor Recommendations" eyebrow="05">
         {approvedRecs.length === 0 && (
@@ -1105,7 +1343,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- BEFORE / AFTER ALLOCATION ----------
-  if (enabled("before_after_allocation")) {
+  if (!isRecord && (enabled("before_after_allocation"))) {
     const proposedTotal = valuationTotal(scopeProposed.filter((h) => !h.isLiability));
     // Compute per-asset-class percentage-point shifts between current and proposed.
     const currentByLabel = new Map(allocClass.map((s) => [s.label, s.pct]));
@@ -1228,7 +1466,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- CURRENCY EXPOSURE ----------
-  if (enabled("currency_exposure")) {
+  if (!isRecord && (enabled("currency_exposure"))) {
     pages.push(
       <PageWrap key="ccy" title="Currency Exposure" eyebrow="07">
         <div className="pdf-grid-2 pdf-avoid-break" style={{ alignItems: "center" }}>
@@ -1256,7 +1494,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- COUNTRY EXPOSURE ----------
-  if (enabled("country_exposure")) {
+  if (!isRecord && (enabled("country_exposure"))) {
     pages.push(
       <PageWrap key="country" title="Country Exposure" eyebrow="08">
         <div className="pdf-grid-2 pdf-avoid-break" style={{ alignItems: "center" }}>
@@ -1278,7 +1516,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- RISK / LIQUIDITY / FEE / INCOME ----------
-  if (enabled("risk_review") || enabled("liquidity") || enabled("fee_analysis") || enabled("income_analysis")) {
+  if (!isRecord && (enabled("risk_review") || enabled("liquidity") || enabled("fee_analysis") || enabled("income_analysis"))) {
     const liqRows = summarize(investible, (h) => (h.liquidity ?? "unspecified").replace("_", " "));
     // Only supplied data counts: a holding without an expense ratio or yield
     // isn't treated as zero, and the coverage says how much is described.
@@ -1323,7 +1561,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- TAX & IMPLEMENTATION ----------
-  if (enabled("tax_considerations") || enabled("implementation")) {
+  if (!isRecord && (enabled("tax_considerations") || enabled("implementation"))) {
     pages.push(
       <PageWrap key="tax" title="Tax Considerations & Implementation" eyebrow="10">
         <h3 style={{ fontFamily: "Georgia, serif", fontSize: "13pt", margin: "0 0 6pt" }}>Tax considerations</h3>
@@ -1443,7 +1681,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- DISCLOSURES ----------
-  if (enabled("disclosures")) {
+  if (!isRecord && (enabled("disclosures"))) {
     pages.push(
       <PageWrap key="disclosures" title="Disclosures" eyebrow="14">
         {/* A version's disclosures are frozen with their text; the live preview shows the library's current text. */}
@@ -1458,7 +1696,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- APPENDIX HOLDINGS ----------
-  if (enabled("appendix_holdings")) {
+  if (!isRecord && (enabled("appendix_holdings"))) {
     pages.push(
       <PageWrap key="apx_h" title="Appendix — Holdings" eyebrow="A1">
         <table className="pdf-table">
@@ -1493,7 +1731,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- APPENDIX ACCOUNTS ----------
-  if (enabled("appendix_accounts")) {
+  if (!isRecord && (enabled("appendix_accounts"))) {
     pages.push(
       <PageWrap key="apx_a" title="Appendix — Accounts" eyebrow="A2">
         <table className="pdf-table">
@@ -1574,7 +1812,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- APPENDIX COMPLIANCE ----------
-  if (enabled("appendix_compliance")) {
+  // Proposal delivery: a version's checklist is in the advisor record, not the client PDF.
+  if (isRecord ? enabled("appendix_compliance") : !(snap && storyLayout) && enabled("appendix_compliance")) {
     pages.push(
       <PageWrap key="apx_c" title="Appendix — Compliance Checklist" eyebrow="A4">
         <ul style={{ paddingLeft: 18, fontSize: "10pt", lineHeight: 1.7 }}>

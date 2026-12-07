@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AdvisorProfile, AllocationStrategy, ApprovedSnapshot, Disclosure, Holding, ModelRevision, Recommendation, SnapshotInputs, SourceDocument, StrategyRevision, WorkingDraft } from "@/domain/types";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -609,7 +610,8 @@ function schemas(strict: boolean) {
       models: z.array(modelRevision),
       strategies: z.array(strategyRevision),
       // Codex's review of 54743d3 (finding 3): a version approved from then on names the accounts table's wording.
-      ...(withBrief ? { clientBrief: presentedBrief.optional(), accountWording: z.literal(ACCOUNT_WORDING).optional() } : {}),
+      // Proposal delivery: a version approved from then on names its client document's layout.
+      ...(withBrief ? { clientBrief: presentedBrief.optional(), accountWording: z.literal(ACCOUNT_WORDING).optional(), deliveryLayout: z.literal(DELIVERY_LAYOUT).optional() } : {}),
     }),
     results: obj({ reportingCurrency: currency, current: classTotals, proposed: classTotals, blocked: z.number().int().min(0), unresolved: z.number().int().min(0) }),
     fingerprint: text(),
