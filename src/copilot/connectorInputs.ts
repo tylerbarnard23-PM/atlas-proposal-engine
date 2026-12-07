@@ -64,7 +64,7 @@ const REC_KEYS = [
   "type", "currentValue", "proposedValue", "actionAmount", "actionAmountUnit", "currency", "currencyReview", "priority",
   "status", "includeInPdf", "approvedByAdvisor", "origin", "createdAt", "updatedAt",
 ] as const;
-const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows"] as const;
+const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows", "unverifiedRows", "otherCurrencies"] as const;
 /** The active alternative's shared name: the advisor's own name for it stays in the browser. */
 export const SHARED_ALTERNATIVE_NAME = "Active proposal";
 /** The prefixes of share-scoped identifiers (src/copilot/connectorMask.ts recognises them). */

@@ -1,0 +1,15 @@
+PASS  before review: the account shows its recognized and stated totals and the difference
+PASS  before review: the unmatched row is shown as not imported, never as zero
+PASS  before review: two final-PDF blockers are listed: ["Blocks the final PDF (“Imported documents fully accounted for”): rivera-statement.pdf: imported rows add up to USD 535,000.00 but the document states USD 560,000.00.","Blocks the final PDF (“Imported documents fully accounted for”): rivera-statement.pdf: 1 row couldn't be read and weren't imported. Not imported: Harbor Point Income Fund (page 1). Enter each value from the statement or mark it not a holding."]
+PASS  before review: the missing cost basis is listed with what it blocks
+PASS  trace: the unmatched row opens to its page and the statement's own text
+PASS  an entry with a fraction of a cent is refused with an explanation
+PASS  after review: the rows account for the statement total
+PASS  after review: entries are labelled as the advisor's
+PASS  after review: no final-PDF blocker from the import remains; confirming values is still required
+PASS  loaded: Accounts & Assets shows the reconciled import and the advisor's review
+PASS  after reload: the review survives (banner, entered value, cost basis answers, completeness): {"doc":{"status":"complete","stated":560000,"extracted":560000,"currency":"USD","unreadableRows":0},"fund":[25000,"advisor_entered",1],"vti":281250.5,"agg":true}
+PASS  readiness: no import blocker for the reviewed statement
+PASS  unresolved: readiness names both import blockers
+PASS  phone: no horizontal page scroll: {"overflow":0}
+14/14 passed

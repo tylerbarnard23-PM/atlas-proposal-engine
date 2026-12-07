@@ -885,11 +885,14 @@ export interface SourceDocument {
 // against (no stated total).
 export interface ImportCompleteness {
   status: "complete" | "incomplete" | "unknown";
-  reason?: "total_mismatch" | "unreadable_rows" | "no_stated_total";
+  reason?: "total_mismatch" | "unreadable_rows" | "no_stated_total" | "total_unverified";
   stated?: number;
   extracted?: number;
   currency?: CurrencyCode;
   unreadableRows: number;
+  /** total_unverified (import review): entered values the stated total can't include, and their other currencies. */
+  unverifiedRows?: number;
+  otherCurrencies?: CurrencyCode[];
 }
 
 export interface Holding {
