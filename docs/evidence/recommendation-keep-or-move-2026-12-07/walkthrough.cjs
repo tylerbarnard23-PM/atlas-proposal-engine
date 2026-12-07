@@ -21,10 +21,11 @@ const T = "2026-11-27T12:00:00Z";
 const recOf = (id, patch) => ({ id, title: id, type: "increase", currency: "USD", rationale: "Fictional rationale.", priority: "medium", status: "draft", includeInPdf: true, approvedByAdvisor: false, createdAt: T, updatedAt: T, relatedAccountId: ACC, actionAmountUnit: "amount", ...patch });
 const trim = (n) => recOf("rec_trim", { type: "reduce", title: `Trim ${n.toLocaleString("en-US")} from the equity fund`, relatedHoldingId: "h_alloc_equity_fund", actionAmount: n });
 const bonds = (n) => recOf("rec_bonds", { title: `Add ${n.toLocaleString("en-US")} to the core bond fund`, relatedHoldingId: "h_alloc_core_bond_fund", actionAmount: n });
-function seeded(recs) {
+function seeded(recs, { targets = { equity: 60, fixed_income: 30, cash: 10 }, holdings } = {}) {
   const w = JSON.parse(WORKSPACE);
   w.state.recommendations = recs;
-  w.state.workingDraft.targets = { equity: 60, fixed_income: 30, cash: 10 };
+  if (holdings) w.state.holdings = holdings(w.state.holdings);
+  w.state.workingDraft.targets = targets;
   w.state.workingDraft.memberIds = recs.map((r) => r.id);
   return JSON.stringify(w);
 }
@@ -84,6 +85,47 @@ const side = async (page, id) => squash(await page.getByTestId(`kom-${id}`).inne
     await page.getByTestId("keep-or-move").scrollIntoViewIfNeeded();
     await page.screenshot({ path: path.join(OUT, "03-underfunded-draft.png") });
     check("no page errors (underfunded)", errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
+  // D. Owner review of d172a45: a purchase with no exchange rate. Move can't claim it's funded; it names the action.
+  {
+    const eur = recOf("rec_eur", { title: "Add EUR 10,000 to the core bond fund", currency: "EUR", relatedHoldingId: "h_alloc_core_bond_fund", actionAmount: 10000 });
+    const { ctx, page, errors } = await open(browser, "kom-nofx", seeded([eur]));
+    const move = squash(await page.getByTestId("kom-move-funding").innerText());
+    check("missing FX: Move's funding can't be verified, naming the purchase that wasn't applied",
+      (await page.getByTestId("kom-move").getAttribute("data-funding-status")) === "unverified" && move.startsWith("Funding can't be verified: “Add EUR 10,000 to the core bond fund” wasn't applied:") && /EUR/.test(move), move);
+    check("missing FX: nothing claims it's funded", !(await side(page, "move")).includes("funded within each account's cash"));
+    await page.getByTestId("keep-or-move").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "05-missing-fx.png") });
+    check("no page errors (missing FX)", errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
+  // E. A complete 100% equity model against a 100% bonds portfolio: 100 points off, bonds' implied target 0%.
+  {
+    const allBonds = (hs) => hs.map((h) => ({ ...h, nativeMarketValue: h.assetClass === "fixed_income" ? 500000 : 0 }));
+    const { ctx, page, errors } = await open(browser, "kom-complete", seeded([], { targets: { equity: 100 }, holdings: allBonds }));
+    const keep = await side(page, "keep");
+    check("complete model: the held class's implied 0% counts; 100 points off, not 50",
+      keep.includes("Fixed Income 100.0% 0.0% (implied)") && keep.includes("Off your model: 100.0 percentage points"), keep.slice(0, 260));
+    check("complete model: no partial label", (await page.getByTestId("kom-model").count()) === 0);
+    await page.getByTestId("keep-or-move").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "06-complete-model.png") });
+    check("no page errors (complete model)", errors.length === 0, errors.slice(0, 2));
+    await ctx.close();
+  }
+
+  // F. A partial model: labelled, and the overall distance withheld.
+  {
+    const { ctx, page, errors } = await open(browser, "kom-partial", seeded([trim(50000)], { targets: { equity: 60 } }));
+    const label = squash(await page.getByTestId("kom-model").innerText());
+    check("partial model: labelled with the share the targets cover", label === "Partial model: targets cover 60.0% of the scope. Classes without a target aren't compared, so the overall distance isn't shown.", label);
+    const off = [squash(await page.getByTestId("kom-keep-off-model").innerText()), squash(await page.getByTestId("kom-move-off-model").innerText())];
+    check("partial model: the overall distance is withheld on both sides", off.every((x) => x === "Off your model: not shown for a partial model"), off);
+    await page.getByTestId("keep-or-move").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "07-partial-model.png") });
+    check("no page errors (partial model)", errors.length === 0, errors.slice(0, 2));
     await ctx.close();
   }
 
