@@ -1,0 +1,10 @@
+PASS  as read: the USD rows match the USD 100.00 total; the CAD row isn't imported
+PASS  entered CAD 25.00 is kept in CAD and labelled as the advisor's
+PASS  the subtotal is per currency, never USD and CAD added together
+PASS  the advisor sees why the total can't be verified
+PASS  the account doesn't claim to be accounted for
+PASS  Still open lists the final-PDF blocker
+PASS  loaded: Accounts & Assets states the total can't be verified
+PASS  after reload: the blocker and the CAD value survive: {"c":{"status":"incomplete","reason":"total_unverified","stated":100,"extracted":100,"currency":"USD","unreadableRows":0,"unverifiedRows":1,"otherCurrencies":["CAD"]},"maple":[25,"CAD"]}
+PASS  PDF readiness names the blocker
+9/9 passed
