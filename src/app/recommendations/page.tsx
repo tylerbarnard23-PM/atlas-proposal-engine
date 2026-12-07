@@ -22,6 +22,8 @@ import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { hasMoneyAmounts, newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
+import { compareKeepAndMove } from "@/engines/keepOrMove";
+import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
@@ -222,6 +224,19 @@ function Inner() {
   function newRec() {
     setEditing(newRecommendation(reportingCurrency));
   }
+  // Keep current or Move toward my model, on the working draft's scope, model and funding rules.
+  const keepOrMove = React.useMemo(
+    () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
+    [normalized, accounts, recs, activeDraft, fx]
+  );
+  const approvedNow = React.useMemo(() => {
+    const approved = recs.filter((r) => r.approvedByAdvisor);
+    const keeps = approved.filter(isKeepCurrent).length;
+    const changes = approved.length - keeps;
+    if (approved.length === 0) return "Approved now: nothing yet.";
+    if (changes === 0) return "Approved now: Keep current.";
+    return `Approved now: ${changes} recommendation${changes === 1 ? "" : "s"}${keeps ? " and a Keep current" : ""}.`;
+  }, [recs]);
   // Recommendation builder: a reasoned no-change proposal, written by the advisor.
   function keepCurrent() {
     setEditing(keepCurrentDraft(newRecommendation(reportingCurrency)));
@@ -572,6 +587,8 @@ function Inner() {
           <button className="ml-auto text-ink-500 hover:text-ink-800" onClick={() => setWithdrawnNotice(null)}>Dismiss</button>
         </div>
       )}
+
+      <KeepOrMovePanel data={keepOrMove} approvedNow={approvedNow} onKeepCurrent={keepCurrent} />
 
       {activeExamples.length > 0 && <ActiveExamplesNotice examples={activeExamples} onShow={showExamples} onWithdraw={(ids) => setWithdrawnNotice(withdrawExamples(ids))} />}
 

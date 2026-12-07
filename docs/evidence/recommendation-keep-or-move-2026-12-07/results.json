@@ -1,0 +1,47 @@
+[
+  {
+    "name": "both sides share one scope and model, from the working draft",
+    "pass": true,
+    "detail": "Same scope and funding rules on both sides: Fictional Taxable Account. Model and actions from the working draft “Working draft”. Simulated; nothing is saved or approved here."
+  },
+  {
+    "name": "Keep current: today's weights, 10.0 points off the model, cash unchanged, nothing to fund",
+    "pass": true,
+    "detail": "Keep current No actions. ASSET CLASS WEIGHT MODEL Equity 70.0% 60.0% Fixed Income 25.0% 30.0% Cash & Equivalents 5.0% 10.0% Off your model: 10.0 percentage points Cash: Fictional Taxable Account $25,000.00 Funding: nothing to fund."
+  },
+  {
+    "name": "Move toward my model: the draft's 2 actions reach 60 / 30 / 10, cash $25,000.00 → $50,000.00, funded",
+    "pass": true,
+    "detail": "Move toward my model 2 actions: Trim 50,000 from the equity fund; Add 25,000 to the core bond fund ASSET CLASS WEIGHT MODEL Equity 60.0% 60.0% Fixed Income 30.0% 30.0% Cash & Equivalents 10.0% 10.0% Off your model: 0.0 percentage points Cash: Fictional Taxable Account $25,000.00 → $50,000.00 Funding: funded within each account's cash."
+  },
+  {
+    "name": "Keep current holdings opens the reasoned Keep current editor; nothing is saved yet",
+    "pass": true,
+    "detail": "{\"title\":\"Keep current holdings\",\"saved\":2}"
+  },
+  {
+    "name": "no page errors (funded)",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "underfunded draft: Move shows the account's cash going negative and its shortfall",
+    "pass": true,
+    "detail": "ivalents −3.0% 10.0% Off your model: 13.0 percentage points Cash: Fictional Taxable Account $25,000.00 → −$15,000.00 Fictional Taxable Account short $15,000.00."
+  },
+  {
+    "name": "Keep current stays funded",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "no page errors (underfunded)",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "phone: no horizontal page scroll",
+    "pass": true,
+    "detail": "{\"overflow\":0}"
+  }
+]
