@@ -13,6 +13,7 @@ const money = (n: number, cur: string) => (n < 0 ? `−${formatCurrency(-n, cur)
 function offModelText(side: KeepOrMoveSide, kind: ModelKind) {
   if (kind === "partial") return "not shown for a partial model";
   if (kind === "over") return "not shown: the targets total more than 100%";
+  if (side.offModelUnavailable) return side.offModelUnavailable;
   return side.offModel == null ? "N/A" : `${side.offModel.toFixed(1)} percentage points`;
 }
 

@@ -26,8 +26,10 @@ export interface KeepOrMoveSide {
   /** The actions applied, in saved order: none for Keep current. */
   actions: { id: string; title: string }[];
   rows: KeepOrMoveRow[];
-  /** Half the sum of the absolute gaps to the targets, in percentage points; null unless the model is complete. */
+  /** Half the sum of the absolute gaps to the targets, in percentage points; null unless the model is complete and every in-scope holding is valued. */
   offModel: number | null;
+  /** Why the distance can't be stated: an in-scope holding has no usable value, so the weights cover only part of the scope. */
+  offModelUnavailable: string | null;
   cash: { accountId: string; accountName: string; before: number; after: number }[];
   shortfalls: CashShortfall[];
   /** Units the account funding rule (or another rule) left out, with the reason. */
@@ -79,6 +81,8 @@ function sideOf(d: DeskResult, useProposed: boolean, kind: ModelKind, titles: Ma
   const belowReserve = d.reserves.filter((r) => r.breached).map((r) => ({ accountId: r.accountId, accountName: r.accountName, reserve: r.reserve, headroom: r.headroom, currency: r.currency }));
   const notApplied = d.unresolved.map((u) => ({ recommendationId: u.recommendationId, title: titles.get(u.recommendationId) ?? u.recommendationId, reason: u.reason }));
   const unvalued = d.unvalued;
+  const names = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  const offModelUnavailable = unvalued.length > 0 ? `unavailable until ${names(unvalued.map((h) => h.name))} can be valued in ${d.reportingCurrency}` : null;
   const unverifiedReasons = [
     ...notApplied.map((n) => `“${n.title}” wasn't applied: ${n.reason}`),
     ...unvalued.map((h) => `${h.name} can't be valued in ${d.reportingCurrency}, so it's left out of the weights and cash.`),
@@ -87,7 +91,8 @@ function sideOf(d: DeskResult, useProposed: boolean, kind: ModelKind, titles: Ma
   return {
     actions: d.actions.map((r) => ({ id: r.id, title: r.title })),
     rows,
-    offModel: complete && gaps.length > 0 ? gaps.reduce((a, b) => a + b, 0) / 2 : null,
+    offModel: complete && !offModelUnavailable && gaps.length > 0 ? gaps.reduce((a, b) => a + b, 0) / 2 : null,
+    offModelUnavailable,
     cash: d.cash.map((c) => ({ accountId: c.accountId, accountName: c.accountName, before: c.current, after: useProposed ? c.proposed : c.current })),
     shortfalls,
     leftOut,

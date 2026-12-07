@@ -230,3 +230,56 @@ describe("what the evaluator couldn't apply, and how complete the model is (owne
     expect(text).toContain("Off your model: not shown for a partial model");
   });
 });
+
+describe("an in-scope holding with no usable value makes the distance unavailable (owner review of 5e3fbb2)", () => {
+  const BOND = "h_unvalued_bond";
+  const OUTSIDE = "acc_outside_scope";
+  /** A 100% equity model over USD 100 of valued equity, plus a bond: in scope or outside it, valued or not. */
+  async function setUp(bond: { valued: boolean; inScope: boolean }) {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth", (s) => {
+      const accounts = bond.inScope ? s.accounts : [...s.accounts, account(OUTSIDE, "Fictional Outside Account")];
+      const equity = s.holdings.find((h) => h.id === EQUITY)!;
+      m.useAtlasStore.setState({
+        accounts: accounts as never,
+        holdings: [
+          { ...equity, nativeMarketValue: 100 },
+          // EUR with no EUR/USD rate on file: no usable value in USD.
+          holding(BOND, "Fictional Bond", "fixed_income", 100, bond.valued ? {} : { currency: "EUR" }, bond.inScope ? ACC : OUTSIDE),
+        ] as never,
+      });
+    });
+    store(m).setDraftScope([ACC]);
+    store(m).setDraftTarget("equity", 100);
+    return { m, e, c: compare(m, e) };
+  }
+
+  it("unvalued bond in scope: both sides say the distance is unavailable until the bond can be valued", async () => {
+    const { m, e, c } = await setUp({ valued: false, inScope: true });
+    expect(c.model.kind).toBe("complete");
+    const reason = "unavailable until Fictional Bond can be valued in USD";
+    for (const side of [c.keep, c.move]) {
+      expect(side.offModel).toBeNull();
+      expect(side.offModelUnavailable).toBe(reason);
+    }
+    const html = m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: c, approvedNow: "", onKeepCurrent: () => {} }));
+    const lines = [...html.matchAll(/data-testid="kom-(keep|move)-off-model"[^>]*>([\s\S]*?)<\/div>/g)].map((x) => textOf(x[2]).trim());
+    expect(lines).toEqual([`Off your model: ${reason}`, `Off your model: ${reason}`]);
+  });
+
+  it("the same bond valued at USD 100: both sides show 50.0 points", async () => {
+    const { m, e, c } = await setUp({ valued: true, inScope: true });
+    expect([c.keep.offModel, c.move.offModel]).toEqual([50, 50]);
+    expect([c.keep.offModelUnavailable, c.move.offModelUnavailable]).toEqual([null, null]);
+    const text = textOf(m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: c, approvedNow: "", onKeepCurrent: () => {} })));
+    expect(text.match(/Off your model: 50\.0 percentage points/g)).toHaveLength(2);
+  });
+
+  it("control: an unvalued holding outside the selected scope leaves the distance available", async () => {
+    const { c } = await setUp({ valued: false, inScope: false });
+    expect(c.scope.accounts.map((a) => a.id)).toEqual([ACC]);
+    expect([c.keep.offModel, c.move.offModel]).toEqual([0, 0]);
+    expect([c.keep.offModelUnavailable, c.move.offModelUnavailable]).toEqual([null, null]);
+  });
+});
