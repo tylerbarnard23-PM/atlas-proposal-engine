@@ -10,6 +10,7 @@ import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, load, portfolio, store
 // approved changes, can't. Fictional one-account portfolio: USD 500,000, of which USD 25,000 is cash.
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+vi.mock("next/navigation", async (orig) => ({ ...(await orig<typeof import("next/navigation")>()), useSearchParams: () => new URLSearchParams(""), usePathname: () => "/recommendations", useRouter: () => ({ replace() {}, push() {}, prefetch() {} }) }));
 
 const storage = vi.hoisted(() => {
   const data = new Map<string, string>();
@@ -62,6 +63,7 @@ async function engines() {
     ...(await import("@/engines/bulkApproval")),
     ...(await import("@/components/recommendations/recEffect")),
     RecPreview: (await import("@/components/recommendations/RecPreview")).RecPreview,
+    RecommendationsPage: (await import("@/app/recommendations/page")).default,
   };
 }
 
@@ -162,5 +164,60 @@ describe("missing tax facts beside each affected action", () => {
     // A target below today's value sells, whatever its type label says.
     expect(texts(factsOf(m, e, rec("rec_target", { type: "rebalance", relatedHoldingId: EQUITY, relatedAccountId: ACC, proposedValue: 300_000 })))).toHaveLength(2);
     expect(factsOf(m, e, rec("rec_up", { type: "rebalance", relatedHoldingId: EQUITY, relatedAccountId: ACC, proposedValue: 360_000 }))).toEqual([]);
+  });
+});
+
+describe("an explicit target decides the direction: the engine's movement, not the type label (owner review of 06a4de2)", () => {
+  /** The saved card's tax-facts note for `id`, from the real Recommendations page, or "" when it shows none. */
+  function cardNote(m: M, e: Awaited<ReturnType<typeof engines>>, id: string) {
+    m.useAtlasStore.setState({ hasHydrated: true });
+    const html = m.renderToStaticMarkup(React.createElement(e.RecommendationsPage));
+    const at = html.indexOf(`id="rec-${id}"`);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const next = html.indexOf(' id="rec-', at + 1);
+    const card = html.slice(at, next > at ? next : undefined);
+    const note = card.match(/data-testid="rec-card-tax-facts"[^>]*>([\s\S]*?)<\/div>/);
+    return note ? textOf(note[1]).trim() : "";
+  }
+  /** The editor's note for `r`: the same RecPreview the editor renders, with the same inputs. */
+  function editorNote(m: M, e: Awaited<ReturnType<typeof engines>>, r: Recommendation) {
+    const html = m.renderToStaticMarkup(React.createElement(e.RecPreview, { preview: previewOf(m, e, r), taxFacts: factsOf(m, e, r) }));
+    const note = html.match(/data-testid="preview-tax-facts"[^>]*>([\s\S]*?)<\/div>/);
+    return note ? textOf(note[1]).trim() : "";
+  }
+  const BOTH = "Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets";
+  // Fictional Equity Fund is USD 350,000 today. Each is a `reduce` (an explicit sale type) unless said otherwise.
+  const cases: [string, Partial<Recommendation>, number, string][] = [
+    ["an increase: a `reduce` whose target is above today's value", { proposedValue: 370_000 }, 20_000, ""],
+    ["an unchanged target: a `reduce` whose target is today's value", { proposedValue: 350_000 }, 0, ""],
+    ["a genuine reduction: a `reduce` whose target is below today's value", { proposedValue: 300_000 }, -50_000, BOTH],
+    ["a tax-lot swap: a tax-loss harvest keeps the exposure but sells the lot", { type: "tax_loss_harvest", title: "Harvest the equity fund's loss", actionAmount: undefined, actionAmountUnit: undefined }, 0, BOTH],
+  ];
+  for (const [name, patch, change, expected] of cases) {
+    it(name, async () => {
+      const m = await load();
+      const e = await engines();
+      portfolio(m, "growth");
+      const r = sale("rec_dir", patch);
+      // The engine's own result.
+      const p = previewOf(m, e, r);
+      expect(p.standalone?.applied).toBe(true);
+      expect(p.standalone?.position?.change ?? 0).toBeCloseTo(change, 2);
+      // The editor, before saving.
+      expect(editorNote(m, e, r)).toBe(expected);
+      // The saved card says the same.
+      m.useAtlasStore.setState({ recommendations: [r] });
+      expect(cardNote(m, e, "rec_dir")).toBe(expected);
+      expect(editorNote(m, e, store(m).recommendations[0])).toBe(expected);
+    });
+  }
+
+  it("without an engine result, a target's direction waits; a sale type's amount is still a sale", async () => {
+    const e = await engines();
+    const rUp = sale("rec_t", { proposedValue: 370_000 });
+    const h = { id: EQUITY, accountId: ACC, assetName: "Fictional Equity Fund", assetClass: "equity", isLiability: false } as never;
+    const none = { standalone: { applied: false, position: null, cash: [], shortfalls: [] } };
+    expect(e.sellsHolding(rUp, h, none)).toBe(false);
+    expect(e.sellsHolding(sale("rec_a"), h, none)).toBe(true);
   });
 });

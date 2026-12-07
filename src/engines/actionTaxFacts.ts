@@ -21,11 +21,20 @@ export interface MissingTaxFact {
   text: string;
 }
 
-/** Whether the action sells some of its linked holding, from the engine's own result or its type. */
+/**
+ * Whether the action sells some of its linked holding. A same-exposure swap always sells the lot. Otherwise the
+ * engine's own standalone result decides whenever it applied the action, so an explicit target that raises the
+ * holding or leaves it unchanged isn't a sale whatever the type label says. Only without a result (the action
+ * can't be applied yet) does an explicit sale type with an amount, and no target, stand in for the movement.
+ */
 export function sellsHolding(rec: Recommendation, holding: Holding | undefined, preview: Pick<RecommendationPreview, "standalone"> | null): boolean {
   if (!holding || !hasCostBasisQuestion(holding)) return false;
-  if (EXPLICIT_SALE.has(rec.type) || SWAPS.has(rec.type)) return true;
-  return (preview?.standalone?.position?.change ?? 0) <= -EPSILON;
+  if (SWAPS.has(rec.type)) return true;
+  const result = preview?.standalone;
+  if (result?.applied && result.position) return result.position.change <= -EPSILON;
+  // No result yet. An explicit target may point either way, so its direction waits for the engine (the preview's
+  // blocker says why it can't be applied); an amount on an explicit sale type is a sale.
+  return rec.proposedValue == null && EXPLICIT_SALE.has(rec.type);
 }
 
 export function actionTaxFacts(rec: Recommendation, input: { holdings: Holding[]; accounts: Account[]; preview: Pick<RecommendationPreview, "standalone"> | null }): MissingTaxFact[] {

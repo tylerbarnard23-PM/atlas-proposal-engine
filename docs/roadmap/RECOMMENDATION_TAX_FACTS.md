@@ -68,7 +68,8 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
 | Its standalone result lowers the holding (by a cent or more) | yes | the facts, whatever the type label says |
 | Its standalone result raises the holding, or leaves it unchanged (for example a `reduce` whose target is today's value or above) | yes | nothing |
 | Same-exposure swap (`tax_loss_harvest`, `replace_high_fee_fund`, `improve_asset_location`) | yes or no | the facts: the value doesn't move, but the lot is sold |
-| It couldn't be applied (missing rate, unfunded, incomplete import), so there's no result | no | an explicit sale type is still treated as a sale: its facts are shown, and so is the blocker that keeps it from being applied |
+| It couldn't be applied (missing rate, unfunded), so there's no result, and it has an explicit target | no | nothing yet: a target may point either way, so the direction waits for the engine, and the preview's blocker says why it can't be applied |
+| It couldn't be applied, and an explicit sale type gives an amount without a target | no | the facts: an amount on a sale type sells, and the blocker is shown too |
 
 The editor and the saved card use the same `actionTaxFacts`, each with the preview `previewRecommendation` returns for the same recommendation, so they agree.
 
@@ -76,7 +77,7 @@ The editor and the saved card use the same `actionTaxFacts`, each with the previ
 
 | Area | Impact |
 |---|---|
-| **Engine and ordering** | **Affected (display rule):** `sellsHolding` in `src/engines/actionTaxFacts.ts` reads the standalone position change whenever the engine applied the action (`standalone.applied`). It falls back to the type only when there's no result. No engine call, order or result changes.<br>**Evidence:** regression tests: a `reduce` with a target above today's value (an increase); a `reduce` whose target equals today's value (unchanged); a `reduce` with a lower target (a genuine reduction); a tax-loss harvest swap. Each is checked in the editor's preview and on the saved card, which must agree. |
+| **Engine and ordering** | **Affected (display rule):** `sellsHolding` in `src/engines/actionTaxFacts.ts` reads the standalone position change whenever the engine applied the action (`standalone.applied`). It falls back to the type only when there's no result and no explicit target. No engine call, order or result changes.<br>**Evidence:** regression tests: a `reduce` with a target above today's value (an increase); a `reduce` whose target equals today's value (unchanged); a `reduce` with a lower target (a genuine reduction); a tax-loss harvest swap. Each is checked in the editor's preview and on the saved card, which must agree. |
 | **Desk and previews** | **Affected (display):** the note disappears from an action that doesn't sell. |
 | **Store paths, readiness, PDF, Copilot, backups** | **N/A:** unchanged. |
 | **Money semantics** | **N/A:** the threshold is the engine's own cent tolerance (0.005 in the reporting currency). |
