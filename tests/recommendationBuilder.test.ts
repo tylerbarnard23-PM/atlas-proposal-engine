@@ -249,6 +249,34 @@ describe("funding is decided by the combined approved proposal", () => {
     expect(text).not.toContain("Blocks the final PDF");
   });
 
+  it("an account with no cash line: a $20k sale and a $20k purchase that net to zero each show their cash movement (Codex on 8c9aaec)", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth", (s) => m.useAtlasStore.setState({ holdings: s.holdings.filter((h) => h.id !== CASH) }));
+    expect(store(m).holdings.some((h) => h.assetClass === "cash")).toBe(false);
+    store(m).upsertRecommendation(trim("rec_sale", 20_000, true));
+    store(m).upsertRecommendation(buyBonds("rec_buy", 20_000, true));
+    const recs = store(m).recommendations;
+    const sale = previewOf(m, e, recs.find((r) => r.id === "rec_sale")!);
+    const buy = previewOf(m, e, recs.find((r) => r.id === "rec_buy")!);
+    expect(sale.funding).toMatchObject({ status: "proceeds", accounts: [{ id: ACC, name: "Fictional Taxable Account" }], withOthers: true, shortfalls: [] });
+    expect(buy.funding).toMatchObject({ status: "funded", accounts: [{ id: ACC, name: "Fictional Taxable Account" }], withOthers: true, shortfalls: [] });
+    const saleSaid = e.describeFunding(sale.funding!, "USD");
+    const buySaid = e.describeFunding(buy.funding!, "USD");
+    // The engine's synthetic line ("Net Proposed Cash") exists only without each action; with both, it nets to zero.
+    expect(saleSaid).toBe("Proceeds to Fictional Taxable Account: Net Proposed Cash −$20,000.00 → $0.00 with the other approved recommendations.");
+    expect(buySaid).toBe(
+      "Funded from Fictional Taxable Account: Net Proposed Cash $20,000.00 → $0.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $20,000.00."
+    );
+    // The editor, readiness and the issued PDF agree: funded, nothing blocks it, and no card says no cash moves.
+    expect(panel(m, e, recs.find((r) => r.id === "rec_buy")!)).toContain("Funding account Fictional Taxable Account");
+    expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
+    const text = issued(m, "Fictional: no cash line, a sale funds the purchase.");
+    expect(text).toContain(saleSaid);
+    expect(text).toContain(buySaid);
+    expect(text).not.toContain("Funding: no cash moves.");
+  });
+
   it("deepening an existing shortage names both amounts; the shortfall without it isn't this recommendation's", async () => {
     const m = await load();
     const e = await engines();
