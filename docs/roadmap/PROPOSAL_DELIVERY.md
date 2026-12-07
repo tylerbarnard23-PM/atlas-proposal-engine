@@ -34,6 +34,8 @@ Per-recommendation internal fields (compliance note, implementation step, origin
 
 A workspace draft (no version) gets the same **Your Proposal** page from its current data. Nothing else changes for it.
 
+**Older versions reprint as approved.** A version approved before this change has no layout marker. Its client PDF stays byte-identical to what was approved: the Reviewed Package and approval note are still in it, and there is no Your Proposal page. This is the existing contract for historical versions, the same one the client brief and accounts wording markers follow. Its advisor record is still available.
+
 ### 2. The advisor record
 
 **Download advisor record** on Review & present renders a separate PDF from the same approved version. It goes to the same route, `POST /api/proposals/[id]/generate-pdf?variant=final&document=advisor_record`, with `{ snapshot }`. It is labelled **"Advisor record: internal, not for the client"** on the cover and on every page.
@@ -53,27 +55,30 @@ A workspace draft (no version) gets the same **Your Proposal** page from its cur
 2. **Unresolved items (R2).**
    - Readiness rerun on the frozen inputs, with each check and whether it passes;
    - unvalued holdings;
-   - imports that aren't fully accounted for, with the import audit notes kept with the source documents;
+   - each import's completeness as frozen in the version (a version freezes only that, not the import audit notes, which stay in the workspace);
    - the brief's open items.
-3. **What the client PDF withholds (R2):** the approval note, compliance notes, implementation steps, origins, the import audit notes and the readiness detail.
+3. **What the client PDF withholds (R2):** the approval note, compliance notes, implementation steps, origins and the readiness detail.
 4. The **Reviewed Package**, **Data Sources & Quality**, **Assumptions** and **Compliance Checklist** pages as they were.
 
 The advisor record is internal, so readiness doesn't block it: it reports readiness. It still requires a well-formed version whose fingerprint and results match its contents (`checkSnapshot`), exactly as issuance does. It isn't added to the PDF history, which lists the client documents produced.
 
-## Contract impact note (before editing)
+## Contract impact note (before editing; revised before the code commit)
 
-Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There is no new persisted field, no store version change and no backup change.
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+**Revision.** The first draft of this note said "no persisted change". While implementing, the historical-version test showed the gap: a version approved before the brief must reprint byte-identically (recorded hashes). Changing every version's client PDF would break that contract. The layout therefore follows the established marker pattern. A new version freezes `inputs.deliveryLayout: "client-story-v1"` (`src/domain/deliveryLayout.ts`), and only a version with the marker gets the new layout. There is no store version change and no migration: the field is optional, and an older version simply lacks it.
 
 | Area | Impact |
 |---|---|
 | **Engine and ordering** | **N/A:** no calculation changes. The new page reads `applyRecommendationsToProposed`, `previewRecommendation`, `keepCurrentProblems` and the desk evaluation the template already runs. |
 | **Desk and previews** | **N/A.** |
-| **Store paths** | **N/A:** no store field. The advisor record isn't recorded in `pdfHistory` (its job shape is unchanged). |
+| **Approved version (persisted, fingerprinted)** | **Affected (additive, optional):** `SnapshotInputs.deliveryLayout?: "client-story-v1"`. It is set by `buildSnapshot`, accepted by the strict version schema (`workspaceBackup`, with the brief fields) and covered by the fingerprint like every input. `snapshotStatus` ignores it on an older version that lacks it, as it does the brief and accounts wording. Backups and restores carry it. A tampered marker fails the fingerprint. |
+| **Store paths** | **N/A:** no store field. The advisor record isn't recorded in `pdfHistory` (its job shape is unchanged). The template gains an optional, non-persisted `sourceDocuments` prop: a version's frozen completeness records. |
 | **Readiness** | **N/A:** gates unchanged. Final issuance still runs `finalIssuanceBlockers`. The advisor record runs the same `checkSnapshot` and reports `snapshotReadiness`. |
 | **PDF** | **Affected (layout):**<br>- The client PDF gains **Your Proposal** (00) first.<br>- For a version, the client PDF drops the Reviewed Package, the Compliance Checklist appendix and the approval note.<br>- A new `document: "advisor_record"` rendering of the same template.<br>- `SnapshotPresentation` gains `"advisor_record"`.<br>Figures are unchanged and come from the same evaluator.<br>**Evidence:** template tests for both documents, and actual PDFs from the Vercel preview for a funded change and a reasoned Keep current. |
-| **Approved-version fingerprint** | **N/A, and tested:** the documents read the snapshot. Neither the snapshot nor its fingerprint changes, and a test checks that both documents print the same fingerprint. |
+| **Approved-version fingerprint** | **Affected for new versions only, and tested:** a new version's fingerprint covers the marker. Existing versions keep their fingerprints and markup, as the recorded-hash test checks. Both documents of a version print the same fingerprint. |
 | **Route** | **Affected (additive):** the optional query `document=advisor_record`, accepted only with a `snapshot` body. The default document is unchanged. |
-| **Meeting view** | **Affected (layout):** it presents the client document, so it shows **Your Proposal** and no longer shows the Reviewed Package. The blocked-issuance banner on its cover is unchanged. Review & present lists the version details, and the advisor record holds them in full. |
+| **Meeting view** | **Affected (layout, new versions):** it presents the client document, so a new version's view shows **Your Proposal** and no longer shows the Reviewed Package. The blocked-issuance banner on its cover is unchanged. Review & present lists the version details, and the advisor record holds them in full. |
 | **Copilot and connector** | **N/A.** |
 | **Backups, transitions, alternatives** | **N/A.** |
 | **Money semantics** | **N/A:** the same amounts in the reporting currency. Directions are in words, as in #135's rule for the PDF. |
