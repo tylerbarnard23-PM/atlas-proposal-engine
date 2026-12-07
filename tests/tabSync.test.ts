@@ -675,6 +675,111 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     await agreesAfterReload(a);
   });
 
+  // The review of d18b736: Start your own engagement leaves the page only after the blank client is saved.
+  const flushed = () => new Promise((r) => setTimeout(r, 0));
+
+  it("settled waits for a queued save and reports it written", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const mark = a.tabSync.mark();
+    a.useAtlasStore.getState().setClient({ preferredName: "Fictional edit" });
+    let result: unknown = "waiting";
+    void a.tabSync.settled(mark).then((r) => (result = r));
+    await flushed();
+    expect(result).toBe("waiting");
+    locks.grantAll();
+    await flushed();
+    expect(result).toEqual({ ok: true });
+  });
+
+  it("Start your own engagement resolves only after the blank client is saved, and a reload shows the blank client", async () => {
+    const a = await tab(); // a first visit: nothing was saved when the page loaded
+    expect(a.WORKSPACE_SAVED_AT_LOAD).toBe(false);
+    const locks = withLocks(); // another tab holds the workspace's lock
+    let result: unknown = "waiting";
+    void a.startOwnEngagement().then((r) => (result = r));
+    await flushed();
+    expect(result).toBe("waiting"); // the page doesn't navigate yet
+    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+    locks.grantAll();
+    await flushed();
+    expect(result).toEqual({ ok: true });
+    expect(saved().state.client.fullName).toBe("");
+    const reloaded = await tab();
+    expect(reloaded.useAtlasStore.getState().client.fullName).toBe("");
+    expect(reloaded.shownWorkspace()).toBe(a.shownWorkspace());
+  });
+
+  it("Start your own engagement: a competing save that wins is kept, the blank client isn't saved, and the page is told why", async () => {
+    const a = await tab(); // the advisor's Start your own engagement tab
+    const b = await tab(); // another Stratovell tab
+    const locks = withLocks();
+    b.useAtlasStore.getState().setClient({ fullName: "Fictional Okafor Household" }); // its save is queued first
+    const pending = a.startOwnEngagement();
+    locks.grantAll();
+    expect(await pending).toEqual({ ok: false, why: "refused" });
+    expect(saved().state.client.fullName).toBe("Fictional Okafor Household");
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Fictional Okafor Household");
+    expect((await tab()).shownWorkspace()).toBe(a.shownWorkspace());
+  });
+
+  it("Start your own engagement: a save adopted while the blank client waits drops it, and that save is kept", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const pending = a.startOwnEngagement();
+    // A tab on an older build writes without the lock; this tab hears it before its save is granted.
+    const other = JSON.stringify({ state: { ...a.useAtlasStore.getState(), client: { ...a.useAtlasStore.getState().client, fullName: "Fictional Okafor Household" } }, version: a.STORE_VERSION });
+    ls.setItem(STORAGE_KEY, other);
+    storageEvent(win);
+    locks.grantAll();
+    expect(await pending).toEqual({ ok: false, why: "dropped" });
+    expect(ls.getItem(STORAGE_KEY)).toBe(other);
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Fictional Okafor Household");
+  });
+
+  it("Start your own engagement: a write the browser refuses leaves the saved engagement as it was and reports the failure", async () => {
+    const a = await tab();
+    const locks = withLocks();
+    const before = ls.getItem(STORAGE_KEY);
+    const { setItem } = ls;
+    ls.setItem = (k: string, v: string) => {
+      if (k === STORAGE_KEY) throw new Error("Fictional quota exceeded");
+      setItem(k, v);
+    };
+    const pending = a.startOwnEngagement();
+    locks.grantAll();
+    const r = await pending;
+    ls.setItem = setItem;
+    expect(r).toEqual({ ok: false, why: "failed", error: "Fictional quota exceeded" });
+    expect(ls.getItem(STORAGE_KEY)).toBe(before);
+  });
+
+  it("Start your own engagement keeps an engagement saved at load, or saved by another tab after this page loaded", async () => {
+    // Saved at load: a returning advisor.
+    const first = await tab();
+    first.useAtlasStore.getState().setClient({ fullName: "Fictional Okafor Household" });
+    const returning = await tab();
+    expect(await returning.startOwnEngagement()).toEqual({ ok: false, why: "saved" });
+    expect(saved().state.client.fullName).toBe("Fictional Okafor Household");
+    // Saved by another tab after this page loaded, before it starts (no storage event delivered yet).
+    ls.clear();
+    const fresh = await tab();
+    expect(fresh.WORKSPACE_SAVED_AT_LOAD).toBe(false);
+    const other = await tab();
+    other.useAtlasStore.getState().setClient({ fullName: "Fictional Adeyemi Household" });
+    expect(await fresh.startOwnEngagement()).toEqual({ ok: false, why: "saved" });
+    expect(saved().state.client.fullName).toBe("Fictional Adeyemi Household");
+    expect(fresh.useAtlasStore.getState().client.fullName).toBe("Fictional Adeyemi Household");
+  });
+
+  it("settled with no save made compares the saved copy with the workspace shown", async () => {
+    const a = await tab();
+    const shown = () => JSON.stringify({ state: a.useAtlasStore.getState(), version: a.STORE_VERSION });
+    expect(await a.tabSync.settled(a.tabSync.mark(), shown)).toEqual({ ok: true });
+    ls.setItem(STORAGE_KEY, JSON.stringify({ state: { ...a.useAtlasStore.getState(), client: { ...a.useAtlasStore.getState().client, fullName: "Saved elsewhere" } }, version: a.STORE_VERSION }));
+    expect(await a.tabSync.settled(a.tabSync.mark(), shown)).toMatchObject({ ok: false, why: "failed" });
+  });
+
   it("without Web Locks, each write runs at once, as before", async () => {
     const a = await tab();
     a.useAtlasStore.getState().setClient({ preferredName: "Saved at once" });

@@ -111,6 +111,25 @@ export const syncWithOtherTabs = (): boolean => tabSync.freshen();
  */
 export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getState());
 
+/** Why Start your own engagement didn't start a blank client, or why it wasn't saved (the review of d18b736). */
+export type StartOwnOutcome =
+  | { ok: true }
+  | { ok: false; why: "saved" }
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+
+/**
+ * #123 / #127: Start your own engagement. Starts a blank client only when no engagement is saved (none at load, and
+ * none another tab saved since), and resolves once the blank client is actually saved, so the caller may then leave
+ * the page. A competing save wins over it, and a failed write leaves the saved engagement as it was.
+ */
+export async function startOwnEngagement(): Promise<StartOwnOutcome> {
+  // An engagement saved in another tab after this page loaded is followed first, and kept like one found at load.
+  if (WORKSPACE_SAVED_AT_LOAD || syncWithOtherTabs() || tabSync.adoptions() > 0) return { ok: false, why: "saved" };
+  const mark = tabSync.mark();
+  useAtlasStore.getState().startNewClient();
+  return tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION }));
+}
+
 export interface AtlasState {
   client: ClientProfile;
   advisor: AdvisorProfile;

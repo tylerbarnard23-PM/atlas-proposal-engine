@@ -41,6 +41,18 @@ export type ReplaceOutcome =
       error?: string;
     };
 
+/**
+ * How a save of this tab's workspace ended (the review of d18b736). refused: another tab saved first, and this tab now
+ * shows that save. dropped: this tab adopted another tab's save, or a restore, before it landed. newer: a newer version
+ * saved this workspace. failed: the browser refused the write, or there is no storage.
+ */
+export type SaveOutcome = { ok: true } | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+
+/** The saves made after `TabSync.mark()`; `settled` waits for them. */
+export interface SaveMark {
+  saves: Promise<SaveOutcome>[];
+}
+
 /** What this tab tells the advisor after another tab's save. */
 export type TabSyncNotice =
   /** This tab now shows changes saved in another tab. */
@@ -94,6 +106,13 @@ export interface TabSync<S> {
   subscribe(cb: () => void): () => void;
   /** Counts the saves this tab has adopted from other tabs (per-visit state such as Undo resets when it changes). */
   adoptions(): number;
+  /** Starts collecting the saves this tab makes from now on (e.g. before an action a full page load follows). */
+  mark(): SaveMark;
+  /**
+   * Waits until every save made since `mark` has landed or been refused, and reports the first that didn't land. When
+   * none was made, the saved copy must already be `expected()` (what persist would save for the workspace shown).
+   */
+  settled(mark: SaveMark, expected?: () => string): Promise<SaveOutcome>;
 }
 
 export function createTabSync<S>(opts: {
@@ -124,6 +143,8 @@ export function createTabSync<S>(opts: {
   let adopted = 0;
   let current: TabSyncNotice | null = null;
   const listeners = new Set<() => void>();
+  const marks = new Set<SaveMark>();
+  const noted = (p: Promise<SaveOutcome>) => marks.forEach((m) => m.saves.push(p));
 
   const area = (): StorageArea | undefined => {
     try {
@@ -188,8 +209,13 @@ export function createTabSync<S>(opts: {
       return JSON.parse(raw) as StorageValue<S>;
     },
     setItem: (name, value) => {
-      if (!area() || replacing) return;
+      if (replacing) return; // the replacement writes the saved copy itself, and reports its own outcome
+      if (!area()) {
+        noted(Promise.resolve({ ok: false, why: "failed", error: "this browser has no storage for Stratovell" }));
+        return;
+      }
       if (newer != null) {
+        noted(Promise.resolve({ ok: false, why: "newer" }));
         show({ kind: "newer", at: now().toISOString(), version: newer });
         return;
       }
@@ -204,26 +230,43 @@ export function createTabSync<S>(opts: {
       };
       // The check and the write, as one coordinated operation. This tab's saves land in the order they were made, so
       // what it last read or wrote is the save each one was made on, unless another tab's save came between.
+      let outcome: SaveOutcome = { ok: false, why: "failed" };
       const land = () => {
         try {
           const s = area();
+          if (!s) return;
           // This tab adopted another tab's save after this one was made: its state was discarded (already reported).
-          if (!s || made !== epoch) return;
+          if (made !== epoch) return void (outcome = { ok: false, why: "dropped" });
           const saved = s.getItem(name);
-          if (isNewer(saved)) return;
+          if (isNewer(saved)) return void (outcome = { ok: false, why: "newer" });
           if (lastKnown !== undefined && saved !== lastKnown) {
             // Another tab saved since this tab last read or wrote: never write over it. A refused background save of
             // derived data lost nothing the advisor did, so it is reported as a routine update.
+            outcome = { ok: false, why: "refused" };
             adoptLatest(byAdvisor ? "refused" : "updated");
             return;
           }
-          s.setItem(name, text);
+          try {
+            s.setItem(name, text);
+          } catch (err) {
+            outcome = { ok: false, why: "failed", error: (err as Error).message };
+            throw err;
+          }
           lastKnown = text;
+          outcome = { ok: true };
         } finally {
           done();
         }
       };
-      return coordinated(land);
+      let result: void | Promise<void>;
+      try {
+        result = coordinated(land);
+      } catch (err) {
+        noted(Promise.resolve(outcome));
+        throw err;
+      }
+      noted(Promise.resolve(result).then(() => outcome, () => outcome));
+      return result;
     },
     removeItem: (name) => {
       area()?.removeItem(name);
@@ -372,6 +415,29 @@ export function createTabSync<S>(opts: {
       return () => listeners.delete(cb);
     },
     adoptions: () => adopted,
+    mark: () => {
+      const m: SaveMark = { saves: [] };
+      marks.add(m);
+      return m;
+    },
+    settled: async (m, expected) => {
+      try {
+        // Saves made while waiting count too: wait until no more are added.
+        for (let seen = -1; seen !== m.saves.length; ) {
+          seen = m.saves.length;
+          await Promise.all(m.saves);
+        }
+      } finally {
+        marks.delete(m);
+      }
+      for (const p of m.saves) {
+        const r = await p;
+        if (!r.ok) return r;
+      }
+      if (m.saves.length > 0 || !expected) return { ok: true };
+      const raw = read();
+      return raw !== undefined && raw === expected() ? { ok: true } : { ok: false, why: "failed", error: "the workspace shown isn't the one saved" };
+    },
   };
 }
 
