@@ -6,6 +6,8 @@ import type { RecommendationPreview, Movement, RecommendationFunding } from "@/e
 import { formatCurrency } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
 import { describeMovement, fundingAccount, fundingDetail, signedMoney, signedPct, summarizePreview } from "./recEffect";
+import type { MissingTaxFact } from "@/engines/actionTaxFacts";
+import { TaxFactsNote } from "./TaxFactsNote";
 
 // The editor's live preview: this recommendation simulated with the complete
 // proposal engine, before anything is saved. Updates as the holding, action,
@@ -54,7 +56,8 @@ function Figures({ m, funding, cur }: { m: Movement; funding: RecommendationFund
   );
 }
 
-export function RecPreview({ preview }: { preview: RecommendationPreview }) {
+/** `taxFacts`: the missing tax facts this action turns on (actionTaxFacts), shown beside its figures. */
+export function RecPreview({ preview, taxFacts = [] }: { preview: RecommendationPreview; taxFacts?: MissingTaxFact[] }) {
   const cur = preview.reportingCurrency;
   const summary = summarizePreview(preview);
   const state = STATE_LABEL[preview.state];
@@ -80,6 +83,7 @@ export function RecPreview({ preview }: { preview: RecommendationPreview }) {
       <div className="text-[12px] text-ink-700">{summary.headline}</div>
 
       {s?.applied && s.position && <Figures m={s.position} funding={preview.funding} cur={cur} />}
+      <TaxFactsNote facts={taxFacts} testId="preview-tax-facts" />
 
       {s?.applied && summary.cash && <div className="text-[12px] text-ink-700 tabular">{summary.cash}</div>}
 
