@@ -1,6 +1,6 @@
 # Handoff
 
-## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f, updated with `main` `81642df`)
+## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f, updated with `main` `8224006`)
 
 - **Order and status.** The owner decided to build the three advisor-workflow slices before recording (#128):
   1. Import review: draft #129.
@@ -15,11 +15,32 @@
   - Funding is the recommendation's own effect on the combined approved proposal (with it versus without it), the one readiness checks and the PDF issues. A standalone shortage the other approved recommendations fund is information only, never "Blocks the final PDF".
   - Only shortfalls it creates or deepens are its own. An unrelated account's shortage, and that account's cash, stay out of its funding and its combined line.
   - Tests: the $25k cash + $20k sale + $40k purchase case and the Account A sale beside Account B's $9k shortage, checked across the editor, card, readiness and issued PDF. Browser evidence: 26 of 26.
-- **Merged on 7 December:** #128 (`53d69b6`) and #127 (`81642df`). #129's head became `6f68a72` (conflict resolution with #127) and is in focused review.
+- **Merged on 7 December:** #128 (`53d69b6`), #127 (`81642df`) and #129 at `6f68a72` (`8224006`).
 - **Next in this slice, in separate PRs:**
   - compare Keep current with Move toward my model;
   - missing tax facts beside the affected actions.
 - **Approvals:** merges and deploys need the owner's approval.
+
+## 7 December 2026: Import review, #129 from `feat/import-review`, released at `6f68a72` (merge `8224006`)
+
+- **Queue:** the owner's three advisor-workflow priorities of 7 December are in draft PR #128 (`ROADMAP.md`, "Next up: advisor proposal workflow"), in this order: 1. Import review (this PR), 2. Recommendation builder, 3. Proposal delivery. 2 and 3 stay queued. The 4 December UX phases are the earlier plan.
+- **Import review** ([IMPORT_REVIEW.md](roadmap/IMPORT_REVIEW.md), impact note first):
+  - The PDF import result shows, by account, the recognized total against the statement's total.
+  - Each row links to its page and text.
+  - An unmatched row is entered from the statement or marked "Not a holding".
+  - A missing cost basis is entered or recorded as Unknown.
+  - A **Still open** list says what each remaining item blocks.
+  - `completenessOf(doc, review)` and `reviewedReconciliation` in `importCompleteness.ts` apply the review; `extractionToWorkspace(…, { review })` is the one conversion.
+  - No new persisted field: the review is summarized in `SourceDocument.notes`, and the observed extraction is stored as read.
+- **Evidence:**
+  - Browser: [import-review-2026-12-07](evidence/import-review-2026-12-07/README.md), 14 of 14.
+  - Tests: `tests/importReview.test.ts` (fictional Rivera statement).
+- **Review of c2de17a:**
+  - An entered value the stated total can't include (another currency, or a plan's totals) keeps the import unresolved (`total_unverified`, additive at v11).
+  - Subtotals are shown per currency.
+  - A stated cost basis, zero included, counts as recorded.
+  - Evidence: CAD case 9 of 9.
+- **Video 2 is paused** by the owner (rehearsal and recording) until asked to resume. The owner chose to build before recording.
 
 ## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, updated with `main` `757e88f`)
 
