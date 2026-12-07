@@ -16,7 +16,7 @@ Accepted by the owner on 4 December 2026 from the [advisor UX review](../researc
 These three slices are next, in this order. On 7 December 2026 the owner decided to build them **before recording**:
 - Video 2, including its rehearsal and recording, is paused until the owner resumes it.
 - The live Okafor rehearsal (statement, a real Claude clarification, an advisor-approved PDF) no longer has to come first.
-- Each slice is built in turn: Import review is in review, Recommendation builder has started, and Proposal delivery is queued.
+- Each slice is built in turn: Import review is in review (draft PR #129), Recommendation builder is in progress (draft PR #130), and Proposal delivery is queued.
 
 This queue sharpens Phase 1 without duplicating its existing work. Use separate PRs, the existing financial contracts, and the contract impact checklist. Keep development and checks cloud-only; use fictional data.
 

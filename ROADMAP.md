@@ -12,7 +12,7 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/
 Take them in this order, one at a time. The [advisor UX roadmap](docs/roadmap/ADVISOR_UX_PHASES.md#next-up-build-before-recording) holds the acceptance checks.
 
 1. **Import review:** Reconcile statement totals, trace material figures to their sources, and resolve missing or unmatched data inline. *In review: draft [PR #129](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/129).*
-2. **Recommendation builder:** Show current value, proposed value, net change, and funding while editing. Support a reasoned no-change proposal. *Started in its own draft PR.*
+2. **Recommendation builder:** Show current value, proposed value, net change, and funding while editing. Support a reasoned no-change proposal. *In progress: draft [PR #130](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/130).*
 3. **Proposal delivery:** Put the client's goal, changes, and rationale on page one. Keep sources, assumptions, and the exact approved version in a separate advisor record. *Queued.*
 
 ## Delivery decision — 24 October 2026
