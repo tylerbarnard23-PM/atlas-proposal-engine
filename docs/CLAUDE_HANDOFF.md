@@ -1,5 +1,26 @@
 # Handoff
 
+## Current checkpoint — 7 December 2026: Import review, in draft PR #129 from `feat/import-review` (from `main` 757e88f)
+
+- **Queue:** the owner's three advisor-workflow priorities of 7 December are in draft PR #128 (`ROADMAP.md`, "Next up: advisor proposal workflow"), in this order: 1. Import review (this PR), 2. Recommendation builder, 3. Proposal delivery. 2 and 3 stay queued. The 4 December UX phases are the earlier plan.
+- **Import review** ([IMPORT_REVIEW.md](roadmap/IMPORT_REVIEW.md), impact note first):
+  - The PDF import result shows, by account, the recognized total against the statement's total.
+  - Each row links to its page and text.
+  - An unmatched row is entered from the statement or marked "Not a holding".
+  - A missing cost basis is entered or recorded as Unknown.
+  - A **Still open** list says what each remaining item blocks.
+  - `completenessOf(doc, review)` and `reviewedReconciliation` in `importCompleteness.ts` apply the review; `extractionToWorkspace(…, { review })` is the one conversion.
+  - No new persisted field: the review is summarized in `SourceDocument.notes`, and the observed extraction is stored as read.
+- **Evidence:**
+  - Browser: [import-review-2026-12-07](evidence/import-review-2026-12-07/README.md), 14 of 14.
+  - Tests: `tests/importReview.test.ts` (fictional Rivera statement).
+- **Review of c2de17a:**
+  - An entered value the stated total can't include (another currency, or a plan's totals) keeps the import unresolved (`total_unverified`, additive at v11).
+  - Subtotals are shown per currency.
+  - A stated cost basis, zero included, counts as recorded.
+  - Evidence: CAD case 9 of 9.
+- **Video 2 is paused** by the owner (rehearsal and recording) until asked to resume. The owner chose to build before recording.
+
 ## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, updated with `main` `757e88f`)
 
 - **Problem:** the workspace was saved whole from whichever tab wrote last, so a second tab's edit erased the first tab's change (PR #126 "For review"). Video 2 needs no loss with a second Stratovell tab open.

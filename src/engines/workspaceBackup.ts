@@ -396,6 +396,15 @@ function schemas(strict: boolean) {
   });
   // Metadata and an extraction summary only: never the extracted rows, raw
   // text or the file itself.
+  const importCompletenessShape = {
+    status: z.enum(["complete", "incomplete", "unknown"]),
+    reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total"]).optional(),
+    stated: finite.optional(),
+    extracted: finite.optional(),
+    currency: currency.optional(),
+    unreadableRows: z.number().int().nonnegative(),
+  };
+  const importCompleteness = obj(importCompletenessShape);
   const sourceDocument = obj({
     id,
     fileName: text(),
@@ -423,16 +432,19 @@ function schemas(strict: boolean) {
       detectedInstitution: text().optional(),
       reconciliation: reconciliation.optional(),
     }).optional(),
-    importCompleteness: obj({
-      status: z.enum(["complete", "incomplete", "unknown"]),
-      reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total"]).optional(),
-      stated: finite.optional(),
-      extracted: finite.optional(),
-      currency: currency.optional(),
-      unreadableRows: z.number().int().nonnegative(),
-    }).optional(),
+    importCompleteness: importCompleteness.optional(),
     marketDataEnriched: z.boolean().optional(),
     advisorVerified: z.boolean().optional(),
+  });
+  // Import review (the review of c2de17a; additive, optional, still v11): an import whose entered values the stated
+  // total can't include stays unresolved, with that reason. Older envelopes stay strict without it.
+  const sourceDocumentV11 = sourceDocument.extend({
+    importCompleteness: obj({
+      ...importCompletenessShape,
+      reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total", "total_unverified"]).optional(),
+      unverifiedRows: z.number().int().positive().optional(),
+      otherCurrencies: z.array(currency).optional(),
+    }).optional(),
   });
   const section = obj({ key: text(), label: text(), enabled: z.boolean(), required: z.boolean().optional() });
   const proposal = obj({
@@ -593,7 +605,7 @@ function schemas(strict: boolean) {
       disclosures: z.array(disclosure),
       fxRates: z.array(fxRate),
       fxConfirmation: fxConfirmation.nullable(),
-      sourceDocuments: z.array(sourceDocument),
+      sourceDocuments: z.array(withBrief ? sourceDocumentV11 : sourceDocument),
       models: z.array(modelRevision),
       strategies: z.array(strategyRevision),
       // Codex's review of 54743d3 (finding 3): a version approved from then on names the accounts table's wording.
@@ -608,7 +620,7 @@ function schemas(strict: boolean) {
   const engagementV10 = engagementV9.extend({ pdfHistory: z.array(pdfJobV10), snapshots: z.array(snapshotV10) });
   // v11 (#109): the client's discovery, also frozen in versions approved from now on.
   const snapshot = snapshotOf(client, true);
-  const engagementV11 = engagementV10.extend({ client, accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot) });
+  const engagementV11 = engagementV10.extend({ client, accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot), sourceDocuments: z.array(sourceDocumentV11) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
