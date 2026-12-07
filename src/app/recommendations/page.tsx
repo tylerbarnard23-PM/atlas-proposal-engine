@@ -21,11 +21,12 @@ import { proposedCashShortfalls } from "@/engines/proposalEngine";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { hasMoneyAmounts, newRecommendation } from "@/engines/recommendationAmounts";
+import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { draftMembership, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
-import { summarizePreview } from "@/components/recommendations/recEffect";
+import { describeFunding, summarizePreview } from "@/components/recommendations/recEffect";
 import { RecPreview } from "@/components/recommendations/RecPreview";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
@@ -219,6 +220,10 @@ function Inner() {
   function newRec() {
     setEditing(newRecommendation(reportingCurrency));
   }
+  // Recommendation builder: a reasoned no-change proposal, written by the advisor.
+  function keepCurrent() {
+    setEditing(keepCurrentDraft(newRecommendation(reportingCurrency)));
+  }
 
   // One recommendation card (the same card in every section).
   function renderCard(r: Recommendation) {
@@ -262,6 +267,11 @@ function Inner() {
                 )}
               </div>
               <h4 className={`font-serif text-lg mt-1.5 ${rejected ? "text-ink-500 line-through decoration-ink-300" : "text-ink-900"}`}>{r.title}</h4>
+              {!rejected && isKeepCurrent(r) && !hasReason(r) && (
+                <p className="mt-1 text-[12px] font-medium text-warning-600" data-testid="keep-current-needs-reason">
+                  Add the reason for keeping the current holdings (Edit) before approving it. It is printed in the proposal.
+                </p>
+              )}
               {!rejected && restatementMessage(r) && (
                 <p className="mt-1 text-[13px] text-warning-600">
                   {r.approvedByAdvisor ? "Approved before amounts were required: it keeps its saved effect. " : ""}
@@ -315,6 +325,11 @@ function Inner() {
                   {r.approvedByAdvisor ? "↻ " : "○ "}
                   {effect.position ? `This recommendation alone: ${effect.position}` : effect.headline}
                 </div>
+                {effect.position && preview.funding && (
+                  <div data-testid="rec-card-funding" data-status={preview.funding.status} className={preview.funding.status === "underfunded" ? "font-medium text-warning-600" : undefined}>
+                    {describeFunding(preview.funding, reportingCurrency)}
+                  </div>
+                )}
                 {effect.position && effect.cash && <div>{effect.cash}</div>}
                 {effect.combined && <div className="text-ink-700">{effect.combined}</div>}
               </div>
@@ -339,8 +354,14 @@ function Inner() {
                   <Button
                     size="sm"
                     variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && !!restatementMessage(r)}
-                    title={!r.approvedByAdvisor && restatementMessage(r) ? "Enter an explicit amount first" : undefined}
+                    disabled={!r.approvedByAdvisor && (!!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
+                    title={
+                      !r.approvedByAdvisor && restatementMessage(r)
+                        ? "Enter an explicit amount first"
+                        : !r.approvedByAdvisor && isKeepCurrent(r) && !hasReason(r)
+                        ? "Add the reason for keeping the current holdings first"
+                        : undefined
+                    }
                     onClick={() => {
                       // A linked replacement is approved (or unapproved) as a whole (D2).
                       const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
@@ -422,6 +443,9 @@ function Inner() {
                 : bulk.anyEligibleApproved
                 ? "All eligible approved"
                 : "Nothing eligible to approve"}
+            </Button>
+            <Button variant="secondary" onClick={keepCurrent} data-testid="keep-current">
+              Keep current holdings
             </Button>
             <Button onClick={newRec} iconLeft={<Plus className="h-4 w-4" />}>
               New recommendation
@@ -606,7 +630,9 @@ function Inner() {
             wasApproved={!!recs.find((x) => x.id === editing.id)?.approvedByAdvisor}
             onChange={(p) => setEditing({ ...editing, ...p })}
             onSave={() => {
-              upsert({ ...editing!, updatedAt: todayIso() });
+              // A Keep current is approved only with its reason.
+              const unreasoned = isKeepCurrent(editing!) && !hasReason(editing!);
+              upsert({ ...editing!, ...(unreasoned ? { approvedByAdvisor: false, status: editing!.status === "approved" ? "draft" : editing!.status } : {}), updatedAt: todayIso() });
               rememberSaved(editing!.id);
               setEditing(null);
             }}
@@ -653,6 +679,7 @@ function RecForm({
     [value, holdings, savedRecs, accounts, fx, sourceDocuments]
   );
   const targetSet = value.proposedValue != null;
+  const keep = isKeepCurrent(value);
   // An account-only recommendation whose account was removed: shown, so None can clear it.
   const removedAccountOnly = !value.relatedHoldingId && !!value.relatedAccountId && !accountById[value.relatedAccountId];
 
@@ -764,8 +791,14 @@ function RecForm({
         </div>
       </div>
 
-      <Label>Rationale</Label>
-      <Textarea rows={4} value={value.rationale} onChange={(e) => onChange({ rationale: e.target.value })} />
+      <Label>{keep ? "Reason for keeping the current holdings (required)" : "Rationale"}</Label>
+      <Textarea rows={4} value={value.rationale} onChange={(e) => onChange({ rationale: e.target.value })} aria-label={keep ? "Reason for keeping the current holdings" : "Rationale"} />
+      {keep && (
+        <div className="text-2xs text-ink-500" data-testid="keep-current-note">
+          A proposal that keeps the current holdings: no holding or cash changes. The reason is printed first in the proposal. It can&apos;t be approved
+          without one, or issued beside approved changes.
+        </div>
+      )}
       <Label>Client benefit</Label>
       <Textarea rows={2} value={value.clientBenefit ?? ""} onChange={(e) => onChange({ clientBenefit: e.target.value })} />
       <Label>Risk / tradeoff</Label>
@@ -779,7 +812,8 @@ function RecForm({
           <input
             type="checkbox"
             className="mt-0.5"
-            checked={value.approvedByAdvisor}
+            checked={value.approvedByAdvisor && !(keep && !hasReason(value))}
+            disabled={keep && !hasReason(value)}
             onChange={(e) => onChange({ approvedByAdvisor: e.target.checked })}
           />
           <div>

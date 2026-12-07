@@ -1,6 +1,27 @@
 # Handoff
 
-## Current checkpoint — 7 December 2026: Import review, in draft PR #129 from `feat/import-review` (from `main` 757e88f)
+## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f, updated with `main` `8224006`)
+
+- **Order and status.** The owner decided to build the three advisor-workflow slices before recording (#128):
+  1. Import review: draft #129.
+  2. Recommendation builder: this PR.
+  3. Proposal delivery: queued.
+- **Video 2:** paused until the owner resumes it.
+- **This PR:** see [RECOMMENDATION_BUILDER.md](roadmap/RECOMMENDATION_BUILDER.md).
+  - Effect and funding beside the action, on the card and in the PDF, from the one preview engine.
+  - A reasoned Keep current: a portfolio-wide hold, with the new readiness check `keep_current`.
+  - No persisted change.
+- **Codex's review of 0102b10, two funding errors fixed** (impact note in the design doc, "Review of 0102b10"):
+  - Funding is the recommendation's own effect on the combined approved proposal (with it versus without it), the one readiness checks and the PDF issues. A standalone shortage the other approved recommendations fund is information only, never "Blocks the final PDF".
+  - Only shortfalls it creates or deepens are its own. An unrelated account's shortage, and that account's cash, stay out of its funding and its combined line.
+  - Tests: the $25k cash + $20k sale + $40k purchase case and the Account A sale beside Account B's $9k shortage, checked across the editor, card, readiness and issued PDF. Browser evidence: 26 of 26.
+- **Merged on 7 December:** #128 (`53d69b6`), #127 (`81642df`) and #129 at `6f68a72` (`8224006`).
+- **Next in this slice, in separate PRs:**
+  - compare Keep current with Move toward my model;
+  - missing tax facts beside the affected actions.
+- **Approvals:** merges and deploys need the owner's approval.
+
+## 7 December 2026: Import review, #129 from `feat/import-review`, released at `6f68a72` (merge `8224006`)
 
 - **Queue:** the owner's three advisor-workflow priorities of 7 December are in draft PR #128 (`ROADMAP.md`, "Next up: advisor proposal workflow"), in this order: 1. Import review (this PR), 2. Recommendation builder, 3. Proposal delivery. 2 and 3 stay queued. The 4 December UX phases are the earlier plan.
 - **Import review** ([IMPORT_REVIEW.md](roadmap/IMPORT_REVIEW.md), impact note first):

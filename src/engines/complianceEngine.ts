@@ -22,8 +22,11 @@ import { unreviewedSleeveTerms } from "./strategyProposals";
 import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems } from "./allocationProposal";
+import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
 
 export interface ReadinessInputs {
+  /** Recommendation builder: approved Keep current recommendations, any without a reason, and approved changes beside them. Absent: not checked. */
+  keepCurrent?: KeepCurrentProblems;
   client: ClientProfile;
   advisor: AdvisorProfile;
   accounts: Account[];
@@ -130,6 +133,26 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
     label: "At least one approved recommendation included in PDF",
     passed: inp.recommendations.some((r) => r.approvedByAdvisor && r.includeInPdf),
   });
+  // Recommendation builder: a Keep current (a portfolio-wide hold) is issued only with the advisor's reason
+  // and with no other approved recommendation changing holdings beside it. Listed only when one is approved.
+  const keep = inp.keepCurrent;
+  if (keep && keep.approved.length > 0) {
+    const quote = (r: Recommendation) => `“${r.title.trim() || "Keep current holdings"}”`;
+    const problems = [
+      ...keep.unreasoned.map((r) => `${quote(r)} has no reason: add why the current holdings are kept on its card in Recommendations`),
+      ...(keep.changes.length > 0
+        ? [
+            `${keep.approved.map(quote).join(", ")} keeps the current holdings, but ${keep.changes.length} other approved recommendation${keep.changes.length === 1 ? " changes" : "s change"} them: ${keep.changes.map(quote).join(", ")}. Unapprove the Keep current or the changes`,
+          ]
+        : []),
+    ];
+    checks.push({
+      code: "keep_current",
+      label: "Keep current holdings has a reason and no approved changes beside it",
+      passed: problems.length === 0,
+      detail: problems.length > 0 ? problems.join("; ") : undefined,
+    });
+  }
   // Saved before amounts had their own currency (#24): the old label differs
   // from the currency the amounts were calculated in, and the advisor hasn't
   // said which is meant. Confirming holdings doesn't touch this.
@@ -360,6 +383,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     },
     allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
+    keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),
     importIssues: importIssues(ws.sourceDocuments ?? [], ws.holdings),

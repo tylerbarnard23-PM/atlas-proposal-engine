@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { AlertTriangle, Calculator } from "lucide-react";
-import type { RecommendationPreview, Movement } from "@/engines/recommendationPreview";
+import type { RecommendationPreview, Movement, RecommendationFunding } from "@/engines/recommendationPreview";
 import { formatCurrency } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
-import { describeMovement, signedMoney, signedPct, summarizePreview } from "./recEffect";
+import { describeMovement, fundingAccount, fundingDetail, signedMoney, signedPct, summarizePreview } from "./recEffect";
 
 // The editor's live preview: this recommendation simulated with the complete
 // proposal engine, before anything is saved. Updates as the holding, action,
@@ -22,21 +22,32 @@ const STATE_LABEL: Record<RecommendationPreview["state"], { text: string; tone: 
 
 const money = (n: number, cur: string) => (n < 0 ? `−${formatCurrency(-n, cur)}` : formatCurrency(n, cur));
 
-function Figures({ m, cur }: { m: Movement; cur: string }) {
-  const cells: [string, string, string?][] = [
-    ["Current value", money(m.before, cur)],
-    ["Proposed value", money(m.after, cur)],
-    ["Change", signedMoney(m.change, cur), m.change < 0 ? "text-negative-600" : m.change > 0 ? "text-positive-600" : undefined],
-    ["Change %", signedPct(m.pctChange), m.change < 0 ? "text-negative-600" : m.change > 0 ? "text-positive-600" : undefined],
+// Beside the action: what the position is now, what it would be, the net change, and the account supplying
+// the cash (or receiving it). One engine simulation; the saved card and the PDF print the same text.
+function Figures({ m, funding, cur }: { m: Movement; funding: RecommendationFunding | null; cur: string }) {
+  const tone = m.change < 0 ? "text-negative-600" : m.change > 0 ? "text-positive-600" : undefined;
+  const short = funding?.status === "underfunded";
+  const cells: { label: string; id: string; value: string; detail?: string; tone?: string }[] = [
+    { label: "Current value", id: "current-value", value: money(m.before, cur) },
+    { label: "Proposed value", id: "proposed-value", value: money(m.after, cur) },
+    { label: "Net change", id: "net-change", value: signedMoney(m.change, cur), detail: signedPct(m.pctChange), tone },
   ];
+  if (funding) {
+    cells.push({
+      label: short ? "Funding account (underfunded)" : funding.status === "proceeds" ? "Cash goes to" : "Funding account",
+      id: "funding",
+      value: funding.status === "proceeds" ? funding.accounts.map((a) => a.name).join(", ") : fundingAccount(funding),
+      detail: fundingDetail(funding, cur) || undefined,
+      tone: short ? "text-warning-600" : undefined,
+    });
+  }
   return (
     <dl className="grid grid-cols-2 gap-x-4 gap-y-2 mt-2">
-      {cells.map(([label, value, tone]) => (
-        <div key={label}>
-          <dt className="text-2xs uppercase tracking-wider text-ink-500">{label}</dt>
-          <dd className={cn("text-[15px] font-semibold tabular text-ink-900", tone)} data-testid={`preview-${label.toLowerCase().replace(/[^a-z]+/g, "-")}`}>
-            {value}
-          </dd>
+      {cells.map((c) => (
+        <div key={c.id} data-testid={`preview-${c.id}`} data-status={c.id === "funding" ? funding?.status : undefined}>
+          <dt className="text-2xs uppercase tracking-wider text-ink-500">{c.label}</dt>
+          <dd className={cn("text-[15px] font-semibold tabular text-ink-900", c.tone)}>{c.value}</dd>
+          {c.detail && <dd className={cn("text-[12px] tabular text-ink-600", c.id === "funding" && short && "text-warning-600")}>{c.detail}</dd>}
         </div>
       ))}
     </dl>
@@ -68,7 +79,7 @@ export function RecPreview({ preview }: { preview: RecommendationPreview }) {
 
       <div className="text-[12px] text-ink-700">{summary.headline}</div>
 
-      {s?.applied && s.position && <Figures m={s.position} cur={cur} />}
+      {s?.applied && s.position && <Figures m={s.position} funding={preview.funding} cur={cur} />}
 
       {s?.applied && summary.cash && <div className="text-[12px] text-ink-700 tabular">{summary.cash}</div>}
 
