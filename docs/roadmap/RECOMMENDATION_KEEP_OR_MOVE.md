@@ -61,3 +61,42 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
   - an underfunded draft, which shows its shortfall;
   - **Keep current holdings** from the panel.
 - Required: `npm run typecheck`, `TZ=UTC npx vitest run`, `TZ=UTC npm run eval`, `npm run build`.
+
+## Owner review of d172a45: what the evaluator couldn't apply, and a partial model
+
+**Findings.**
+1. **Actions the evaluator couldn't apply were dropped silently.** `evaluateDesk` returns `unresolved` (for example a purchase in another currency with no exchange rate), but the panel read only shortfalls, left-out units and reserves. So a Move side whose purchase never ran could say "funded within each account's cash".
+2. **A complete model skipped held classes without a target.** With targets that total 100%, a held class with no target has an implied target of 0%. It was left out of "Off your model". A portfolio of 100% bonds against a 100% equity model read 50 points off, not 100.
+3. **A partial model was summed as if complete.** With targets that total less than 100%, the distance covered only the targeted classes, and nothing said so.
+
+**Rule.**
+- **Not applied.** Each side lists every action the evaluator couldn't apply, by title, with the evaluator's own reason (`unresolved`). It also lists in-scope holdings with no usable value in the reporting currency (`unvalued`), which the weights leave out.
+- **Funding status** on each side:
+
+  | Status | When |
+  |---|---|
+  | Funded | no shortfall, nothing left out, no reserve breached, nothing unapplied, nothing unvalued |
+  | Not funded | a shortfall, a left-out unit or a breached reserve, each with its account and amount |
+  | Can't be verified | an action wasn't applied or a holding can't be valued. Each reason is named, because the cash it would move isn't in the result. |
+
+  When both a shortfall and an unverifiable item apply, both are shown.
+- **Model completeness.** Targets totalling 100% (±0.05, the desk's own tolerance) make a **complete** model:
+  - every held class without a target is shown with an implied 0% target;
+  - each class counts toward "Off your model".
+
+  Below 100% is a **partial** model:
+  - the panel says "Partial model: targets cover X% of the scope";
+  - the overall distance is withheld (shown as "not shown for a partial model");
+  - each targeted class still shows its weight beside its target.
+
+  Above 100% is labelled the same way: "Targets total X%, more than the whole scope". The distance is withheld.
+
+### Contract impact note (before editing)
+
+| Area | Impact |
+|---|---|
+| **Engine and ordering** | **Affected (additive, read-only):** `compareKeepAndMove` adds the following to its result. It still calls `evaluateDesk` twice and doesn't change its calls, order or results.<br>Per side: `notApplied` (from `unresolved`), `unvalued`, `fundingStatus` (`funded`, `not_funded` or `unverified`) and `unverifiedReasons`. `funded` stays and means `fundingStatus === "funded"`.<br>Overall: `model: { kind: "complete" \| "partial" \| "over", targetSum }`. On each row: `impliedTarget`.<br>**Evidence:** regression tests: a purchase in EUR with no EUR/USD rate (Move isn't funded: it can't be verified, and the purchase is named with the evaluator's reason); 100% equity against a 100% bonds portfolio (100 points off, not 50); a partial 60% model (labelled; distance withheld). |
+| **Desk and previews** | **Affected (display):** the panel shows the new lines. The Allocation desk is unchanged. |
+| **Store paths, readiness, PDF, Copilot, backups** | **N/A:** read-only; nothing stored. |
+| **Money semantics** | **Affected (display):** the implied 0% applies only with a complete model. The weights are still the desk's own. No amount is converted without a rate. |
+| **Privacy and authority** | **N/A:** fictional data. |
