@@ -14,6 +14,7 @@ import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
 import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
 import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
+import { useOtherTabAdoptions } from "@/components/layout/useTabSync";
 
 // Line-by-line value check. Every holding is shown with what's needed to
 // compare it against its source (quantity × price, value, as-of date, the
@@ -97,6 +98,13 @@ export function ValueReviewTable({
   // those fields only, so a later answer on another field (a cost basis recorded on Stratovell AI) is kept.
   const [snapshots, setSnapshots] = React.useState<Map<string, UndoRecord>>(new Map());
   const [lastBulk, setLastBulk] = React.useState<string[] | null>(null);
+  // #127: Undo restores this visit's earlier copies of holdings. Once this tab adopts another tab's save, those copies
+  // could write over that tab's change, so Undo is dropped (the notice says this tab was updated).
+  const adoptions = useOtherTabAdoptions();
+  React.useEffect(() => {
+    setSnapshots(new Map());
+    setLastBulk(null);
+  }, [adoptions]);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [hideConfirmed, setHideConfirmed] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
