@@ -24,14 +24,14 @@ function pdfText(file) {
   return execFileSync("pdftotext", ["-layout", file, "-"], { encoding: "utf8" }).split("\f").map(squash);
 }
 
-async function open(browser, name) {
+async function open(browser, name, workspace = WORKSPACE) {
   const ctx = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 2, acceptDownloads: true });
   await ctx.addInitScript(([k, ws]) => {
     if (!sessionStorage.getItem("seeded")) {
       localStorage.setItem(k, ws);
       sessionStorage.setItem("seeded", "1");
     }
-  }, [KEY, WORKSPACE]);
+  }, [KEY, workspace]);
   const page = await ctx.newPage();
   page.on("dialog", (d) => d.accept());
   page.setDefaultTimeout(30_000);
@@ -51,6 +51,18 @@ async function draftPurchase(page, title, amount) {
   await d.getByLabel("Action amount", { exact: true }).fill(String(amount));
   await page.waitForTimeout(300);
 }
+
+// The fictional workspace with extra accounts, holdings and saved recommendations (Codex's cases on 0102b10).
+const T = "2026-11-27T12:00:00Z";
+const recOf = (id, patch) => ({ id, title: id, type: "increase", currency: "USD", rationale: "Fictional rationale.", priority: "medium", status: "approved", includeInPdf: true, approvedByAdvisor: true, createdAt: T, updatedAt: T, ...patch });
+function seeded({ accounts = [], holdings = [], recommendations = [] }) {
+  const w = JSON.parse(WORKSPACE);
+  w.state.accounts.push(...accounts);
+  w.state.holdings.push(...holdings.map((h) => ({ ...w.state.holdings.find((x) => x.assetClass === h.assetClass), ...h })));
+  w.state.recommendations.push(...recommendations);
+  return JSON.stringify(w);
+}
+const cards = async (page) => (await page.getByTestId("rec-card-funding").allInnerTexts()).map(squash);
 const cell = async (page, id) => squash(await page.getByTestId(`preview-${id}`).innerText());
 
 async function issueFinal(page, origin, file) {
@@ -163,6 +175,88 @@ async function issueFinal(page, origin, file) {
     );
     await page.getByText("Keep current holdings has a reason and no approved changes beside it").first().evaluate((el) => el.scrollIntoView({ block: "center" }));
     await page.screenshot({ path: path.join(OUT, "07-keep-current-contradicted.png") });
+    await ctx.close();
+  }
+
+  // E. Codex on 0102b10: $25k cash + an approved $20k sale fund a $40k purchase. Funded; the editor, card,
+  //    readiness and issued PDF agree, and nothing says the PDF is blocked.
+  {
+    const ws = seeded({ recommendations: [recOf("rec_sale", { type: "reduce", title: "Trim 20,000 from the equity fund", relatedHoldingId: "h_alloc_equity_fund", relatedAccountId: "acc_alloc_taxable", actionAmount: 20000, actionAmountUnit: "amount" })] });
+    const { ctx, page, origin } = await open(browser, "rb-combined", ws);
+    await draftPurchase(page, "Add 40,000 to the core bond fund", 40000);
+    const f = { funding: await cell(page, "funding"), status: await page.getByTestId("preview-funding").getAttribute("data-status"), panel: squash(await drawer(page).getByTestId("rec-preview").innerText()) };
+    check(
+      "combined: a $40k purchase after an approved $20k sale is funded from the account's cash, with the others",
+      f.status === "funded" && f.funding.toLowerCase() === "funding account fictional taxable account cash $45,000.00 → $5,000.00 with the other approved recommendations",
+      { funding: f.funding, status: f.status }
+    );
+    check(
+      "combined: its standalone shortage is information, not a blocker",
+      f.panel.includes("On its own, this would leave Fictional Taxable Account short $15,000.00 of cash; the other approved recommendations fund it, so it doesn't block the final PDF.") && !/blocks final pdf/i.test(f.panel) && !f.panel.includes("Underfunded"),
+      f.panel.match(/On its own.{0,160}/)?.[0] ?? f.panel.slice(-300)
+    );
+    await drawer(page).getByTestId("rec-preview").scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "09-combined-funded-edit.png") });
+    await drawer(page).getByRole("button", { name: "Save" }).click();
+    await page.waitForTimeout(300);
+    // Approved from its card, as an advisor does (the card's Approve also includes it in the PDF).
+    await page.getByRole("button", { name: "Approve", exact: true }).first().click();
+    await page.waitForTimeout(500);
+    const said = "Funded from Fictional Taxable Account: Cash $45,000.00 → $5,000.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $15,000.00.";
+    const c = await cards(page);
+    check("combined: the saved, approved card says the same", c.includes(said), c);
+    await page.goto(`${origin}/pdf-preview`, { waitUntil: "networkidle" });
+    const ready = squash(await page.locator("body").innerText());
+    check("combined: readiness passes 'Proposed trades are funded'", ready.includes("Proposed trades are funded") && !ready.includes("short 15,000"));
+    const pages = await issueFinal(page, origin, path.join(OUT, "10-combined-final.pdf"));
+    // pdftotext interleaves single letters of the vertical "SAMPLE" side mark into the column text: dropped here.
+    const all = pages.join(" ").replace(/ (?:[SAMPLE] )+/g, " ");
+    check("combined: the issued final PDF prints the same funding and no blocker", all.includes(said) && !all.includes("Blocks the final PDF") && !all.includes("Underfunded"), all.match(/Funded from.{0,200}/)?.[0] ?? "not found");
+    const n = pages.findIndex((p) => p.replace(/ (?:[SAMPLE] )+/g, " ").includes(said)) + 1;
+    if (n > 0) execFileSync("pdftoppm", ["-f", String(n), "-l", String(n), "-r", "110", "-png", "-singlefile", path.join(OUT, "10-combined-final.pdf"), path.join(OUT, "10-combined-final-recommendations")]);
+    await ctx.close();
+  }
+
+  // F. Codex on 0102b10: an Account A sale beside an unrelated $9k shortage in Account B. A's sale shows its
+  //    proceeds; only B's purchase is underfunded, and the final PDF stays blocked.
+  {
+    const ws = seeded({
+      accounts: [{ id: "acc_alloc_second", name: "Fictional Second Account", type: "brokerage", baseCurrency: "USD", country: "US", asOf: "2026-10-31", createdAt: "2026-10-01T12:00:00Z", updatedAt: "2026-10-01T12:00:00Z" }],
+      holdings: [
+        { id: "h_alloc_second_fund", accountId: "acc_alloc_second", assetName: "Fictional Second Fund", assetClass: "equity", nativeMarketValue: 50000 },
+        { id: "h_alloc_second_cash", accountId: "acc_alloc_second", assetName: "Cash", assetClass: "cash", nativeMarketValue: 1000 },
+      ],
+      recommendations: [
+        recOf("rec_buy_a", { title: "Add 10,000 to the core bond fund", relatedHoldingId: BONDS, relatedAccountId: "acc_alloc_taxable", actionAmount: 10000, actionAmountUnit: "amount" }),
+        recOf("rec_buy_b", { title: "Add 10,000 to the second fund", relatedHoldingId: "h_alloc_second_fund", relatedAccountId: "acc_alloc_second", actionAmount: 10000, actionAmountUnit: "amount" }),
+        recOf("rec_sale_a", { type: "reduce", title: "Trim 30,000 from the equity fund", relatedHoldingId: "h_alloc_equity_fund", relatedAccountId: "acc_alloc_taxable", actionAmount: 30000, actionAmountUnit: "amount" }),
+      ],
+    });
+    const { ctx, page, origin } = await open(browser, "rb-two-accounts", ws);
+    const c = await cards(page);
+    check("two accounts: A's sale card shows its proceeds to A, not B's shortage", c.includes("Proceeds to Fictional Taxable Account: Cash $15,000.00 → $45,000.00 with the other approved recommendations."), c);
+    const saleText = squash(await page.locator("div", { has: page.getByText("Trim 30,000 from the equity fund", { exact: true }) }).filter({ has: page.getByTestId("rec-card-funding") }).last().innerText());
+    check("two accounts: A's sale card never mentions B's cash", !saleText.includes("Fictional Second Account"), saleText.slice(-260));
+    check("two accounts: only B's purchase is underfunded", c.filter((x) => x.startsWith("Underfunded")).join(" | ") === "Underfunded: Fictional Second Account short $9,000.00. Blocks the final PDF until it's funded.", c);
+    await page.getByTestId("rec-card-funding").last().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: path.join(OUT, "11-two-accounts-cards.png"), fullPage: true });
+    // The sale's editor: proceeds to A; nothing about B.
+    const saleCard = page.locator("div", { has: page.getByText("Trim 30,000 from the equity fund", { exact: true }) }).filter({ has: page.getByRole("button", { name: "Edit", exact: true }) }).last();
+    await saleCard.getByRole("button", { name: "Edit", exact: true }).click();
+    await page.waitForTimeout(300);
+    const panel = squash(await drawer(page).getByTestId("rec-preview").innerText());
+    check(
+      "two accounts: the sale's editor names A as receiving the cash, and never B",
+      (await cell(page, "funding")).toLowerCase() === "cash goes to fictional taxable account cash $15,000.00 → $45,000.00 with the other approved recommendations" && !panel.includes("Fictional Second Account"),
+      await cell(page, "funding")
+    );
+    await page.screenshot({ path: path.join(OUT, "12-two-accounts-sale-editor.png") });
+    await page.goto(`${origin}/pdf-preview`, { waitUntil: "networkidle" });
+    const ready = squash(await page.locator("body").innerText());
+    check("two accounts: readiness blocks the final PDF on B's shortage", ready.includes("Proposed trades are funded") && ready.includes("Fictional Second Account short 9,000"));
+    await page.goto(`${origin}/review`, { waitUntil: "networkidle" });
+    const approve = page.getByRole("button", { name: /Approve version 1/ });
+    check("two accounts: version 1 can't be approved while B is underfunded", (await approve.count()) === 0 || (await approve.isDisabled()));
     await ctx.close();
   }
 

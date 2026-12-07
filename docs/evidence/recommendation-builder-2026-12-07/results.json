@@ -70,6 +70,61 @@
     "detail": ""
   },
   {
+    "name": "combined: a $40k purchase after an approved $20k sale is funded from the account's cash, with the others",
+    "pass": true,
+    "detail": "{\"funding\":\"FUNDING ACCOUNT Fictional Taxable Account Cash $45,000.00 → $5,000.00 with the other approved recommendations\",\"status\":\"funded\"}"
+  },
+  {
+    "name": "combined: its standalone shortage is information, not a blocker",
+    "pass": true,
+    "detail": "On its own, this would leave Fictional Taxable Account short $15,000.00 of cash; the other approved recommendations fund it, so it doesn't block the final PDF. Preview on"
+  },
+  {
+    "name": "combined: the saved, approved card says the same",
+    "pass": true,
+    "detail": "[\"Proceeds to Fictional Taxable Account: Cash −$15,000.00 → $5,000.00 with the other approved recommendations.\",\"Funded from Fictional Taxable Account: Cash $45,000.00 → $5,000.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $15,000.00.\"]"
+  },
+  {
+    "name": "combined: readiness passes 'Proposed trades are funded'",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "combined: the issued final PDF prints the same funding and no blocker",
+    "pass": true,
+    "detail": "Funded from Fictional Taxable Account: Cash $45,000.00 → $5,000.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $15,000.00. With 1 other approved recommendat"
+  },
+  {
+    "name": "two accounts: A's sale card shows its proceeds to A, not B's shortage",
+    "pass": true,
+    "detail": "[\"Funded from Fictional Taxable Account: Cash $55,000.00 → $45,000.00 with the other approved recommendations.\",\"Underfunded: Fictional Second Account short $9,000.00. Blocks the final PDF until it's funded.\",\"Proceeds to Fictional Taxable Account: Cash $15,000.00 → $45,000.00 with the other approved recommendations.\"]"
+  },
+  {
+    "name": "two accounts: A's sale card never mentions B's cash",
+    "pass": true,
+    "detail": "With 1 other approved recommendation (in proposal order): Fictional Equity Fund: $350,000.00 → $320,000.00 (−$30,000.00, −8.57%); adding this recommendation changes it by −$30,000.00. Cash: Cash (Fictional Taxable Account) $25,000.00 → $45,000.00 (+$20,000.00)"
+  },
+  {
+    "name": "two accounts: only B's purchase is underfunded",
+    "pass": true,
+    "detail": "[\"Funded from Fictional Taxable Account: Cash $55,000.00 → $45,000.00 with the other approved recommendations.\",\"Underfunded: Fictional Second Account short $9,000.00. Blocks the final PDF until it's funded.\",\"Proceeds to Fictional Taxable Account: Cash $15,000.00 → $45,000.00 with the other approved recommendations.\"]"
+  },
+  {
+    "name": "two accounts: the sale's editor names A as receiving the cash, and never B",
+    "pass": true,
+    "detail": "CASH GOES TO Fictional Taxable Account Cash $15,000.00 → $45,000.00 with the other approved recommendations"
+  },
+  {
+    "name": "two accounts: readiness blocks the final PDF on B's shortage",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "name": "two accounts: version 1 can't be approved while B is underfunded",
+    "pass": true,
+    "detail": ""
+  },
+  {
     "name": "phone: no horizontal page scroll with the preview open",
     "pass": true,
     "detail": "{\"overflow\":0}"

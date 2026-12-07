@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
-import { ACC, BONDS, CASH, EQUITY, NOW, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
 
 // Recommendation builder (#128's second slice). The editor shows current value, proposed value, net change and
 // the account supplying the cash beside the action, from the one engine simulation; the saved card and the PDF
@@ -158,6 +158,108 @@ describe("effect and funding while editing", () => {
     // The same function and the same simulation as the card and the editor.
     expect(text).toContain(e.describeFunding(p.funding!, "USD"));
     expect(text).toContain("Funded from Fictional Taxable Account: Cash $25,000.00 → $5,000.00");
+  });
+});
+
+// Codex's review of 0102b10: funding is decided by the combined approved proposal, the one readiness checks and the
+// PDF issues. A shortage is this recommendation's only when it creates or deepens it there.
+describe("funding is decided by the combined approved proposal", () => {
+  const trim = (id: string, amount: number, approved = false) =>
+    rec(id, { type: "reduce", title: `Trim ${amount.toLocaleString("en-US")} from the equity fund`, relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: amount, actionAmountUnit: "amount", approvedByAdvisor: approved, status: approved ? "approved" : "draft" });
+  const blocking = (p: { warnings: { kind: string; blocksFinal: boolean; message: string }[] }) => p.warnings.filter((w) => w.kind === "shortfall" && w.blocksFinal);
+
+  it("$25k cash + an approved $20k sale funds a $40k purchase: funded, and the editor, card, readiness and issued PDF agree", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    store(m).upsertRecommendation(trim("rec_sale", 20_000, true));
+    const draft = buyBonds("rec_buy", 40_000);
+
+    // Editor, before approval: funded from the account's cash after the sale; alone it would be short, said as information.
+    const p = previewOf(m, e, draft);
+    expect(p.funding).toMatchObject({ status: "funded", accounts: [{ id: ACC, name: "Fictional Taxable Account" }], withOthers: true, shortfalls: [] });
+    expect(p.funding!.fundedByOthers.map((s) => [s.accountName, s.shortfall])).toEqual([["Fictional Taxable Account", 15_000]]);
+    const said = "Funded from Fictional Taxable Account: Cash $45,000.00 → $5,000.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $15,000.00.";
+    expect(e.describeFunding(p.funding!, "USD")).toBe(said);
+    expect(blocking(p)).toEqual([]);
+    const editor = panel(m, e, draft);
+    expect(editor).toContain("Funding account Fictional Taxable Account Cash $45,000.00 → $5,000.00 with the other approved recommendations");
+    expect(editor).toContain("On its own, this would leave Fictional Taxable Account short $15,000.00 of cash; the other approved recommendations fund it, so it doesn't block the final PDF.");
+    expect(editor).not.toContain("Underfunded");
+    expect(editor).not.toContain("Blocks final PDF");
+
+    // Saved and approved: the card (the page's own call), readiness and the issued PDF say the same.
+    store(m).upsertRecommendation({ ...draft, approvedByAdvisor: true, status: "approved" });
+    const saved = store(m).recommendations.find((r) => r.id === "rec_buy")!;
+    expect(e.describeFunding(previewOf(m, e, saved).funding!, "USD")).toBe(said);
+    expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
+    const text = issued(m, "Fictional: a sale funds the purchase.");
+    expect(text).toContain(said);
+    expect(text).not.toContain("Blocks the final PDF");
+    expect(text).not.toContain("Underfunded");
+  });
+
+  it("an Account A sale beside an unrelated $9k shortage in Account B: A's sale shows its proceeds; only B's purchase is underfunded and blocked", async () => {
+    const m = await load();
+    const e = await engines();
+    const ACC_B = "acc_alloc_second";
+    const B_FUND = "h_alloc_second_fund";
+    portfolio(m, "growth", (s) => {
+      m.useAtlasStore.setState({
+        accounts: [...s.accounts, account(ACC_B, "Fictional Second Account")] as never,
+        holdings: [...s.holdings, holding(B_FUND, "Fictional Second Fund", "equity", 50_000, {}, ACC_B), holding("h_alloc_second_cash", "Cash", "cash", 1_000, {}, ACC_B)] as never,
+      });
+    });
+    const buyA = buyBonds("rec_buy_a", 10_000, true);
+    const buyB = rec("rec_buy_b", { title: "Add 10,000 to the second fund", relatedHoldingId: B_FUND, relatedAccountId: ACC_B, actionAmount: 10_000, actionAmountUnit: "amount", approvedByAdvisor: true, status: "approved" });
+    store(m).upsertRecommendation(buyA);
+    store(m).upsertRecommendation(buyB);
+    store(m).upsertRecommendation(trim("rec_sale_a", 30_000, true));
+    const sale = store(m).recommendations.find((r) => r.id === "rec_sale_a")!;
+
+    // A's sale: the proceeds go to A's cash (after A's approved purchase); B's shortage isn't attributed to it.
+    const p = previewOf(m, e, sale);
+    expect(p.funding).toMatchObject({ status: "proceeds", accounts: [{ id: ACC, name: "Fictional Taxable Account" }], withOthers: true, shortfalls: [], fundedByOthers: [] });
+    const saleSaid = "Proceeds to Fictional Taxable Account: Cash $15,000.00 → $45,000.00 with the other approved recommendations.";
+    expect(e.describeFunding(p.funding!, "USD")).toBe(saleSaid);
+    expect(p.warnings.filter((w) => w.kind === "shortfall")).toEqual([]);
+    expect(p.combined?.shortfalls ?? []).toEqual([]);
+    // Its combined line lists only A's cash, never B's.
+    expect((p.combined?.cash ?? []).map((c) => c.accountId)).not.toContain(ACC_B);
+    expect(e.summarizePreview(p).combined ?? "").not.toContain("Fictional Second Account");
+    const editor = panel(m, e, sale);
+    expect(editor).not.toContain("Fictional Second Account");
+    expect(editor).not.toContain("Underfunded");
+
+    // B's purchase stays underfunded, names B and blocks; readiness refuses the version.
+    const pb = previewOf(m, e, store(m).recommendations.find((r) => r.id === "rec_buy_b")!);
+    expect(pb.funding).toMatchObject({ status: "underfunded", accounts: [{ id: ACC_B, name: "Fictional Second Account" }], withOthers: false });
+    expect(e.describeFunding(pb.funding!, "USD")).toBe("Underfunded: Fictional Second Account short $9,000.00. Blocks the final PDF until it's funded.");
+    expect(blocking(pb).map((w) => w.message)).toEqual([
+      "Fictional Second Account would be short $9,000.00 of cash. Reduce the amount, or fund it with a sale or more cash; a cash shortfall from a purchase or debt paydown blocks the final PDF.",
+    ]);
+    expect(check(readiness(m, e), "trades_funded")).toMatchObject({ passed: false, detail: "Fictional Second Account short 9,000" });
+    expect(store(m).approveVersion("Fictional: B is underfunded.").ok).toBe(false);
+
+    // Once B's purchase fits its cash, the proposal issues, and the PDF prints the sale's funding as the editor did.
+    store(m).upsertRecommendation({ ...store(m).recommendations.find((r) => r.id === "rec_buy_b")!, actionAmount: 1_000 });
+    expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
+    const text = issued(m, "Fictional: two accounts, funded.");
+    expect(text).toContain(saleSaid);
+    expect(text).not.toContain("Blocks the final PDF");
+  });
+
+  it("deepening an existing shortage names both amounts; the shortfall without it isn't this recommendation's", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    store(m).upsertRecommendation(buyBonds("rec_big", 30_000, true)); // cash 25,000 → short 5,000
+    const p = previewOf(m, e, rec("rec_more", { title: "Add to the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 4_000, actionAmountUnit: "amount" }));
+    expect(p.funding).toMatchObject({ status: "underfunded", withOthers: true });
+    expect(p.funding!.shortfalls.map((s) => [s.shortfall, s.before])).toEqual([[9_000, 5_000]]);
+    expect(e.describeFunding(p.funding!, "USD")).toBe(
+      "Underfunded: Fictional Taxable Account short $9,000.00 ($5,000.00 without it) with the other approved recommendations. Blocks the final PDF until it's funded."
+    );
   });
 });
 

@@ -120,28 +120,37 @@ export function fundingAccount(f: RecommendationFunding): string {
 export function fundingDetail(f: RecommendationFunding, currency: string): string {
   const several = new Set(f.lines.map((l) => l.accountId)).size > 1;
   const line = (l: Movement) => `${l.name}${several ? ` (${l.accountName})` : ""} ${money(l.before, currency)} → ${money(l.after, currency)}`;
+  const others = f.withOthers ? " with the other approved recommendations" : "";
   switch (f.status) {
     case "funded":
-      return f.lines.filter((l) => l.change < 0).map(line).join("; ");
+      return `${f.lines.filter((l) => l.change < 0).map(line).join("; ")}${others}`;
     case "proceeds":
-      return f.lines.filter((l) => l.change > 0).map(line).join("; ");
+      return `${f.lines.filter((l) => l.change > 0).map(line).join("; ")}${others}`;
     case "underfunded":
-      return `${f.shortfalls.map((s) => `short ${formatCurrency(s.shortfall, currency)}`).join("; ")}${f.withOthers ? " with the other approved recommendations" : ""}. Blocks the final PDF until it's funded.`;
+      return `${f.shortfalls.map((s) => `short ${shortBy(s, currency)}`).join("; ")}${others}. Blocks the final PDF until it's funded.`;
     default:
       return "";
   }
 }
+
+// The account's shortfall, and what it was without this recommendation when it only deepens it.
+const shortBy = (s: { shortfall: number; before: number }, currency: string) =>
+  `${formatCurrency(s.shortfall, currency)}${s.before >= 0.005 ? ` (${formatCurrency(s.before, currency)} without it)` : ""}`;
+
+// A shortage it would leave alone that the other approved recommendations fund: information, never a blocker.
+const aloneNote = (f: RecommendationFunding, currency: string) =>
+  f.fundedByOthers.length > 0 ? ` On its own it would leave ${f.fundedByOthers.map((s) => `${s.accountName} short ${formatCurrency(s.shortfall, currency)}`).join("; ")}.` : "";
 
 /** One sentence: the saved card and the PDF. */
 export function describeFunding(f: RecommendationFunding, currency: string): string {
   const detail = fundingDetail(f, currency);
   switch (f.status) {
     case "funded":
-      return `Funded from ${fundingAccount(f)}: ${detail}`;
+      return `Funded from ${fundingAccount(f)}: ${detail}${f.withOthers ? "." : ""}${aloneNote(f, currency)}`;
     case "proceeds":
-      return `${fundingAccount(f)}: ${detail}`;
+      return `${fundingAccount(f)}: ${detail}${f.withOthers ? "." : ""}${aloneNote(f, currency)}`;
     case "underfunded":
-      return `Underfunded: ${f.shortfalls.map((s) => `${s.accountName} short ${formatCurrency(s.shortfall, currency)}`).join("; ")}${f.withOthers ? " with the other approved recommendations" : ""}. Blocks the final PDF until it's funded.`;
+      return `Underfunded: ${f.shortfalls.map((s) => `${s.accountName} short ${shortBy(s, currency)}`).join("; ")}${f.withOthers ? " with the other approved recommendations" : ""}. Blocks the final PDF until it's funded.`;
     default:
       return "Funding: no cash moves.";
   }

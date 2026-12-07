@@ -50,22 +50,34 @@ export interface PreviewWarning {
   blocksFinal: boolean;
 }
 
+/** A shortfall this recommendation creates or deepens, with the account's shortfall without it (0 when it creates it). */
+export interface FundingShortfall extends CashShortfall {
+  before: number;
+}
+
 /**
  * Which account supplies the cash for this recommendation, or receives it, from
- * the engine's own result (never a negated position change):
+ * the engine's own result (never a negated position change). With other
+ * approved recommendations, this is its own effect on the combined approved
+ * proposal: the proposal with it compared with the same proposal without it,
+ * in saved order. That's the proposal readiness checks and the PDF issues.
  * - funded: the cash lines it decreases (a purchase, a debt paydown);
  * - proceeds: the cash lines it increases (a sale, a reduction);
- * - underfunded: the shortfalls it creates or deepens; `withOthers` when only
- *   the other approved recommendations, in proposal order, make it short;
+ * - underfunded: the shortfalls it creates or deepens there, and only those:
+ *   a shortage other recommendations cause is never this one's. The only
+ *   state that blocks the final PDF;
  * - none: no cash moves.
  */
 export interface RecommendationFunding {
   status: "funded" | "proceeds" | "underfunded" | "none";
   accounts: { id: string; name: string }[];
-  /** The cash lines that move (standalone), in the reporting currency. */
+  /** The cash lines this recommendation moves, in the reporting currency. */
   lines: Movement[];
-  shortfalls: CashShortfall[];
+  shortfalls: FundingShortfall[];
+  /** Measured after the other approved recommendations, and different from this recommendation alone. */
   withOthers: boolean;
+  /** Shortfalls it would leave on its own that the other approved recommendations fund: information, never a blocker. */
+  fundedByOthers: CashShortfall[];
 }
 
 export interface RecommendationPreview {
@@ -85,21 +97,33 @@ export interface RecommendationPreview {
   funding: RecommendationFunding | null;
 }
 
-function fundingOf(standalone: Scenario, combinedShortfalls: CashShortfall[]): RecommendationFunding {
+// `effect`: this recommendation's own effect (alone, or on the combined
+// approved proposal); `shortBefore`: each account's shortfall without it.
+function fundingOf(effect: Scenario, shortBefore: Map<string, number>, withOthers: boolean, fundedByOthers: CashShortfall[]): RecommendationFunding {
   const unique = (xs: { id: string; name: string }[]) => xs.filter((x, i) => xs.findIndex((y) => y.id === x.id) === i);
-  const lines = standalone.cash;
-  if (standalone.shortfalls.length > 0) {
-    return { status: "underfunded", accounts: unique(standalone.shortfalls.map((s) => ({ id: s.accountId, name: s.accountName }))), lines, shortfalls: standalone.shortfalls, withOthers: false };
-  }
-  if (combinedShortfalls.length > 0) {
-    return { status: "underfunded", accounts: unique(combinedShortfalls.map((s) => ({ id: s.accountId, name: s.accountName }))), lines, shortfalls: combinedShortfalls, withOthers: true };
+  const lines = effect.cash;
+  const common = { lines, withOthers, fundedByOthers };
+  if (effect.shortfalls.length > 0) {
+    const shortfalls = effect.shortfalls.map((s) => ({ ...s, before: shortBefore.get(s.accountId) ?? 0 }));
+    return { ...common, status: "underfunded", accounts: unique(shortfalls.map((s) => ({ id: s.accountId, name: s.accountName }))), shortfalls };
   }
   const down = lines.filter((l) => l.change < 0);
   const up = lines.filter((l) => l.change > 0);
   const named = (ls: Movement[]) => unique(ls.map((l) => ({ id: l.accountId, name: l.accountName })));
-  if (down.length > 0) return { status: "funded", accounts: named(down), lines, shortfalls: [], withOthers: false };
-  if (up.length > 0) return { status: "proceeds", accounts: named(up), lines, shortfalls: [], withOthers: false };
-  return { status: "none", accounts: [], lines, shortfalls: [], withOthers: false };
+  if (down.length > 0) return { ...common, status: "funded", accounts: named(down), shortfalls: [] };
+  if (up.length > 0) return { ...common, status: "proceeds", accounts: named(up), shortfalls: [] };
+  return { ...common, status: "none", accounts: [], shortfalls: [] };
+}
+
+const near = (a: number, b: number) => Math.abs(a - b) < EPSILON;
+// Whether two effects move the same cash by the same amounts and leave the same shortfalls.
+function sameFunding(a: Scenario, b: Scenario): boolean {
+  const key = (s: Scenario) => s.cash.map((c) => `${c.holdingId}`).sort().join("|");
+  if (key(a) !== key(b) || a.shortfalls.length !== b.shortfalls.length) return false;
+  const bc = new Map(b.cash.map((c) => [c.holdingId, c] as const));
+  if (!a.cash.every((c) => near(c.before, bc.get(c.holdingId)!.before) && near(c.after, bc.get(c.holdingId)!.after))) return false;
+  const bs = new Map(b.shortfalls.map((s) => [s.accountId, s.shortfall] as const));
+  return a.shortfalls.every((s) => bs.has(s.accountId) && near(s.shortfall, bs.get(s.accountId)!));
 }
 
 const NET_FLAT = new Set<Recommendation["type"]>(["tax_loss_harvest", "replace_high_fee_fund", "improve_asset_location"]);
@@ -258,9 +282,9 @@ export function previewRecommendation(input: {
     return { ...base, state: "cannot_apply", holding: holdingInfo, standalone: { applied: false, position: movement(linked, linked, () => holdingInfo.accountName), cash: [], shortfalls: [] }, combined: null, warnings, funding: null };
   }
   const standalone = compare(current, alone.holdings, linked.id, accounts, fx, currentShortfalls, true);
-  const shortfallText = (s: CashShortfall) =>
-    `${s.accountName} would be short ${s.shortfall.toLocaleString("en-US", { style: "currency", currency: fx.reportingCurrency })} of cash. Reduce the amount, or fund it with a sale or more cash; a cash shortfall from a purchase or debt paydown blocks the final PDF.`;
-  for (const s of standalone.shortfalls) warnings.push({ kind: "shortfall", message: shortfallText(s), blocksFinal: true });
+  const usd = (n: number) => n.toLocaleString("en-US", { style: "currency", currency: fx.reportingCurrency });
+  const shortfallText = (s: CashShortfall, before: number) =>
+    `${s.accountName} would be short ${usd(s.shortfall)} of cash${before > EPSILON ? ` (${usd(before)} without this recommendation)` : ""}. Reduce the amount, or fund it with a sale or more cash; a cash shortfall from a purchase or debt paydown blocks the final PDF.`;
 
   // Combined: the list the full proposal would use, in saved order, with
   // this recommendation in place of its saved version (a new draft last).
@@ -269,10 +293,28 @@ export function previewRecommendation(input: {
     : [...input.recommendations, rec];
   const otherApproved = inPlace.filter((r) => r.id !== rec.id && r.approvedByAdvisor);
   let combined: RecommendationPreview["combined"] = null;
-  const combinedOnlyShortfalls: CashShortfall[] = [];
+  // Funding: this recommendation's own effect on the proposal readiness checks
+  // and the PDF issues (alone, when nothing else is approved).
+  let effect: Scenario | null = standalone;
+  let shortBefore = new Map(currentShortfalls.map((s) => [s.accountId, s.shortfall] as const));
+  let withOthers = false;
+  let fundedByOthers: CashShortfall[] = [];
   if (otherApproved.length > 0) {
     const withoutThis = applyRecommendationsToProposed(current, otherApproved, accounts, fx);
     const withThis = applyRecommendationsToProposed(current, inPlace.filter((r) => r.id === rec.id || r.approvedByAdvisor), accounts, fx);
+    const withoutShortfalls = cashShortfallsOf(withoutThis.holdings, accounts, fx);
+    const appliedWithOthers =
+      !withThis.blocked.some((b) => b.recommendationIds.includes(rec.id)) && !withThis.unresolved.some((u) => u.recommendationId === rec.id);
+    if (appliedWithOthers) {
+      effect = compare(withoutThis.holdings, withThis.holdings, linked.id, accounts, fx, withoutShortfalls, true);
+      shortBefore = new Map(withoutShortfalls.map((s) => [s.accountId, s.shortfall] as const));
+      withOthers = !sameFunding(effect, standalone);
+      const shortNow = new Set(effect.shortfalls.map((s) => s.accountId));
+      fundedByOthers = standalone.shortfalls.filter((s) => !shortNow.has(s.accountId));
+    } else {
+      // It can't be applied after the others: the funding warning below says why; no funding is claimed.
+      effect = null;
+    }
     // Relevant when the other approved recommendations change this position,
     // its account's cash or the cash this recommendation draws on, on their
     // own or together with this one.
@@ -283,7 +325,12 @@ export function previewRecommendation(input: {
       // Fine alone, but too large after the actions saved before it.
       const tooLarge = withThis.blocked.find((b) => b.cause === "below_zero" && b.recommendationIds.includes(rec.id));
       if (tooLarge) warnings.push({ kind: "funding", message: `With the other approved recommendations, ${tooLarge.reason}`, blocksFinal: true });
-      const scenario = compare(current, withThis.holdings, linked.id, accounts, fx, currentShortfalls, !tooLarge && !withThis.unresolved.some((u) => u.recommendationId === rec.id));
+      // Shortfalls are measured against the proposal without this recommendation: only the ones it creates or deepens.
+      const scenario = compare(current, withThis.holdings, linked.id, accounts, fx, withoutShortfalls, !tooLarge && !withThis.unresolved.some((u) => u.recommendationId === rec.id));
+      // Only the cash in this position's account and the cash this recommendation itself moves: another account's
+      // cash, moved only by the other recommendations, isn't part of this recommendation's effect.
+      const ownCash = new Set([...standalone.cash, ...(effect?.cash ?? [])].map((c) => c.holdingId));
+      scenario.cash = scenario.cash.filter((c) => c.accountId === linked.accountId || ownCash.has(c.holdingId));
       const a = valueAt(withThis.holdings, linked.id);
       const b = valueAt(withoutThis.holdings, linked.id);
       combined = {
@@ -291,14 +338,20 @@ export function previewRecommendation(input: {
         others: (touching.length > 0 ? touching : otherApproved).map((r) => ({ id: r.id, title: r.title })),
         thisChange: a != null && b != null ? a - b : 0,
       };
-      const standaloneShort = new Set(standalone.shortfalls.map((s) => s.accountId));
-      for (const s of scenario.shortfalls) {
-        if (!standaloneShort.has(s.accountId)) {
-          combinedOnlyShortfalls.push(s);
-          warnings.push({ kind: "shortfall", message: `With the other approved recommendations, ${shortfallText(s)}`, blocksFinal: true });
-        }
-      }
     }
+  }
+  if (effect) {
+    for (const s of effect.shortfalls) {
+      const message = shortfallText(s, shortBefore.get(s.accountId) ?? 0);
+      warnings.push({ kind: "shortfall", message: withOthers ? `With the other approved recommendations, ${message}` : message, blocksFinal: true });
+    }
+  }
+  for (const s of fundedByOthers) {
+    warnings.push({
+      kind: "shortfall",
+      message: `On its own, this would leave ${s.accountName} short ${usd(s.shortfall)} of cash; the other approved recommendations fund it, so it doesn't block the final PDF.`,
+      blocksFinal: false,
+    });
   }
 
   const moved = Math.abs(standalone.position?.change ?? 0) >= EPSILON || standalone.cash.length > 0;
@@ -309,6 +362,6 @@ export function previewRecommendation(input: {
     standalone,
     combined,
     warnings,
-    funding: fundingOf(standalone, combinedOnlyShortfalls),
+    funding: effect ? fundingOf(effect, shortBefore, withOthers, fundedByOthers) : null,
   };
 }

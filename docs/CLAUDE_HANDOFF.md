@@ -11,6 +11,11 @@
   - Effect and funding beside the action, on the card and in the PDF, from the one preview engine.
   - A reasoned Keep current: a portfolio-wide hold, with the new readiness check `keep_current`.
   - No persisted change.
+- **Codex's review of 0102b10, two funding errors fixed** (impact note in the design doc, "Review of 0102b10"):
+  - Funding is the recommendation's own effect on the combined approved proposal (with it versus without it), the one readiness checks and the PDF issues. A standalone shortage the other approved recommendations fund is information only, never "Blocks the final PDF".
+  - Only shortfalls it creates or deepens are its own. An unrelated account's shortage, and that account's cash, stay out of its funding and its combined line.
+  - Tests: the $25k cash + $20k sale + $40k purchase case and the Account A sale beside Account B's $9k shortage, checked across the editor, card, readiness and issued PDF. Browser evidence: 26 of 26.
+- **Merged on 7 December:** #128 (`53d69b6`) and #127 (`81642df`). #129's head became `6f68a72` (conflict resolution with #127) and is in focused review.
 - **Next in this slice, in separate PRs:**
   - compare Keep current with Move toward my model;
   - missing tax facts beside the affected actions.
