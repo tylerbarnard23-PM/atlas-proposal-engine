@@ -274,7 +274,7 @@ describe("preview, saved result, reload and backup agree", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     const restored = m.restoredState(parsed.backup, s, { replaceFirm: false });
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
     expect(snapshot(m)).toEqual(before);
   });
 
@@ -506,7 +506,7 @@ describe("review boundaries (PR #75)", () => {
     const parsed = m.parseBackup(text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, m.useAtlasStore.getState(), { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, m.useAtlasStore.getState(), { replaceFirm: false }))).toEqual({ ok: true });
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();
@@ -725,7 +725,7 @@ describe("a reserve keeps its currency basis (PR #75)", () => {
     const parsed = m.parseBackup(exported.text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, s, { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, s, { replaceFirm: false }))).toEqual({ ok: true });
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();

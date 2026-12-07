@@ -1,6 +1,6 @@
 # Handoff
 
-## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f)
+## 7 December 2026: Recommendation builder, draft PR #130 from `feat/recommendation-builder` (from `main` 757e88f, updated with `main` `81642df`)
 
 - **Order and status.** The owner decided to build the three advisor-workflow slices before recording (#128):
   1. Import review: draft #129.
@@ -21,7 +21,19 @@
   - missing tax facts beside the affected actions.
 - **Approvals:** merges and deploys need the owner's approval.
 
-## Current checkpoint — 4 December 2026: advisor UX phase 1, first slice, in draft PR #126 from `feat/answer-claude-questions` (from `main` d740840)
+## Checkpoint — 6 December 2026: two Stratovell tabs, one saved workspace (draft PR #127 from `claude/blissful-heisenberg-5s1x64`, updated with `main` `757e88f`)
+
+- **Problem:** the workspace was saved whole from whichever tab wrote last, so a second tab's edit erased the first tab's change (PR #126 "For review"). Video 2 needs no loss with a second Stratovell tab open.
+- **Fix** (`src/store/tabSync.ts`; impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): a tab follows other tabs' saves (storage events, focus, visibility, back-forward cache), adopts the latest save before every store action, refuses a write when the saved copy changed under it (alert), and never writes over a newer store version (reload alert). No persisted shape change: store v11, migrations unchanged. The holding drawer applies changes to the holding as saved now; value-review Undo is dropped after following another tab. `setInsights` saves only changed checks (two Stratovell AI tabs echoed otherwise).
+- **Evidence:** `tests/tabSync.test.ts` (16; 10 fail without the fix). Browser: [cross-tab-2026-12-06](evidence/cross-tab-2026-12-06/README.md), after 12 of 12, `main` 5 of 12; no echo on 17 of 17 pages.
+- **Review of 0a074fe** (impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): every check-and-write of a workspace's saved copy runs as one operation inside a Web Lock named for its key. Store saves, backup restore and its rollback all go through it, and `restoreWorkspace` now returns a Promise. A restore skips the pre-action adopt, is refused over a newer-format save or a save this tab hasn't seen (including one adopted while it waited), and its rollback never writes over another tab's save. Evidence: `tests/tabSync.test.ts` (25; the 8 new behaviour tests fail on `b5c7731`, the no-locks guard passes on both). Browser: [cross-tab-locks-2026-12-06](evidence/cross-tab-locks-2026-12-06/README.md), 14 of 14.
+- **With PR #126:** its answer card saves through the same store actions, so it is covered; expect small merge conflicts in `ValueReviewTable.tsx` and `useStore.ts`.
+- **Review of 38920cc** (impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): a restore confirms the workspace it previewed (`restoreWorkspace(next, { shown })`; the preview refreshes and asks again when the workspace changes), and a successful restore drops saves queued before it. Tests: `tabSync.test.ts` 30 (5 new; Codex's case and the rollback case fail on `b966ad1`, the three confirmation cases need the new API). Browser: 19 of 19.
+- **Review of d18b736** (impact note first, in [CROSS_TAB_WORKSPACE.md](roadmap/CROSS_TAB_WORKSPACE.md)): Start your own engagement opens Client Profile only once the blank client is saved (`startOwnEngagement`, `tabSync.mark`/`settled`). A competing save or a failed write keeps the saved engagement and explains on the page. Other full-page navigations checked; none had the defect. Browser: [start-own-save-2026-12-07](evidence/start-own-save-2026-12-07/README.md), `d18b736` 1 of 6, fix 6 of 6.
+- **Video 2 is paused** by the owner (rehearsal and recording) until they ask to resume.
+- **Next:** Codex's review of #127. Merge and deploy only on the owner's instruction, pinned to the reviewed head.
+
+## Checkpoint — 4 December 2026: advisor UX phase 1, first slice, PR #126 (merged 6 December as `757e88f`, pinned to `76ef150`) from `feat/answer-claude-questions` (from `main` d740840)
 
 - **Why:** the owner's live test of the Okafor engagement stopped on Claude's question ("Is Account 1 taxable or tax-deferred… cost basis… on Holdings 1–4?"), which had nowhere to be answered. The UX review and its three phases are in [ADVISOR_UX_PHASES.md](roadmap/ADVISOR_UX_PHASES.md) and [the review](research/2026-12-04-advisor-ux-review.md).
 - **What changed:**
