@@ -41,3 +41,27 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). No new pers
 | Alternatives | **N/A.** |
 | Money semantics | **Affected:** a missing value stays missing unless the advisor enters it; nothing becomes zero. An entered value is in the row's currency and whole cents. A discrepancy that remains stays a final-PDF blocker. **Also:** `ValueReviewTable`'s post-import banner reads the stored completeness instead of the raw extraction, so it can't contradict the review, and shows the document's currency instead of a fixed USD. |
 | Privacy and authority | **N/A:** fictional data only, the PDF is still read in the browser, no new service, key or provider. The advisor's entries are labelled as theirs and still need confirming. |
+
+## Review of c2de17a (impact note, before editing)
+
+**Findings:**
+1. **Owner: other-currency entries.** A statement states a total of USD 100.00, and its rows match it. One unreadable row, in CAD, is entered as CAD 25.00. The import is recorded `complete`: the CAD value is left out of the USD comparison, but nothing says the total no longer covers every row.
+2. **Codex P2: stated cost basis.** **Still open** lists a position whose cost basis the statement states, zero included, as "not recorded".
+
+**Decision.** An import with an entered value that can't be included in the stated-total comparison stays unresolved, with its own reason: the total can't be verified. This happens in two cases:
+- the value is in a currency other than the total's;
+- the document's totals aren't a single statement total, as in a plan's separate asset and liability totals.
+
+The entered value is kept as entered (CAD 25.00 in CAD) and is never converted or added to the USD total. Subtotals are shown per currency. A cost basis the statement states, zero included, counts as recorded.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected:** `src/engines/importCompleteness.ts`.<br>- `reviewedReconciliation` rechecks the stated total with the same-currency entries only.<br>- A new `uncomparedEntries` lists those that can't be compared.<br>- `completenessOf` returns `{ status: "incomplete", reason: "total_unverified", unverifiedRows, otherCurrencies }` when any exist. An observed mismatch still comes first.<br>- `importIssues` and `describeImportIssue` gain the `total_unverified` kind, for example "rivera.pdf: 1 entered value in CAD can't be added to the statement's USD total, so the import can't be checked against it".<br>**Evidence:** the CAD 25 reproduction, and the existing same-currency success case unchanged. |
+| Store paths | **Affected (values only):** `extractionToWorkspace` stores the new completeness. It drops the per-row mismatch flag only when the reviewed total is matched and no entry is uncompared. **Evidence:** load and add through the store. |
+| Readiness | **Affected (inputs):** `imports_complete` fails with the new issue text. The browser hooks, the final-PDF route (`forReadiness` carries the stored record) and the Copilot read the same `importIssues`. **Evidence:** readiness after load, after reload, and through `forReadiness` as the final-PDF route receives it. |
+| Copilot | **Affected:** `connectorInputs` shares the two new optional fields (`DOC_COMPLETENESS_KEYS`), so Claude's tools describe the same issue. **Evidence:** a test through the connector inputs. |
+| Backups | **Affected (additive, still v11):** in the v11 envelope and the source documents of versions approved from v11 on, `importCompleteness` accepts the reason `total_unverified`, `unverifiedRows` and `otherCurrencies`. Older envelopes stay strict without them. There's no store version change: the fields are optional, and stored workspaces read as before. **Evidence:** export, restore and reload of the CAD case. |
+| Money semantics | **Affected:** amounts in different currencies are never added together. The review shows the recognized subtotal per currency ("USD 100.00 + CAD 25.00"), and the reconciliation badge explains why the total can't be verified. |
+| Desk and previews, Transitions, Alternatives | **N/A:** they read holdings, which are unchanged in shape. |
+| Privacy and authority | **N/A:** fictional data, no new service. |
+| UI only (Codex P2) | **Affected:** `PdfImport.tsx` **Still open** counts a position as needing a cost basis only when the statement states none and the advisor hasn't answered. **Evidence:** separate tests for a stated basis (including zero), a missing one and one recorded as Unknown. |
