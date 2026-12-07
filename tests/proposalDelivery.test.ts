@@ -113,7 +113,7 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     expect(t.indexOf("Your Proposal")).toBeLessThan(t.indexOf("Executive Summary"));
     expect(t).toContain("Your goal Objectives: Primary: Grow wealth. Time horizon: 20 years.");
     expect(t).toContain("What changes Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $5,000.00.");
-    expect(t).toContain("Your other 1 holding stays as it is.");
+    expect(t).toContain("Your other holding stays as it is.");
     // (The text helper puts a space between tags: "fund : …" here is "fund: …" in the document.)
     expect(t).toContain(`Why Add 20,000 to the core bond fund : ${BENEFIT}`);
     expect(t).toContain("This proposal covers Fictional Taxable Account.");

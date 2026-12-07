@@ -646,7 +646,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 ))}
               </ul>
               <p className="pdf-text" data-testid="story-unchanged">
-                {story.unchanged.count === 0 ? "No other holding stays as it is." : `Your other ${story.unchanged.count} holding${story.unchanged.count === 1 ? "" : "s"} stay${story.unchanged.count === 1 ? "s" : ""} as ${story.unchanged.count === 1 ? "it is" : "they are"}.`}
+                {story.unchanged.count === 0 ? "No other holding stays as it is." : story.unchanged.count === 1 ? "Your other holding stays as it is." : `Your other ${story.unchanged.count} holdings stay as they are.`}
               </p>
               <h3 style={h3}>Why</h3>
               <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
