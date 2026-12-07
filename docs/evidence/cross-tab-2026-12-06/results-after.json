@@ -1,0 +1,74 @@
+[
+  {
+    "run": "after",
+    "name": "opening other Stratovell pages (consent page, dashboard) leaves the advisor's tab as it was",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "after",
+    "name": "tab A shows that it now has tab B's change",
+    "pass": true,
+    "detail": "This tab now shows changes saved in another Stratovell tab. If you had something open for editing here, check it before saving."
+  },
+  {
+    "run": "after",
+    "name": "after tab A's edit, tab B's answer is still saved",
+    "pass": true,
+    "detail": "{\"notes\":\"Fictional answer recorded in tab B: cost basis confirmed with the Okafors\",\"verification\":\"advisor_approved\"}"
+  },
+  {
+    "run": "after",
+    "name": "tab A's own edit is saved too",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "after",
+    "name": "the store version is unchanged",
+    "pass": true,
+    "detail": "{\"version\":11}"
+  },
+  {
+    "run": "after",
+    "name": "tab B shows tab A's new account without a reload",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "after",
+    "name": "a drawer opened before tab B's note keeps it when tab A locks the value",
+    "pass": true,
+    "detail": "{\"notes\":\"Fictional note from tab B\",\"verification\":\"locked_for_proposal\"}"
+  },
+  {
+    "run": "after",
+    "name": "tab A offers Undo for its own confirmation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "after",
+    "name": "tab A's Undo can't write its earlier copy over tab B's note",
+    "pass": true,
+    "detail": "{\"undoOffered\":false,\"notes\":\"Fictional note on Nestlé from tab B\"}"
+  },
+  {
+    "run": "after",
+    "name": "tab A writes nothing back after adopting tab B's save (no echo between tabs)",
+    "pass": true,
+    "detail": "{\"savesA\":0,\"savesB\":1}"
+  },
+  {
+    "run": "after",
+    "name": "after a reload, every change from both tabs is there",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "after",
+    "name": "a save from a newer version is never written over; tab A says to reload",
+    "pass": true,
+    "detail": "{\"newerShown\":true,\"unchanged\":true,\"version\":12}"
+  }
+]
