@@ -100,3 +100,22 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
 | **Store paths, readiness, PDF, Copilot, backups** | **N/A:** read-only; nothing stored. |
 | **Money semantics** | **Affected (display):** the implied 0% applies only with a complete model. The weights are still the desk's own. No amount is converted without a rate. |
 | **Privacy and authority** | **N/A:** fictional data. |
+
+## Owner review of 5e3fbb2: an unvalued holding in scope makes the distance unavailable
+
+**Finding.** The scope's weights leave out a holding with no usable value in the reporting currency. "Off your model" was then measured on the rest as if it were the whole scope. With a 100% equity model, $100 of valued equity and an in-scope bond that can't be valued, both sides read 0.0 points off. Valued at $100, the bond makes it 50.0.
+
+**Rule.**
+- When any in-scope holding can't be valued on a side, that side's "Off your model" is unavailable. The panel says why, beside the line: "unavailable until Fictional Bond can be valued in USD". Each such holding is named.
+- The per-class weights stay as the desk shows them. Funding is already "can't be verified" for the same reason.
+- A holding outside the selected scope is context only: it never enters the weights, so it doesn't make the distance unavailable.
+
+### Contract impact note (before editing)
+
+| Area | Impact |
+|---|---|
+| **Engine and ordering** | **Affected (additive, read-only):** each side of `compareKeepAndMove` gains `offModelUnavailable: string \| null`. When it's set, `offModel` is null. `evaluateDesk` is unchanged.<br>**Evidence:** regression tests: a 100% equity model, $100 of valued equity and an in-scope EUR bond with no EUR/USD rate gives unavailable on both sides, with the reason. The same bond valued at USD 100 gives 50.0 points on both sides. Control: an unvalued holding in an account outside the selected scope leaves the distance available (0.0 points). |
+| **Desk and previews** | **Affected (display):** the panel's "Off your model" line. |
+| **Store paths, readiness, PDF, Copilot, backups** | **N/A.** |
+| **Money semantics** | **Affected (display):** no distance is stated over a partial denominator. Nothing is converted without a rate. |
+| **Privacy and authority** | **N/A:** fictional data. |
