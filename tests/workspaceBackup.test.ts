@@ -215,7 +215,7 @@ describe("round trip", () => {
     const parsed = m.parseBackup(text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
-    const result = m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: firm, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+    const result = await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: firm, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     expect(result).toEqual({ ok: true });
 
     const after = m.useAtlasStore.getState();
@@ -297,7 +297,7 @@ describe("round trip", () => {
     m.useAtlasStore.getState().startNewClient();
     const parsed = m.parseBackup(text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: m.useAtlasStore.getState().advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+    await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: m.useAtlasStore.getState().advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     const saved = JSON.parse(storage.getItem(KEY)!);
     expect(saved.version).toBe(11); // the existing key and store version (v11: client discovery, #109)
     // A fresh page: a new store module hydrates from the same key.
@@ -392,7 +392,7 @@ describe("restore is validated in full before anything is written", () => {
     const parsed = m.parseBackup(JSON.stringify(good), ids(m));
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     storage.failWrites = true;
-    const r = m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: m.useAtlasStore.getState().advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+    const r = await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: m.useAtlasStore.getState().advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/couldn't save.*nothing was changed/i);
     expect(JSON.stringify(m.useAtlasStore.getState())).toBe(memory);

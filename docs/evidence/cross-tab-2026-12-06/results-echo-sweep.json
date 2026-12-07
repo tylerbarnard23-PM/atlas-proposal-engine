@@ -1,0 +1,308 @@
+[
+  {
+    "route": "/dashboard",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/client-profile",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/client-objectives",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/import-center",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/statement-workbench",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/accounts-assets",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/market-data",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/allocation-desk",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/recommendations",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/copilot",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 1,
+      "tab2": 1,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "updated"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/insights",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 1,
+      "tab2": 1,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "updated"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/proposal-builder",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/pdf-preview",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/review",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/assumptions-disclosures",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/firm-branding",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  },
+  {
+    "route": "/settings",
+    "idleSaves": [
+      0,
+      0
+    ],
+    "savesAfterOneChange": {
+      "tab1": 0,
+      "tab2": 0,
+      "editor": 1
+    },
+    "notices": [
+      "updated",
+      "updated",
+      "none"
+    ],
+    "pass": true
+  }
+]

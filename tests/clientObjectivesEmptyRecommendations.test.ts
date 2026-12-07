@@ -183,7 +183,7 @@ describe("existing records are kept and clarified", () => {
     expect(store(m).recommendations).toEqual([]);
     const parsed = m.parseBackup(exported.text, ids);
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    const r = store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+    const r = await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     expect(r).toEqual({ ok: true });
     expect(store(m).recommendations).toEqual(before);
     expect(store(m).recommendations.find((x) => x.id === id)!.approvedByAdvisor).toBe(true);
