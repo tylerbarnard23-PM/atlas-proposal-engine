@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExtractionResult, Holding, SourceDocument } from "@/domain/types";
-import { IMPORT_REVIEW_LINES, ISSUE_29_LINES, textPdf } from "./fixtures/syntheticStatementPdf";
+import { CAD_ROW_LINES, IMPORT_REVIEW_LINES, ISSUE_29_LINES, textPdf } from "./fixtures/syntheticStatementPdf";
 
 // Import review (7 December 2026, the first of the three queued advisor-workflow priorities): a fictional outside
 // statement with an unmatched row (a value that couldn't be read) and no cost basis can be reviewed and corrected
@@ -281,5 +281,172 @@ describe("the review screen", () => {
     expect(t).toContain("difference $25,000.00");
     expect(t).toContain(`Blocks the final PDF ("Imported documents fully accounted for"): ${FILE}: imported rows add up to USD 535,000.00`);
     expect(t).not.toContain("couldn't be read and weren't imported");
+  });
+});
+
+// The review of c2de17a. Fictional statements; synthetic data only.
+async function screen(r: ExtractionResult, review: import("@/engines/importCompleteness").ImportReview, fileName = FILE) {
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { ImportResult } = await import("@/components/import/PdfImport");
+  const html = renderToStaticMarkup(React.createElement(ImportResult, { result: r, fileName, onLoad: () => undefined, review, onReview: () => undefined }));
+  return html
+    .replace(/<!-- -->/g, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&#x27;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/“|”/g, '"')
+    .replace(/\s+/g, " ");
+}
+
+describe("an entered value the statement's total can't include (the review of c2de17a)", () => {
+  const CAD_FILE = "northwind-statement.pdf";
+  const CAD_BLOCKER = `${CAD_FILE}: 1 entered value in CAD can't be added to the document's USD total, so the import can't be checked against it`;
+  async function cad(m: Mods) {
+    const r = await m.extract(CAD_ROW_LINES);
+    const maple = row(r, "MAPL");
+    return { r, review: { entered: { [maple.id]: 25 } } };
+  }
+
+  it("reproduces the case: a matched USD 100 total plus an unreadable CAD row", async () => {
+    const m = await mods();
+    const { r } = await cad(m);
+    expect(r.reconciliation).toMatchObject({ status: "matched", netWorthStated: 100, netWorthExtracted: 100, currency: "USD" });
+    expect(row(r, "MAPL")).toMatchObject({ currency: "CAD", status: "needs_review" });
+    expect(row(r, "MAPL").marketValue).toBeUndefined();
+  });
+
+  it("corrected to CAD 25, the import stays unresolved; the CAD value is kept as entered and never added to the USD total", async () => {
+    const m = await mods();
+    const { r, review } = await cad(m);
+    // The USD comparison is untouched by the CAD entry.
+    expect(m.reviewedReconciliation(r, review)).toMatchObject({ status: "matched", netWorthExtracted: 100 });
+    expect(m.uncomparedEntries(r, review)).toEqual([expect.objectContaining({ v: 25, currency: "CAD" })]);
+    const ws = m.extractionToWorkspace(r, { fileName: CAD_FILE, reportingCurrency: "USD", review });
+    expect(ws.sourceDocument.importCompleteness).toEqual({ status: "incomplete", reason: "total_unverified", stated: 100, extracted: 100, currency: "USD", unreadableRows: 0, unverifiedRows: 1, otherCurrencies: ["CAD"] });
+    expect(ws.holdings.find((h) => h.assetName === "Fictional Maple Bond Fund")).toMatchObject({ nativeMarketValue: 25, currency: "CAD", valuationSource: { kind: "advisor_entered" } });
+    expect(readiness(m, ws).imports_complete).toEqual({ passed: false, detail: CAD_BLOCKER });
+    // As the final-PDF route receives it.
+    const { forReadiness } = await import("@/engines/importCompleteness");
+    expect(m.importIssues([forReadiness(ws.sourceDocument)], ws.holdings).map(m.describeImportIssue)).toEqual([CAD_BLOCKER]);
+  });
+
+  it("the blocker survives load, a backup and a reload, and reaches Claude's share", async () => {
+    const m = await mods();
+    const { r, review } = await cad(m);
+    m.useAtlasStore.getState().loadImportedEngagement(m.extractionToWorkspace(r, { fileName: CAD_FILE, reportingCurrency: "USD", review }));
+    const before = m.useAtlasStore.getState();
+    const pick = (s: typeof before) => ({
+      c: s.sourceDocuments[0].importCompleteness,
+      maple: s.holdings.filter((h) => h.assetName === "Fictional Maple Bond Fund").map((h) => [h.nativeMarketValue, h.currency]),
+      readiness: readiness(m, s).imports_complete,
+    });
+    const expected = pick(before);
+    expect(expected).toEqual({ c: expect.objectContaining({ reason: "total_unverified" }), maple: [[25, "CAD"]], readiness: { passed: false, detail: CAD_BLOCKER } });
+
+    const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const exported = m.exportBackup(before, NOW, ids);
+    if (!exported.ok) throw new Error(exported.errors.join("; "));
+    const parsed = m.parseBackup(exported.text, ids);
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    m.useAtlasStore.getState().startNewClient();
+    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
+    expect(pick(m.useAtlasStore.getState())).toEqual(expected);
+
+    vi.resetModules();
+    const again = await mods();
+    await again.useAtlasStore.persist.rehydrate();
+    expect(pick(again.useAtlasStore.getState() as typeof before)).toEqual(expected);
+
+    const { connectorShare } = await import("@/copilot/connectorInputs");
+    const { importIssues: issuesOf } = await import("@/engines/importCompleteness");
+    const { inputs } = connectorShare(again.useAtlasStore.getState() as never);
+    expect(inputs.sourceDocuments![0].importCompleteness).toMatchObject({ reason: "total_unverified", unverifiedRows: 1, otherCurrencies: ["CAD"] });
+    expect(issuesOf(inputs.sourceDocuments!, inputs.holdings)).toEqual([expect.objectContaining({ kind: "total_unverified", rows: 1, otherCurrencies: ["CAD"] })]);
+  });
+
+  it("an older (v10) backup can't carry the new reason: older envelopes stay strict", async () => {
+    const m = await mods();
+    const { r, review } = await cad(m);
+    m.useAtlasStore.getState().loadImportedEngagement(m.extractionToWorkspace(r, { fileName: CAD_FILE, reportingCurrency: "USD", review }));
+    const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const exported = m.exportBackup(m.useAtlasStore.getState(), NOW, ids);
+    if (!exported.ok) throw new Error(exported.errors.join("; "));
+    const b = JSON.parse(exported.text);
+    expect(b.engagement.sourceDocuments[0].importCompleteness.reason).toBe("total_unverified");
+    expect(m.parseBackup(JSON.stringify({ ...b, workspaceVersion: 10 }), ids).ok).toBe(false);
+  });
+
+  it("the screen explains why the total can't be verified and never adds USD and CAD into one subtotal", async () => {
+    const m = await mods();
+    const { r } = await cad(m);
+    const t = await screen(r, { entered: { [row(r, "MAPL").id]: 25 } }, CAD_FILE);
+    expect(t).toContain("recognized USD 100.00 + CAD 25.00 · statement total USD 100.00 · total can't be verified");
+    expect(t).toContain("CAD 25.00 entered by you");
+    expect(t).not.toMatch(/125\.00/);
+    expect(t).toContain("total can't be verified");
+    expect(t).not.toContain("· accounted for");
+    expect(t).toContain("The statement's total can't be verified. The statement's total is USD 100.00, and its USD rows add up to USD 100.00. Fictional Maple Bond Fund (CAD 25.00, as you entered it) is in another currency");
+    expect(t).toContain(`Blocks the final PDF ("Imported documents fully accounted for"): ${CAD_BLOCKER}.`);
+    expect(t).not.toContain("The import accounts for the whole document");
+  });
+
+  it("an entry on a document whose totals can't be rechecked (a plan's) also leaves the import unverified", async () => {
+    const m = await mods();
+    const r = await m.extract(IMPORT_REVIEW_LINES);
+    const plan: ExtractionResult = { ...r, documentKind: "financial_plan_lifeview", reconciliation: { ...r.reconciliation!, status: "matched" } };
+    const review = { entered: { [row(r, "HPIFX").id]: 25_000 } };
+    expect(m.completenessOf({ extraction: plan }, review)).toMatchObject({ status: "incomplete", reason: "total_unverified", unverifiedRows: 1 });
+    expect(m.completenessOf({ extraction: plan }, review)?.otherCurrencies).toBeUndefined();
+    const issue = m.importIssues([{ id: "d", fileName: "plan.pdf", sourceType: "pdf_text", uploadedAt: "", extractionStatus: "extracted", importCompleteness: m.completenessOf({ extraction: plan }, review) }], [{ sourceTrace: { sourceDocumentId: "d", sourceType: "pdf_text" } }]);
+    expect(issue.map(m.describeImportIssue)).toEqual(["plan.pdf: 1 entered value can't be checked against the document's totals, so the import can't be verified"]);
+  });
+
+  it("the same-currency correction still reconciles (the existing success case)", async () => {
+    const m = await mods();
+    const r = await m.extract(IMPORT_REVIEW_LINES);
+    const review = { entered: { [row(r, "HPIFX").id]: 25_000 } };
+    expect(m.uncomparedEntries(r, review)).toEqual([]);
+    expect(m.completenessOf({ extraction: r }, review)).toEqual({ status: "complete", stated: 560_000, extracted: 560_000, currency: "USD", unreadableRows: 0 });
+    const t = await screen(r, review);
+    expect(t).toContain("recognized $560,000.00 · statement total $560,000.00 · accounted for");
+  });
+});
+
+describe("Still open counts a statement's own cost basis as recorded (Codex P2 on c2de17a)", () => {
+  // The Rivera statement with VTI's cost basis stated as zero and AGG's as 120,000; the fund is entered by the advisor.
+  async function stated(m: Mods) {
+    const r = await m.extract(IMPORT_REVIEW_LINES);
+    const basis: Record<string, number> = { [row(r, "VTI").id]: 0, [row(r, "AGG").id]: 120_000 };
+    const withBasis: ExtractionResult = { ...r, accounts: r.accounts.map((a) => ({ ...a, holdings: a.holdings.map((h) => (h.id in basis ? { ...h, costBasis: basis[h.id] } : h)) })) };
+    return { r: withBasis, fund: row(r, "HPIFX").id };
+  }
+
+  it("stated (including zero): shown as the statement's and not listed as open", async () => {
+    const m = await mods();
+    const { r, fund } = await stated(m);
+    const t = await screen(r, { entered: { [fund]: 25_000 }, costBasis: { [fund]: 18_000 } });
+    expect(t).toContain("$0.00"); // VTI's stated zero
+    expect(t).toContain("$120,000.00");
+    expect(t).not.toContain("Cost basis not recorded");
+    const ws = m.extractionToWorkspace(r, { fileName: FILE, reportingCurrency: "USD", review: { entered: { [fund]: 25_000 } } });
+    expect(ws.holdings.find((h) => h.assetName.startsWith("Vanguard"))).toMatchObject({ costBasis: 0 });
+    expect(m.costBasisStatus(ws.holdings.find((h) => h.assetName.startsWith("Vanguard"))!)).toMatchObject({ status: "recorded", amount: 0 });
+  });
+
+  it("missing: only the position with no stated basis and no answer is listed", async () => {
+    const m = await mods();
+    const { r, fund } = await stated(m);
+    const t = await screen(r, { entered: { [fund]: 25_000 } });
+    expect(t).toContain("Cost basis not recorded for Harbor Point Income Fund. This doesn't block the final PDF");
+  });
+
+  it("explicitly unknown: recorded by the advisor and not listed as open", async () => {
+    const m = await mods();
+    const { r, fund } = await stated(m);
+    const t = await screen(r, { entered: { [fund]: 25_000 }, costBasis: { [fund]: "unknown" } });
+    expect(t).toContain("Unknown (recorded by you)");
+    expect(t).not.toContain("Cost basis not recorded");
   });
 });

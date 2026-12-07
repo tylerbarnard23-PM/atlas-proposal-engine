@@ -14,7 +14,7 @@ import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
 import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
 import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
-import { recordedCompleteness } from "@/engines/importCompleteness";
+import { describeImportIssue, recordedCompleteness } from "@/engines/importCompleteness";
 
 // Line-by-line value check. Every holding is shown with what's needed to
 // compare it against its source (quantity × price, value, as-of date, the
@@ -232,7 +232,8 @@ export function ValueReviewTable({
           // agrees with readiness; the extraction's own result is the fallback for documents imported before it.
           const r = d.extraction!.reconciliation!;
           const c = recordedCompleteness(d);
-          const mismatch = c ? c.reason === "total_mismatch" : r.status !== "matched";
+          // Not verified (the review of c2de17a) reads as a problem too: the total no longer covers every row.
+          const mismatch = c ? c.reason === "total_mismatch" || c.reason === "total_unverified" : r.status !== "matched";
           const cur = c?.currency ?? r.currency ?? "USD";
           const stated = c?.stated ?? r.netWorthStated ?? r.assetsStated;
           const extracted = c?.extracted ?? r.netWorthExtracted;
@@ -249,7 +250,9 @@ export function ValueReviewTable({
                 <span className="font-medium">{d.fileName}</span>:{" "}
                 {!mismatch
                   ? `the imported lines add up to the document's own totals (${formatCurrency(stated ?? extracted, cur)}).`
-                  : `the imported lines don't add up to the document's totals (${formatCurrency(extracted, cur)} vs ${stated === undefined ? "n/a" : formatCurrency(stated, cur)} stated). Check for missing lines.`}
+                  : c?.reason === "total_unverified"
+                    ? `${describeImportIssue({ kind: "total_unverified", documentId: d.id, fileName: d.fileName, currency: c.currency, rows: c.unverifiedRows, otherCurrencies: c.otherCurrencies }).replace(`${d.fileName}: `, "")}.`
+                    : `the imported lines don't add up to the document's totals (${formatCurrency(extracted, cur)} vs ${stated === undefined ? "n/a" : formatCurrency(stated, cur)} stated). Check for missing lines.`}
                 {d.notes?.startsWith("Import review") && <span className="block text-ink-600">{d.notes}</span>}
               </span>
             </div>

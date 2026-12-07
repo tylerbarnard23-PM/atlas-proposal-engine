@@ -9,15 +9,17 @@ import { validCostBasis } from "./taxFacts";
 // confirming the rows that did import doesn't make the missing ones appear.
 
 export interface ImportIssue {
-  kind: "total_mismatch" | "unreadable_rows" | "no_stated_total";
+  kind: "total_mismatch" | "unreadable_rows" | "no_stated_total" | "total_unverified";
   documentId: string;
   fileName: string;
   /** The document's own total, and what the imported rows add up to. */
   stated?: number;
   extracted?: number;
   currency?: CurrencyCode;
-  /** Rows left out because they couldn't be read (unreadable_rows). */
+  /** Rows left out because they couldn't be read (unreadable_rows), or entered values the total can't include (total_unverified). */
   rows?: number;
+  /** total_unverified: the currencies of entered values other than the total's. */
+  otherCurrencies?: CurrencyCode[];
 }
 
 // Documents whose completeness can be checked against a stated total.
@@ -55,24 +57,50 @@ export const leftOut = (h: Pick<ExtractedHolding, "id" | "status" | "marketValue
 // The statement's own warning when it states two different totals: no entry can make such a document reconcile.
 const CONFLICTING_TOTALS = /states conflicting totals/;
 
+const enteredRows = (x: Pick<ExtractionResult, "accounts">, review?: ImportReview) =>
+  x.accounts.flatMap((a) =>
+    a.holdings.flatMap((h) => {
+      const v = enteredValue(h, review);
+      return v === undefined ? [] : [{ h, v }];
+    })
+  );
+
+/** Whether entered values can be checked against this document's stated total: a single statement total, stated once. */
+function rechecked(x: Pick<ExtractionResult, "reconciliation" | "documentKind" | "warnings">): boolean {
+  const rec = x.reconciliation;
+  if (!rec || rec.status === "unavailable" || (rec.netWorthStated ?? rec.assetsStated) === undefined) return false;
+  if (!x.documentKind || !TOTALLED_KINDS.has(x.documentKind)) return false;
+  return !(x.warnings ?? []).some((w) => CONFLICTING_TOTALS.test(w.message));
+}
+
+/**
+ * The review of c2de17a: entered values the stated total can't include. On a document with a stated total, that's an
+ * entry in a currency other than the total's (it's kept as entered, never converted or added), or any entry when the
+ * totals can't be rechecked (a plan's separate asset and liability totals, conflicting totals). Each keeps the
+ * import unresolved: the total no longer covers every row.
+ */
+export function uncomparedEntries(x: Pick<ExtractionResult, "accounts" | "reconciliation" | "documentKind" | "warnings">, review?: ImportReview): { h: ExtractedHolding; v: number; currency?: CurrencyCode }[] {
+  const rec = x.reconciliation;
+  if (!rec || rec.status === "unavailable") return [];
+  const entries = enteredRows(x, review);
+  const canRecheck = rechecked(x);
+  return entries
+    .filter(({ h }) => !canRecheck || (h.currency ?? rec.currency) !== rec.currency)
+    .map(({ h, v }) => ({ h, v, currency: h.currency ?? rec.currency }));
+}
+
 /**
  * The document's reconciliation with the advisor's entered values counted: the stated total is compared again with
- * the recognized rows plus the entered ones, by the parser's own rule (half a cent per row for a positioned report).
- * Only a statement's single stated total is rechecked; a plan's separate asset and liability totals, a document with
- * conflicting totals, and an entered value in another currency leave the observed result as it was.
+ * the recognized rows plus the entered ones in the total's own currency, by the parser's own rule (half a cent per
+ * row for a positioned report). Only a statement's single stated total is rechecked; entries it can't include are
+ * reported by uncomparedEntries, and a plan's totals or conflicting totals are left as observed.
  */
 export function reviewedReconciliation(x: Pick<ExtractionResult, "accounts" | "reconciliation" | "documentKind" | "warnings">, review?: ImportReview): Reconciliation | undefined {
   const rec = x.reconciliation;
-  if (!rec) return rec;
-  const entered = x.accounts.flatMap((a) => a.holdings.flatMap((h) => {
-    const v = enteredValue(h, review);
-    return v === undefined ? [] : [{ h, v }];
-  }));
+  if (!rec || !rechecked(x)) return rec;
+  const entered = enteredRows(x, review).filter(({ h }) => (h.currency ?? rec.currency) === rec.currency);
   if (entered.length === 0) return rec;
-  const stated = rec.netWorthStated ?? rec.assetsStated;
-  const sameCurrency = entered.every(({ h }) => (h.currency ?? rec.currency) === rec.currency);
-  if (!x.documentKind || !TOTALLED_KINDS.has(x.documentKind) || stated === undefined || rec.status === "unavailable" || !sameCurrency) return rec;
-  if ((x.warnings ?? []).some((w) => CONFLICTING_TOTALS.test(w.message))) return rec;
+  const stated = (rec.netWorthStated ?? rec.assetsStated)!;
   const round2 = (n: number) => Math.round(n * 100) / 100;
   const add = entered.reduce((s, { h, v }) => s + (h.isLiability ? -v : v), 0);
   const addAssets = entered.reduce((s, { h, v }) => s + (h.isLiability ? 0 : v), 0);
@@ -96,6 +124,11 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
     unreadableRows,
   };
   if (rec?.status === "mismatch") return { status: "incomplete", reason: "total_mismatch", ...base };
+  const uncompared = uncomparedEntries(x, review);
+  if (uncompared.length > 0) {
+    const otherCurrencies = [...new Set(uncompared.map((u) => u.currency).filter((c): c is CurrencyCode => !!c && c !== rec?.currency))].sort();
+    return { status: "incomplete", reason: "total_unverified", ...base, unverifiedRows: uncompared.length, ...(otherCurrencies.length ? { otherCurrencies } : {}) };
+  }
   if (unreadableRows > 0) return { status: "incomplete", reason: "unreadable_rows", ...base };
   if (totalled && rec?.status !== "matched") return { status: "unknown", reason: "no_stated_total", ...base };
   return { status: "complete", ...base };
@@ -120,6 +153,7 @@ export function importIssues(docs: SourceDocument[], holdings: Pick<Holding, "so
     if (c.reason === "total_mismatch") issues.push({ kind: "total_mismatch", ...common });
     if (c.unreadableRows > 0) issues.push({ kind: "unreadable_rows", ...common, rows: c.unreadableRows });
     if (c.reason === "no_stated_total") issues.push({ kind: "no_stated_total", ...common });
+    if (c.reason === "total_unverified") issues.push({ kind: "total_unverified", ...common, rows: c.unverifiedRows ?? 1, ...(c.otherCurrencies?.length ? { otherCurrencies: c.otherCurrencies } : {}) });
   }
   return issues;
 }
@@ -142,6 +176,13 @@ export function describeImportIssue(i: ImportIssue): string {
       return `${i.fileName}: ${i.rows} row${i.rows === 1 ? "" : "s"} couldn't be read and weren't imported`;
     case "no_stated_total":
       return `${i.fileName}: no stated total to check the import against, so completeness is unknown`;
+    case "total_unverified": {
+      const n = i.rows ?? 1;
+      const values = `${n} entered value${n === 1 ? "" : "s"}`;
+      return i.otherCurrencies?.length
+        ? `${i.fileName}: ${values} in ${i.otherCurrencies.join(", ")} can't be added to the document's ${i.currency ?? "stated"} total, so the import can't be checked against it`
+        : `${i.fileName}: ${values} can't be checked against the document's totals, so the import can't be verified`;
+    }
   }
 }
 

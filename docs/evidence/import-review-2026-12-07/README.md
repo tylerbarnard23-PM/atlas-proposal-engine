@@ -24,3 +24,15 @@ node walkthrough.cjs <rivera-statement.pdf> <outDir>
 | [04-loaded-confirm-values.png](04-loaded-confirm-values.png) | Loaded: Accounts & Assets shows the reconciled import and the advisor's review summary (`SourceDocument.notes`). The fund is listed as an advisor-entered value on page 1. The same view survives a reload, checked in the saved workspace. |
 | [05-unresolved-readiness.png](05-unresolved-readiness.png) | Left unresolved and loaded: PDF Preview's readiness names both blockers (rows add up to 535,000.00 against 560,000.00; one row couldn't be read). |
 | [06-phone-still-open.png](06-phone-still-open.png) | At 390 px: the table scrolls inside its card and the page has no horizontal scroll. |
+
+## Review of c2de17a: an entered value in another currency
+
+**Statement:** `CAD_ROW_LINES` (fictional "Northwind Sample Custody"). Its USD row matches the USD 100.00 total, and one unreadable row is in CAD. The advisor enters CAD 25.00. Command: `node cad-walkthrough.cjs <northwind-statement.pdf> <outDir> <origin>`.
+
+**Result: 9 of 9 pass** ([results-cad.txt](results-cad.txt)). The first walkthrough was rerun on the same build and still passes 14 of 14 ([results.txt](results.txt)).
+
+| Screenshot | What it shows |
+|---|---|
+| [07-cad-entry-unverified.png](07-cad-entry-unverified.png) | The CAD value is kept as entered ("CAD 25.00 entered by you"), and the subtotal is per currency ("USD 100.00 + CAD 25.00"), never 125. The account says "total can't be verified", the alert explains why, and Still open lists the final-PDF blocker. |
+| [08-cad-loaded.png](08-cad-loaded.png) | Accounts & Assets gives the same reason. After a reload the saved workspace still holds `total_unverified` and the CAD 25 holding. |
+| [09-cad-readiness.png](09-cad-readiness.png) | PDF Preview readiness names the blocker. |

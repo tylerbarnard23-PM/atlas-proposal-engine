@@ -23,6 +23,7 @@ import {
   isUnmatchedRow,
   leftOut,
   reviewedReconciliation,
+  uncomparedEntries,
   type ImportReview,
 } from "@/engines/importCompleteness";
 import { COST_BASIS_INPUT_HELP, hasCostBasisQuestion, parseCostBasisInput } from "@/engines/taxFacts";
@@ -177,9 +178,15 @@ export function ImportResult({
   const rec = reviewedReconciliation(result, review);
   const currency = rec?.currency ?? result.accounts.find((a) => a.currency)?.currency ?? "USD";
   const valueOf = (h: ExtractedHolding) => h.marketValue ?? enteredValue(h, review);
+  // A document with more than one currency shows every amount with its code: "$25.00" for CAD would read as USD.
+  const mixed = new Set(rows.map(({ a, h }) => h.currency ?? a.currency ?? currency)).size > 1;
+  const money = (v: number, cur: string) => (mixed ? codeMoney(v, cur) : formatCurrency(v, cur));
   const imported = rows.filter(({ h }) => h.status !== "excluded" && valueOf(h) != null);
   const unresolved = rows.filter(({ h }) => isUnmatchedRow(h) && enteredValue(h, review) === undefined && !leftOut(h, review));
-  const basisOpen = imported.filter(({ h }) => needsBasis(h) && review.costBasis?.[h.id] === undefined);
+  // Only a position the statement gives no cost basis for (a stated zero is a stated basis) and the advisor hasn't answered.
+  const basisOpen = imported.filter(({ h }) => h.costBasis == null && needsBasis(h) && review.costBasis?.[h.id] === undefined);
+  // Entered values the statement's total can't include (another currency, or totals that can't be rechecked).
+  const uncompared = uncomparedEntries(result, review);
   const undated = imported.filter(({ a, h }) => !importedValuationDate(result, a, h)).length;
   const unclassified = imported.filter(({ h }) => isUnclassifiedPosition(h)).length;
   // The same issues readiness will report for this document once it's loaded, from the same functions.
@@ -211,7 +218,19 @@ export function ImportResult({
     );
   }
 
-  const accountTotal = (a: ExtractedAccount) => a.holdings.reduce((s, h) => s + (h.status === "excluded" ? 0 : (valueOf(h) ?? 0) * (h.isLiability && (valueOf(h) ?? 0) > 0 ? -1 : 1)), 0);
+  // An account's recognized value per currency: amounts in different currencies are never added together.
+  const accountTotals = (a: ExtractedAccount) => {
+    const by = new Map<string, number>();
+    for (const h of a.holdings) {
+      const v = h.status === "excluded" ? undefined : valueOf(h);
+      if (v == null) continue;
+      const cur = h.currency ?? a.currency ?? currency;
+      by.set(cur, Math.round(((by.get(cur) ?? 0) + (h.isLiability && v > 0 ? -v : v)) * 100) / 100);
+    }
+    if (by.size === 0) return money(0, a.currency ?? currency);
+    // The statement total's currency first.
+    return [...by.entries()].sort(([x], [y]) => (x === currency ? -1 : y === currency ? 1 : x.localeCompare(y))).map(([cur, v]) => money(v, cur)).join(" + ");
+  };
   const statedTotal = rec?.netWorthStated ?? rec?.assetsStated;
 
   return (
@@ -223,7 +242,11 @@ export function ImportResult({
         {result.pageCount && <span>· {result.pageCount} pages</span>}
       </div>
 
-      <ReconciliationBadge rec={rec} lines={imported.length} statement={isStatement} />
+      {uncompared.length > 0 && rec?.status !== "mismatch" ? (
+        <UnverifiedTotal rec={rec!} currency={currency} entries={uncompared.map(({ h, v, currency: c }) => ({ name: h.assetName ?? h.symbol ?? "Unnamed row", value: v, currency: c ?? currency }))} />
+      ) : (
+        <ReconciliationBadge rec={rec} lines={imported.length} statement={isStatement} />
+      )}
 
       {result.warnings
         .filter((w) => !SHOWN_BY_REVIEW.some((re) => re.test(w.message)))
@@ -259,13 +282,17 @@ export function ImportResult({
               <tr className="bg-slatey-50/60" data-testid="import-review-account">
                 <td colSpan={8} className="px-3 py-1.5 text-ink-700">
                   <span className="font-medium text-ink-900">{a.accountName ?? "Imported account"}</span>
-                  {" · "}recognized {formatCurrency(accountTotal(a), a.currency ?? currency)}
+                  {" · "}recognized {accountTotals(a)}
                   {result.accounts.length === 1 && statedTotal !== undefined && (
                     <>
-                      {" · "}statement total {formatCurrency(statedTotal, currency)}
+                      {" · "}statement total {money(statedTotal, currency)}
                       {" · "}
-                      <span className={rec?.status === "matched" ? "text-positive-600" : "text-negative-600 font-medium"}>
-                        {rec?.status === "matched" ? "accounted for" : `difference ${formatCurrency(statedTotal - (rec?.netWorthExtracted ?? 0), currency)}`}
+                      <span className={rec?.status === "matched" && uncompared.length === 0 ? "text-positive-600" : "text-negative-600 font-medium"} data-testid="account-total-status">
+                        {rec?.status !== "matched"
+                          ? `difference ${money(statedTotal - (rec?.netWorthExtracted ?? 0), currency)}`
+                          : uncompared.length > 0
+                            ? "total can't be verified"
+                            : "accounted for"}
                       </span>
                     </>
                   )}
@@ -297,6 +324,7 @@ export function ImportResult({
                         entered={enteredValue(h, review)}
                         isLeftOut={leftOut(h, review)}
                         editable={!!onReview}
+                        money={money}
                         onEnter={(v) => enter(h.id, v)}
                         onNotHolding={() => markNotHolding(h.id)}
                         onUndo={() => undoRow(h.id)}
@@ -304,12 +332,12 @@ export function ImportResult({
                     ) : h.marketValue == null ? (
                       <span className="text-[12px] text-warning-600">Not imported</span>
                     ) : (
-                      formatCurrency(h.marketValue, h.currency ?? "USD")
+                      money(h.marketValue, h.currency ?? currency)
                     )}
                   </td>
                   <td className="px-3 py-1.5 text-ink-600">
                     {h.costBasis != null ? (
-                      <span className="tabular" title="As stated on the statement">{formatCurrency(h.costBasis, h.currency ?? currency)}</span>
+                      <span className="tabular" title="As stated on the statement">{money(h.costBasis, h.currency ?? currency)}</span>
                     ) : valueOf(h) == null || !needsBasis(h) ? (
                       "—"
                     ) : (
@@ -317,6 +345,7 @@ export function ImportResult({
                         currency={h.currency ?? currency}
                         answer={review.costBasis?.[h.id]}
                         editable={!!onReview}
+                        money={money}
                         onAnswer={(v) => setBasis(h.id, v)}
                       />
                     )}
@@ -364,6 +393,37 @@ const omit = <V,>(m: Record<string, V> | undefined, id: string): Record<string, 
   return rest;
 };
 
+/** An amount with its currency code ("CAD 25.00"), for a document with more than one currency. */
+const codeMoney = (v: number, cur: string) => `${cur} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * The review of c2de17a: an entered value the statement's total can't include. The total can't be verified, so the
+ * import stays unresolved; nothing is converted or added across currencies to make it look checked.
+ */
+function UnverifiedTotal({ rec, currency, entries }: { rec: Reconciliation; currency: string; entries: { name: string; value: number; currency: string }[] }) {
+  const stated = rec.netWorthStated ?? rec.assetsStated;
+  const other = entries.filter((e) => e.currency !== currency);
+  return (
+    <div role="alert" data-testid="import-total-unverified" className="flex items-start gap-2 rounded-md bg-negative-50 ring-1 ring-inset ring-negative-500/30 px-3 py-2 text-[13px] text-ink-800">
+      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />
+      <div>
+        <span className="font-semibold text-negative-600">The statement&apos;s total can&apos;t be verified.</span>{" "}
+        {other.length > 0 ? (
+          <>
+            The statement&apos;s total is {stated === undefined ? `in ${currency}` : codeMoney(stated, currency)}, and its {currency} rows add up to{" "}
+            {codeMoney(rec.netWorthExtracted, currency)}. {other.map((e) => `${e.name} (${codeMoney(e.value, e.currency)}, as you entered it)`).join(", ")}{" "}
+            {other.length === 1 ? "is" : "are"} in another currency, and amounts in different currencies aren&apos;t added together, so the total can&apos;t
+            show whether the import covers the whole statement.
+          </>
+        ) : (
+          <>The values you entered ({entries.map((e) => `${e.name}, ${codeMoney(e.value, e.currency)}`).join("; ")}) can&apos;t be checked against this document&apos;s totals.</>
+        )}{" "}
+        The import stays unresolved, which blocks the final PDF; check {entries.length === 1 ? "this value" : "these values"} against the statement.
+      </div>
+    </div>
+  );
+}
+
 /**
  * A position with a cost basis to ask about: a security row (an identifier or units, not a plan's single balance),
  * other than cash or a liability, as the workspace will class it.
@@ -391,10 +451,12 @@ function UnmatchedValue({
   entered,
   isLeftOut,
   editable,
+  money,
   onEnter,
   onNotHolding,
   onUndo,
 }: {
+  money: (v: number, cur: string) => string;
   h: ExtractedHolding;
   currency: string;
   entered?: number;
@@ -412,7 +474,7 @@ function UnmatchedValue({
       <div className="flex flex-col items-end gap-0.5 text-right">
         {entered !== undefined ? (
           <span data-testid="unmatched-entered">
-            {formatCurrency(entered, currency)} <span className="font-normal text-2xs text-ink-500">entered by you</span>
+            {money(entered, currency)} <span className="font-normal text-2xs text-ink-500">entered by you</span>
           </span>
         ) : (
           <span className="font-normal text-ink-600" data-testid="unmatched-left-out">Not a holding: left out</span>
@@ -474,8 +536,10 @@ function CostBasisCell({
   currency,
   answer,
   editable,
+  money,
   onAnswer,
 }: {
+  money: (v: number, cur: string) => string;
   currency: string;
   answer?: number | "unknown";
   editable: boolean;
@@ -486,7 +550,7 @@ function CostBasisCell({
   if (answer !== undefined) {
     return (
       <span className="inline-flex flex-wrap items-center gap-1" data-testid="cost-basis-answer">
-        {answer === "unknown" ? "Unknown (recorded by you)" : <span className="tabular">{formatCurrency(answer, currency)} <span className="text-2xs text-ink-500">entered by you</span></span>}
+        {answer === "unknown" ? "Unknown (recorded by you)" : <span className="tabular">{money(answer, currency)} <span className="text-2xs text-ink-500">entered by you</span></span>}
         {editable && (
           <button type="button" className="text-2xs text-navy-700 hover:underline" onClick={() => onAnswer(undefined)}>
             Undo

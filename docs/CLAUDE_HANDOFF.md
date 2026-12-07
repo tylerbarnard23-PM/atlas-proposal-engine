@@ -14,7 +14,12 @@
 - **Evidence:**
   - Browser: [import-review-2026-12-07](evidence/import-review-2026-12-07/README.md), 14 of 14.
   - Tests: `tests/importReview.test.ts` (fictional Rivera statement).
-- **Video 2 is paused** by the owner (rehearsal and recording) until asked to resume. #127 is in draft for Codex's re-review at 5f31828.
+- **Review of c2de17a:**
+  - An entered value the stated total can't include (another currency, or a plan's totals) keeps the import unresolved (`total_unverified`, additive at v11).
+  - Subtotals are shown per currency.
+  - A stated cost basis, zero included, counts as recorded.
+  - Evidence: CAD case 9 of 9.
+- **Video 2 is paused** by the owner (rehearsal and recording) until asked to resume. The owner chose to build before recording.
 
 ## Current checkpoint — 4 December 2026: advisor UX phase 1, first slice, in draft PR #126 from `feat/answer-claude-questions` (from `main` d740840)
 

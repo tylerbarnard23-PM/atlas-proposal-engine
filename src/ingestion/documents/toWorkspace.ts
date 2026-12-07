@@ -1,6 +1,6 @@
 import type { Account, AssetClass, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, SourceDocument, SourceType } from "@/domain/types";
 import { safeId, todayIso } from "@/utils/formatting";
-import { completenessOf, enteredValue, leftOut, reviewedReconciliation, type ImportReview } from "@/engines/importCompleteness";
+import { completenessOf, enteredValue, leftOut, reviewedReconciliation, uncomparedEntries, type ImportReview } from "@/engines/importCompleteness";
 import { validCostBasis } from "@/engines/taxFacts";
 import { formatCurrency } from "@/utils/formatting";
 import { quantityPriceBasis } from "@/engines/quantityPrice";
@@ -36,7 +36,8 @@ export function extractionToWorkspace(
   const review = opts.review;
   // With the advisor's entries the rows may now account for the stated total; the per-row mismatch flag then no
   // longer applies. The observed extraction is stored unchanged either way.
-  const reconciled = reviewedReconciliation(result, review)?.status === "matched";
+  // An entry the total can't include (another currency) leaves the total unverified, so the flag stays.
+  const reconciled = reviewedReconciliation(result, review)?.status === "matched" && uncomparedEntries(result, review).length === 0;
   const sourceDocument: SourceDocument = {
     id: safeId("sd"),
     fileName: opts.fileName,

@@ -65,6 +65,20 @@ export const IMPORT_REVIEW_LINES = [
   "*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***",
 ];
 
+// The review of c2de17a: a statement whose USD rows match its USD 100.00 total, plus an unreadable row in CAD. An
+// advisor-entered CAD value can't be added to the USD total, so the import can't be verified. Fictional; synthetic.
+export const CAD_ROW_LINES = [
+  "*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***",
+  "Northwind Sample Custody (fictional institution)",
+  "Statement Date: November 28, 2026",
+  "",
+  "Holding                                Symbol      Qty       Price       Market Value",
+  "Fictional US Index Fund                FUSX        10        USD 10.00   USD 100.00",
+  "Fictional Maple Bond Fund              MAPL        5         CAD 5.00",
+  "Total Account Value                                                  USD 100.00",
+  "*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***",
+];
+
 const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 
 export interface PlacedText {
