@@ -42,6 +42,29 @@ export const FICTIONAL_STATEMENT_LINES = [
   "*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***",
 ];
 
+// Import review (7 December 2026): a fictional outside statement whose
+// income fund row has no readable market value (an unmatched row) and which,
+// like most statements, gives no cost basis. The stated total includes the
+// unmatched row: 348,000 + 147,000 + 25,000 + 40,000 = 560,000. Fictional
+// institution and client; synthetic data only.
+export const IMPORT_REVIEW_LINES = [
+  "*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***",
+  "Harbor Point Custody (fictional institution)",
+  "Client: Fictional Rivera Household",
+  "Account: Rivera Joint Brokerage (fictional)",
+  "Statement Date: November 28, 2026",
+  "Amounts shown in USD. Not a real client statement.",
+  "",
+  "Holding                                Symbol      Qty       Price       Market Value",
+  "Vanguard Total Stock Market ETF        VTI         1200      USD 290.00  USD 348,000.00",
+  "iShares Core US Aggregate Bond ETF     AGG         1500      USD 98.00   USD 147,000.00",
+  "Harbor Point Income Fund               HPIFX       2000      USD 12.50",
+  "Cash & Money Market                    CASH        40000     USD 1.00    USD 40,000.00",
+  "Total Account Value                                                  USD 560,000.00",
+  "",
+  "*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***",
+];
+
 const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 
 export interface PlacedText {

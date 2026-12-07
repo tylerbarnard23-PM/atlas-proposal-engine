@@ -1,5 +1,21 @@
 # Handoff
 
+## Current checkpoint — 7 December 2026: Import review, in draft PR #129 from `feat/import-review` (from `main` 757e88f)
+
+- **Queue:** the owner's three advisor-workflow priorities of 7 December are in draft PR #128 (`ROADMAP.md`, "Next up: advisor proposal workflow"), in this order: 1. Import review (this PR), 2. Recommendation builder, 3. Proposal delivery. 2 and 3 stay queued. The 4 December UX phases are the earlier plan.
+- **Import review** ([IMPORT_REVIEW.md](roadmap/IMPORT_REVIEW.md), impact note first):
+  - The PDF import result shows, by account, the recognized total against the statement's total.
+  - Each row links to its page and text.
+  - An unmatched row is entered from the statement or marked "Not a holding".
+  - A missing cost basis is entered or recorded as Unknown.
+  - A **Still open** list says what each remaining item blocks.
+  - `completenessOf(doc, review)` and `reviewedReconciliation` in `importCompleteness.ts` apply the review; `extractionToWorkspace(…, { review })` is the one conversion.
+  - No new persisted field: the review is summarized in `SourceDocument.notes`, and the observed extraction is stored as read.
+- **Evidence:**
+  - Browser: [import-review-2026-12-07](evidence/import-review-2026-12-07/README.md), 14 of 14.
+  - Tests: `tests/importReview.test.ts` (fictional Rivera statement).
+- **Video 2 is paused** by the owner (rehearsal and recording) until asked to resume. #127 is in draft for Codex's re-review at 5f31828.
+
 ## Current checkpoint — 4 December 2026: advisor UX phase 1, first slice, in draft PR #126 from `feat/answer-claude-questions` (from `main` d740840)
 
 - **Why:** the owner's live test of the Okafor engagement stopped on Claude's question ("Is Account 1 taxable or tax-deferred… cost basis… on Holdings 1–4?"), which had nowhere to be answered. The UX review and its three phases are in [ADVISOR_UX_PHASES.md](roadmap/ADVISOR_UX_PHASES.md) and [the review](research/2026-12-04-advisor-ux-review.md).

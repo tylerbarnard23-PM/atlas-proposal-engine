@@ -14,6 +14,7 @@ import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
 import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
 import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
+import { recordedCompleteness } from "@/engines/importCompleteness";
 
 // Line-by-line value check. Every holding is shown with what's needed to
 // compare it against its source (quantity × price, value, as-of date, the
@@ -227,21 +228,29 @@ export function ValueReviewTable({
         </p>
 
         {reconciled.map((d) => {
+          // What the import accounted for, as stored with the document (with the advisor's import review), so this
+          // agrees with readiness; the extraction's own result is the fallback for documents imported before it.
           const r = d.extraction!.reconciliation!;
+          const c = recordedCompleteness(d);
+          const mismatch = c ? c.reason === "total_mismatch" : r.status !== "matched";
+          const cur = c?.currency ?? r.currency ?? "USD";
+          const stated = c?.stated ?? r.netWorthStated ?? r.assetsStated;
+          const extracted = c?.extracted ?? r.netWorthExtracted;
           return (
             <div
               key={d.id}
               className={cn(
                 "flex items-start gap-2 rounded-md px-3 py-2 text-[12px]",
-                r.status === "matched" ? "bg-positive-50 text-ink-800" : "bg-negative-50 text-ink-800"
+                !mismatch ? "bg-positive-50 text-ink-800" : "bg-negative-50 text-ink-800"
               )}
             >
-              {r.status === "matched" ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
+              {!mismatch ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
               <span>
                 <span className="font-medium">{d.fileName}</span>:{" "}
-                {r.status === "matched"
-                  ? `the imported lines add up to the document's own totals (assets ${formatCurrency(r.assetsStated ?? r.assetsExtracted, "USD")}).`
-                  : `the imported lines don't add up to the document's totals (assets ${formatCurrency(r.assetsExtracted, "USD")} vs ${formatCurrency(r.assetsStated ?? 0, "USD")} stated). Check for missing lines.`}
+                {!mismatch
+                  ? `the imported lines add up to the document's own totals (${formatCurrency(stated ?? extracted, cur)}).`
+                  : `the imported lines don't add up to the document's totals (${formatCurrency(extracted, cur)} vs ${stated === undefined ? "n/a" : formatCurrency(stated, cur)} stated). Check for missing lines.`}
+                {d.notes?.startsWith("Import review") && <span className="block text-ink-600">{d.notes}</span>}
               </span>
             </div>
           );
