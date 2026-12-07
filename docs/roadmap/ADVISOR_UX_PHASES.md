@@ -11,9 +11,14 @@ Accepted by the owner on 4 December 2026 from the [advisor UX review](../researc
 | 5 | Status signals contradict each other: an empty client scores 100, three counts for one readiness, "keep the current mix" can't be issued, a "Claude is not connected" badge while it is | 1 | Connector badge in PR #126; the rest planned |
 | 6 | One client per browser, no client list, and leaving the sample or restoring a backup is confusing | 2 | Planned, own PR (storage is a separate owner decision) |
 
-## Next up after the live Okafor rehearsal
+## Next up: build before recording
 
-These three planned slices are next, in order, after the fictional Okafor workflow runs from statement through a real Claude clarification to an advisor-approved PDF. This queue sharpens Phase 1 without duplicating its existing work. Use separate PRs, the existing financial contracts, and the contract impact checklist. Keep development and checks cloud-only; use fictional data.
+These three slices are next, in this order. On 7 December 2026 the owner decided to build them **before recording**:
+- Video 2, including its rehearsal and recording, is paused until the owner resumes it.
+- The live Okafor rehearsal (statement, a real Claude clarification, an advisor-approved PDF) no longer has to come first.
+- Each slice is built in turn: Import review is in review, Recommendation builder has started, and Proposal delivery is queued.
+
+This queue sharpens Phase 1 without duplicating its existing work. Use separate PRs, the existing financial contracts, and the contract impact checklist. Keep development and checks cloud-only; use fictional data.
 
 1. **Import review: reconcile and fix in one place.** Show statement totals, recognized holdings, unmatched rows, and missing facts by account. Let the advisor trace a material figure to its statement source and correct or explicitly mark unknown data inline. Explain what each unresolved item blocks; do not turn missing values into zeros or hide discrepancies behind a score. **Done when:** a fictional outside statement with a missing cost basis and an unmatched row can be reviewed and corrected without leaving the import flow, and any remaining blocker is explicit.
 2. **Recommendation builder: show what changes as the advisor edits.** Put current position value, proposed value, net change, and the account supplying cash beside the draft action. Compare **Keep current** with **Move toward my model** using the same scope and funding rules. Show missing tax facts alongside affected actions, and allow a reasoned no-change proposal. **Done when:** a funded edit and an underfunded edit show the right effect and funding warning before approval; figures agree with review and the issued PDF; a reasoned no-change proposal can be approved and issued.

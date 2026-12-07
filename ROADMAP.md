@@ -7,11 +7,13 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/
 
 ## Next up: advisor proposal workflow — 7 December 2026
 
-After the live Okafor rehearsal reaches an approved PDF, take these three improvements in order. They are planned, not implemented. The [advisor UX roadmap](docs/roadmap/ADVISOR_UX_PHASES.md#next-up-after-the-live-okafor-rehearsal) holds the acceptance checks.
+**Build before recording.** The owner decided on 7 December 2026 to build these three improvements now, before recording. Video 2, including its rehearsal and recording, is paused until the owner resumes it.
 
-1. **Import review:** Reconcile statement totals, trace material figures to their sources, and resolve missing or unmatched data inline.
-2. **Recommendation builder:** Show current value, proposed value, net change, and funding while editing. Support a reasoned no-change proposal.
-3. **Proposal delivery:** Put the client's goal, changes, and rationale on page one. Keep sources, assumptions, and the exact approved version in a separate advisor record.
+Take them in this order, one at a time. The [advisor UX roadmap](docs/roadmap/ADVISOR_UX_PHASES.md#next-up-build-before-recording) holds the acceptance checks.
+
+1. **Import review:** Reconcile statement totals, trace material figures to their sources, and resolve missing or unmatched data inline. *In review: draft [PR #129](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/129).*
+2. **Recommendation builder:** Show current value, proposed value, net change, and funding while editing. Support a reasoned no-change proposal. *Started in its own draft PR.*
+3. **Proposal delivery:** Put the client's goal, changes, and rationale on page one. Keep sources, assumptions, and the exact approved version in a separate advisor record. *Queued.*
 
 ## Delivery decision — 24 October 2026
 
