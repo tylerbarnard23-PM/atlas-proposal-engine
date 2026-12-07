@@ -167,9 +167,18 @@ function compare(
   const fromById = new Map(from.map((h) => [h.id, h] as const));
   const position = movement(fromById.get(positionId), to.find((h) => h.id === positionId), accountName);
   const cash: Movement[] = [];
+  const isCash = (h: Holding) => h.id !== positionId && !h.isLiability && h.assetClass === "cash";
   for (const h of to) {
-    if (h.id === positionId || h.isLiability || h.assetClass !== "cash") continue;
+    if (!isCash(h)) continue;
     const m = movement(fromById.get(h.id), h, accountName);
+    if (m && Math.abs(m.change) >= EPSILON) cash.push(m);
+  }
+  // Codex on 8c9aaec: a cash line only in `from` (a synthetic line the engine omits when it nets to zero) counts as
+  // zero in `to`, so its whole balance is this comparison's movement.
+  const toIds = new Set(to.map((h) => h.id));
+  for (const h of from) {
+    if (!isCash(h) || toIds.has(h.id)) continue;
+    const m = movement(h, undefined, accountName);
     if (m && Math.abs(m.change) >= EPSILON) cash.push(m);
   }
   const before = new Map(fromShortfalls.map((s) => [s.accountId, s.shortfall] as const));
