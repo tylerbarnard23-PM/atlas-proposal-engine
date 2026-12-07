@@ -83,6 +83,49 @@ const MISSING = "Tax facts this sale turns on: Fictional Taxable Account's tax t
   await page.screenshot({ path: path.join(OUT, "03-tax-deferred-no-facts.png") });
   check("no page errors", errors.length === 0, errors.slice(0, 2));
 
+  // 5. Owner review of 06a4de2: an explicit target decides the direction. Each case in a fresh profile, so its one
+  //    saved card is compared with its editor. Fictional Equity Fund is USD 350,000 today.
+  const cases = [
+    ["an increase: a Reduce whose Proposed value is above today's value", { type: "reduce", target: "370000" }, ""],
+    ["an unchanged target: a Reduce whose Proposed value is today's value", { type: "reduce", target: "350000" }, ""],
+    ["a genuine reduction: a Reduce whose Proposed value is below today's value", { type: "reduce", target: "300000" }, MISSING],
+    ["a tax-lot swap: a tax-loss harvest keeps the exposure but sells the lot", { type: "tax_loss_harvest" }, MISSING],
+  ];
+  for (const [i, [name, c, expected]] of cases.entries()) {
+    const cx = await browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 2 });
+    await cx.addInitScript(([k, ws]) => {
+      if (!sessionStorage.getItem("seeded")) {
+        localStorage.setItem(k, ws);
+        sessionStorage.setItem("seeded", "1");
+      }
+    }, [KEY, WORKSPACE]);
+    const p = await cx.newPage();
+    p.setDefaultTimeout(30_000);
+    const errs = [];
+    p.on("pageerror", (e) => errs.push(String(e)));
+    await p.goto(`http://rb-tax-dir${i}.localhost:${PORT}/recommendations`, { waitUntil: "networkidle" });
+    await p.getByRole("button", { name: "New recommendation" }).click();
+    const dd = drawer(p);
+    await dd.locator("input").first().fill(name.split(":")[0]);
+    await dd.locator("select").filter({ has: p.locator(`option[value="${c.type}"]`) }).first().selectOption(c.type);
+    await dd.locator("select").filter({ has: p.locator(`option[value="${EQUITY}"]`) }).first().selectOption(EQUITY);
+    if (c.target) await dd.getByLabel("Proposed value").fill(c.target);
+    await p.waitForTimeout(300);
+    const note = async (id) => ((await p.getByTestId(id).count()) ? squash(await p.getByTestId(id).innerText()) : "");
+    const ed = await note("preview-tax-facts");
+    if (i === 0) {
+      await dd.getByTestId("rec-preview").scrollIntoViewIfNeeded();
+      await p.screenshot({ path: path.join(OUT, "04-target-increase-editor.png") });
+    }
+    await dd.getByRole("button", { name: "Save" }).click();
+    await p.waitForTimeout(500);
+    const cd = await note("rec-card-tax-facts");
+    check(`direction, ${name}: the editor and saved card agree`, ed === expected && cd === expected, { editor: ed || "(none)", card: cd || "(none)" });
+    if (i === 3) await p.screenshot({ path: path.join(OUT, "05-swap-card.png") });
+    check(`no page errors (${name.split(":")[0]})`, errs.length === 0, errs.slice(0, 2));
+    await cx.close();
+  }
+
   await browser.close();
   const passed = results.filter((r) => r.pass).length;
   fs.writeFileSync(path.join(OUT, "results.json"), JSON.stringify(results, null, 2));

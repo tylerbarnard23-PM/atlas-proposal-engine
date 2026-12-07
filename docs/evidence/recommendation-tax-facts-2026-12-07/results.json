@@ -33,5 +33,45 @@
     "name": "no page errors",
     "pass": true,
     "detail": "[]"
+  },
+  {
+    "name": "direction, an increase: a Reduce whose Proposed value is above today's value: the editor and saved card agree",
+    "pass": true,
+    "detail": "{\"editor\":\"(none)\",\"card\":\"(none)\"}"
+  },
+  {
+    "name": "no page errors (an increase)",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "direction, an unchanged target: a Reduce whose Proposed value is today's value: the editor and saved card agree",
+    "pass": true,
+    "detail": "{\"editor\":\"(none)\",\"card\":\"(none)\"}"
+  },
+  {
+    "name": "no page errors (an unchanged target)",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "direction, a genuine reduction: a Reduce whose Proposed value is below today's value: the editor and saved card agree",
+    "pass": true,
+    "detail": "{\"editor\":\"Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets\",\"card\":\"Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets\"}"
+  },
+  {
+    "name": "no page errors (a genuine reduction)",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "name": "direction, a tax-lot swap: a tax-loss harvest keeps the exposure but sells the lot: the editor and saved card agree",
+    "pass": true,
+    "detail": "{\"editor\":\"Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets\",\"card\":\"Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets\"}"
+  },
+  {
+    "name": "no page errors (a tax-lot swap)",
+    "pass": true,
+    "detail": "[]"
   }
 ]
