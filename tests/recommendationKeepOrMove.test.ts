@@ -170,3 +170,63 @@ describe("Keep current or Move toward my model, on the same rules", () => {
     expect(m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: compare(m, e), approvedNow: "", onKeepCurrent: () => {} }))).toBe("");
   });
 });
+
+describe("what the evaluator couldn't apply, and how complete the model is (owner review of d172a45)", () => {
+  it("a purchase with no exchange rate: Move isn't 'funded'; it names the action and why funding can't be verified", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    model(m);
+    // EUR 10,000 into the USD bond fund, and no EUR/USD rate on file.
+    inDraft(m, rec("rec_eur", { title: "Add EUR 10,000 to the core bond fund", currency: "EUR", relatedHoldingId: BONDS, relatedAccountId: ACC, actionAmount: 10_000, actionAmountUnit: "amount" }));
+    const c = compare(m, e);
+    expect(c.move.notApplied).toHaveLength(1);
+    const [n] = c.move.notApplied;
+    expect(n).toMatchObject({ recommendationId: "rec_eur", title: "Add EUR 10,000 to the core bond fund" });
+    expect(n.reason).toMatch(/EUR/);
+    expect(c.move.fundingStatus).toBe("unverified");
+    expect(c.move.funded).toBe(false);
+    // Keep current applies nothing, so nothing is unapplied there.
+    expect(c.keep).toMatchObject({ notApplied: [], fundingStatus: "funded", funded: true });
+    const html = m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: c, approvedNow: "", onKeepCurrent: () => {} }));
+    const text = textOf(html);
+    expect(text).toContain(`Funding can't be verified: “Add EUR 10,000 to the core bond fund” wasn't applied: ${n.reason}`);
+    expect(text).not.toContain("funded within each account's cash");
+    expect(html).toContain('data-testid="kom-move" data-funded="no" data-funding-status="unverified"');
+  });
+
+  it("a complete 100% equity model against a 100% bonds portfolio is 100 points off: the held class's implied target is 0%", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth", undefined, { values: [0, 500_000, 0] });
+    store(m).setDraftTarget("equity", 100);
+    const c = compare(m, e);
+    expect(c.model).toEqual({ kind: "complete", targetSum: 100 });
+    const bonds = c.keep.rows.find((r) => r.assetClass === "fixed_income")!;
+    const equity = c.keep.rows.find((r) => r.assetClass === "equity")!;
+    expect([bonds.pct, bonds.targetPct, bonds.impliedTarget]).toEqual([100, 0, true]);
+    expect([equity.pct, equity.targetPct, equity.impliedTarget]).toEqual([0, 100, false]);
+    expect(c.keep.offModel).toBe(100);
+    expect(c.move.offModel).toBe(100);
+    const text = panelText(m, e);
+    expect(text).toContain("Fixed Income 100.0% 0.0% (implied)");
+    expect(text).toContain("Off your model: 100.0 percentage points");
+    expect(text).not.toContain("Partial model");
+  });
+
+  it("a partial model is labelled, and the overall distance is withheld", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    store(m).setDraftTarget("equity", 60);
+    const c = compare(m, e);
+    expect(c.model).toEqual({ kind: "partial", targetSum: 60 });
+    expect([c.keep.offModel, c.move.offModel]).toEqual([null, null]);
+    // Classes without a target aren't given one.
+    expect(c.keep.rows.filter((r) => r.impliedTarget)).toEqual([]);
+    const text = panelText(m, e);
+    expect(text).toContain("Partial model: targets cover 60.0% of the scope. Classes without a target aren't compared, so the overall distance isn't shown.");
+    expect(text).toContain("Equity 70.0% 60.0%");
+    expect(text).toContain("Off your model: not shown for a partial model");
+  });
+});
