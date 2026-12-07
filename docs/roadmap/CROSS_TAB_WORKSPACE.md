@@ -119,6 +119,52 @@ Codex reproduced two restore cases at `38920cc`.
 - **The restore's text and rollback point are taken when the operation runs,** not when the restore is asked for. A restore that failed after an edit made while it waited rolled memory back to before that edit, while the edit's save still landed: memory and the saved copy disagreed until reload. Now the rollback point includes the edit, and the saved text is the workspace the tab shows when the restore runs.
 - **The no-storage path** also checks the confirmation.
 
+## Review of d18b736: leave the page only after the save has landed (impact note, written before editing)
+
+**Codex's finding (reproduced).** Since 0a074fe, a store action returns before its save lands: the save waits for the workspace's lock. "Start your own engagement" (`/sample/start-own`) calls `startNewClient()` and then replaces the whole page at once. If another Stratovell tab holds the lock at that moment, the page unloads before the save lands. The blank client is lost, and Client Profile opens on the fictional seed. Reproduced on a `d18b736` build: with the lock free, 5 of 5 runs saved the blank client; with another tab holding the lock, the advisor landed on "Jonathan & Helena Blackwell".
+
+**Change.**
+- **`tabSync` reports how a tab's saves ended.**
+  - Each save made through persist records its outcome: written, refused (another tab saved first; this tab now shows that save), dropped (this tab adopted another save or a restore before it landed), newer (a newer version saved this workspace) or failed (the browser refused the write).
+  - `tabSync.mark()` and `tabSync.settled(mark)` wait for every save made after the mark and report the first that didn't land. If the action queued no save, `settled` checks the saved copy instead: it must already be exactly what this tab shows.
+- **Start your own engagement opens Client Profile only once the blank client is saved.**
+  - The page takes a mark, starts the blank client and waits ("Saving the blank client…"). It moves on to Client Profile only when the save was written.
+  - If a competing save won, or the browser refused the write, the page stays where it is and says what happened. The saved engagement is kept: a refused save means this tab now shows the winner; a failed write changed nothing. The page then offers a link that opens the saved engagement with a full page load.
+- **An engagement saved by another tab after this page loaded is preserved.** Before it starts, the page first adopts any save made since it loaded. If this tab has adopted one, the page says an engagement is already saved, as it does for one found at load, and starts nothing.
+
+**Other full-page navigations, checked.**
+- None of the following changes the workspace through the store and then navigates before a save can land, so none has this defect:
+  - the landing page's Try with a sample, `/sample/open`, `/sample/return` and its parked-engagement restore (they write `localStorage` synchronously through `sampleSession`, then navigate);
+  - Leave the sample first, and the reload buttons;
+  - Share update (a server call);
+  - Connect Claude's sign-in (sessionStorage only).
+- Recorded as a limit, not changed here: the `sampleSession` writes (opening and leaving the sample, restoring a parked engagement) don't take the workspace's lock. They check and write within one task in their own tab, and the cross-tab window they leave is the one 0a074fe had.
+
+| Area | Impact |
+|---|---|
+| **Persisted state** | **Shape: N/A.** The envelope stays `{ state, version }`, store v11; migrations unchanged.<br>**Write path: affected, reporting only.** Saves record their outcome. No save is written, refused or dropped differently. |
+| **Store paths** | **Affected.** `tabSync.mark()` and `tabSync.settled(mark)` are added. `startNewClient` is unchanged; `/sample/start-own` waits on it.<br>Consumers: `/sample/start-own` only. |
+| **Backups, engine, readiness, desk, alternatives, money, Copilot and connector** | **N/A.** |
+| **Transitions** | **Affected.** Start your own engagement opens Client Profile only after the blank client is saved; otherwise the advisor stays on the page with an explanation. |
+| **Privacy and authority** | Nothing leaves the browser. Fictional data only. |
+
+**Tests (deterministic, injected lock manager):**
+- `settled` waits for a queued save, then reports it written.
+- A competing save wins: refused, and the winner is kept.
+- A failed write: failed, and nothing changed.
+- A save dropped by an adoption.
+- No save queued: the saved copy is compared.
+- On the page, through `startOwnEngagement`:
+  - it navigates only after the write;
+  - it stays and explains when refused or failed;
+  - an engagement another tab saved after load is kept.
+
+**Browser:** on `d18b736` with the lock held, the advisor lands on the seed (reproduction). On the fix, with the lock held:
+- the page waits;
+- after release it opens Client Profile with the blank client, which survives reload;
+- an advisor whose engagement is saved keeps it;
+- an engagement saved by another tab while the page waits is kept, and the page explains.
+
 ## Limits
 - `localStorage` has no compare-and-set of its own. Tabs on this build take the workspace's Web Lock around every check and write, so their writes can't interleave. A tab on an older build, or a browser without Web Locks, writes without it: two writes from such tabs inside the few milliseconds before the browser passes a write to other tabs can't see each other. Edits made by hand can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.
