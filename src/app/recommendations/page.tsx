@@ -29,6 +29,8 @@ import { cn } from "@/utils/cn";
 import { describeFunding, summarizePreview } from "@/components/recommendations/recEffect";
 import { RecPreview } from "@/components/recommendations/RecPreview";
 import { previewRecommendation } from "@/engines/recommendationPreview";
+import { actionTaxFacts } from "@/engines/actionTaxFacts";
+import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
@@ -331,6 +333,7 @@ function Inner() {
                   </div>
                 )}
                 {effect.position && effect.cash && <div>{effect.cash}</div>}
+                <TaxFactsNote facts={actionTaxFacts(r, { holdings: normalized, accounts, preview })} testId="rec-card-tax-facts" />
                 {effect.combined && <div className="text-ink-700">{effect.combined}</div>}
               </div>
               )}
@@ -787,7 +790,7 @@ function RecForm({
         </div>
 
         <div className="mt-3">
-          <RecPreview preview={preview} />
+          <RecPreview preview={preview} taxFacts={actionTaxFacts(value, { holdings, accounts, preview })} />
         </div>
       </div>
 
