@@ -14,3 +14,18 @@ PASS  [after] an engagement another tab saves while the page waits is kept; the 
 PASS  [after] a refused write keeps the advisor on the page with an explanation, and nothing blank is saved: {"path":"/sample/start-own","saved":"Jonathan & Helena Blackwell","problem":"The browser couldn't save the blank client (Fictional quota exceeded), so Client Profile w"}
 after: 6/6 passed
 
+The review of 5f31828 (no Web Locks, blank client write refused; prev = 5f31828 build):
+FAIL  [prev] without Web Locks, a refused write leaves the saving state and explains, with the recovery link: {"noLocks":true,"state":"saving","text":"Your own engagement Saving the blank client… Client Profile opens once it is saved."}
+FAIL  [prev] the saved engagement is kept and opens from the link: {"savedBefore":"Jonathan & Helena Blackwell","after":"Jonathan & Helena Blackwell","path":"/sample/start-own","shown":false}
+prev: 0/2 passed
+
+After the fix, full run (scenarios 1-5):
+PASS  [after] with the lock held, the page waits on Start your own engagement until the blank client is saved: {"path":"/sample/start-own","text":"Your own engagement Saving the blank client… Client Profile opens once it is saved."}
+PASS  [after] after the lock is released, Client Profile opens with the blank client saved: {"path":"/client-profile","saved":""}
+PASS  [after] the blank client survives reload (the fictional seed isn't shown): {"saved":"","showsSeed":false}
+PASS  [after] an advisor with a saved engagement keeps it, unchanged: {"state":"saved","saved":"Fictional Okafor Household"}
+PASS  [after] an engagement another tab saves while the page waits is kept; the advisor stays and is told why: {"path":"/sample/start-own","saved":"Fictional Okafor Household","problem":"Another Stratovell tab saved an engagement while the blank client was being saved, so the "}
+PASS  [after] a refused write keeps the advisor on the page with an explanation, and nothing blank is saved: {"path":"/sample/start-own","saved":"Jonathan & Helena Blackwell","problem":"The browser couldn't save the blank client (Fictional quota exceeded), so Client Profile w"}
+PASS  [after] without Web Locks, a refused write leaves the saving state and explains, with the recovery link: {"noLocks":true,"state":"failed","text":"Your own engagement The browser couldn't save the blank client (Fictional quota exceeded), so Client Profile wasn't opened. Your saved engag"}
+PASS  [after] the saved engagement is kept and opens from the link: {"savedBefore":"Jonathan & Helena Blackwell","after":"Jonathan & Helena Blackwell","path":"/dashboard","shown":true}
+after: 8/8 passed

@@ -752,6 +752,77 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     ls.setItem = setItem;
     expect(r).toEqual({ ok: false, why: "failed", error: "Fictional quota exceeded" });
     expect(ls.getItem(STORAGE_KEY)).toBe(before);
+    // With Web Locks too, a later save can't write the blank client over the saved engagement.
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+    a.useAtlasStore.getState().setClient({ preferredName: "A later edit" });
+    locks.grantAll();
+    await new Promise((res) => setTimeout(res, 0));
+    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+  });
+
+  // Codex's review of 5f31828: without Web Locks the save runs inside startNewClient, and a refused write throws there.
+  it("Start your own engagement without Web Locks: a write the browser refuses is reported, never left waiting, and the saved engagement is kept", async () => {
+    const a = await tab(); // no navigator.locks: each write runs at once
+    expect((win as unknown as { navigator?: { locks?: unknown } }).navigator?.locks).toBeUndefined();
+    const before = ls.getItem(STORAGE_KEY);
+    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+    const marks: { saves: unknown[] }[] = [];
+    const mark = a.tabSync.mark.bind(a.tabSync);
+    const spy = vi.spyOn(a.tabSync, "mark").mockImplementation(() => {
+      const m = mark();
+      marks.push(m);
+      return m;
+    });
+    const { setItem } = ls;
+    ls.setItem = (k: string, v: string) => {
+      if (k === STORAGE_KEY) throw new Error("Fictional quota exceeded");
+      setItem(k, v);
+    };
+    let r: unknown;
+    try {
+      r = await a.startOwnEngagement(); // resolves: before the fix it rejected and the page stayed on "Saving…"
+    } finally {
+      ls.setItem = setItem;
+      spy.mockRestore();
+    }
+    expect(r).toEqual({ ok: false, why: "failed", error: "Fictional quota exceeded" });
+    expect(ls.getItem(STORAGE_KEY)).toBe(before);
+    // The tab shows the saved engagement again, not the blank client it couldn't save.
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(a.tabSync.adoptions()).toBe(0);
+    // The tracker is released: a later save isn't collected for the finished action.
+    expect(marks).toHaveLength(1);
+    const collected = marks[0].saves.length;
+    a.useAtlasStore.getState().setClient({ preferredName: "A later edit" });
+    expect(marks[0].saves.length).toBe(collected);
+    // A reload shows the saved engagement, not the blank client.
+    expect((await tab()).useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+  });
+
+  it("Start your own engagement releases its tracker on success and after a refused save too", async () => {
+    for (const run of ["ok", "refused"] as const) {
+      ls.clear();
+      const a = await tab();
+      const b = await tab();
+      const locks = withLocks();
+      const marks: { saves: unknown[] }[] = [];
+      const mark = a.tabSync.mark.bind(a.tabSync);
+      const spy = vi.spyOn(a.tabSync, "mark").mockImplementation(() => {
+        const m = mark();
+        marks.push(m);
+        return m;
+      });
+      if (run === "refused") b.useAtlasStore.getState().setClient({ fullName: "Fictional Okafor Household" });
+      const pending = a.startOwnEngagement();
+      locks.grantAll();
+      expect(await pending).toEqual(run === "ok" ? { ok: true } : { ok: false, why: "refused" });
+      spy.mockRestore();
+      const collected = marks[0].saves.length;
+      a.useAtlasStore.getState().setClient({ preferredName: "A later edit" });
+      locks.grantAll();
+      expect(marks[0].saves.length).toBe(collected);
+      (win as unknown as { navigator: unknown }).navigator = {};
+    }
   });
 
   it("Start your own engagement keeps an engagement saved at load, or saved by another tab after this page loaded", async () => {

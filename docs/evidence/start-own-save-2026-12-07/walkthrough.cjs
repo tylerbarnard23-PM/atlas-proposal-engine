@@ -2,11 +2,12 @@
 // Each scenario runs in a fresh browser context on an isolated *.localhost origin, served by a local build. A second
 // page on the origin holds the workspace's real Web Lock, as another Stratovell tab saving at that moment would.
 // Fictional data only: the Blackwell seed and typed "Fictional Okafor" names. No AI, connector or network call.
-// Usage: node startown-walk.cjs <outDir> <origin> <prev|after>
+// Usage: node walkthrough.cjs <outDir> <origin> <prev|after> [nolocks]   ("nolocks": only scenario 5)
 const { chromium } = require("playwright");
 const fs = require("node:fs");
 const path = require("node:path");
-const [OUT, ORIGIN, RUN] = process.argv.slice(2);
+const [OUT, ORIGIN, RUN, ONLY] = process.argv.slice(2);
+const NOLOCKS_ONLY = ONLY === "nolocks";
 const KEY = "atlas-proposal-engine";
 const LOCK = `stratovell-workspace:${KEY}`;
 const results = [];
@@ -40,6 +41,7 @@ const fresh = async (ctx) => {
   const browser = await chromium.launch();
   const newCtx = () => browser.newContext({ viewport: { width: 1360, height: 900 }, deviceScaleFactor: 1 });
 
+  if (!NOLOCKS_ONLY) {
   // 1. A first visit while another tab holds the lock: the page must wait, then open Client Profile with the blank client.
   {
     const ctx = await newCtx();
@@ -126,6 +128,46 @@ const fresh = async (ctx) => {
     const problem = (await P.locator('[data-testid="sample-start-own-problem"]').count()) ? await P.locator('[data-testid="sample-start-own-problem"]').innerText() : "";
     check("a refused write keeps the advisor on the page with an explanation, and nothing blank is saved", pathOf(P) === "/sample/start-own" && /couldn't save the blank client/.test(problem) && (await savedName(P)) !== "", { path: pathOf(P), saved: await savedName(P), problem: problem.slice(0, 90) });
     await shot(P, "05-write-refused");
+    await ctx.close();
+    void h;
+  }
+
+  }
+
+  // 5. Codex's review of 5f31828: no Web Locks in this browser, and the browser refuses the blank client's write. The
+  // save then runs, and fails, inside startNewClient; the page must leave "Saving…", explain, link to the saved
+  // engagement, and keep it.
+  {
+    const ctx = await newCtx();
+    const h = await fresh(ctx);
+    const P = await ctx.newPage();
+    await P.addInitScript((k) => {
+      Object.defineProperty(Navigator.prototype, "locks", { get: () => undefined, configurable: true });
+      const orig = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === k && this === window.localStorage && value.includes('"fullName":""')) throw new DOMException("Fictional quota exceeded", "QuotaExceededError");
+        return orig.call(this, key, value);
+      };
+    }, KEY);
+    await P.goto(`${ORIGIN}/sample/start-own`);
+    await P.waitForTimeout(3000);
+    const noLocks = await P.evaluate(() => navigator.locks === undefined);
+    const state = await P.locator('[data-testid="sample-start-own-page"]').getAttribute("data-state");
+    const text = (await P.locator('[data-testid="sample-start-own-page"]').innerText()).replace(/\s+/g, " ");
+    const problem = (await P.locator('[data-testid="sample-start-own-problem"]').count()) ? await P.locator('[data-testid="sample-start-own-problem"]').innerText() : "";
+    const link = await P.locator('[data-testid="sample-start-own-problem"] a[href="/dashboard"]').count();
+    const savedBefore = await savedName(P);
+    check(
+      "without Web Locks, a refused write leaves the saving state and explains, with the recovery link",
+      noLocks && state === "failed" && !/Saving the blank client/.test(text) && /couldn't save the blank client \(Fictional quota exceeded\)/.test(problem) && link === 1,
+      { noLocks, state, text: text.slice(0, 140) }
+    );
+    await shot(P, "06-no-locks-write-refused");
+    // The recovery link opens the saved engagement, unchanged (the blank client was never saved).
+    await P.locator('[data-testid="sample-start-own-problem"] a[href="/dashboard"]').click().catch(() => {});
+    await P.waitForTimeout(2500);
+    const shown = await P.evaluate(() => document.body.innerText.includes("Blackwell Family Office"));
+    check("the saved engagement is kept and opens from the link", savedBefore === "Jonathan & Helena Blackwell" && (await savedName(P)) === "Jonathan & Helena Blackwell" && pathOf(P) === "/dashboard" && shown, { savedBefore, after: await savedName(P), path: pathOf(P), shown });
     await ctx.close();
     void h;
   }

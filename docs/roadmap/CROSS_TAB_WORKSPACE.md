@@ -165,6 +165,36 @@ Codex reproduced two restore cases at `38920cc`.
 - an advisor whose engagement is saved keeps it;
 - an engagement saved by another tab while the page waits is kept, and the page explains.
 
+## Review of 5f31828: a write refused inside startNewClient (impact note)
+
+**Codex's finding (reproduced).** In a browser without Web Locks, a save runs synchronously inside `startNewClient()`. If the browser then refuses the write (a quota error), `startNewClient()` throws. `startOwnEngagement` didn't catch it, so the page stayed on "Saving the blank client…" and never offered the recovery link. The save tracker from `tabSync.mark()` was never released. Reproduced on a `5f31828` build with Web Locks removed and the blank client's write refused: 0 of 2 checks pass.
+
+**Change.**
+- **`startOwnEngagement` handles a thrown `startNewClient()`.** It reports `failed` with the browser's message, unless the tracker already recorded a more specific outcome (refused, dropped or newer). Any other unexpected error is also reported as `failed`; the page's own handler catches a rejection too.
+- **The tracker is released on every exit.** `tabSync.release(mark)` runs in a `finally`, after success, refusal, failure or an exception.
+- **A failed start leaves no blank client to save later.** After a failure, the tab shows the saved engagement again: `tabSync.revert()` reloads it from storage unless a newer save is pending. A later edit can't then write the blank client over it.
+
+| Area | Impact |
+|---|---|
+| **Persisted state** | **Shape: N/A.** The envelope, store v11 and migrations are unchanged. |
+| **Store paths** | **Affected.** `tabSync.release(mark)` and `tabSync.revert()` are added. `startNewClient` is unchanged.<br>**Consumers:** `startOwnEngagement` and `/sample/start-own` only. |
+| **Transitions** | **Affected.** A refused write without Web Locks now leaves "Saving…", explains, and links to the saved engagement, as it already did with locks. |
+| **Backups, engine, readiness, desk, alternatives, money, Copilot and connector** | **N/A.** |
+| **Privacy and authority** | Nothing leaves the browser. Fictional data only. |
+
+**Tests:**
+- Without Web Locks, a refused write:
+  - reports `failed`;
+  - leaves storage unchanged;
+  - shows the saved engagement again, also after reload;
+  - adopts nothing;
+  - releases the tracker.
+- The tracker is released after success and after a refused save.
+- With locks, a refused write is followed by a later save that doesn't write the blank client.
+- The existing lock-contention tests are unchanged and pass.
+
+**Browser:** scenario 5 in [the walkthrough](../evidence/start-own-save-2026-12-07/README.md). On `5f31828` it gives 0 of 2: the page is stuck on "Saving…". On the fix it gives 2 of 2, and scenarios 1 to 4 still pass.
+
 ## Limits
 - `localStorage` has no compare-and-set of its own. Tabs on this build take the workspace's Web Lock around every check and write, so their writes can't interleave. A tab on an older build, or a browser without Web Locks, writes without it: two writes from such tabs inside the few milliseconds before the browser passes a write to other tabs can't see each other. Edits made by hand can't land that close; this is recorded, not hidden.
 - Each tab still keeps its own key (advisor or sample), chosen when it loads (#123); the two keys are guarded separately.

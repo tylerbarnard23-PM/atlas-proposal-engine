@@ -126,8 +126,28 @@ export async function startOwnEngagement(): Promise<StartOwnOutcome> {
   // An engagement saved in another tab after this page loaded is followed first, and kept like one found at load.
   if (WORKSPACE_SAVED_AT_LOAD || syncWithOtherTabs() || tabSync.adoptions() > 0) return { ok: false, why: "saved" };
   const mark = tabSync.mark();
-  useAtlasStore.getState().startNewClient();
-  return tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION }));
+  const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+  // A blank client the browser wouldn't save is discarded: the tab shows the saved engagement again, so a later save
+  // from this tab can't write the blank client over it.
+  const reported = (r: StartOwnOutcome): StartOwnOutcome => {
+    if (!r.ok && r.why === "failed") tabSync.revert();
+    return r;
+  };
+  try {
+    try {
+      useAtlasStore.getState().startNewClient();
+    } catch (err) {
+      // Codex's review of 5f31828: without Web Locks the save runs, and can fail, inside startNewClient (a quota error
+      // is thrown synchronously). Report the outcome the save recorded, never leave the page waiting.
+      const recorded = await tabSync.settled(mark);
+      return reported(recorded.ok ? { ok: false, why: "failed", error: message(err) } : recorded);
+    }
+    return reported(await tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION })));
+  } catch (err) {
+    return reported({ ok: false, why: "failed", error: message(err) });
+  } finally {
+    tabSync.release(mark);
+  }
 }
 
 export interface AtlasState {

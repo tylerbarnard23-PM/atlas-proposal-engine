@@ -113,6 +113,13 @@ export interface TabSync<S> {
    * none was made, the saved copy must already be `expected()` (what persist would save for the workspace shown).
    */
   settled(mark: SaveMark, expected?: () => string): Promise<SaveOutcome>;
+  /** Stops collecting saves for `mark` (idempotent): every caller of `mark` releases it on every exit. */
+  release(mark: SaveMark): void;
+  /**
+   * Shows the saved copy again after this tab's own save failed, so the state it couldn't save is never written later
+   * (Codex's review of 5f31828). Not counted as another tab's save, and no notice is shown.
+   */
+  revert(): void;
 }
 
 export function createTabSync<S>(opts: {
@@ -419,6 +426,19 @@ export function createTabSync<S>(opts: {
       const m: SaveMark = { saves: [] };
       marks.add(m);
       return m;
+    },
+    release: (m) => {
+      marks.delete(m);
+    },
+    revert: () => {
+      if (!rehydrate || isNewer(read())) return;
+      epoch += 1; // a save still queued from the discarded state is dropped
+      adopting = true;
+      try {
+        rehydrate();
+      } finally {
+        adopting = false;
+      }
     },
     settled: async (m, expected) => {
       try {

@@ -15,3 +15,9 @@ Script: [walkthrough.cjs](walkthrough.cjs). Results: [results.txt](results.txt).
 | 2 | A returning advisor's saved engagement | Kept (this guard passes on both) | Kept, unchanged ([after-03](after-03-saved-engagement-kept.png)) |
 | 3 | Another tab saves an engagement while the page waits | Leaves for Client Profile with no explanation | Keeps that engagement, stays on the page and says why ([after-04](after-04-competing-save-kept.png)) |
 | 4 | The browser refuses the blank client's write | Leaves for Client Profile on the seed with no explanation | Stays on the page; the saved engagement is as it was, and the advisor is told ([after-05](after-05-write-refused.png)) |
+| 5 | No Web Locks, and the browser refuses the blank client's write (the review of `5f31828`) | On `5f31828`: stuck on "Saving the blank client…", with no explanation or link ([prev-06](prev-06-no-locks-write-refused.png)) | Leaves "Saving…", explains, and links to the saved engagement, which is kept and opens ([after-06](after-06-no-locks-write-refused.png)) |
+
+**The review of 5f31828** (scenario 5, `node walkthrough.cjs <out> <origin> <prev|after> nolocks`):
+- Web Locks are removed from the page, so the save runs inside `startNewClient()`.
+- The browser refuses any write of the blank client.
+- **Prev (a `5f31828` build): 0 of 2. After: 2 of 2.** The full after run gives 8 of 8, so scenarios 1 to 4 still pass.

@@ -23,10 +23,14 @@ export default function StartOwnPage() {
     if (started.current) return; // React may run this effect twice in development; start one client
     started.current = true;
     setState("saving");
-    void startOwnEngagement().then((r) => {
-      if (r.ok) return window.location.replace("/client-profile");
-      setState(r.why === "saved" ? "saved" : r);
-    });
+    void startOwnEngagement().then(
+      (r) => {
+        if (r.ok) return window.location.replace("/client-profile");
+        setState(r.why === "saved" ? "saved" : r);
+      },
+      // Never left on "Saving…": anything unexpected is reported like a failed save.
+      (err: unknown) => setState({ ok: false, why: "failed", error: err instanceof Error ? err.message : String(err) })
+    );
   }, []);
   const kind = typeof state === "string" ? state : "problem";
 
