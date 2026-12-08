@@ -1232,6 +1232,12 @@ export interface SnapshotInputs {
    * from then on (type plus the recorded tax treatment), absent on an older one, which reprints as approved.
    */
   accountWording?: "type-and-tax-v1";
+  /**
+   * Proposal delivery: the client document's layout marker, frozen at approval (domain/deliveryLayout). Present: the
+   * client PDF leads with Your Proposal and the version's working record is in the advisor record. Absent (a version
+   * approved before it): the client PDF reprints exactly as approved. Covered by the fingerprint.
+   */
+  deliveryLayout?: "client-story-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

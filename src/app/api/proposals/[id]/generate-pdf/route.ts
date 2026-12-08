@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import * as React from "react";
 import {
   ProposalPdfTemplate,
@@ -71,6 +72,11 @@ interface RequestBody {
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const url = new URL(req.url);
   const variant = (url.searchParams.get("variant") as "draft" | "final") ?? "draft";
+  // Proposal delivery: "advisor_record" renders a version's internal record instead of the client document.
+  const document = url.searchParams.get("document");
+  if (document !== null && document !== "client" && document !== "advisor_record") {
+    return NextResponse.json({ error: `Unknown document "${document}": use "client" or "advisor_record".` }, { status: 400 });
+  }
   // #86: the body is limited while it is read, and its shape before anything
   // else runs — schema checks, readiness, the financial engines or Chromium —
   // so an oversized request costs a bounded amount of work on both paths.
@@ -99,6 +105,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (!check.ok) return NextResponse.json({ error: check.error }, { status: 422 });
     const snapshot = check.snapshot;
     const issuedAt = new Date();
+    // The advisor record reports readiness rather than being gated by it: it is the advisor's record of the version,
+    // never the client's document. checkSnapshot above already refused a version that doesn't match its fingerprint.
+    if (document === "advisor_record") {
+      const props = snapshotTemplateProps(snapshot, { variant: "final", presentation: "advisor_record", issuedAt: issuedAt.toISOString(), timeZone });
+      const { id } = await params;
+      return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id);
+    }
     if (variant === "final") {
       const failing = finalIssuanceBlockers(snapshot, issuedAt).map((b) => b.label);
       if (failing.length) {
@@ -113,6 +126,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id);
   }
 
+  if (document === "advisor_record") {
+    return NextResponse.json({ error: "The advisor record is made from an approved version: send its snapshot." }, { status: 400 });
+  }
   if (!body?.state?.client?.fullName) {
     return NextResponse.json({ error: "Invalid proposal state in request body." }, { status: 400 });
   }
@@ -168,7 +184,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");

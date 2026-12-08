@@ -13,6 +13,8 @@ export async function requestPdf(input: {
   record: (job: PdfGenerationJob) => void;
   /** D3: the approved version the document is rendered from. */
   snapshot?: { id: string; version: number };
+  /** Proposal delivery: the version's internal advisor record instead of the client document. It isn't recorded in the PDF history. */
+  document?: "advisor_record";
 }): Promise<{ ok: true; fileName: string } | { ok: false; error: string }> {
   const job: PdfGenerationJob = {
     id: safeId("pdf"),
@@ -22,9 +24,12 @@ export async function requestPdf(input: {
     status: "running",
     ...(input.snapshot ? { snapshotId: input.snapshot.id, snapshotVersion: input.snapshot.version } : {}),
   };
-  input.record(job);
+  // The PDF history lists the client documents produced; the advisor record is the advisor's own and isn't listed.
+  const record = input.document === "advisor_record" ? () => {} : input.record;
+  record(job);
   try {
-    const res = await fetch(`/api/proposals/${input.proposalId}/generate-pdf?variant=${input.variant}`, {
+    const query = `variant=${input.variant}${input.document ? `&document=${input.document}` : ""}`;
+    const res = await fetch(`/api/proposals/${input.proposalId}/generate-pdf?${query}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       // Timestamps in the PDF (the prepared date) in this browser's time zone, as in the preview (#28).
@@ -48,11 +53,11 @@ export async function requestPdf(input: {
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
-    input.record({ ...job, status: "succeeded", completedAt: todayIso(), filename: fileName });
+    record({ ...job, status: "succeeded", completedAt: todayIso(), filename: fileName });
     return { ok: true, fileName };
   } catch (err) {
     const error = (err as Error).message;
-    input.record({ ...job, status: "failed", completedAt: todayIso(), errorMessage: error });
+    record({ ...job, status: "failed", completedAt: todayIso(), errorMessage: error });
     return { ok: false, error };
   }
 }

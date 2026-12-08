@@ -568,7 +568,7 @@ describe("Codex's review of 54743d3", () => {
       expect(accountTypeAndTax({ type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: NOW.toISOString() } })).toBe("Brokerage \u00b7 Taxable");
       expect(accountTypeAndTax({ type: "ira_roth", taxTreatment: { value: "tax_exempt", reviewedAt: NOW.toISOString() } })).toBe("IRA \u2014 Roth \u00b7 Tax-exempt");
       const src = (await import("node:fs")).readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8");
-      expect(src).toMatch(/clientBrief, accountWording: ACCOUNT_WORDING \}/);
+      expect(src).toMatch(/clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT \}/);
     });
   });
 
