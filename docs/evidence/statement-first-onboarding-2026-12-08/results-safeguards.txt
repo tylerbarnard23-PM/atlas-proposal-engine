@@ -1,0 +1,38 @@
+PASS  consolidated: each account reconciled against its own statement total: ["Okafor Joint Brokerage (fictional) · recognized $3,454,135.00 · statement total $3,454,135.00 · accounted for","Daniel Okafor Rollover IRA (fictional) · recognized $565,000.00 · statement total $565,000.00 · accounted for"]
+PASS  consolidated: two separate accounts, numbers and holdings shown before anything is saved: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Okafor Joint Brokerage (fictional) (•••• 4417): 8 holdings, $3,454,135.00, as of Nov 30, 2026 Will be added as a new account. Daniel Okafor Rollover IRA (fictional) (•••• 8823): 4 holdings, $565,000.00, as of Nov 30, 2026 Will be adde
+PASS  consolidated: after Add: two accounts with their own IDs, 8 and 4 holdings, $4,019,135.00: {"accounts":["•••• 4417","•••• 8823"],"total":"$4,019,135.00"}
+PASS  consolidated: after reload: two accounts with their own IDs, 8 and 4 holdings, $4,019,135.00: {"accounts":["•••• 4417","•••• 8823"],"total":"$4,019,135.00"}
+PASS  unattributed: stops before commit and asks for one account statement at a time: This document appears to hold more than one account, but its rows can't be attributed to them reliably (it states 2 different account totals but names only one account). Nothing was added: supply one account statement at a time.
+PASS  unattributed: nothing is saved
+PASS  unattributed: no rows to review or edit; the stop is the review's first message
+PASS  unattributed: Choose another statement returns to the upload; the household is empty
+PASS  unattributed (Import Center): stops with the same reason; no Add or Load action; nothing saved: This document appears to hold more than one account, but its rows can't be attributed to them reliably (it states 2 different account totals but names only one account). Nothing can be loaded from it: supply one account statement at a time.
+PASS  Beta: saved at $200,000.00 in a $500,000.00 account: $500,000.00
+PASS  Beta unreadable: Update is unavailable, with what needs attention: Update isn't available: this statement wasn't read completely, so it could erase saved positions. Its rows add up to USD 310,000.00 but its statement total is USD 515,000.00, so a row is missing or misread. 1 row couldn't be read: Beta Income Fund (fictional). Okafor Two-Fund Account (fictional)'s saved positions are kept. Resolve the rows above, or upload a complete copy of the statement, then update it.
+PASS  Beta unreadable: Add stays disabled until a choice is made
+PASS  Beta unreadable: after Cancel the saved workspace is byte-for-byte unchanged; Beta kept
+PASS  Beta unreadable: after reload Beta is still $200,000.00; total $500,000.00: $500,000.00
+PASS  complete statement: Update is available
+PASS  complete statement: replaces the account: Beta $205,000.00, one account, $515,000.00 after reload: {"accounts":1,"holdings":2,"total":"$515,000.00"}
+PASS  refused save: explained; no success shown; the statement stays for review: The browser couldn't save the statement (The quota has been exceeded (fictional test)). Nothing was added: the household is as it was. Free some browser storage or close other Stratovell tabs, then add the statement again.
+PASS  refused save: the saved workspace is unchanged
+PASS  retry: Add again saves; after reload two accounts, $4,019,135.00: $4,019,135.00
+PASS  consolidated (phone): each account reconciled against its own statement total: ["Okafor Joint Brokerage (fictional) · recognized $3,454,135.00 · statement total $3,454,135.00 · accounted for","Daniel Okafor Rollover IRA (fictional) · recognized $565,000.00 · statement total $565,000.00 · accounted for"]
+PASS  consolidated (phone): two separate accounts, numbers and holdings shown before anything is saved: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Okafor Joint Brokerage (fictional) (•••• 4417): 8 holdings, $3,454,135.00, as of Nov 30, 2026 Will be added as a new account. Daniel Okafor Rollover IRA (fictional) (•••• 8823): 4 holdings, $565,000.00, as of Nov 30, 2026 Will be adde
+PASS  consolidated (phone): after Add: two accounts with their own IDs, 8 and 4 holdings, $4,019,135.00: {"accounts":["•••• 4417","•••• 8823"],"total":"$4,019,135.00"}
+PASS  consolidated (phone): after reload: two accounts with their own IDs, 8 and 4 holdings, $4,019,135.00: {"accounts":["•••• 4417","•••• 8823"],"total":"$4,019,135.00"}
+PASS  unattributed (phone): stops before commit and asks for one account statement at a time: This document appears to hold more than one account, but its rows can't be attributed to them reliably (it states 2 different account totals but names only one account). Nothing was added: supply one account statement at a time.
+PASS  unattributed (phone): nothing is saved
+PASS  unattributed (phone): no rows to review or edit; the stop is the review's first message
+PASS  unattributed (phone): Choose another statement returns to the upload; the household is empty
+PASS  Beta (phone): saved at $200,000.00 in a $500,000.00 account: $500,000.00
+PASS  Beta unreadable (phone): Update is unavailable, with what needs attention: Update isn't available: this statement wasn't read completely, so it could erase saved positions. Its rows add up to USD 310,000.00 but its statement total is USD 515,000.00, so a row is missing or misread. 1 row couldn't be read: Beta Income Fund (fictional). Okafor Two-Fund Account (fictional)'s saved positions are kept. Resolve the rows above, or upload a complete copy of the statement, then update it.
+PASS  Beta unreadable (phone): Add stays disabled until a choice is made
+PASS  Beta unreadable (phone): after Cancel the saved workspace is byte-for-byte unchanged; Beta kept
+PASS  Beta unreadable (phone): after reload Beta is still $200,000.00; total $500,000.00: $500,000.00
+PASS  complete statement (phone): Update is available
+PASS  complete statement (phone): replaces the account: Beta $205,000.00, one account, $515,000.00 after reload: {"accounts":1,"holdings":2,"total":"$515,000.00"}
+PASS  refused save (phone): explained; no success shown; the statement stays for review: The browser couldn't save the statement (The quota has been exceeded (fictional test)). Nothing was added: the household is as it was. Free some browser storage or close other Stratovell tabs, then add the statement again.
+PASS  refused save (phone): the saved workspace is unchanged
+PASS  retry (phone): Add again saves; after reload two accounts, $4,019,135.00: $4,019,135.00
+37/37 checks passed (https://atlas-proposal-engine-git-fe-6e3a8e-tylerbarnard23-pms-projects.vercel.app)
