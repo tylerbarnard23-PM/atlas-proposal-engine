@@ -387,7 +387,7 @@ function HoldingDetail({
         <Stat label="Quantity" value={holding.quantity != null ? holding.quantity.toLocaleString() : "—"} />
         {/* #137: each amount with its own currency ("CAD 25.00", never "$25.00" in a USD report). */}
         <Stat label="Price" value={holding.price != null ? moneyIn(holding.price, holding.currency, reportingCurrency) : "—"} />
-        <Stat label="Statement amount" value={moneyIn(holding.nativeMarketValue, holding.currency, reportingCurrency)} />
+        <Stat label="Value in original currency" value={moneyIn(holding.nativeMarketValue, holding.currency, reportingCurrency)} />
         {holding.proposalApprovedValue && (
           <Stat label="Approved value" value={moneyIn(holding.proposalApprovedValue.amount, holding.proposalApprovedValue.currency, reportingCurrency)} />
         )}
@@ -412,7 +412,7 @@ function HoldingDetail({
       </div>
 
       <div className="border-t border-ink-100 pt-4 space-y-3">
-        <Label>Advisor override (statement amount, in {holding.currency})</Label>
+        <Label>Advisor override (value in original currency, {holding.currency})</Label>
         <Input value={override} onChange={(e) => setOverride(Number(e.target.value))} />
         <Label>Advisor notes</Label>
         <Input value={notes} onChange={(e) => setNotes(e.target.value)} />

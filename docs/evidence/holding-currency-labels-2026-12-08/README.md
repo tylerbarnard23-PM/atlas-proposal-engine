@@ -1,5 +1,7 @@
 # Holding currency labels (#137): before and after, 8 December 2026
 
+This run was on `61c2691`, where the column was named "Statement amount". It is now **Value in original currency**; the run on the renamed wording is under [Review on 00d3f0a](#review-on-00d3f0a) below.
+
 Fictional workspace reported in USD, seeded into an isolated browser profile (no saved workspace touched):
 
 | Holding | Statement amount | Approved value | Reporting value |

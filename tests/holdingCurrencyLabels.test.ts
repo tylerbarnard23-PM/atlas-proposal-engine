@@ -7,9 +7,9 @@ vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).p
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
-// #137 (docs/roadmap/HOLDING_CURRENCY_LABELS.md): a holding's statement amount, approved value and reporting value are
+// #137 (docs/roadmap/HOLDING_CURRENCY_LABELS.md): a holding's value in original currency, approved value and reporting value are
 // each printed with their own currency, on Accounts & Assets and in the client PDF's holdings appendix. Display only.
-// Fictional holdings reported in USD: a CAD bond fund whose statement amount is CAD 170,000 and whose value was approved
+// Fictional holdings reported in USD: a CAD bond fund whose value in original currency is CAD 170,000 and whose value was approved
 // at EUR 100,000 (EUR/USD 1.0800, so USD 108,000; a CAD/USD rate is stored too), and the #137 repro, a CAD fund entered
 // at CAD 25.
 
@@ -110,7 +110,7 @@ describe("one labelling rule: each amount with its own currency", () => {
     const m = await load();
     mixed(m);
     const l = m.holdingAmountLabels(byId(m, MAPLE), "USD");
-    expect(l).toEqual({ statement: "CAD 25.00", approved: null, reporting: "$18.25", convertedFrom: "CAD", missingRate: null });
+    expect(l).toEqual({ original: "CAD 25.00", approved: null, reporting: "$18.25", convertedFrom: "CAD", missingRate: null });
     expect(m.reportingLine(l, "USD")).toBe("$18.25 converted from CAD");
   });
 
@@ -122,18 +122,18 @@ describe("one labelling rule: each amount with its own currency", () => {
     expect(h.valuation).toMatchObject({ status: "valued", currency: "EUR", amount: 100_000, rate: 1.08 });
     expect(h.reportingMarketValue).toBeCloseTo(108_000, 6);
     const l = m.holdingAmountLabels(h, "USD");
-    expect(l).toEqual({ statement: "CAD 170,000.00", approved: "EUR 100,000.00", reporting: "$108,000.00", convertedFrom: "EUR", missingRate: null });
+    expect(l).toEqual({ original: "CAD 170,000.00", approved: "EUR 100,000.00", reporting: "$108,000.00", convertedFrom: "EUR", missingRate: null });
     expect(m.reportingLine(l, "USD")).toBe("$108,000.00 converted from EUR");
     // The table form, with codes throughout.
-    expect(m.holdingAmountLabels(h, "USD", { compact: true, codes: true })).toMatchObject({ statement: "CAD 170.0K", approved: "EUR 100.0K", reporting: "USD 108.0K" });
+    expect(m.holdingAmountLabels(h, "USD", { compact: true, codes: true })).toMatchObject({ original: "CAD 170.0K", approved: "EUR 100.0K", reporting: "USD 108.0K" });
   });
 
   it("a holding in the reporting currency keeps the report's symbol and has no conversion; one with no rate says so", async () => {
     const m = await load();
     mixed(m, [RATES[0]]);
-    expect(m.holdingAmountLabels(byId(m, EQUITY), "USD")).toEqual({ statement: "$350,000.00", approved: null, reporting: "$350,000.00", convertedFrom: null, missingRate: null });
+    expect(m.holdingAmountLabels(byId(m, EQUITY), "USD")).toEqual({ original: "$350,000.00", approved: null, reporting: "$350,000.00", convertedFrom: null, missingRate: null });
     const maple = m.holdingAmountLabels(byId(m, MAPLE), "USD");
-    expect(maple).toEqual({ statement: "CAD 25.00", approved: null, reporting: null, convertedFrom: null, missingRate: "CAD/USD" });
+    expect(maple).toEqual({ original: "CAD 25.00", approved: null, reporting: null, convertedFrom: null, missingRate: "CAD/USD" });
     expect(m.reportingLine(maple, "USD")).toBe("Not converted: no CAD/USD rate, so not valued in USD");
     expect(m.moneyIn(undefined, "CAD", "USD")).toBe("—");
   });
@@ -175,16 +175,44 @@ describe("the client PDF's holdings appendix", () => {
     const m = await load();
     mixed(m);
     const v = approve(m);
-    expect(v.inputs.holdingCurrencyLabels).toBe("statement-approved-reporting-v1");
+    expect(v.inputs.holdingCurrencyLabels).toBe("original-approved-reporting-v1");
     const t = render(m, v);
     const a = appendix(t);
-    expect(a).toContain("Statement amount Approved value Reporting value (USD)");
+    expect(a).toContain("Value in original currency Approved value Reporting value (USD)");
+    expect(a).not.toContain("Statement amount");
     expect(a).toMatch(/Fictional Core Bond Fund .*? CAD 170\.0K EUR 100\.0K USD 108\.0K converted from EUR/);
     expect(a).toMatch(/Fictional Maple Bond Fund .*? CAD 25\.0 — USD 18\.25 converted from CAD/);
     expect(a).toMatch(/Fictional Equity Fund .*? USD 350\.0K — USD 350\.0K/);
+    expect(a).toContain("Value in original currency: the holding's value in its own currency, as on its statement, as entered or as corrected by the advisor.");
     expect(a).toContain("Approved value: the value approved for this proposal, in its own currency; where there is one, it is the value used.");
     expect(a).not.toContain("Native value");
     expect(t).toContain(v.fingerprint);
+  });
+
+  it("a manually entered CAD holding with no source document: Value in original currency, never Statement amount, in the issued PDF", async () => {
+    const m = await load();
+    mixed(m);
+    // As Accounts & Assets → Add holding saves it: entered by the advisor, no statement, no source trace.
+    const manual = holding("h_manual_cad", "Fictional Lakeshore Private Note", "fixed_income", 40_000, {
+      currency: "CAD",
+      country: "CA",
+      valuationSource: { kind: "advisor_entered", asOf: "2026-11-20", confidence: "high" },
+      quoteType: "advisor_entered",
+      valuationDate: "2026-11-20",
+    });
+    store(m).upsertHolding(manual as never);
+    const saved = store(m).holdings.find((h) => h.id === "h_manual_cad")!;
+    expect(saved.sourceTrace).toBeUndefined();
+    expect(store(m).sourceDocuments).toHaveLength(0);
+    expect(m.holdingAmountLabels(byId(m, "h_manual_cad"), "USD")).toEqual({ original: "CAD 40,000.00", approved: null, reporting: "$29,200.00", convertedFrom: "CAD", missingRate: null });
+    const v = approve(m);
+    // Issued through the final-PDF route, as Review & present does.
+    expect((await post({ snapshot: json(v), timeZone: "UTC" })).status).toBe(200);
+    const a = appendix(textOf(m.fake.html.at(-1)!));
+    expect(a).toContain("Value in original currency Approved value Reporting value (USD)");
+    expect(a).toMatch(/Fictional Lakeshore Private Note .*? Fixed Income CAD 40\.0K — USD 29\.2K converted from CAD/);
+    expect(a).toContain("as on its statement, as entered or as corrected by the advisor");
+    expect(a).not.toMatch(/Statement amount|Native value/);
   });
 
   it("a workspace rate changed after approval: the reissued appendix is unchanged, at EUR/USD 1.0800", async () => {
@@ -212,12 +240,12 @@ describe("the client PDF's holdings appendix", () => {
     const a = appendix(render(m, old));
     expect(a).toContain("Currency Native value USD");
     expect(a).toMatch(/Fictional Core Bond Fund .*? CAD \$170\.0K \$108\.0K/);
-    expect(a).not.toContain("Statement amount");
+    expect(a).not.toContain("Value in original currency");
     // Only the appendix differs between the two layouts.
     const strip = (t: string) => t.replace(/Appendix — Holdings.*?(?=Appendix — Accounts|$)/, "").replaceAll(v.fingerprint, "").replaceAll(old.fingerprint, "");
     expect(strip(render(m, old))).toBe(strip(render(m, v)));
     const unknown = json(v) as unknown as { inputs: Record<string, unknown> };
-    unknown.inputs.holdingCurrencyLabels = "statement-approved-reporting-v9";
+    unknown.inputs.holdingCurrencyLabels = "original-approved-reporting-v9";
     expect(await post({ snapshot: unknown })).toMatchObject({ status: 422, error: expect.stringMatching(/Not a valid approved version/) });
     const stripped = json(v);
     delete stripped.inputs.holdingCurrencyLabels;
@@ -246,7 +274,7 @@ describe("the client PDF's holdings appendix", () => {
     expect(parsed.ok).toBe(true);
     if (!parsed.ok) return;
     const restored = parsed.backup.engagement.snapshots.find((s) => s.id === v.id)!;
-    expect(restored.inputs.holdingCurrencyLabels).toBe("statement-approved-reporting-v1");
+    expect(restored.inputs.holdingCurrencyLabels).toBe("original-approved-reporting-v1");
     expect(m.snapshotIntegrity(restored as ApprovedSnapshot)).toBeNull();
   });
 });

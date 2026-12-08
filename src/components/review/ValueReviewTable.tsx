@@ -420,7 +420,7 @@ function ReviewRow({
   const corrected = h.valuationSource.kind === "advisor_override";
   const blocking = flags.some((f) => f.blocksBulk);
   const rawLine = h.sourceTrace?.rawText?.trim();
-  // #137: each amount with its own currency: the statement amount, the approved value, and the converted reporting value.
+  // #137: each amount with its own currency: the value in original currency, the approved value, and the converted reporting value.
   const amounts = holdingAmountLabels(h, reportingCurrency);
   const showReporting = amounts.convertedFrom != null || amounts.missingRate != null;
   return (

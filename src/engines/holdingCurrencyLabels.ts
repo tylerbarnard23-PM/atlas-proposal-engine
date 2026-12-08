@@ -2,7 +2,8 @@ import type { NormalizedHolding } from "./normalizationEngine";
 import { formatCurrency, formatCurrencyCode } from "@/utils/formatting";
 
 // Holding currency labels (#137, docs/roadmap/HOLDING_CURRENCY_LABELS.md). A holding carries up to three amounts, each
-// in its own currency: the statement amount (nativeMarketValue, in the holding's currency), the approved value
+// in its own currency: the value in original currency (nativeMarketValue, in the holding's currency: from a statement, a
+// manual entry or an advisor correction), the approved value
 // (proposalApprovedValue, in its own currency; the value used when present) and the reporting value (converted from the
 // valuation currency). Display only: this reads the amounts normalizeHoldings produced and calculates nothing.
 
@@ -23,8 +24,8 @@ export function moneyIn(amount: number | null | undefined, currency: string, rep
 }
 
 export interface HoldingAmountLabels {
-  /** The statement amount in the holding's own currency (the statement's, or the advisor's correction in it). */
-  statement: string;
+  /** The value in original currency: the holding's own, from a statement, a manual entry or an advisor correction. */
+  original: string;
   /** The approved value in its own currency, when the holding has one. */
   approved: string | null;
   /** The reporting value; null when there is no rate to convert the value used. */
@@ -39,7 +40,7 @@ export function holdingAmountLabels(h: Pick<NormalizedHolding, "nativeMarketValu
   const v = h.valuation;
   const valued = v.status === "valued" && typeof h.reportingMarketValue === "number" && Number.isFinite(h.reportingMarketValue);
   return {
-    statement: moneyIn(h.nativeMarketValue, h.currency, reportingCurrency, opts),
+    original: moneyIn(h.nativeMarketValue, h.currency, reportingCurrency, opts),
     approved: h.proposalApprovedValue ? moneyIn(h.proposalApprovedValue.amount, h.proposalApprovedValue.currency, reportingCurrency, opts) : null,
     reporting: valued ? moneyIn(h.reportingMarketValue as number, reportingCurrency, reportingCurrency, opts) : null,
     convertedFrom: valued && v.currency !== reportingCurrency ? v.currency : null,

@@ -209,7 +209,7 @@ export interface ProposalPdfTemplateProps {
   deliveryLayout?: DeliveryLayout;
   /**
    * Holding currency labels (#137): present on a new version and a workspace draft, the holdings appendix prints the
-   * statement amount, the approved value and the reporting value, each with its currency code; absent (a version
+   * value in original currency, the approved value and the reporting value, each with its currency code; absent (a version
    * approved before it), the appendix reprints as approved (Currency, Native value).
    */
   holdingCurrencyLabels?: HoldingCurrencyLabels;
@@ -1784,7 +1784,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <th>Holding</th>
               <th>Account</th>
               <th>Asset class</th>
-              <th className="right">Statement amount</th>
+              <th className="right">Value in original currency</th>
               <th className="right">Approved value</th>
               <th className="right">Reporting value ({reportingCurrency})</th>
             </tr>
@@ -1800,7 +1800,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                   </td>
                   <td>{accounts.find((a) => a.id === h.accountId)?.name ?? "—"}</td>
                   <td>{ASSET_CLASS_LABELS[h.assetClass] ?? "—"}</td>
-                  <td className="right">{l.statement}</td>
+                  <td className="right">{l.original}</td>
                   <td className="right">{l.approved ?? "—"}</td>
                   <td className="right">
                     {l.reporting ?? `Not valued in ${reportingCurrency}`}
@@ -1813,8 +1813,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           </tbody>
         </table>
         <p className="pdf-source-tag" style={{ marginTop: 6 }}>
-          Statement amount: the holding&apos;s value in its own currency. Approved value: the value approved for this proposal,
-          in its own currency; where there is one, it is the value used. Reporting value: the value used, in {reportingCurrency}.
+          Value in original currency: the holding&apos;s value in its own currency, as on its statement, as entered or as corrected by
+          the advisor. Approved value: the value approved for this proposal, in its own currency; where there is one, it is the
+          value used. Reporting value: the value used, in {reportingCurrency}.
         </p>
       </PageWrap>
     );
