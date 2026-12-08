@@ -53,3 +53,34 @@ Statement headers: the generic PDF statement reader now records the labelled hea
 - Matching positions across statements to keep holding identities (R09 later scope).
 - CSV, Excel and other formats in the guided flow: the Import Center keeps every format.
 - Undoing a committed import.
+
+## Review of 95a80e2: consolidated statements, protected updates, confirmed saves
+
+Written before the change, as its own commit.
+
+1. **Consolidated statements.** One PDF can hold several accounts, each under its own header ("Account:", "Account Number:") with its own "Total Account Value", and may close with a household total. The generic reader splits such a document at each new account header and reads each section as it reads a single statement. It imports separate accounts **only when every row can be attributed**:
+   - at least two sections, each with an account name and a masked number, and no two numbers alike;
+   - no holding row before the first account header;
+   - each section states exactly one account total;
+   - a stated household total, if any, equals the sum of the section totals.
+
+   Each account then carries its own reconciliation (`ExtractedAccount.reconciliation`), and the document's reconciliation is matched only when every account's is. Otherwise the document is read as before, as one account, and is marked `accountAttribution: { status: "unreliable", problem }`. The onboarding page then stops before commit and asks for one account statement at a time. The Import Center shows the same warning.
+2. **Protected updates.** Update (replacing an existing account's holdings) is allowed only when the incoming account is complete and reconciled: its rows match its own stated total, and no row is unreadable or unresolved. The check reuses `completenessOf`, applied to that account. Otherwise the Update choice is disabled, the reasons are shown, and the saved positions stay as they are through Cancel and reload. Add as a separate account is unchanged: it never touches the saved positions.
+3. **Confirmed saves.** The page reports success only after the save lands. It uses the existing save-result handling (`tabSync.mark()` and `settled()`, as Start your own engagement does):
+   - **Refused write** (storage full or refused): this tab goes back to the saved copy (`revert`).
+   - **Another tab saved first:** this tab now shows that save.
+
+   Either way the statement stays on screen for review with an explanation, and the advisor can add it again against the household as now saved.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no calculation. Section totals are compared with the reader's existing rule; household totals use `normalizeHoldings` and `valuationSummary`. |
+| Desk and previews | N/A. |
+| Store paths | **Affected.** `saveStatementImport` (new, async) calls `applyStatementImport`, then waits for the save. `applyStatementImport` also refuses an update whose incoming account is incomplete or unreconciled, and refuses an import whose accounts can't be attributed. In both cases it writes nothing. Evidence: store tests, listed under Money semantics. |
+| Readiness | N/A: unchanged. A consolidated import's completeness is recorded on its source document as now: complete only when every account reconciles. |
+| Copilot | N/A. |
+| Backups | N/A: the export keeps only the extraction summary and the frozen completeness. Extracted accounts, the new optional `ExtractedAccount.reconciliation` and `accountAttribution` are not exported. Evidence: export, restore and reload of a consolidated import. |
+| Transitions | Unchanged: an allowed update still marks references to removed holdings unresolved. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, all with fictional data. Each item is its own test. <ul><li>The consolidated Okafor document (brokerage and IRA pages, one household total) imports two accounts: •••• 4417 with 8 holdings and •••• 8823 with 4. The total is USD 4,019,135, after reload too.</li><li>A consolidated document whose rows can't be attributed is stopped, with nothing written.</li><li>A Beta row that is unreadable cannot erase the saved Beta holding, and neither can a missing Beta row. Both are kept through Cancel and reload.</li><li>A complete, reconciled replacement still works.</li><li>A refused save shows no success and keeps the household and the statement.</li><li>A retry that succeeds persists after reload.</li></ul> |
+| Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
