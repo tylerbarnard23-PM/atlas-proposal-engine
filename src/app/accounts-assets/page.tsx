@@ -21,12 +21,13 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { COUNTRIES } from "@/domain/countryConfigs";
 import { CURRENCIES } from "@/domain/currencyConfigs";
 import type { Account, AccountTaxTreatmentAnswer, AccountType, AssetClass, Holding } from "@/domain/types";
-import { formatCalendarDate, formatCurrency, localCalendarDay, safeId, todayIso } from "@/utils/formatting";
+import { formatCalendarDate, localCalendarDay, safeId, todayIso } from "@/utils/formatting";
 import { HoldingSourceBadge, ValuationSourceLine } from "@/components/ui/SourceTag";
 import { AccountTaxTreatment } from "@/components/accounts/AccountTaxTreatment";
 import { COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, parseCostBasisInput } from "@/engines/taxFacts";
 import { holdingsNeedingReview, type ReviewReason } from "@/engines/complianceEngine";
 import { formatTotal, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
+import { holdingAmountLabels, moneyIn, reportingLine } from "@/engines/holdingCurrencyLabels";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
 import { ValuationNotice } from "@/components/valuation/ValuationNotice";
 import { ValueReviewTable } from "@/components/review/ValueReviewTable";
@@ -280,6 +281,7 @@ function Inner() {
         <AddHoldingForm
           accounts={accounts}
           presetAccountId={presetAccountId}
+          reportingCurrency={reportingCurrency}
           onCancel={() => setAddHoldingOpen(false)}
           onSave={(holding) => {
             upsertHolding(holding);
@@ -383,17 +385,21 @@ function HoldingDetail({
 
       <div className="grid grid-cols-2 gap-3 text-[13px]">
         <Stat label="Quantity" value={holding.quantity != null ? holding.quantity.toLocaleString() : "—"} />
-        <Stat label="Price" value={holding.price != null ? formatCurrency(holding.price, holding.currency) : "—"} />
-        <Stat label="Native value" value={formatCurrency(holding.nativeMarketValue, holding.currency)} />
+        {/* #137: each amount with its own currency ("CAD 25.00", never "$25.00" in a USD report). */}
+        <Stat label="Price" value={holding.price != null ? moneyIn(holding.price, holding.currency, reportingCurrency) : "—"} />
+        <Stat label="Value in original currency" value={moneyIn(holding.nativeMarketValue, holding.currency, reportingCurrency)} />
+        {holding.proposalApprovedValue && (
+          <Stat label="Approved value" value={moneyIn(holding.proposalApprovedValue.amount, holding.proposalApprovedValue.currency, reportingCurrency)} />
+        )}
         <Stat
-          label="Reporting value"
+          label={`Reporting value (${reportingCurrency})`}
           value={
             valued?.reportingMarketValue != null
-              ? formatCurrency(valued.reportingMarketValue, reportingCurrency)
+              ? reportingLine(holdingAmountLabels(valued, reportingCurrency), reportingCurrency)
               : `Not valued in ${reportingCurrency} (no ${valued?.valuation.currency ?? holding.currency}/${reportingCurrency} rate)`
           }
         />
-        <Stat label="Cost basis" value={holding.costBasis != null ? formatCurrency(holding.costBasis, holding.currency) : holding.costBasisUnknown ? "Unknown (recorded by you)" : "—"} />
+        <Stat label="Cost basis" value={holding.costBasis != null ? moneyIn(holding.costBasis, holding.currency, reportingCurrency) : holding.costBasisUnknown ? "Unknown (recorded by you)" : "—"} />
         <Stat label="Liquidity" value={holding.liquidity ?? "—"} />
         <Stat label="Valuation date" value={formatCalendarDate(holding.valuationDate)} />
         <Stat label="Value status" value={status.label} />
@@ -406,7 +412,7 @@ function HoldingDetail({
       </div>
 
       <div className="border-t border-ink-100 pt-4 space-y-3">
-        <Label>Advisor override (native value)</Label>
+        <Label>Advisor override (value in original currency, {holding.currency})</Label>
         <Input value={override} onChange={(e) => setOverride(Number(e.target.value))} />
         <Label>Advisor notes</Label>
         <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
@@ -620,11 +626,13 @@ function AddAccountForm({
 function AddHoldingForm({
   accounts,
   presetAccountId,
+  reportingCurrency,
   onSave,
   onCancel,
 }: {
   accounts: Account[];
   presetAccountId?: string;
+  reportingCurrency: string;
   onSave: (h: Holding) => void;
   onCancel: () => void;
 }) {
@@ -798,7 +806,7 @@ function AddHoldingForm({
       />
 
       <div className="text-xs text-ink-500 pt-1">
-        Will save as <span className="text-ink-900 tabular">{formatCurrency(computedValue, currency)}</span> in {account?.name ?? "—"}.
+        Will save as <span className="text-ink-900 tabular">{moneyIn(computedValue, currency, reportingCurrency)}</span> in {account?.name ?? "—"}.
         {assetClass === "liability" && computedValue !== 0 && (
           <span className="text-warning-600 ml-1">Stored as a negative balance.</span>
         )}

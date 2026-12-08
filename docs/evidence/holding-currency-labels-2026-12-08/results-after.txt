@@ -1,0 +1,22 @@
+OBSERVED  Maple row: Fictional Maple Bond Fund Entered from the fictional Northwind statement — CAD 25.00 $18.25 converted from CAD Oct 31, 2026 Confirm Details
+OBSERVED  Bond row: Fictional Core Bond Fund Fictional allocation-proposal fixture — CAD 170,000.00 Approved EUR 100,000.00 $108,000.00 converted from EUR Oct 31, 2026 Confirmed Details
+OBSERVED  Equity row: Fictional Equity Fund Fictional allocation-proposal fixture — $350,000.00 Oct 31, 2026 Confirmed Details
+OBSERVED  Bond detail: Holding Detail Close FIXED INCOME Fictional Core Bond Fund VALUE REVIEWED CAD US STATEMENT Oct 31, 2026 QUANTITY — PRICE — STATEMENT AMOUNT CAD 170,000.00 APPROVED VALUE EUR 100,000.00 REPORTING VALUE (USD) $108,000.00 converted from EUR COST BASIS — LIQUIDITY daily VALUATION DATE Oct 31, 2026 VALUE STATUS Value reviewed VALUATION SOURCE Statement · Oct 31, 2026 Fictional allocation-proposal fixtu
+PASS  Maple row: the CAD value reads CAD 25.00, never a bare $25.00: Fictional Maple Bond Fund Entered from the fictional Northwind statement — CAD 25.00 $18.25 converted from CAD Oct 31, 2026 Confirm Details
+PASS  Maple row: its converted value is labelled ($18.25 converted from CAD): Fictional Maple Bond Fund Entered from the fictional Northwind statement — CAD 25.00 $18.25 converted from CAD Oct 31, 2026 Confirm Details
+PASS  Bond row: statement CAD 170,000.00, approved EUR 100,000.00, $108,000.00 converted from EUR: Fictional Core Bond Fund Fictional allocation-proposal fixture — CAD 170,000.00 Approved EUR 100,000.00 $108,000.00 converted from EUR Oct 31, 2026 Confirmed Details
+PASS  Equity row (USD in a USD report): $350,000.00, no conversion line: Fictional Equity Fund Fictional allocation-proposal fixture — $350,000.00 Oct 31, 2026 Confirmed Details
+PASS  Bond detail: statement amount, approved value and reporting value with their currencies: STATEMENT AMOUNT CAD 170,000.00 APPROVED VALUE EUR 100,000.00 REPORTING VALUE (USD) $108,000.00 converted from EUR COST BASIS
+OBSERVED  version marker: statement-approved-reporting-v1
+OBSERVED  appendix: Holdings FICTIONAL ALLOCATION CLIENT STATEMENT APPROVED REPORTING VALUE HOLDING ACCOUNT ASSET CLASS AMOUNT VALUE (USD) Fictional Equity Fictional Taxable Equity USD 350.0K — USD 350.0K Fund Account — Fictional Core Bond Fictional Taxable Fixed Income CAD 170.0K EUR 100.0K USD 108.0K Fund Account converted from EUR — Fictional Maple Fictional Taxable Fixed Income CAD 25.0 — USD 18.25 Bond Fund Account converted from CAD — Cash Fictional Taxable Cash & USD 25.0K — USD 25.0K — Account Equivalents Statement amount: the holding's value in its own currency. Approved value: the value approved for this proposal, in its own currency; where there is one, it is the value used. Reporting value: the value used, in USD. Harbor & Pine Wealth Partners · Prepared December 8, 2026 · Approved version 1 Page 16 
+PASS  client PDF carries the version's fingerprint: b953a5303d026dda
+PASS  new version freezes the marker
+PASS  appendix headers: Statement amount, Approved value, Reporting value (USD): Holdings FICTIONAL ALLOCATION CLIENT STATEMENT APPROVED REPORTING VALUE HOLDING ACCOUNT ASSET CLASS AMOUNT VALUE (USD) Fictiona
+PASS  appendix bond row: CAD 170.0K | EUR 100.0K | USD 108.0K converted from EUR: Fictional Core Bond Fictional Taxable Fixed Income CAD 170.0K EUR 100.0K USD 108.0K Fund Account converted from EUR — Fictional Maple Fictional Taxable Fixed Income CAD 25.0 — USD
+PASS  appendix Maple row: CAD 25.0 | — | USD 18.25 converted from CAD: Fictional Maple Fictional Taxable Fixed Income CAD 25.0 — USD 18.25 Bond Fund Account converted from CAD — Cash Fictional Taxable Cash & USD 25.0K — USD 25.0K — Account Equiva
+PASS  appendix legend says which amount is used
+PASS  pre-release version: no marker
+PASS  pre-release version reprints with the same client text, page for page (clock times aside): {"pages":[20,20],"differingPages":[]}
+PASS  pre-release version reprints with the same fingerprint: ebe5ec630cdb4521
+PASS  pre-release appendix keeps its approved columns (Currency, Native value): Holdings FICTIONAL ALLOCATION CLIENT HOLDING ACCOUNT ASSET CLASS CURRENCY NATIVE VALUE USD Fictional Equity
+15/15 checks passed (after, https://atlas-proposal-engine-git-fi-d6c276-tylerbarnard23-pms-projects.vercel.app)

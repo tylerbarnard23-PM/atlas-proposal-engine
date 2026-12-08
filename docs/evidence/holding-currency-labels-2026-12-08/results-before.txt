@@ -1,0 +1,8 @@
+OBSERVED  Maple row: Fictional Maple Bond Fund Entered from the fictional Northwind statement — $25.00 Oct 31, 2026 Confirm Details
+OBSERVED  Bond row: Fictional Core Bond Fund Fictional allocation-proposal fixture — $170,000.00 Oct 31, 2026 Confirmed Details
+OBSERVED  Equity row: Fictional Equity Fund Fictional allocation-proposal fixture — $350,000.00 Oct 31, 2026 Confirmed Details
+OBSERVED  Bond detail: Holding Detail Close FIXED INCOME Fictional Core Bond Fund VALUE REVIEWED CAD US STATEMENT Oct 31, 2026 QUANTITY — PRICE — NATIVE VALUE $170,000.00 REPORTING VALUE $108,000.00 COST BASIS — LIQUIDITY daily VALUATION DATE Oct 31, 2026 VALUE STATUS Value reviewed VALUATION SOURCE Statement · Oct 31, 2026 Fictional allocation-proposal fixture ADVISOR OVERRIDE (NATIVE VALUE) ADVISOR NOTES Confirm value
+OBSERVED  version marker: undefined
+OBSERVED  appendix: Holdings FICTIONAL ALLOCATION CLIENT HOLDING ACCOUNT ASSET CLASS CURRENCY NATIVE VALUE USD Fictional Equity Fund Fictional Taxable Account Equity USD $350.0K $350.0K — Fictional Core Bond Fund Fictional Taxable Account Fixed Income CAD $170.0K $108.0K — Fictional Maple Bond Fund Fictional Taxable Account Fixed Income CAD $25.0 $18.25 — Cash Fictional Taxable Account Cash & Equivalents USD $25.0K $25.0K — Harbor & Pine Wealth Partners · Prepared December 8, 2026 · Approved version 1 Page 16 
+PASS  client PDF carries the version's fingerprint: ebe5ec630cdb4521
+1/1 checks passed (before, https://atlas-proposal-engine.vercel.app)

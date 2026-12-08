@@ -731,6 +731,8 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.accountWording;
     // Nor the delivery layout marker (Proposal delivery), so its client PDF keeps the Reviewed Package as approved.
     delete inputs.deliveryLayout;
+    // Nor the holding currency labels marker (#137), so its holdings appendix keeps Currency / Native value.
+    delete inputs.holdingCurrencyLabels;
     const base = { ...v, inputs };
     return { ...base, fingerprint: m.snapshotFingerprint(base) };
   };

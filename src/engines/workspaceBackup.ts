@@ -3,6 +3,7 @@ import type { AdvisorProfile, AllocationStrategy, ApprovedSnapshot, Disclosure, 
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
+import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -611,7 +612,15 @@ function schemas(strict: boolean) {
       strategies: z.array(strategyRevision),
       // Codex's review of 54743d3 (finding 3): a version approved from then on names the accounts table's wording.
       // Proposal delivery: a version approved from then on names its client document's layout.
-      ...(withBrief ? { clientBrief: presentedBrief.optional(), accountWording: z.literal(ACCOUNT_WORDING).optional(), deliveryLayout: z.literal(DELIVERY_LAYOUT).optional() } : {}),
+      // #137: and its holdings appendix's currency labels.
+      ...(withBrief
+        ? {
+            clientBrief: presentedBrief.optional(),
+            accountWording: z.literal(ACCOUNT_WORDING).optional(),
+            deliveryLayout: z.literal(DELIVERY_LAYOUT).optional(),
+            holdingCurrencyLabels: z.literal(HOLDING_CURRENCY_LABELS).optional(),
+          }
+        : {}),
     }),
     results: obj({ reportingCurrency: currency, current: classTotals, proposed: classTotals, blocked: z.number().int().min(0), unresolved: z.number().int().min(0) }),
     fingerprint: text(),

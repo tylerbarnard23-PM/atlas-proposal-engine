@@ -12,7 +12,8 @@ import type { Account, Holding, SourceDocument } from "@/domain/types";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
 import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
 import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
-import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
+import { formatCalendarDate, todayIso } from "@/utils/formatting";
+import { holdingAmountLabels, moneyIn, reportingLine } from "@/engines/holdingCurrencyLabels";
 import { cn } from "@/utils/cn";
 import { describeImportIssue, recordedCompleteness } from "@/engines/importCompleteness";
 import { useOtherTabAdoptions } from "@/components/layout/useTabSync";
@@ -146,7 +147,8 @@ export function ValueReviewTable({
     const raw = rawById.get(h.id);
     if (!raw) return;
     remember([h.id], CORRECTION_FIELDS);
-    const was = formatCurrency(h.nativeMarketValue, h.currency);
+    // #137: the code when the value isn't in the reporting currency ("CAD 25.00", never "$25.00").
+    const was = moneyIn(h.nativeMarketValue, h.currency, reportingCurrency);
     const from = raw.valuationSource.note ?? (raw.sourceTrace?.sourceDocumentId ? docs.get(raw.sourceTrace.sourceDocumentId)?.fileName : undefined);
     // Only the fields a correction changes: the rest of the holding (its cost basis included) is left as it is now.
     patchHolding(h.id, valueCorrection(value, `Corrected by advisor from ${was}${from ? ` (${from})` : ""}`, todayIso()));
@@ -189,6 +191,7 @@ export function ValueReviewTable({
       <ReviewRow
         key={h.id}
         holding={h}
+        reportingCurrency={reportingCurrency}
         flags={flagsFor(h)}
         source={sourceLine(h, docs)}
         subtitle={subtitle}
@@ -257,10 +260,10 @@ export function ValueReviewTable({
               <span>
                 <span className="font-medium">{d.fileName}</span>:{" "}
                 {!mismatch
-                  ? `the imported lines add up to the document's own totals (${formatCurrency(stated ?? extracted, cur)}).`
+                  ? `the imported lines add up to the document's own totals (${moneyIn(stated ?? extracted, cur, reportingCurrency)}).`
                   : c?.reason === "total_unverified"
                     ? `${describeImportIssue({ kind: "total_unverified", documentId: d.id, fileName: d.fileName, currency: c.currency, rows: c.unverifiedRows, otherCurrencies: c.otherCurrencies }).replace(`${d.fileName}: `, "")}.`
-                    : `the imported lines don't add up to the document's totals (${formatCurrency(extracted, cur)} vs ${stated === undefined ? "n/a" : formatCurrency(stated, cur)} stated). Check for missing lines.`}
+                    : `the imported lines don't add up to the document's totals (${moneyIn(extracted, cur, reportingCurrency)} vs ${stated === undefined ? "n/a" : moneyIn(stated, cur, reportingCurrency)} stated). Check for missing lines.`}
                 {d.notes?.startsWith("Import review") && <span className="block text-ink-600">{d.notes}</span>}
               </span>
             </div>
@@ -388,6 +391,7 @@ export function ValueReviewTable({
 
 function ReviewRow({
   holding: h,
+  reportingCurrency,
   flags,
   source,
   subtitle,
@@ -400,6 +404,7 @@ function ReviewRow({
   onDetails,
 }: {
   holding: NormalizedHolding;
+  reportingCurrency: string;
   flags: Flag[];
   source: string;
   subtitle?: string;
@@ -415,6 +420,9 @@ function ReviewRow({
   const corrected = h.valuationSource.kind === "advisor_override";
   const blocking = flags.some((f) => f.blocksBulk);
   const rawLine = h.sourceTrace?.rawText?.trim();
+  // #137: each amount with its own currency: the value in original currency, the approved value, and the converted reporting value.
+  const amounts = holdingAmountLabels(h, reportingCurrency);
+  const showReporting = amounts.convertedFrom != null || amounts.missingRate != null;
   return (
     <div
       className={cn(
@@ -458,7 +466,7 @@ function ReviewRow({
       <div className="col-start-2 md:col-start-auto text-[12px] text-ink-600 tabular md:text-right">
         {h.quantity != null && h.price != null ? (
           <>
-            {h.quantity.toLocaleString()} × {formatCurrency(h.price, h.currency)}
+            {h.quantity.toLocaleString()} × {moneyIn(h.price, h.currency, reportingCurrency)}
           </>
         ) : h.quantity != null ? (
           `${h.quantity.toLocaleString()} units`
@@ -468,7 +476,11 @@ function ReviewRow({
       </div>
 
       <div className="col-start-2 md:col-start-auto md:text-right">
-        <InlineValue value={h.nativeMarketValue} currency={h.currency} corrected={corrected} onSave={onCorrect} />
+        <InlineValue value={h.nativeMarketValue} currency={h.currency} reportingCurrency={reportingCurrency} corrected={corrected} onSave={onCorrect} />
+        {amounts.approved && <div className="text-[11px] text-ink-600 tabular">Approved {amounts.approved}</div>}
+        {showReporting && (
+          <div className={cn("text-[11px] tabular", amounts.reporting == null ? "text-warning-600" : "text-ink-500")}>{reportingLine(amounts, reportingCurrency)}</div>
+        )}
       </div>
 
       <div className="col-start-2 md:col-start-auto text-[12px] text-ink-600">
@@ -499,7 +511,7 @@ function ReviewRow({
 
 // The value reads as text with a pencil; clicking turns it into a field.
 // Enter or ✓ saves the correction, Esc cancels.
-function InlineValue({ value, currency, corrected, onSave }: { value: number; currency: string; corrected: boolean; onSave: (v: number) => void }) {
+function InlineValue({ value, currency, reportingCurrency, corrected, onSave }: { value: number; currency: string; reportingCurrency: string; corrected: boolean; onSave: (v: number) => void }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -526,7 +538,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
         title="Click to correct this value"
         className="group inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 -mx-1.5 text-[13px] font-semibold tabular text-ink-900 hover:bg-navy-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy-500"
       >
-        {formatCurrency(value, currency)}
+        {moneyIn(value, currency, reportingCurrency)}
         <Pencil className={cn("h-3 w-3 text-ink-400 group-hover:text-navy-700", !corrected && "opacity-60")} />
       </button>
     );
@@ -538,7 +550,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
           autoFocus
           onFocus={(e) => e.target.select()}
           inputMode="decimal"
-          aria-label="Corrected value"
+          aria-label={`Corrected value in ${currency}`}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -550,7 +562,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
         <button onClick={save} className="rounded bg-navy-800 px-2 py-1 text-[12px] font-medium text-white" aria-label="Save corrected value">✓</button>
         <button onClick={() => setEditing(false)} className="rounded px-1.5 py-1 text-[12px] text-ink-500 hover:text-ink-800" aria-label="Cancel">✕</button>
       </span>
-      <span className={cn("text-[11px]", error ? "text-negative-600" : "text-ink-500")}>{error ?? "Enter to save · Esc to cancel"}</span>
+      <span className={cn("text-[11px]", error ? "text-negative-600" : "text-ink-500")}>{error ?? `In ${currency} · Enter to save · Esc to cancel`}</span>
     </span>
   );
 }
