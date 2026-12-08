@@ -1,0 +1,72 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+5 0 obj
+<< /Length 1611 >>
+stream
+BT /F1 9 Tf 36 744 Td
+(*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***) Tj
+0 -18 Td
+(Harborview Sample Custody \(fictional institution\)) Tj
+0 -18 Td
+(Client: Daniel & Priya Okafor \(fictional\)) Tj
+0 -18 Td
+(Account: Okafor Joint Brokerage \(fictional\)) Tj
+0 -18 Td
+(Account Number: XXXX-4417) Tj
+0 -18 Td
+(Statement Date: December 5, 2026) Tj
+0 -18 Td
+(Amounts shown in USD. Not a real client statement.) Tj
+0 -18 Td
+0 -18 Td
+(Holding                                Symbol      Qty       Price       Market Value) Tj
+0 -18 Td
+(Apple Inc.                             AAPL        3800      USD 235.00  USD 893,000.00) Tj
+0 -18 Td
+(NVIDIA Corporation                     NVDA        6000      USD 125.00  USD 750,000.00) Tj
+0 -18 Td
+(Microsoft Corporation                  MSFT        1400      USD 470.00  USD 658,000.00) Tj
+0 -18 Td
+(Vanguard Total Stock Market ETF        VTI         2500      USD 230.00  USD 575,000.00) Tj
+0 -18 Td
+(Vanguard Total Intl Stock ETF          VXUS        2600      USD 65.00   USD 169,000.00) Tj
+0 -18 Td
+(iShares Core US Aggregate Bond ETF     AGG         1500      USD 99.50   USD 149,250.00) Tj
+0 -18 Td
+(NY State General Obligation 3.5% 2032  64990FAB1   200000    USD 99.00   USD 198,000.00) Tj
+0 -18 Td
+(Cash & Money Market                    CASH        96400     USD 1.00    USD 96,400.00) Tj
+0 -18 Td
+(Total Account Value                                                  USD 3,488,650.00) Tj
+0 -18 Td
+0 -18 Td
+(Bond quantity is face value; bond price is per 100 of face value.) Tj
+0 -18 Td
+(*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000000336 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1999
+%%EOF
