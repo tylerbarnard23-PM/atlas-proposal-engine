@@ -17,8 +17,8 @@ The issued PDF opens, right after the cover, with **Your Proposal** (section 00)
 | Part | Content | Source |
 |---|---|---|
 | **Your goal** | The client's recorded objectives, with any clarification, and the time horizon when recorded. When nothing was recorded, it says so ("Your goals weren't recorded for this proposal"). It never invents a goal. | The version's frozen client brief (`inputs.clientBrief`). A version approved before the brief existed shows the earlier profile objective, labelled as such. |
-| **What changes** (or **What stays the same**) | Every approved action that changes a holding, in saved order, with its effect in words: "Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $330,000.00". This includes an approved action whose prose is left out of the document. Then the holdings no action touches: "Your other holding stays as it is" or "Your other N holdings stay as they are." For a **Keep current** proposal it says "Nothing changes: we recommend keeping your current holdings" and gives the current total of the investment scope. | The shared evaluator's result for the version (`applyRecommendationsToProposed` and `previewRecommendation`), the same figures as the recommendation pages. |
-| **Why** | For each change, its client benefit, or its rationale when there is no benefit text. For a Keep current, the advisor's reason. An action whose prose the advisor left out shows its effect only. | The approved recommendations as frozen. |
+| **What changes** (or **What stays the same**) | Every holding the approved actions change, with its effect in words: "Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $330,000.00". A holding counts as changed when the evaluator's resolved reporting value moves. The statement amount isn't enough: a sale from a locked approved value on a zero statement row leaves that row at zero. The list includes the effect of an approved action that is left out of the document. Then the holdings no action touches: "Your other holding stays as it is" or "Your other N holdings stay as they are." For a **Keep current** proposal it says "Nothing changes: we recommend keeping your current holdings" and gives the current total of the investment scope. | The shared evaluator's result for the version (`applyRecommendationsToProposed` and `previewRecommendation`), the same figures as the recommendation pages. |
+| **Why** | For each approved action in the client PDF, its title and client benefit, or its rationale when there is no benefit text. For a Keep current, the advisor's reason. An action marked `includeInPdf: false` is counted, never named: "One other approved action is part of this proposal; its effect is included in the figures throughout this document." None of its advisor-written text (title, benefit, rationale) appears anywhere in the client PDF. | The approved recommendations as frozen. |
 
 **Moved out of the client PDF into the advisor record** (they are the advisor's working record, not the client's story):
 - the **Reviewed Package** page (version identity, scope and basis, approved actions table, funding and reserves, readiness rerun);
@@ -57,7 +57,9 @@ A workspace draft (no version) gets the same **Your Proposal** page from its cur
    - unvalued holdings;
    - each import's completeness as frozen in the version (a version freezes only that, not the import audit notes, which stay in the workspace);
    - the brief's open items.
-3. **What the client PDF withholds (R2):** the approval note, compliance notes, implementation steps, origins and the readiness detail.
+3. **What the client PDF shows and withholds (R2):** a description of the client PDF the frozen version actually issues.
+   - **For a version with the delivery layout:** Your Proposal first. It withholds the approval note, compliance notes, implementation steps, origins, the readiness detail, the Reviewed Package and the Compliance Checklist, and doesn't name actions left out of the client PDF.
+   - **For a version approved before the layout:** that version's own earlier layout. It has no Your Proposal page and includes the approval note (when one was recorded), the Reviewed Package and the Compliance Checklist (when that section is on). It withholds compliance notes, implementation steps and origins.
 4. The **Reviewed Package**, **Data Sources & Quality**, **Assumptions** and **Compliance Checklist** pages as they were.
 
 The advisor record is internal, so readiness doesn't block it: it reports readiness. It still requires a well-formed version whose fingerprint and results match its contents (`checkSnapshot`), exactly as issuance does. It isn't added to the PDF history, which lists the client documents produced.
@@ -83,6 +85,19 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 | **Backups, transitions, alternatives** | **N/A.** |
 | **Money semantics** | **N/A:** the same amounts in the reporting currency. Directions are in words, as in #135's rule for the PDF. |
 | **Privacy and authority** | **Improved:** internal notes stay in the advisor record. Fictional data only. |
+
+## Review fixes (Codex on `82203d1`, and the owner)
+
+Before the code change, impact checked against the table above. The fixes change no figure, no persisted field and no gate.
+1. **Changed holdings.** The story compares the evaluator's resolved reporting values, with the amounts as the fallback for an unvalued holding.
+   - **Regression:** a USD 30,000 sale from a USD 350,000 approved value on a zero statement row shows the holding from $350,000.00 to $320,000.00 and the cash from $25,000.00 to $55,000.00.
+   - **Impact:** the story only; no engine change.
+2. **Advisor record, historical versions.** R2 describes the frozen version's own client PDF, conditioned on its layout marker.
+   - **Regression:** for an older version, the record says it includes the approval note and the Reviewed Package, and that matches its client PDF.
+   - **Impact:** advisor record text only.
+3. **Actions left out of the client PDF.** Under the new layout, the advisor-written title and prose of an `includeInPdf: false` action are left out of the client PDF; its effect stays in every figure.
+   - **Regression:** a distinctive fictional internal title and rationale are absent from the whole issued client PDF (template and route) and present in the advisor record.
+   - **Impact:** the client PDF's Your Proposal page for versions with the marker. That marker isn't released yet, so no issued PDF changes. Older versions are unaffected.
 
 ## Checks
 
