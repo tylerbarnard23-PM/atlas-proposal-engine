@@ -16,6 +16,7 @@ import { parseStatementPdf } from "@/ingestion/documents/parseStatementPdf";
 import { extractionToWorkspace, importedAssetClass, importedValuationDate, isUnclassifiedPosition } from "@/ingestion/documents/toWorkspace";
 import { useImportTarget } from "./importTarget";
 import {
+  accountView,
   completenessOf,
   describeImportIssue,
   enteredValue,
@@ -293,19 +294,28 @@ export function ImportResult({
                 <td colSpan={8} className="px-3 py-1.5 text-ink-700">
                   <span className="font-medium text-ink-900">{a.accountName ?? "Imported account"}</span>
                   {" · "}recognized {accountTotals(a)}
-                  {result.accounts.length === 1 && statedTotal !== undefined && (
-                    <>
-                      {" · "}statement total {money(statedTotal, currency)}
-                      {" · "}
-                      <span className={rec?.status === "matched" && uncompared.length === 0 ? "text-positive-600" : "text-negative-600 font-medium"} data-testid="account-total-status">
-                        {rec?.status !== "matched"
-                          ? `difference ${money(statedTotal - (rec?.netWorthExtracted ?? 0), currency)}`
-                          : uncompared.length > 0
-                            ? "total can't be verified"
-                            : "accounted for"}
-                      </span>
-                    </>
-                  )}
+                  {(() => {
+                    // One account: the document's total. Several, each under its own total: that account's own.
+                    const own = result.accounts.length > 1 && a.reconciliation;
+                    if (result.accounts.length > 1 && !own) return null;
+                    const r = own ? reviewedReconciliation(accountView(result, a), review) : rec;
+                    const stated = own ? (r?.netWorthStated ?? r?.assetsStated) : statedTotal;
+                    const open = own ? uncomparedEntries(accountView(result, a), review) : uncompared;
+                    if (stated === undefined) return null;
+                    return (
+                      <>
+                        {" · "}statement total {money(stated, r?.currency ?? currency)}
+                        {" · "}
+                        <span className={r?.status === "matched" && open.length === 0 ? "text-positive-600" : "text-negative-600 font-medium"} data-testid="account-total-status">
+                          {r?.status !== "matched"
+                            ? `difference ${money(stated - (r?.netWorthExtracted ?? 0), r?.currency ?? currency)}`
+                            : open.length > 0
+                              ? "total can't be verified"
+                              : "accounted for"}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </td>
               </tr>
               {a.holdings.map((h) => (

@@ -1,4 +1,4 @@
-import type { Account, Holding } from "@/domain/types";
+import type { Account, Holding, ImportCompleteness, SourceDocument } from "@/domain/types";
 
 /**
  * Statement-first onboarding: which existing account a statement's account may already be. A hint for the advisor,
@@ -21,6 +21,11 @@ export interface StatementAccountPlan {
   incoming: Account;
   holdings: Holding[];
   overlaps: AccountOverlap[];
+  /**
+   * The review of 95a80e2: why this account can't replace an existing account's holdings (it wasn't read completely),
+   * or none. Adding it as a separate account is unaffected: that never touches saved positions.
+   */
+  replaceBlocked: string[];
 }
 
 /** What the advisor chose for one statement account: add it, or update an overlapping account with it. */
@@ -52,18 +57,52 @@ export function accountOverlap(incoming: Account, incomingHoldings: Holding[], e
   return reasons.length ? { account: existing, reasons, matchedPositions, existingHoldings: existingHoldings.length } : null;
 }
 
+const money = (n: number | undefined, currency?: string) =>
+  n == null ? "an unknown amount" : `${currency ? `${currency} ` : ""}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * The review of 95a80e2: why an incoming account may not replace an existing account's holdings. Only a complete,
+ * reconciled account can: its rows add up to its own stated total, and every row was read or resolved. A missing or
+ * unreadable row must never erase a saved position.
+ */
+export function replacementBlockers(c: ImportCompleteness | undefined, unmatchedNames: string[] = []): string[] {
+  if (!c) return ["it couldn't be checked against a statement total"];
+  if (c.status === "complete") return [];
+  const out: string[] = [];
+  if (c.reason === "total_mismatch") out.push(`its rows add up to ${money(c.extracted, c.currency)} but its statement total is ${money(c.stated, c.currency)}, so a row is missing or misread`);
+  if (c.reason === "total_unverified") out.push("values entered during review can't be checked against its statement total");
+  if (c.reason === "no_stated_total" || (c.status === "unknown" && !c.reason)) out.push("its statement states no total, so a missing row can't be ruled out");
+  if (c.unreadableRows > 0) {
+    const names = unmatchedNames.length ? `: ${unmatchedNames.join(", ")}` : "";
+    out.push(`${c.unreadableRows} row${c.unreadableRows === 1 ? "" : "s"} couldn't be read${names}`);
+  }
+  return out.length ? out : ["it wasn't read completely"];
+}
+
 /** Each statement account with the existing accounts it may overlap, in the statement's order. */
 export function planStatementImport(
-  imported: { accounts: Account[]; holdings: Holding[] },
+  imported: { accounts: Account[]; holdings: Holding[]; accountCompleteness?: Record<string, ImportCompleteness | undefined>; sourceDocument?: SourceDocument },
   current: { accounts: Account[]; holdings: Holding[] }
 ): StatementAccountPlan[] {
-  return imported.accounts.map((incoming) => {
+  return imported.accounts.map((incoming, i) => {
     const holdings = imported.holdings.filter((h) => h.accountId === incoming.id);
     const overlaps = current.accounts
       .map((a) => accountOverlap(incoming, holdings, a, current.holdings.filter((h) => h.accountId === a.id)))
       .filter((o): o is AccountOverlap => o != null);
-    return { incoming, holdings, overlaps };
+    // Names of this account's rows that couldn't be read and weren't resolved in review (none are imported).
+    const extracted = imported.sourceDocument?.extraction?.accounts[i];
+    const unmatched = (extracted?.holdings ?? []).filter((h) => h.status === "needs_review" && h.marketValue == null).map((h) => h.assetName ?? h.symbol ?? "an unnamed row");
+    const c = imported.accountCompleteness?.[incoming.id];
+    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : []) };
   });
+}
+
+/** The review of 95a80e2: why a document's accounts can't be imported at all (its rows can't be attributed), or null. */
+export function attributionProblem(imported: { sourceDocument?: SourceDocument }): string | null {
+  const a = imported.sourceDocument?.extraction?.accountAttribution;
+  return a?.status === "unreliable"
+    ? `This document appears to hold more than one account, but its rows can't be attributed to them reliably (${a.problem ?? "the accounts aren't each labelled with their own total"}). Nothing was added: supply one account statement at a time.`
+    : null;
 }
 
 /** Why a set of decisions can't be applied, or null. Every overlapping account needs one; an update must target one of its overlaps, once. */
@@ -74,6 +113,7 @@ export function decisionProblem(plan: StatementAccountPlan[], decisions: Record<
     if (p.overlaps.length > 0 && !d) return `${p.incoming.name} may already be in this household as ${p.overlaps.map((o) => o.account.name).join(" or ")}. Choose whether to update it or add a separate account.`;
     if (d?.kind === "update") {
       if (!p.overlaps.some((o) => o.account.id === d.accountId)) return `${p.incoming.name} can only update an account it overlaps.`;
+      if (p.replaceBlocked.length) return `${p.incoming.name} can't replace saved holdings: ${p.replaceBlocked.join("; ")}.`;
       if (targets.has(d.accountId)) return "Two statement accounts can't update the same account.";
       targets.add(d.accountId);
     }

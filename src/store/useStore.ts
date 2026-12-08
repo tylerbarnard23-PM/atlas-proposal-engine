@@ -50,7 +50,7 @@ import { allocationLegGroups } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
-import { decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
+import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
 import type { RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
@@ -148,6 +148,56 @@ export async function startOwnEngagement(): Promise<StartOwnOutcome> {
     return reported({ ok: false, why: "failed", error: message(err) });
   } finally {
     tabSync.release(mark);
+  }
+}
+
+/** How adding a statement ended (the review of 95a80e2): success only once the save has landed. */
+export type StatementSaveOutcome =
+  | { ok: true; added: number; updated: number }
+  | { ok: false; why: "invalid"; error: string }
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error: string };
+
+/**
+ * The review of 95a80e2: adds a reviewed statement to the engagement and resolves once it is actually saved, with the
+ * workspace's existing save-result handling (as Start your own engagement). A statement the browser wouldn't save is
+ * discarded from this tab, which shows the saved household again; if another tab saved first, this tab shows that
+ * save. Either way the caller keeps the statement for review, so the advisor can add it again against the household
+ * as now saved.
+ */
+export async function saveStatementImport(imported: ImportedWorkspace, decisions: Record<string, StatementDecision | undefined>): Promise<StatementSaveOutcome> {
+  const mark = tabSync.mark();
+  const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+  const failed = (error: unknown): StatementSaveOutcome => {
+    tabSync.revert();
+    return { ok: false, why: "failed", error: `The browser couldn't save the statement (${message(error)}). Nothing was added: the household is as it was. Free some browser storage or close other Stratovell tabs, then add the statement again.` };
+  };
+  try {
+    let applied: { ok: true; added: number; updated: number } | { ok: false; error: string };
+    try {
+      applied = useAtlasStore.getState().applyStatementImport(imported, decisions);
+    } catch (err) {
+      // Without Web Locks the save runs, and can fail, inside the action (a quota error is thrown synchronously).
+      const recorded = await tabSync.settled(mark);
+      return recorded.ok || recorded.why === "failed" ? failed(recorded.ok ? err : (recorded.error ?? err)) : outcome(recorded);
+    }
+    if (!applied.ok) return { ok: false, why: "invalid", error: applied.error };
+    const saved = await tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION }));
+    if (saved.ok) return applied;
+    return saved.why === "failed" ? failed(saved.error ?? "unknown error") : outcome(saved);
+  } catch (err) {
+    return failed(err);
+  } finally {
+    tabSync.release(mark);
+  }
+
+  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" }): StatementSaveOutcome {
+    if (r.why === "newer")
+      return { ok: false, why: "newer", error: "A newer version of Stratovell saved this workspace in another tab, so the statement wasn't added. Reload this tab, then add the statement again." };
+    return {
+      ok: false,
+      why: r.why === "dropped" ? "dropped" : "refused",
+      error: "Another Stratovell tab saved changes to this engagement first, so the statement wasn't added. This page now shows the household as saved there: check where the statement goes, then add it again.",
+    };
   }
 }
 
@@ -799,7 +849,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       applyStatementImport: (imported, decisions) => {
         const s = get();
         const plan = planStatementImport(imported, s);
-        const problem = decisionProblem(plan, decisions);
+        const problem = attributionProblem(imported) ?? decisionProblem(plan, decisions);
         if (problem) return { ok: false, error: problem };
         const now = todayIso();
         const added: Account[] = [];

@@ -1,22 +1,27 @@
 "use client";
 
 import * as React from "react";
-import { AlertTriangle } from "lucide-react";
-import { useAtlasStore } from "@/store/useStore";
+import { AlertTriangle, Loader2, XCircle } from "lucide-react";
+import { saveStatementImport, useAtlasStore } from "@/store/useStore";
 import { Button } from "@/components/ui/Button";
 import type { ExtractionResult } from "@/domain/types";
 import type { ImportReview } from "@/engines/importCompleteness";
 import { extractionToWorkspace } from "@/ingestion/documents/toWorkspace";
-import { OVERLAP_REASON_LABELS, decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
+import { OVERLAP_REASON_LABELS, attributionProblem, decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
 import { formatCalendarDate } from "@/utils/formatting";
 import { accountLabel, holdingsTotal } from "./HouseholdAccounts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const o0 = (p: { overlaps: { account: { name: string } }[] }) => p.overlaps[0];
 
 /**
  * Statement-first onboarding: before anything is saved, where the statement goes and what it changes: each account it
  * adds, or an existing account it may overlap, which changes only by the advisor's explicit choice. Cancel discards the
  * statement on screen and writes nothing.
+ *
+ * The review of 95a80e2: a document whose rows can't be attributed to its accounts stops here; an existing account's
+ * holdings are replaced only by a complete, reconciled account; and success is reported only once the save has landed.
+ * If it doesn't land, the statement stays here for the advisor to add again against the household as now saved.
  */
 export function StatementCommit({
   result,
@@ -37,7 +42,6 @@ export function StatementCommit({
   const accounts = useAtlasStore((s) => s.accounts);
   const holdings = useAtlasStore((s) => s.holdings);
   const fxRates = useAtlasStore((s) => s.fxRates);
-  const apply = useAtlasStore((s) => s.applyStatementImport);
   const rc = client.proposalOutputCurrency || "USD";
   const imported = React.useMemo(
     () => extractionToWorkspace(result, { fileName: file.name, sizeBytes: file.size, reportingCurrency: rc, country: client.reportingCountry, review }),
@@ -47,23 +51,49 @@ export function StatementCommit({
   // Choices by the statement account's position (its records are rebuilt when the review changes).
   const [choices, setChoices] = React.useState<Record<number, StatementDecision>>({});
   const [error, setError] = React.useState<string | null>(null);
+  const [saving, setSaving] = React.useState(false);
   const decisions = Object.fromEntries(plan.map((p, i) => [p.incoming.id, choices[i]]));
+  const unattributed = attributionProblem(imported);
   const problem =
+    unattributed ??
     (!household ? "Name the household first." : null) ??
     (imported.holdings.length === 0 ? "This statement has no holdings to add." : null) ??
     decisionProblem(plan, decisions);
   const updates = plan.filter((_, i) => choices[i]?.kind === "update").length;
 
-  function commit() {
+  async function commit() {
     setError(null);
-    const r = apply(imported, decisions);
-    if (!r.ok) return setError(r.error);
     const names = plan.map((p, i) => {
       const c = choices[i];
       const target = c?.kind === "update" ? accounts.find((a) => a.id === c.accountId) : undefined;
       return target ? `updated ${target.name} (${plural(p.holdings.length, "holding")})` : `added ${p.incoming.name} (${plural(p.holdings.length, "holding")})`;
     });
-    onCommitted(`${file.name}: ${names.join("; ")}, in ${household}.`);
+    setSaving(true);
+    try {
+      const r = await saveStatementImport(imported, decisions);
+      if (r.ok) return onCommitted(`${file.name}: ${names.join("; ")}, in ${household}. Saved in this browser.`);
+      // Another tab's save may have changed the household: the advisor chooses again against it.
+      if (r.why === "refused" || r.why === "dropped") setChoices({});
+      setError(r.error);
+    } catch (e) {
+      setError(`The statement wasn't added: ${e instanceof Error ? e.message : String(e)}. The household is as it was; add it again.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (unattributed) {
+    return (
+      <div className="space-y-3 rounded-md bg-negative-50 ring-1 ring-inset ring-negative-600/30 p-4" data-testid="statement-commit">
+        <p role="alert" className="flex items-start gap-2 text-[14px] text-ink-900" data-testid="statement-unattributed">
+          <XCircle className="h-4 w-4 mt-0.5 shrink-0 text-negative-600" aria-hidden />
+          <span>{unattributed}</span>
+        </p>
+        <Button variant="secondary" onClick={onCancel} data-testid="cancel-statement">
+          Choose another statement
+        </Button>
+      </div>
+    );
   }
 
   return (
@@ -101,10 +131,11 @@ export function StatementCommit({
                     </p>
                   ))}
                   {p.overlaps.map((o) => (
-                    <label key={o.account.id} className="flex items-start gap-2 text-[13px] text-ink-900">
+                    <label key={o.account.id} className={`flex items-start gap-2 text-[13px] ${p.replaceBlocked.length ? "text-ink-500" : "text-ink-900"}`}>
                       <input
                         type="radio"
                         name={`overlap-${i}`}
+                        disabled={p.replaceBlocked.length > 0}
                         checked={choices[i]?.kind === "update" && choices[i].accountId === o.account.id}
                         onChange={() => setChoices((c) => ({ ...c, [i]: { kind: "update", accountId: o.account.id } }))}
                         data-testid="overlap-update"
@@ -114,6 +145,19 @@ export function StatementCommit({
                       </span>
                     </label>
                   ))}
+                  {p.replaceBlocked.length > 0 && (
+                    <div className="rounded-md bg-paper ring-1 ring-inset ring-negative-600/30 p-2 text-[13px] text-ink-800" data-testid="update-blocked">
+                      <p className="font-medium text-negative-600">Update isn&apos;t available: this statement wasn&apos;t read completely, so it could erase saved positions.</p>
+                      <ul className="mt-1 list-disc pl-5">
+                        {p.replaceBlocked.map((b) => (
+                          <li key={b}>{b[0].toUpperCase() + b.slice(1)}.</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1 text-ink-600">
+                        {o0(p).account.name}&apos;s saved positions are kept. Resolve the rows above, or upload a complete copy of the statement, then update it.
+                      </p>
+                    </div>
+                  )}
                   <label className="flex items-start gap-2 text-[13px] text-ink-900">
                     <input type="radio" name={`overlap-${i}`} checked={choices[i]?.kind === "add"} onChange={() => setChoices((c) => ({ ...c, [i]: { kind: "add" } }))} data-testid="overlap-add" />
                     <span>Add as a separate account: only if it is a different account. Both count in the household total.</span>
@@ -128,10 +172,10 @@ export function StatementCommit({
         {plural(plan.length - updates, "account")} to add{updates ? `, ${plural(updates, "account")} to update` : ""}. Nothing is saved until you add it.
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <Button onClick={commit} disabled={!!problem} data-testid="commit-statement">
-          Add to {household ?? "the household"}
+        <Button onClick={commit} disabled={!!problem || saving} iconLeft={saving ? <Loader2 className="h-4 w-4 animate-spin" /> : undefined} data-testid="commit-statement">
+          {saving ? "Saving…" : `Add to ${household ?? "the household"}`}
         </Button>
-        <Button variant="secondary" onClick={onCancel} data-testid="cancel-statement">
+        <Button variant="secondary" onClick={onCancel} disabled={saving} data-testid="cancel-statement">
           Cancel
         </Button>
         {problem && (
@@ -141,8 +185,8 @@ export function StatementCommit({
         )}
       </div>
       {error && (
-        <p role="alert" className="text-[13px] text-negative-600">
-          {error}
+        <p role="alert" className="flex items-start gap-2 text-[13px] text-negative-600" data-testid="commit-error">
+          <XCircle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden /> {error}
         </p>
       )}
     </div>

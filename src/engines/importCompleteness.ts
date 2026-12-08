@@ -1,4 +1,4 @@
-import type { CurrencyCode, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
+import type { CurrencyCode, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
 import { validCostBasis } from "./taxFacts";
 
 // Whether an imported document was imported completely. A PDF whose rows
@@ -110,10 +110,39 @@ export function reviewedReconciliation(x: Pick<ExtractionResult, "accounts" | "r
   return { ...rec, status: matched ? "matched" : "mismatch", assetsExtracted: round2(rec.assetsExtracted + addAssets), netWorthExtracted, tolerance };
 }
 
+type ExtractionView = Pick<ExtractionResult, "ok" | "accounts" | "reconciliation" | "documentKind" | "warnings">;
+
+/**
+ * The review of 95a80e2: one account's part of an extraction. A consolidated statement's account is checked against its
+ * own stated total; any other account is checked with its whole document, so an incomplete document leaves each of
+ * its accounts incomplete.
+ */
+export function accountView<X extends ExtractionView>(x: X, a: ExtractedAccount): X {
+  return a.reconciliation ? { ...x, accounts: [a], reconciliation: a.reconciliation } : x;
+}
+
+/** Whether one extracted account was read completely: its own total for a consolidated statement's account, else its document's. */
+export function accountCompleteness(x: ExtractionView, a: ExtractedAccount, review?: ImportReview): ImportCompleteness | undefined {
+  return completenessOf({ extraction: accountView(x, a) as ExtractionResult }, review);
+}
+
 /** Completeness of a freshly extracted document, recorded on its SourceDocument, with the advisor's import review. */
 export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?: ImportReview): ImportCompleteness | undefined {
   const x = doc.extraction;
   if (!x || !x.ok) return undefined;
+  // A consolidated statement is complete only when each of its accounts is, each checked against its own total.
+  if (x.accounts.length > 1 && x.accounts.every((a) => a.reconciliation)) {
+    const each = x.accounts.map((a) => accountCompleteness(x, a, review)!);
+    const worst = each.find((c) => c.status === "incomplete") ?? each.find((c) => c.status === "unknown");
+    const rec = x.reconciliation;
+    return {
+      ...(worst ?? { status: "complete" as const }),
+      stated: rec?.netWorthStated ?? rec?.assetsStated,
+      extracted: Math.round(each.reduce((sum, c) => sum + (c.extracted ?? 0), 0) * 100) / 100,
+      currency: rec?.currency,
+      unreadableRows: each.reduce((sum, c) => sum + c.unreadableRows, 0),
+    };
+  }
   const rec = reviewedReconciliation(x, review);
   const unreadableRows = x.accounts.flatMap((a) => a.holdings).filter((h) => isUnmatchedRow(h) && enteredValue(h, review) === undefined && !leftOut(h, review)).length;
   const totalled = !!x.documentKind && TOTALLED_KINDS.has(x.documentKind);

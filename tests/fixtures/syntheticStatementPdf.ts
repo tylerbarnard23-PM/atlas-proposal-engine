@@ -150,6 +150,19 @@ export const OKAFOR_BROKERAGE_LATER_LINES = [
   OKAFOR_FOOT,
 ];
 
+// The review of 95a80e2: one consolidated document with the brokerage and IRA pages, each under its own account
+// header and total, and one household total. Fictional data only.
+const okaforPage = (lines: string[]) => lines.filter((l) => l !== OKAFOR_FOOT && !OKAFOR_HEAD.includes(l));
+export const OKAFOR_CONSOLIDATED_PAGES = [
+  [...OKAFOR_HEAD, "Consolidated statement: 2 accounts", "", ...okaforPage(OKAFOR_BROKERAGE_LINES)],
+  [...okaforPage(OKAFOR_IRA_LINES), "Total Household Value                                                USD 4,019,135.00", "", OKAFOR_FOOT],
+];
+/** The same pages with the second account header missing: the IRA's rows can't be attributed. */
+export const OKAFOR_CONSOLIDATED_UNATTRIBUTED_PAGES = [
+  OKAFOR_CONSOLIDATED_PAGES[0],
+  OKAFOR_CONSOLIDATED_PAGES[1].filter((l) => !l.startsWith("Account")),
+];
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */
@@ -217,20 +230,31 @@ export function placedTextPdf(pages: { rotate?: 0 | 90; items: PlacedText[] }[])
 
 /** Builds the PDF bytes: each line drawn with one Tj, as common PDF libraries do. */
 export function textPdf(lines: string[], opts: { fontSize?: number; x?: number; y?: number; leading?: number } = {}): Uint8Array {
+  return textPdfPages([lines], opts);
+}
+
+/** The same, one page per list of lines (a consolidated statement: one account per page). */
+export function textPdfPages(pages: string[][], opts: { fontSize?: number; x?: number; y?: number; leading?: number } = {}): Uint8Array {
   const { fontSize = 9, x = 36, y = 744, leading = 18 } = opts;
-  const ops = [`BT /F1 ${fontSize} Tf ${x} ${y} Td`];
-  lines.forEach((line, i) => {
-    if (i > 0) ops.push(`0 -${leading} Td`);
-    if (line) ops.push(`(${escape(line)}) Tj`);
+  const contents = pages.map((lines) => {
+    const ops = [`BT /F1 ${fontSize} Tf ${x} ${y} Td`];
+    lines.forEach((line, i) => {
+      if (i > 0) ops.push(`0 -${leading} Td`);
+      if (line) ops.push(`(${escape(line)}) Tj`);
+    });
+    ops.push("ET");
+    return ops.join("\n");
   });
-  ops.push("ET");
-  const content = ops.join("\n");
+  // Objects: 1 catalog, 2 pages, 3 font, then a page and its content stream per page.
+  const pageId = (i: number) => 4 + i * 2;
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    `<< /Type /Pages /Kids [${pages.map((_, i) => `${pageId(i)} 0 R`).join(" ")}] /Count ${pages.length} >>`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>",
-    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ...contents.flatMap((content, i) => [
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageId(i) + 1} 0 R >>`,
+      `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+    ]),
   ];
   let pdf = "%PDF-1.4\n";
   const offsets: number[] = [];

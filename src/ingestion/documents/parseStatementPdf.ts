@@ -5,7 +5,7 @@ import { detectCurrency } from "../normalizers/detectCurrency";
 import { isFinancialPlan, parseFinancialPlan, planToAccounts, reconcile } from "./financialPlan";
 import { extractHoldingsTable, type HoldingsTable } from "./holdingsTable";
 import { statementDateOf } from "./statementDate";
-import { statementHeaderOf } from "./statementHeader";
+import { accountSections, statementHeaderOf, type AccountSection } from "./statementHeader";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { safeId } from "@/utils/formatting";
 
@@ -18,6 +18,8 @@ const TOTAL_ROW = /^\s*(?:(?:sub|grand|account|portfolio)[\s-]*)?total\b/i;
 // or "Grand Total". The whole label must say so: "Total Equities" and
 // "Subtotal Equities" are section sums, not the account total.
 const ACCOUNT_TOTAL = /^(?:total(?:\s+(?:account|portfolio|market|holdings|assets))?(?:\s+value)?|grand\s+total|(?:account|portfolio)\s+total(?:\s+value)?)$/i;
+// A consolidated statement's total across its accounts, e.g. "Total Household Value  USD 4,019,135.00".
+const HOUSEHOLD_TOTAL = /^(?:total\s+(?:household|combined|consolidated)(?:\s+value)?|(?:household|combined|consolidated)\s+total(?:\s+value)?)$/i;
 
 // Turns the text of a PDF into an extraction result: a recognized document
 // type gets its dedicated reader, anything else the generic table reader.
@@ -71,31 +73,29 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
   const table = extractHoldingsTable(pdf);
   if (table) return holdingsReport(pdf, table, start, fileName);
 
-  // Generic: run the table parser per page, keep only rows with a currency amount.
-  const account = parsePastedText(pdf.pages.map((p) => p.join("\n")).join("\n"), fileName);
-  account.holdings = account.holdings.filter((h) => {
-    const raw = h.fields._line?.raw ?? "";
-    // A row whose value couldn't be determined is kept for review, never
-    // valued at a guess; other rows need a non-zero value.
-    const reviewable = h.status === "needs_review" && h.marketValue == null;
-    return CURRENCY_AMOUNT.test(raw) && !TOTAL_ROW.test(raw) && (reviewable || (h.marketValue ?? 0) !== 0) && !isAllocationLabel(h.assetName);
-  });
-  // Trace each row to the page it came from.
-  for (const h of account.holdings) {
-    const raw = h.fields._line?.raw ?? "";
-    const page = pdf.pages.findIndex((lines) => lines.some((l) => l.trim() === raw));
-    h.sourceTrace = { ...h.sourceTrace, sourceType: "pdf_text", extractionMethod: "pdf-layout-table", page: page >= 0 ? page + 1 : undefined };
+  // Generic: the document's lines, each with its page.
+  const all: PdfLine[] = pdf.pages.flatMap((lines, page) => lines.map((text) => ({ text, page })));
+  // The review of 95a80e2: a consolidated statement (several accounts, each under its own header and total) becomes
+  // separate accounts only when every row can be attributed; otherwise it's read as before, as one account, and marked
+  // so the guided flow stops and asks for one account statement at a time.
+  const { preambleEnd, sections } = accountSections(all.map((l) => l.text));
+  let unattributed: string | undefined;
+  if (sections.length > 1) {
+    const c = consolidated(pdf, all, preambleEnd, sections, start, fileName);
+    if (c.ok) return c.result;
+    unattributed = c.problem;
+  } else {
+    // Several different account totals under at most one account header: more accounts than the document names.
+    const totals = new Set(statedTotals(all.map((l) => l.text)).map((t) => t.amount.toFixed(2)));
+    if (totals.size > 1) unattributed = `it states ${totals.size} different account totals but names ${sections.length === 0 ? "no account" : "only one account"}`;
   }
+
+  // Keep only rows with a currency amount.
+  const account = readRows(all, fileName);
   if (account.holdings.length === 0) {
     return empty(pdf, start, `Read ${pdf.pageCount} page(s) but found no holdings table with currency amounts. If this is a statement in a layout Stratovell doesn't know yet, try pasting the holdings table into the Paste tab.`);
   }
 
-  const valued = account.holdings.filter((h) => h.marketValue != null);
-  const assetsExtracted = valued.reduce((s, h) => s + Math.max(0, h.marketValue!), 0);
-  const netWorthExtracted = valued.reduce((s, h) => s + h.marketValue!, 0);
-  const totals = statedTotals(pdf);
-  const stated = totals[totals.length - 1];
-  const currencies = new Set(valued.map((h) => h.currency ?? stated?.currency));
   const warnings: DataQualityIssue[] = [];
 
   // #104: the values are as of the statement's own labelled date. Without
@@ -110,6 +110,13 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
     account.accountType = header.accountType;
   }
   account.accountNumberMasked = header.accountNumberMasked;
+  if (unattributed) {
+    warnings.push({
+      code: "CUSTOM_REQUIRES_REVIEW",
+      severity: "critical",
+      message: `This document appears to hold more than one account, but its rows can't be attributed to them reliably: ${unattributed}. Supply one account statement at a time.`,
+    });
+  }
   if (!asOf.date) {
     warnings.push({
       code: "MISSING_VALUATION_DATE",
@@ -119,45 +126,15 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
       } The values are imported without a date: record each value's date from the statement before it's used.`,
     });
   }
-  const review = account.holdings.filter((h) => h.status === "needs_review");
-  if (review.length > 0) {
-    warnings.push({
-      code: "CUSTOM_REQUIRES_REVIEW",
-      severity: "warning",
-      message: `${review.length} row${review.length === 1 ? "" : "s"} couldn't be read reliably and won't be imported: ${review.map((h) => h.assetName ?? h.symbol).join(", ")}. Check ${review.length === 1 ? "it" : "them"} against the statement and add by hand.`,
-    });
-  }
+  unreadableWarning(account, warnings);
 
   // Reconcile with the statement's own total, in the same currency.
-  let reconciliation: Reconciliation;
-  const tolerance = Math.max(1, Math.abs(stated?.amount ?? 0) * 1e-6);
-  const currency = (stated?.currency ?? (currencies.size === 1 ? [...currencies][0] : undefined)) as CurrencyCode | undefined;
-  const base = { assetsExtracted, liabilitiesExtracted: 0, netWorthExtracted, tolerance, currency };
-  if (!stated) {
-    reconciliation = { status: "unavailable", ...base };
-  } else if (conflicting(totals)) {
-    reconciliation = { status: "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
-    warnings.push(conflictWarning(totals.map((t) => t.amount), currency));
-    markMismatch(account);
-  } else if (currencies.size > 1 || (stated.currency && !currencies.has(stated.currency))) {
-    reconciliation = { status: "unavailable", ...base };
-    warnings.push({
-      code: "CUSTOM_REQUIRES_REVIEW",
-      severity: "warning",
-      message: `The statement's total (${stated.currency} ${stated.amount.toLocaleString("en-US")}) is in a different currency from its holdings, so it couldn't be checked.`,
-    });
-  } else {
-    const matched = Math.abs(stated.amount - netWorthExtracted) <= tolerance;
-    reconciliation = { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
-    if (!matched) {
-      warnings.push(mismatchWarning(netWorthExtracted, stated.amount, currency));
-      markMismatch(account);
-    }
-  }
+  const reconciliation = reconcileRows(account, statedTotals(all.map((l) => l.text)), warnings);
 
   return {
     ok: true,
     accounts: [account],
+    ...(unattributed ? { accountAttribution: { status: "unreliable" as const, accounts: Math.max(2, sections.length), problem: unattributed } } : {}),
     warnings,
     extractionMethod: "pdf-layout-table",
     extractionMs: Date.now() - start,
@@ -243,11 +220,11 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // The statement's account totals, in order: lines whose label is an account
 // or portfolio total, with a money amount; a line's last amount is its total.
-function statedTotals(pdf: PdfText): { amount: number; currency?: string }[] {
+function statedTotals(lines: string[], label: RegExp = ACCOUNT_TOTAL): { amount: number; currency?: string }[] {
   const found: { amount: number; currency?: string }[] = [];
-  for (const line of pdf.pages.flat()) {
+  for (const line of lines) {
     const cells = line.split(/ {2,}/).map((c) => c.trim()).filter(Boolean);
-    if (cells.length < 2 || !ACCOUNT_TOTAL.test(cells[0])) continue;
+    if (cells.length < 2 || !label.test(cells[0])) continue;
     const amounts = cells.slice(1).flatMap((c) => moneyAmounts(c) ?? []);
     if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line) });
   }
@@ -285,6 +262,157 @@ function markMismatch(account: ExtractedAccount) {
       { code: "DOCUMENT_TOTAL_MISMATCH", severity: "warning", message: "The document's total doesn't match the imported rows; check this value against the document." },
     ];
   }
+}
+
+type PdfLine = { text: string; page: number };
+
+// The table rows in these lines with a currency amount, each traced to its page.
+function readRows(lines: PdfLine[], fileName?: string): ExtractedAccount {
+  const account = parsePastedText(lines.map((l) => l.text).join("\n"), fileName);
+  account.holdings = account.holdings.filter((h) => {
+    const raw = h.fields._line?.raw ?? "";
+    // A row whose value couldn't be determined is kept for review, never
+    // valued at a guess; other rows need a non-zero value.
+    const reviewable = h.status === "needs_review" && h.marketValue == null;
+    return CURRENCY_AMOUNT.test(raw) && !TOTAL_ROW.test(raw) && (reviewable || (h.marketValue ?? 0) !== 0) && !isAllocationLabel(h.assetName);
+  });
+  for (const h of account.holdings) {
+    const raw = h.fields._line?.raw ?? "";
+    const line = lines.find((l) => l.text.trim() === raw);
+    h.sourceTrace = { ...h.sourceTrace, sourceType: "pdf_text", extractionMethod: "pdf-layout-table", page: line ? line.page + 1 : undefined };
+  }
+  return account;
+}
+
+function unreadableWarning(account: ExtractedAccount, warnings: DataQualityIssue[], where = "") {
+  const review = account.holdings.filter((h) => h.status === "needs_review");
+  if (review.length === 0) return;
+  warnings.push({
+    code: "CUSTOM_REQUIRES_REVIEW",
+    severity: "warning",
+    message: `${where}${review.length} row${review.length === 1 ? "" : "s"} couldn't be read reliably and won't be imported: ${review.map((h) => h.assetName ?? h.symbol).join(", ")}. Check ${review.length === 1 ? "it" : "them"} against the statement and add by hand.`,
+  });
+}
+
+// An account's rows reconciled with its statement's own total, in the same currency.
+function reconcileRows(account: ExtractedAccount, totals: { amount: number; currency?: string }[], warnings: DataQualityIssue[]): Reconciliation {
+  const valued = account.holdings.filter((h) => h.marketValue != null);
+  const assetsExtracted = valued.reduce((s, h) => s + Math.max(0, h.marketValue!), 0);
+  const netWorthExtracted = valued.reduce((s, h) => s + h.marketValue!, 0);
+  const stated = totals[totals.length - 1];
+  const currencies = new Set(valued.map((h) => h.currency ?? stated?.currency));
+  const tolerance = Math.max(1, Math.abs(stated?.amount ?? 0) * 1e-6);
+  const currency = (stated?.currency ?? (currencies.size === 1 ? [...currencies][0] : undefined)) as CurrencyCode | undefined;
+  const base = { assetsExtracted, liabilitiesExtracted: 0, netWorthExtracted, tolerance, currency };
+  if (!stated) return { status: "unavailable", ...base };
+  if (conflicting(totals)) {
+    warnings.push(conflictWarning(totals.map((t) => t.amount), currency));
+    markMismatch(account);
+    return { status: "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
+  }
+  if (currencies.size > 1 || (stated.currency && !currencies.has(stated.currency))) {
+    warnings.push({
+      code: "CUSTOM_REQUIRES_REVIEW",
+      severity: "warning",
+      message: `The statement's total (${stated.currency} ${stated.amount.toLocaleString("en-US")}) is in a different currency from its holdings, so it couldn't be checked.`,
+    });
+    return { status: "unavailable", ...base };
+  }
+  const matched = Math.abs(stated.amount - netWorthExtracted) <= tolerance;
+  if (!matched) {
+    warnings.push(mismatchWarning(netWorthExtracted, stated.amount, currency));
+    markMismatch(account);
+  }
+  return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
+}
+
+/**
+ * The review of 95a80e2: a consolidated statement read as separate accounts, only when every row can be attributed:
+ * each section names its account and masked number (no two alike), no row comes before the first account header, each
+ * section states exactly one account total, and a stated household total equals the sum of the section totals. Each
+ * account is reconciled with its own total; the document reconciles only when every account does.
+ */
+function consolidated(
+  pdf: PdfText,
+  all: PdfLine[],
+  preambleEnd: number,
+  sections: AccountSection[],
+  start: number,
+  fileName?: string
+): { ok: true; result: ExtractionResult } | { ok: false; problem: string } {
+  const problems: string[] = [];
+  const named = (s: AccountSection, i: number) => s.header.accountName ?? `account ${i + 1}`;
+  if (sections.some((s) => !s.header.accountName || !s.header.accountNumberMasked)) problems.push("an account section has no account name or number");
+  const numbers = sections.map((s) => s.header.accountNumberMasked).filter(Boolean);
+  if (new Set(numbers).size !== numbers.length) problems.push("two sections show the same account number");
+  if (readRows(all.slice(0, preambleEnd), fileName).holdings.length > 0) problems.push("rows appear before the first account header");
+  const parts = sections.map((s, i) => {
+    const lines = all.slice(s.start, s.end);
+    const totals = statedTotals(lines.map((l) => l.text));
+    if (totals.length !== 1) problems.push(`${named(s, i)} states ${totals.length === 0 ? "no account total" : `${totals.length} account totals`}`);
+    return { s, lines, totals };
+  });
+  const household = statedTotals(all.map((l) => l.text), HOUSEHOLD_TOTAL);
+  const sectionTotal = round2(parts.reduce((sum, p) => sum + (p.totals[0]?.amount ?? 0), 0));
+  const currencies = new Set(parts.map((p) => p.totals[0]?.currency));
+  if (household.length > 0) {
+    if (conflicting(household)) problems.push("it states conflicting household totals");
+    else if (currencies.size > 1 || (household[0].currency && !currencies.has(household[0].currency))) problems.push("its household total and account totals are in different currencies");
+    else if (Math.round(Math.abs(household[0].amount - sectionTotal) * 100) > 0) problems.push(`its household total (${fmt(household[0].amount, household[0].currency)}) isn't the sum of its account totals (${fmt(sectionTotal, household[0].currency)})`);
+  }
+  if (problems.length > 0) return { ok: false, problem: problems.join("; ") };
+
+  const warnings: DataQualityIssue[] = [];
+  const documentDate = statementDateOf(all.slice(0, preambleEnd).map((l) => l.text)).date;
+  const accounts = parts.map(({ s, lines, totals }) => {
+    const account = readRows(lines, fileName);
+    account.accountName = s.header.accountName;
+    account.accountType = s.header.accountType;
+    account.accountNumberMasked = s.header.accountNumberMasked;
+    account.statementDate = statementDateOf(lines.map((l) => l.text)).date ?? documentDate;
+    unreadableWarning(account, warnings, `${s.header.accountName}: `);
+    const before = warnings.length;
+    account.reconciliation = reconcileRows(account, totals, warnings);
+    for (const w of warnings.slice(before)) w.message = `${s.header.accountName}: ${w.message}`;
+    return account;
+  });
+  const dates = new Set(accounts.map((a) => a.statementDate));
+  if (accounts.some((a) => !a.statementDate)) {
+    warnings.push({ code: "MISSING_VALUATION_DATE", severity: "warning", message: "An account in this statement states no date for its values. Its values are imported without a date: record each value's date from the statement before it's used." });
+  }
+  const recs = accounts.map((a) => a.reconciliation!);
+  const currency = recs.every((r) => r.currency === recs[0].currency) ? recs[0].currency : undefined;
+  const reconciliation: Reconciliation = {
+    status: recs.every((r) => r.status === "matched") ? "matched" : recs.some((r) => r.status === "mismatch") ? "mismatch" : "unavailable",
+    assetsStated: household[0]?.amount ?? sectionTotal,
+    netWorthStated: household[0]?.amount ?? sectionTotal,
+    assetsExtracted: round2(recs.reduce((sum, r) => sum + r.assetsExtracted, 0)),
+    liabilitiesExtracted: 0,
+    netWorthExtracted: round2(recs.reduce((sum, r) => sum + r.netWorthExtracted, 0)),
+    tolerance: recs.reduce((sum, r) => sum + r.tolerance, 0),
+    currency,
+  };
+  warnings.unshift({
+    code: "CUSTOM_REQUIRES_REVIEW",
+    severity: "info",
+    message: `This statement holds ${accounts.length} accounts, each under its own header and total: they're imported as separate accounts.`,
+  });
+  return {
+    ok: true,
+    result: {
+      ok: true,
+      accounts,
+      accountAttribution: { status: "separate", accounts: accounts.length },
+      warnings,
+      extractionMethod: "pdf-layout-table",
+      extractionMs: Date.now() - start,
+      documentKind: "statement_table",
+      clientNameDetected: statementHeaderOf(all.map((l) => l.text)).clientName,
+      asOfDate: dates.size === 1 ? [...dates][0] : undefined,
+      pageCount: pdf.pageCount,
+      reconciliation,
+    },
+  };
 }
 
 // Proposals generated by this app carry no product name (they're white-label),

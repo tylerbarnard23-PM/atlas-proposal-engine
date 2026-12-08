@@ -811,6 +811,18 @@ export interface ExtractedAccount {
   fields: Record<string, ExtractedField>;
   warnings: DataQualityIssue[];
   confidence: ConfidenceLevel;
+  /** A consolidated statement's account, reconciled with its own stated total (the review of 95a80e2). */
+  reconciliation?: Reconciliation;
+}
+
+/**
+ * Whether a statement holding several accounts could attribute every row to one of them (the review of 95a80e2):
+ * "separate" — read as separate accounts; "unreliable" — read as one account, and the guided flow stops before commit.
+ */
+export interface AccountAttribution {
+  status: "separate" | "unreliable";
+  accounts: number;
+  problem?: string;
 }
 
 export interface ExtractionResult {
@@ -828,6 +840,7 @@ export interface ExtractionResult {
   asOfDate?: string;
   pageCount?: number;
   reconciliation?: Reconciliation;
+  accountAttribution?: AccountAttribution;
 }
 
 export type DocumentKind = "financial_plan_lifeview" | "statement_table" | "holdings_report" | "generated_proposal";
