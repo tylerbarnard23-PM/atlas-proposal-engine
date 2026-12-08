@@ -421,3 +421,74 @@ describe("debt paydown and approved actions with unchanged modeled values (revie
     expect(JSON.stringify(store(m).holdings)).toBe(holdingsBefore);
   });
 });
+
+describe("the advisor record's exchange-rate evidence is the frozen version's own (review on 4f86c1e)", () => {
+  // Three holdings, reported in USD. The equity fund's statement is in USD but its value was approved in EUR; the bond
+  // fund's statement is in CAD and its value was approved in EUR (a CAD/USD rate is stored too); a CAD fund's value was
+  // approved in USD. Fictional rates dated the day before approval.
+  const CAD_FUND = "h_fx_cad_fund";
+  const RATE_DAY = "2026-11-26T16:00:00Z";
+  const RATES = [
+    { base: "EUR", quote: "USD", rate: 1.08, asOf: RATE_DAY, source: "ECB" },
+    { base: "CAD", quote: "USD", rate: 0.73, asOf: RATE_DAY, source: "ECB" },
+  ];
+  const approvedIn = (amount: number, currency: string) => ({ amount, currency, source: { kind: "statement", asOf: "2026-10-31", confidence: "high" }, lockedAt: T, lockedBy: "Fictional Approver" });
+  function threeCurrencies(m: M) {
+    portfolio(m, "growth");
+    m.useAtlasStore.setState({
+      holdings: [
+        holding(EQUITY, "Fictional Equity Fund", "equity", 350_000, { proposalApprovedValue: approvedIn(300_000, "EUR") }),
+        holding(BONDS, "Fictional Core Bond Fund", "fixed_income", 170_000, { currency: "CAD", proposalApprovedValue: approvedIn(100_000, "EUR") }),
+        holding(CAD_FUND, "Fictional Canadian Fund", "equity", 50_000, { currency: "CAD", proposalApprovedValue: approvedIn(36_000, "USD") }),
+        holding("h_alloc_cash", "Cash", "cash", 25_000),
+      ] as never,
+      fxRates: RATES as never,
+    });
+    store(m).upsertRecommendation(rec("rec_trim", { type: "reduce", title: "Trim 10,000 from the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 10_000, actionAmountUnit: "amount", clientBenefit: "Keeps equity at the model weight." }));
+    store(m).upsertRecommendation(rec("rec_bond_harvest", { type: "tax_loss_harvest", title: "Harvest the bond fund's tax losses", relatedHoldingId: BONDS, relatedAccountId: ACC }));
+    store(m).upsertRecommendation(rec("rec_cad_location", { type: "improve_asset_location", title: "Review the Canadian fund's location", relatedHoldingId: CAD_FUND, relatedAccountId: ACC }));
+  }
+  // One holding's evidence line, through its value-used sentence.
+  const evidence = (r: string, name: string) => (r.match(new RegExp(`Evidence for ${name} in Fictional Taxable Account: .*?(?:reporting value|so no conversion)\\.`)) ?? [""])[0];
+
+  it("a USD holding approved in EUR cites EUR/USD; a CAD holding approved in EUR cites EUR/USD though CAD/USD exists; a CAD holding approved in USD shows no conversion", async () => {
+    const m = await load();
+    threeCurrencies(m);
+    const v = approve(m);
+    const r = render(m, v, "advisor_record");
+    const equity = evidence(r, "Fictional Equity Fund");
+    expect(equity).toContain("Value used in EUR (statement currency USD): EUR 300,000.00 at EUR/USD 1.0800 (ECB, Nov 26, 2026) = $324,000.00 reporting value.");
+    const bonds = evidence(r, "Fictional Core Bond Fund");
+    expect(bonds).toContain("Value used in EUR (statement currency CAD): EUR 100,000.00 at EUR/USD 1.0800 (ECB, Nov 26, 2026) = $108,000.00 reporting value.");
+    expect(bonds).not.toContain("CAD/USD");
+    const cad = evidence(r, "Fictional Canadian Fund");
+    expect(cad).toContain("Value used in USD (statement currency CAD): $36,000.00, the reporting currency, so no conversion.");
+    expect(cad).not.toMatch(/CAD\/USD|EUR\/USD|Exchange rate/);
+    // No other rate line: the old statement-currency lookup is gone.
+    expect(r).not.toContain("Exchange rate CAD/USD");
+    expect(r).not.toContain("Exchange rate USD/USD");
+
+    // The client PDF's figures are the same reporting values, under the same fingerprint.
+    const c = render(m, v, "issued");
+    for (const value of ["$324.0K", "$108.0K", "$36.0K"]) expect(c, value).toContain(value);
+    for (const doc of [c, r]) expect(doc).toContain(v.fingerprint);
+  });
+
+  it("a workspace rate changed after approval: the reissued record still cites the frozen rate and value", async () => {
+    const m = await load();
+    threeCurrencies(m);
+    const v = json(approve(m));
+    const before = render(m, store(m).snapshots[0], "advisor_record");
+    store(m).setFxRates([{ ...RATES[0], rate: 1.2, asOf: "2026-11-27T10:00:00Z" }, RATES[1]] as never);
+    const after = render(m, store(m).snapshots[0], "advisor_record");
+    expect(after).toBe(before);
+    expect(after).toContain("EUR 300,000.00 at EUR/USD 1.0800 (ECB, Nov 26, 2026) = $324,000.00 reporting value.");
+    expect(after).not.toContain("1.2000");
+    // The route reissues it from the frozen version, with the same fingerprint.
+    expect((await post({ snapshot: v, timeZone: "UTC" }, "variant=final&document=advisor_record")).status).toBe(200);
+    const issued = textOf(m.fake.html.at(-1)!);
+    expect(issued).toContain("EUR 100,000.00 at EUR/USD 1.0800 (ECB, Nov 26, 2026) = $108,000.00 reporting value.");
+    expect(issued).not.toContain("1.2000");
+    expect(issued).toContain(v.fingerprint);
+  });
+});

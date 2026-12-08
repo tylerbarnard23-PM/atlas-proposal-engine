@@ -25,7 +25,7 @@ import { fromTo, proposalStory } from "@/engines/proposalStory";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
-import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
+import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
@@ -40,7 +40,7 @@ import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engine
 import { describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
 import { resolveFxRate } from "@/engines/currencyEngine";
 import { STALE_FX_DAYS, describeFxSources, fxFreshness, utcDate, utcMinute, type FxFreshness } from "@/engines/fxPolicy";
-import { normalizeHoldings } from "@/engines/normalizationEngine";
+import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizationEngine";
 import { coverageLabel, describeUnvalued, formatTotal, reportingValue, valuationSummary, valuationTotal } from "@/engines/valuationTotals";
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { PDF_SAMPLE_NOTICE } from "@/domain/legal";
@@ -722,7 +722,17 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- ADVISOR RECORD (Proposal delivery): the decision traced to its evidence and the exact version ----------
   if (snap && isRecord) {
     const accountOf = (id: string | undefined) => accounts.find((a) => a.id === id);
-    const withRate = (h: Holding) => (h.currency === reportingCurrency ? null : resolveFxRate(fxRates, h.currency, reportingCurrency));
+    // How the version valued a holding in the reporting currency: the shared normalization of its frozen holdings and
+    // rates (the value every figure uses), never a rate looked up again from the holding's statement currency.
+    const fxEvidence = (h: NormalizedHolding): string => {
+      const v = h.valuation;
+      const used = `Value used in ${v.currency}${v.currency !== h.currency ? ` (statement currency ${h.currency})` : ""}`;
+      if (v.status === "unvalued") return `${used}: ${formatCurrencyCode(v.amount, v.currency)}; this version has no ${v.currency}/${reportingCurrency} rate, so it isn't valued in the reporting currency.`;
+      if (v.currency === reportingCurrency) return `${used}: ${pdfMoney(v.amount)}, the reporting currency, so no conversion.`;
+      const leg = v.rateLegs[0];
+      const how = v.rateLegs.length > 1 ? `, a cross rate through USD (${v.rateLegs.map((l) => `${l.base}/${l.quote} ${fxRateText(l.rate)}`).join(", ")})` : leg && leg.base !== v.currency ? `, the inverse of the stored ${leg.base}/${leg.quote} ${fxRateText(leg.rate)}` : "";
+      return `${used}: ${formatCurrencyCode(v.amount, v.currency)} at ${v.currency}/${reportingCurrency} ${fxRateText(v.rate)} (${v.rateSource}, ${formatCalendarDate(v.rateAsOf.slice(0, 10))}${how}) = ${h.reportingMarketValue == null ? `not valued in ${reportingCurrency}` : pdfMoney(h.reportingMarketValue)} reporting value.`;
+    };
     const actions = proposedRecs.filter((r) => !isKeepCurrent(r));
     const keep = proposedRecs.filter(isKeepCurrent);
     const owedLines = story.changes.filter((c) => c.kind === "owed").length;
@@ -802,7 +812,6 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             const acct = accountOf(h?.accountId ?? r.relatedAccountId ?? r.destination?.accountId);
             const treatment = acct ? taxTreatmentStatus(acct) : null;
             const basis = h ? costBasisStatus(h) : null;
-            const rate = h ? withRate(h) : null;
             return (
               <div className="pdf-rec" key={r.id} data-testid="trace-action">
                 <h4>{idx + 1}. {r.title}</h4>
@@ -823,7 +832,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                     Evidence for {h.assetName} in {acct?.name ?? h.accountId}: value used {prov.label}{prov.detail ? ` (${prov.detail})` : ""}, {prov.date ? `dated ${formatCalendarDate(prov.date)}` : "undated"}; review status {prov.review}.
                     {" "}Cost basis: {basis?.status === "recorded" && basis.amount != null ? formatCurrency(basis.amount, basis.currency) : basis?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
                     {" "}Account tax treatment: {treatment?.status === "recorded" && treatment.value ? TAX_TREATMENT_LABEL[treatment.value] : treatment?.status === "unknown" ? "recorded as unknown" : "not recorded"}.
-                    {rate ? ` Exchange rate ${h.currency}/${reportingCurrency} ${rate.rate} (${rate.source}, ${utcDate(rate.asOf)}${rate.path === "cross" ? ", a cross rate through USD" : ""}).` : ""}
+                    {" "}{fxEvidence(h)}
                   </p>
                 )}
               </div>
@@ -1954,6 +1963,9 @@ function AllocationList({ rows, currency }: { rows: { label: string; value: numb
 // (in the orientation it's stored), its own date, source and age, any cross
 // rates through USD, and the advisor's confirmation of rates older than the
 // policy (#26). Rates that are stored but unused aren't listed.
+/** An exchange rate as the PDF prints it: four decimals, or four significant figures for a small rate. */
+const fxRateText = (r: number) => (r >= 0.1 ? r.toFixed(4) : r.toPrecision(4));
+
 function FxRatesUsed({
   status,
   reportingCurrency,
@@ -1967,7 +1979,7 @@ function FxRatesUsed({
   holdings: Holding[];
   recommendations: Recommendation[];
 }) {
-  const rateText = (r: number) => (r >= 0.1 ? r.toFixed(4) : r.toPrecision(4));
+  const rateText = fxRateText;
   const crosses = [
     ...new Set([...holdings.map((h) => h.proposalApprovedValue?.currency ?? h.currency), ...recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.currency)]),
   ]
