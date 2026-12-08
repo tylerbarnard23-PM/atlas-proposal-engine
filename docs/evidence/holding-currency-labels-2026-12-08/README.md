@@ -27,3 +27,19 @@ Steps ([prev-137.cjs](prev-137.cjs)): Accounts & Assets → Confirm holding valu
 Screenshots: [before-row-maple](before-row-maple.png) / [after-row-maple](after-row-maple.png), [before-row-bond](before-row-bond.png) / [after-row-bond](after-row-bond.png), [before-detail-bond](before-detail-bond.png) / [after-detail-bond](after-detail-bond.png), [before-appendix](before-appendix.png) / [after-appendix](after-appendix.png).
 
 Note: the PDF table form is compact, as before ("CAD 25.0" where the old column read "$25.0").
+
+## Review on 00d3f0a
+
+The amount in a holding's own currency is now **Value in original currency**: it can come from a statement, a manual entry or an advisor correction. Approved value and Reporting value (USD) stay separate.
+
+A fictional CAD 40,000 holding is added by hand on Accounts & Assets → Add holding. It has no source document. Version 1 is approved and the client PDF issued on the branch preview at `d78c58d` (the Vercel renderer, as production). Fictional workspace reported in USD, CAD/USD 0.73. Steps: [prev-138b.cjs](prev-138b.cjs). Results: [results-manual.txt](results-manual.txt), 10 of 10.
+
+| Where | Shows |
+|---|---|
+| Add holding preview | "Will save as CAD 40,000.00" |
+| Saved holding | CAD 40,000, `advisor_entered`, no source document or trace |
+| Holding detail ([manual-detail](manual-detail.png)) | Value in original currency CAD 40,000.00; Reporting value (USD) $29,200.00 converted from CAD; no Approved value (none recorded); "Advisor override (value in original currency, CAD)" |
+| Issued client PDF appendix ([manual-appendix](manual-appendix.png)) | Columns Value in original currency / Approved value / Reporting value (USD); "CAD 40.0K — USD 29.2K converted from CAD"; the legend "as on its statement, as entered or as corrected by the advisor"; no "Statement amount" or "Native value" |
+| Version | freezes `original-approved-reporting-v1`; the PDF carries its fingerprint |
+
+The table rows above (61c2691) used the earlier "Statement amount" label; the amounts are unchanged. Versions approved before #137 still reprint the historical appendix (Currency, Native value): covered in the tests and the after run above.
