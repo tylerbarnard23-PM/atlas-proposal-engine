@@ -1,8 +1,8 @@
-import type { Account, AssetClass, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, SourceDocument, SourceType } from "@/domain/types";
+import type { Account, AssetClass, CurrencyCode, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, SourceDocument, SourceType } from "@/domain/types";
 import { safeId, todayIso } from "@/utils/formatting";
 import { completenessOf, enteredValue, leftOut, reviewedReconciliation, uncomparedEntries, type ImportReview } from "@/engines/importCompleteness";
 import { validCostBasis } from "@/engines/taxFacts";
-import { formatCurrency } from "@/utils/formatting";
+import { formatCurrencyCode } from "@/utils/formatting";
 import { quantityPriceBasis } from "@/engines/quantityPrice";
 import { detectIdentifierType } from "../normalizers/detectIdentifier";
 
@@ -52,7 +52,7 @@ export function extractionToWorkspace(
     extraction: { ...result, rawText: undefined },
   };
   sourceDocument.importCompleteness = completenessOf(sourceDocument, review);
-  const summary = reviewSummary(result, review, opts.fileName, at);
+  const summary = reviewSummary(result, review, opts.fileName, at, opts.reportingCurrency);
   if (summary) sourceDocument.notes = summary;
 
   const accounts: Account[] = [];
@@ -188,14 +188,16 @@ function costBasisOf(eh: ExtractedHolding, review: ImportReview | undefined, at:
 }
 
 /** The review's decisions, kept with the source document as its notes: the audit of what the advisor did. */
-function reviewSummary(result: ExtractionResult, review: ImportReview | undefined, fileName: string, at: string): string | undefined {
+function reviewSummary(result: ExtractionResult, review: ImportReview | undefined, fileName: string, at: string, reportingCurrency: CurrencyCode): string | undefined {
   if (!review) return undefined;
   const rows = result.accounts.flatMap((a) => a.holdings);
   const name = (eh: ExtractedHolding) => eh.assetName ?? eh.symbol ?? "Unnamed row";
   const parts: string[] = [];
   for (const eh of rows) {
     const v = enteredValue(eh, review);
-    if (v !== undefined) parts.push(`entered ${formatCurrency(v, eh.currency ?? result.reconciliation?.currency ?? "USD")} for "${name(eh)}" (${where(eh, fileName)})`);
+    // The currency the holding is recorded in (the same fallback as the holding itself), with its code: a symbol alone
+    // can't tell CAD from USD (PDF_WORDING_AND_IMPORT_NOTE.md).
+    if (v !== undefined) parts.push(`entered ${formatCurrencyCode(v, eh.currency ?? reportingCurrency)} for "${name(eh)}" (${where(eh, fileName)})`);
     else if (leftOut(eh, review)) parts.push(`left out "${name(eh)}" (${where(eh, fileName)}) as not a holding`);
   }
   const basis = rows.filter((eh) => eh.costBasis == null && eh.status !== "excluded" && (enteredValue(eh, review) !== undefined || eh.marketValue != null));

@@ -107,7 +107,7 @@ describe("reviewed and corrected before loading", () => {
     expect(ws.holdings.flatMap((h) => h.dataQuality.map((d) => d.code))).not.toContain("DOCUMENT_TOTAL_MISMATCH");
 
     expect(ws.sourceDocument.importCompleteness).toEqual({ status: "complete", stated: 560_000, extracted: 560_000, currency: "USD", unreadableRows: 0 });
-    expect(ws.sourceDocument.notes).toMatch(/^Import review by the advisor \(\d{4}-\d{2}-\d{2}\): entered \$25,000\.00 for "Harbor Point Income Fund" \(page 1 of rivera-statement\.pdf\); recorded a cost basis for 1 position; recorded the cost basis as unknown for 1 position\.$/);
+    expect(ws.sourceDocument.notes).toMatch(/^Import review by the advisor \(\d{4}-\d{2}-\d{2}\): entered USD 25,000\.00 for "Harbor Point Income Fund" \(page 1 of rivera-statement\.pdf\); recorded a cost basis for 1 position; recorded the cost basis as unknown for 1 position\.$/);
     // The observed extraction is stored as read.
     expect(JSON.stringify(r)).toBe(observed);
     expect(ws.sourceDocument.extraction?.reconciliation).toMatchObject({ status: "mismatch", netWorthExtracted: 535_000 });
@@ -327,6 +327,10 @@ describe("an entered value the statement's total can't include (the review of c2
     const ws = m.extractionToWorkspace(r, { fileName: CAD_FILE, reportingCurrency: "USD", review });
     expect(ws.sourceDocument.importCompleteness).toEqual({ status: "incomplete", reason: "total_unverified", stated: 100, extracted: 100, currency: "USD", unreadableRows: 0, unverifiedRows: 1, otherCurrencies: ["CAD"] });
     expect(ws.holdings.find((h) => h.assetName === "Fictional Maple Bond Fund")).toMatchObject({ nativeMarketValue: 25, currency: "CAD", valuationSource: { kind: "advisor_entered" } });
+    // The audit note names the currency the entry is recorded in, by its code, though the statement's total is USD
+    // (production finding: "$25.00" read as USD).
+    expect(ws.sourceDocument.notes).toMatch(/: entered CAD 25\.00 for "Fictional Maple Bond Fund" \(page 1 of northwind-statement\.pdf\)/);
+    expect(ws.sourceDocument.notes).not.toContain("$");
     expect(readiness(m, ws).imports_complete).toEqual({ passed: false, detail: CAD_BLOCKER });
     // As the final-PDF route receives it.
     const { forReadiness } = await import("@/engines/importCompleteness");
@@ -342,9 +346,10 @@ describe("an entered value the statement's total can't include (the review of c2
       c: s.sourceDocuments[0].importCompleteness,
       maple: s.holdings.filter((h) => h.assetName === "Fictional Maple Bond Fund").map((h) => [h.nativeMarketValue, h.currency]),
       readiness: readiness(m, s).imports_complete,
+      note: s.sourceDocuments[0].notes?.match(/entered [^"]+ for "Fictional Maple Bond Fund"/)?.[0],
     });
     const expected = pick(before);
-    expect(expected).toEqual({ c: expect.objectContaining({ reason: "total_unverified" }), maple: [[25, "CAD"]], readiness: { passed: false, detail: CAD_BLOCKER } });
+    expect(expected).toEqual({ c: expect.objectContaining({ reason: "total_unverified" }), maple: [[25, "CAD"]], readiness: { passed: false, detail: CAD_BLOCKER }, note: 'entered CAD 25.00 for "Fictional Maple Bond Fund"' });
 
     const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
     const exported = m.exportBackup(before, NOW, ids);

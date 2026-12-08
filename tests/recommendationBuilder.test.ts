@@ -156,8 +156,10 @@ describe("effect and funding while editing", () => {
     const text = issued(m, "Fictional: funded purchase.");
     expect(text).toContain("Fictional Core Bond Fund Current value Proposed value Net change Fictional Taxable Account $125,000.00 $145,000.00 +$20,000.00 (+16.00%)");
     // The same function and the same simulation as the card and the editor.
-    expect(text).toContain(e.describeFunding(p.funding!, "USD"));
-    expect(text).toContain("Funded from Fictional Taxable Account: Cash $25,000.00 → $5,000.00");
+    // The same function and figures; the PDF says the direction in words (PDF_WORDING_AND_IMPORT_NOTE.md).
+    expect(text).toContain(e.describeFunding(p.funding!, "USD", "words"));
+    expect(text).toContain("Funded from Fictional Taxable Account: Cash from $25,000.00 to $5,000.00");
+    expect(text).not.toContain("→");
   });
 });
 
@@ -194,7 +196,7 @@ describe("funding is decided by the combined approved proposal", () => {
     expect(e.describeFunding(previewOf(m, e, saved).funding!, "USD")).toBe(said);
     expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
     const text = issued(m, "Fictional: a sale funds the purchase.");
-    expect(text).toContain(said);
+    expect(text).toContain("Funded from Fictional Taxable Account: Cash from $45,000.00 to $5,000.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $15,000.00.");
     expect(text).not.toContain("Blocks the final PDF");
     expect(text).not.toContain("Underfunded");
   });
@@ -245,7 +247,7 @@ describe("funding is decided by the combined approved proposal", () => {
     store(m).upsertRecommendation({ ...store(m).recommendations.find((r) => r.id === "rec_buy_b")!, actionAmount: 1_000 });
     expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
     const text = issued(m, "Fictional: two accounts, funded.");
-    expect(text).toContain(saleSaid);
+    expect(text).toContain("Proceeds to Fictional Taxable Account: Cash from $15,000.00 to $45,000.00 with the other approved recommendations.");
     expect(text).not.toContain("Blocks the final PDF");
   });
 
@@ -272,9 +274,23 @@ describe("funding is decided by the combined approved proposal", () => {
     expect(panel(m, e, recs.find((r) => r.id === "rec_buy")!)).toContain("Funding account Fictional Taxable Account");
     expect(check(readiness(m, e), "trades_funded")?.passed).toBe(true);
     const text = issued(m, "Fictional: no cash line, a sale funds the purchase.");
-    expect(text).toContain(saleSaid);
-    expect(text).toContain(buySaid);
+    // The production finding: the PDF's font has no arrow, so the PDF says the direction in words.
+    expect(text).toContain("Proceeds to Fictional Taxable Account: Net Proposed Cash from −$20,000.00 to $0.00 with the other approved recommendations.");
+    expect(text).toContain(
+      "Funded from Fictional Taxable Account: Net Proposed Cash from $20,000.00 to $0.00 with the other approved recommendations. On its own it would leave Fictional Taxable Account short $20,000.00."
+    );
+    expect(text).toContain(e.describeFunding(sale.funding!, "USD", "words"));
+    expect(text).toContain(e.describeFunding(buy.funding!, "USD", "words"));
+    // The combined line too: each before-and-after pair in words.
+    expect(text).toMatch(/With 1 other approved recommendation \(in proposal order\): Fictional (Equity|Core Bond) Fund: from \$[\d,.]+ to \$[\d,.]+/);
+    expect(text).not.toContain("→");
     expect(text).not.toContain("Funding: no cash moves.");
+    // Wording only: the approved version's fingerprint covers its data (alternative and inputs), never the PDF's prose,
+    // so it still verifies and no rendered sentence is part of it.
+    const { snapshotFingerprint } = await import("@/engines/snapshotRecord");
+    const snap = store(m).snapshots[0];
+    expect(snapshotFingerprint(snap)).toBe(snap.fingerprint);
+    expect(JSON.stringify({ alternative: snap.alternative, inputs: snap.inputs })).not.toMatch(/→|Funded from|Proceeds to| from \$/);
   });
 
   it("deepening an existing shortage names both amounts; the shortfall without it isn't this recommendation's", async () => {

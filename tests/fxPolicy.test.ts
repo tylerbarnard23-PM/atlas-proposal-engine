@@ -347,7 +347,9 @@ describe("honest status in the outputs", () => {
     expect(text).toMatch(/USD\/CHF 0\.8000 2026-10-21 ECB 1 day current/);
     expect(text).toMatch(/EUR\/USD 1\.1000 2026-04-30 ECB 175 days stale/);
     expect(text).not.toContain("JPY/USD");
-    expect(text).toContain("CHF → EUR is a cross rate through USD");
+    // In words: the final-PDF renderer's font has no arrow glyph (PDF_WORDING_AND_IMPORT_NOTE.md).
+    expect(text).toContain("The CHF to EUR rate is a cross rate through USD");
+    expect(text).not.toContain("→");
     expect(text).toContain("Rates older than 7 days (EUR/USD, oldest 2026-04-30) were confirmed by the advisor on 2026-10-22 12:00 UTC; the confirmation expires 2026-10-29 12:00 UTC.");
   });
 
