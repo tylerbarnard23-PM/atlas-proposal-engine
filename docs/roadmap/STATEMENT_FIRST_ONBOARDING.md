@@ -77,6 +77,7 @@ Written before the change, as its own commit.
 | Engine and ordering | N/A: no calculation. Section totals are compared with the reader's existing rule; household totals use `normalizeHoldings` and `valuationSummary`. |
 | Desk and previews | N/A. |
 | Store paths | **Affected.** `saveStatementImport` (new, async) calls `applyStatementImport`, then waits for the save. `applyStatementImport` also refuses an update whose incoming account is incomplete or unreconciled, and refuses an import whose accounts can't be attributed. In both cases it writes nothing. Evidence: store tests, listed under Money semantics. |
+| Import Center | **Affected (display and load only).** The shared PDF review and the Import Center's preview show only the stop for a document whose rows can't be attributed: no rows to edit and no Load or Save action. Other documents are unchanged. Evidence: the browser run (Import Center check). |
 | Readiness | N/A: unchanged. A consolidated import's completeness is recorded on its source document as now: complete only when every account reconciles. |
 | Copilot | N/A. |
 | Backups | N/A: the export keeps only the extraction summary and the frozen completeness. Extracted accounts, the new optional `ExtractedAccount.reconciliation` and `accountAttribution` are not exported. Evidence: export, restore and reload of a consolidated import. |
