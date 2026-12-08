@@ -99,6 +99,36 @@ Impact, checked against the table above. The fixes change no figure, no persiste
    - **Regression:** a distinctive fictional internal title and rationale are absent from the whole issued client PDF (template and route) and present in the advisor record.
    - **Impact:** the client PDF's Your Proposal page for versions with the marker. That marker isn't released yet, so no issued PDF changes. Older versions are unaffected.
 
+## Review fixes, round 3 (Codex on `f622542`, and the owner)
+
+Impact note, written before the code change. Neither fix changes a figure, a persisted field, a fingerprint input or a readiness gate. Every amount shown comes from the version's own evaluator result: the current and proposed holdings that the template already computes.
+
+1. **Debt paydown.**
+   - **Change:** an approved `pay_down_debt` moves cash and reduces the debt.
+     - Your Proposal now lists the changed liability next to the cash line: "Amount owed on {loan} in {account}: from $50,000.00 to $40,000.00". The amount owed is the liability's value without its sign.
+     - Liabilities stay out of the unchanged-holdings count.
+     - The household-context sentence names each balance: "amount owed: $50,000.00 currently, $40,000.00 proposed", or "currently, unchanged in this proposal". It uses full amounts rather than compact ones.
+   - **Engine:** the desk result (`evaluateDesk`) adds a `proposed` value to each liability line and each context account, read from the same evaluator run as its `current`. This is an additive field. Its other consumers (the Allocation desk page and the Copilot desk tool) ignore it.
+   - **Regression:** a $10,000 paydown with `includeInPdf: false`, next to an included tax-loss harvest.
+     - The client sees cash fall from $25,000.00 to $15,000.00 and the amount owed fall from $50,000.00 to $40,000.00.
+     - The paydown's internal title and rationale stay absent.
+     - The advisor record counts the amount owed.
+2. **Approved actions with unchanged modeled values.**
+   - **Change:** an included action that the evaluator applies without changing any value is named with its own reason. Examples are a tax-loss harvest, a fee-fund replacement and an asset-location move.
+     - When no holding changes, the outcome is "no modeled change" instead of "No approved recommendation changes your holdings". Its text: "The approved action(s) don't change the modeled allocation: your holdings stay at {scope total} in the investment scope, in the same mix." The Why list follows.
+     - In a change outcome, each such action says: "This action doesn't change the modeled allocation."
+   - **Source:** the evaluator's own action record (`applyWithActionRecord`, the same rules), from the version's frozen inputs. A version under an earlier evaluator rule prints no such note.
+   - **Unchanged behavior:**
+     - The reasoned Keep current outcome stays as it is.
+     - Actions left out of the client PDF stay unnamed.
+   - **Advisor record:** the decision line says "No modeled change: N approved action(s), and none changes a holding's modeled value".
+   - **Regression:** an included tax-loss harvest and a left-out fee-fund replacement. The client PDF shows the unchanged-allocation sentence and the harvest's reason. It has no Keep current wording and no internal canary.
+- **Consumers:**
+  - `proposalStory` and its client PDF page.
+  - The advisor record's decision line.
+  - The desk result's two additive fields.
+- **Issued documents:** versions issued under this layout marker, which isn't released yet. Older versions keep the Reviewed Package layout and are unaffected. The historical reprint is rechecked on the preview.
+
 ## Checks
 
 - Template tests, using fictional workspaces:
