@@ -1238,6 +1238,13 @@ export interface SnapshotInputs {
    * approved before it): the client PDF reprints exactly as approved. Covered by the fingerprint.
    */
   deliveryLayout?: "client-story-v1";
+  /**
+   * Holding currency labels (#137): the client PDF's holdings appendix marker, frozen at approval
+   * (domain/holdingCurrencyLabels). Present: the appendix prints the statement amount, the approved value and the
+   * reporting value, each with its currency code. Absent (a version approved before it): it reprints exactly as approved.
+   * Covered by the fingerprint.
+   */
+  holdingCurrencyLabels?: "statement-approved-reporting-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

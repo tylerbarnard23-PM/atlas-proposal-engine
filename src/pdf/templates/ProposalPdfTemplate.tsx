@@ -20,6 +20,8 @@ import type {
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { ACCOUNT_TYPE_LABELS, type AccountWording } from "@/domain/accountTaxonomy";
 import type { DeliveryLayout } from "@/domain/deliveryLayout";
+import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
+import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
 import { originLabel } from "@/engines/recommendationOrigin";
@@ -205,6 +207,12 @@ export interface ProposalPdfTemplateProps {
    * approved before it), the client PDF reprints as approved.
    */
   deliveryLayout?: DeliveryLayout;
+  /**
+   * Holding currency labels (#137): present on a new version and a workspace draft, the holdings appendix prints the
+   * statement amount, the approved value and the reporting value, each with its currency code; absent (a version
+   * approved before it), the appendix reprints as approved (Currency, Native value).
+   */
+  holdingCurrencyLabels?: HoldingCurrencyLabels;
   /** A version's frozen import completeness records (forReadiness), listed in the advisor record. Not persisted here. */
   sourceDocuments?: SourceDocument[];
 }
@@ -1766,7 +1774,52 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- APPENDIX HOLDINGS ----------
-  if (!isRecord && (enabled("appendix_holdings"))) {
+  if (!isRecord && enabled("appendix_holdings") && props.holdingCurrencyLabels) {
+    // #137: each amount with its own currency. Codes throughout, since one column can mix currencies.
+    pages.push(
+      <PageWrap key="apx_h" title="Appendix — Holdings" eyebrow="A1">
+        <table className="pdf-table">
+          <thead>
+            <tr>
+              <th>Holding</th>
+              <th>Account</th>
+              <th>Asset class</th>
+              <th className="right">Statement amount</th>
+              <th className="right">Approved value</th>
+              <th className="right">Reporting value ({reportingCurrency})</th>
+            </tr>
+          </thead>
+          <tbody>
+            {holdings.map((h) => {
+              const l = holdingAmountLabels(h, reportingCurrency, { compact: true, codes: true });
+              return (
+                <tr key={h.id}>
+                  <td>
+                    <div>{h.assetName}</div>
+                    <div className="pdf-source-tag">{h.identifier?.value ?? "—"}</div>
+                  </td>
+                  <td>{accounts.find((a) => a.id === h.accountId)?.name ?? "—"}</td>
+                  <td>{ASSET_CLASS_LABELS[h.assetClass] ?? "—"}</td>
+                  <td className="right">{l.statement}</td>
+                  <td className="right">{l.approved ?? "—"}</td>
+                  <td className="right">
+                    {l.reporting ?? `Not valued in ${reportingCurrency}`}
+                    {l.convertedFrom && <div className="pdf-source-tag">converted from {l.convertedFrom}</div>}
+                    {l.missingRate && <div className="pdf-source-tag">no {l.missingRate} rate</div>}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <p className="pdf-source-tag" style={{ marginTop: 6 }}>
+          Statement amount: the holding&apos;s value in its own currency. Approved value: the value approved for this proposal,
+          in its own currency; where there is one, it is the value used. Reporting value: the value used, in {reportingCurrency}.
+        </p>
+      </PageWrap>
+    );
+  } else if (!isRecord && (enabled("appendix_holdings"))) {
+    // A version approved before #137 reprints its appendix as approved.
     pages.push(
       <PageWrap key="apx_h" title="Appendix — Holdings" eyebrow="A1">
         <table className="pdf-table">
