@@ -26,7 +26,7 @@ import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
-import { applyRecommendationsToProposed, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
+import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
@@ -601,10 +601,46 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- YOUR PROPOSAL (Proposal delivery: the client PDF leads with the decision) ----------
   // The client's goal, what changes (or that nothing does) and why, from the evaluator's result this document already
   // computed. Every approved action that changes a holding is shown, even one whose prose is left out.
-  const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange });
+  // Which approved actions change a modeled value, from the evaluator's own action record on the same inputs (none for a
+  // version under an earlier evaluator rule): an action applied without changing any value is said to leave it as it is.
+  const modeled = props.evaluator
+    ? null
+    : new Set(applyWithActionRecord(holdings, proposedRecs, accounts, fx).applied.filter((a) => Math.abs(a.after - a.before) >= 0.005).map((a) => a.recommendationId));
+  const story = proposalStory({ client, brief, holdings, proposedHoldings, accounts, approved: proposedRecs, noChange, modeled });
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   if (!isRecord && storyLayout) {
     const notValued = `not valued in ${reportingCurrency}`;
+    // A household-context balance, saying which figure is current and which is proposed (the version's own results).
+    const balances = (now: number | null, after: number | null) =>
+      now == null
+        ? notValued
+        : after == null || Math.abs(after - now) < 0.005
+          ? `${pdfMoney(now)} currently, unchanged in this proposal`
+          : `${pdfMoney(now)} currently, ${pdfMoney(after)} proposed`;
+    const storyWhy = (
+      <>
+        <h3 style={h3}>Why</h3>
+        {story.reasons.length > 0 && (
+          <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
+            {story.reasons.map((r) => (
+              <li key={r.id}>
+                <strong>{r.title}</strong>
+                {r.why ? `: ${r.why}` : "."}
+                {story.outcome === "change" && r.unchangedModel ? `${r.why && !/[.!?]$/.test(r.why) ? "." : ""} This action doesn't change the modeled allocation.` : ""}
+              </li>
+            ))}
+          </ol>
+        )}
+        {/* Left out of the client PDF (includeInPdf: false): counted, never named; its effect is in the figures. */}
+        {story.leftOut > 0 && (
+          <p className="pdf-text" data-testid="story-left-out">
+            {story.leftOut === 1
+              ? "One other approved action is part of this proposal; its effect is included in the figures throughout this document."
+              : `${story.leftOut} other approved actions are part of this proposal; their effects are included in the figures throughout this document.`}
+          </p>
+        )}
+      </>
+    );
     pages.push(
       <PageWrap key="story" title="Your Proposal" eyebrow="00">
         <div data-section="your-proposal">
@@ -635,12 +671,23 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <h3 style={h3}>What changes</h3>
               <p className="pdf-text" data-testid="story-outcome">No approved recommendation changes your holdings in this {snap ? "version" : "draft"}.</p>
             </>
+          ) : story.outcome === "no_modeled_change" ? (
+            <>
+              {/* Approved actions the evaluator applies without changing a value (a tax-loss harvest, for one): not a Keep current. */}
+              <h3 style={h3}>What changes</h3>
+              <p className="pdf-text" data-testid="story-outcome">
+                {story.reasons.length + story.leftOut === 1 ? "The approved action doesn't" : "The approved actions don't"} change the modeled allocation
+                {investibleTotal.value != null ? `: your holdings stay at ${formatCurrency(investibleTotal.value, reportingCurrency)}${desk ? " in the investment scope" : ""}, in the same mix` : ""}.
+              </p>
+              {storyWhy}
+            </>
           ) : (
             <>
               <h3 style={h3}>What changes</h3>
               <ul className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-outcome">
                 {story.changes.map((c) => (
                   <li key={c.holdingId}>
+                    {c.kind === "owed" ? "Amount owed on " : ""}
                     {c.name} in {c.accountName}: {fromTo(c.before, c.after, pdfMoney, notValued)}.
                   </li>
                 ))}
@@ -648,25 +695,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <p className="pdf-text" data-testid="story-unchanged">
                 {story.unchanged.count === 0 ? "No other holding stays as it is." : story.unchanged.count === 1 ? "Your other holding stays as it is." : `Your other ${story.unchanged.count} holdings stay as they are.`}
               </p>
-              <h3 style={h3}>Why</h3>
-              {story.reasons.length > 0 && (
-                <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
-                  {story.reasons.map((r) => (
-                    <li key={r.id}>
-                      <strong>{r.title}</strong>
-                      {r.why ? `: ${r.why}` : "."}
-                    </li>
-                  ))}
-                </ol>
-              )}
-              {/* Left out of the client PDF (includeInPdf: false): counted, never named; its effect is in the figures. */}
-              {story.leftOut > 0 && (
-                <p className="pdf-text" data-testid="story-left-out">
-                  {story.leftOut === 1
-                    ? "One other approved action is part of this proposal; its effect is included in the figures throughout this document."
-                    : `${story.leftOut} other approved actions are part of this proposal; their effects are included in the figures throughout this document.`}
-                </p>
-              )}
+              {storyWhy}
             </>
           )}
           {desk && (
@@ -674,8 +703,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               This proposal covers {desk.scope.accounts.map((a) => a.name).join(", ") || "no account"}.
               {desk.context.accounts.length + desk.liabilities.lines.length > 0
                 ? ` Household context, shown for reference and not included in its figures: ${[
-                    ...desk.context.accounts.map((a) => `${a.name} ${a.value == null ? `not valued in ${reportingCurrency}` : formatCurrency(a.value, reportingCurrency, { compact: true })}`),
-                    ...desk.liabilities.lines.map((l) => `${l.name} ${l.value == null ? `not valued in ${reportingCurrency}` : formatCurrency(l.value, reportingCurrency, { compact: true })}`),
+                    ...desk.context.accounts.map((a) => `${a.name}: ${balances(a.value, a.proposed)}`),
+                    ...desk.liabilities.lines.map((l) => `${l.name} (${l.accountName}), amount owed: ${balances(l.value == null ? null : Math.abs(l.value), l.proposed == null ? null : Math.abs(l.proposed))}`),
                   ].join("; ")}.`
                 : ""}
             </p>
@@ -696,6 +725,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const withRate = (h: Holding) => (h.currency === reportingCurrency ? null : resolveFxRate(fxRates, h.currency, reportingCurrency));
     const actions = proposedRecs.filter((r) => !isKeepCurrent(r));
     const keep = proposedRecs.filter(isKeepCurrent);
+    const owedLines = story.changes.filter((c) => c.kind === "owed").length;
+    const lines = story.changes.length - owedLines;
+    // Approved actions (shown to the client or not) the evaluator applied without changing a value.
+    const flat = modeled ? actions.filter((r) => !modeled.has(r.id)).length : 0;
     const failing = snap.readiness.filter((c) => !c.passed);
     const issues = importIssues(props.sourceDocuments ?? [], props.holdings);
     const unvalued = holdings.filter((h) => !h.isLiability && reportingValue(h) == null);
@@ -749,8 +782,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             {story.outcome === "keep_current"
               ? `Keep current: ${keep.length} approved Keep current recommendation${keep.length === 1 ? "" : "s"}, and no other approved action changes a holding (checked on the version's frozen holdings).`
               : story.outcome === "change"
-                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${story.changes.length} holding line${story.changes.length === 1 ? "" : "s"} (cash lines included).`
-                : "No approved action changes a holding."}
+                ? `Change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, changing ${lines} holding line${lines === 1 ? "" : "s"} (cash lines included)${owedLines > 0 ? ` and ${owedLines} amount${owedLines === 1 ? "" : "s"} owed` : ""}${flat > 0 ? `; ${flat} of them leave${flat === 1 ? "s" : ""} the modeled values unchanged` : ""}.`
+                : story.outcome === "no_modeled_change"
+                  ? `No modeled change: ${actions.length} approved action${actions.length === 1 ? "" : "s"}, and none changes a holding's modeled value (checked on the version's frozen holdings).`
+                  : "No approved action changes a holding."}
           </p>
           {keep.map((r) => (
             <div className="pdf-rec" key={r.id} data-testid="trace-keep">
@@ -817,7 +852,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           {/* The client PDF this version actually issues: a version approved before the delivery layout reprints its own (earlier) layout. */}
           {storyLayout ? (
             <p className="pdf-text" data-testid="record-withheld">
-              The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
+              The client PDF issued from version {snap.version} opens with Your Proposal (the goal, {story.outcome === "keep_current" ? "what stays the same" : story.outcome === "no_modeled_change" ? "the approved actions, which leave the modeled allocation unchanged," : "what changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
               {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
               {story.leftOut > 0 ? ` Actions left out of the client PDF (${story.leftOut}) aren't named there; their effects are in its figures.` : ""}
             </p>

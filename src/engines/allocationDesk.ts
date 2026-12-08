@@ -148,10 +148,16 @@ export interface DeskResult {
   view: DeskView;
   reportingCurrency: CurrencyCode;
   scope: { chosen: boolean; accountIds: string[]; accounts: { id: string; name: string; current: number; proposed: number }[] };
-  /** Non-liability accounts outside the scope: shown as context, never in the weights. */
-  context: { accounts: { id: string; name: string; value: number }[]; total: number };
-  /** Liabilities anywhere in the household, kept out of every allocation denominator. */
-  liabilities: { lines: { id: string; name: string; accountName: string; value: number | null }[]; total: number };
+  /**
+   * Non-liability accounts outside the scope: shown as context, never in the weights. `proposed` is the account's
+   * valued total after the view's actions (household cash can fund a debt paydown), from the same evaluator run.
+   */
+  context: { accounts: { id: string; name: string; value: number; proposed: number }[]; total: number };
+  /**
+   * Liabilities anywhere in the household, kept out of every allocation denominator. `value` is the current balance and
+   * `proposed` the balance after the view's actions (a paydown), both signed as held (negative); null when unvalued.
+   */
+  liabilities: { lines: { id: string; name: string; accountName: string; value: number | null; proposed: number | null }[]; total: number };
   /** Valued household assets (scope + context), before any action. */
   householdAssets: number;
   totals: { current: number; proposed: number };
@@ -220,7 +226,7 @@ export function evaluateDesk(input: {
   for (const h of holdings) {
     const now = valueOf(h);
     if (isLiabilityLine(h)) {
-      liabilities.push({ id: h.id, name: h.assetName, accountName: accountName(h.accountId), value: now });
+      liabilities.push({ id: h.id, name: h.assetName, accountName: accountName(h.accountId), value: now, proposed: proposedById.has(h.id) ? valueOf(proposedById.get(h.id)!) : now });
       if (now == null) unvaluedOutside.push({ id: h.id, name: h.assetName, accountName: accountName(h.accountId), liability: true });
       continue;
     }
@@ -244,6 +250,13 @@ export function evaluateDesk(input: {
       cash(h.accountId).current += now;
       cash(h.accountId).proposed += after;
     }
+  }
+  // Context accounts after the view's actions: their valued lines in the evaluator's proposed holdings.
+  const contextProposed = new Map<string, number>();
+  for (const h of proposed.holdings as MaybeValued[]) {
+    if (inScope.has(h.accountId) || isLiabilityLine(h)) continue;
+    const v = valueOf(h);
+    if (v != null) contextProposed.set(h.accountId, (contextProposed.get(h.accountId) ?? 0) + v);
   }
   // Cash lines the engine creates for an account with no cash line yet.
   const currentIds = new Set(holdings.map((h) => h.id));
@@ -298,7 +311,7 @@ export function evaluateDesk(input: {
       // Every out-of-scope candidate, plus any liability account holding an asset (e.g. offset cash).
       accounts: accounts
         .filter((a) => !inScope.has(a.id) && (!a.isLiabilityAccount || contextByAccount.has(a.id)))
-        .map((a) => ({ id: a.id, name: a.name, value: contextByAccount.get(a.id) ?? 0 })),
+        .map((a) => ({ id: a.id, name: a.name, value: contextByAccount.get(a.id) ?? 0, proposed: contextProposed.get(a.id) ?? 0 })),
       total: [...contextByAccount.values()].reduce((a, b) => a + b, 0),
     },
     liabilities: { lines: liabilities, total: liabilities.reduce((a, l) => a + (l.value ?? 0), 0) },

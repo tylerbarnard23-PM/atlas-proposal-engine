@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
-import { ACC, BONDS, EQUITY, NOW, load as loadFixture, portfolio, store, textOf } from "./support/allocationFixture";
+import { ACC, BONDS, EQUITY, NOW, account, holding, load as loadFixture, portfolio, store, textOf } from "./support/allocationFixture";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -345,5 +345,79 @@ describe("the goal is the brief's, never a guess", () => {
     const t = textOf(m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, { ...props, clientBrief: { ...props.clientBrief!, answers: [] } } as never)));
     expect(t).toContain("Your goal Your goals weren't recorded for this proposal.");
     expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $340,000.00.");
+  });
+});
+
+describe("debt paydown and approved actions with unchanged modeled values (review on f622542)", () => {
+  // A USD 50,000 home loan in its own loan account, outside the investment scope; household cash pays it down.
+  const LOAN_ACC = "acc_story_loan";
+  const LOAN = "h_story_home_loan";
+  const PAYDOWN_TITLE = "INTERNAL-PAYDOWN-CANARY: desk 4 loan sweep";
+  const PAYDOWN_RATIONALE = "INTERNAL-PAYDOWN-RATIONALE-CANARY: rate review pending.";
+  const HARVEST_BENEFIT = "Realizes a fictional loss to offset this year's gains; your equity exposure stays the same.";
+  function withLoan(m: M) {
+    portfolio(m, "growth");
+    m.useAtlasStore.setState({
+      accounts: [...store(m).accounts, { ...account(LOAN_ACC, "Fictional Loan Account"), isLiabilityAccount: true }] as never,
+      holdings: [...store(m).holdings, holding(LOAN, "Fictional Home Loan", "cash", -50_000, { assetClass: "liability", assetType: "mortgage_liability", isLiability: true, liquidity: "illiquid" }, LOAN_ACC)] as never,
+    });
+  }
+  const harvest = (patch: Partial<Recommendation> = {}) =>
+    rec("rec_harvest", { type: "tax_loss_harvest", title: "Harvest the equity fund's tax losses", relatedHoldingId: EQUITY, relatedAccountId: ACC, clientBenefit: HARVEST_BENEFIT, ...patch });
+  const paydown = () =>
+    rec("rec_paydown", { type: "pay_down_debt", title: PAYDOWN_TITLE, rationale: PAYDOWN_RATIONALE, relatedHoldingId: LOAN, relatedAccountId: LOAN_ACC, actionAmount: 10_000, actionAmountUnit: "amount", includeInPdf: false });
+
+  it("a $10,000 paydown with its prose left out: cash falls from $25,000 to $15,000 and the amount owed from $50,000 to $40,000; the household context names the current and proposed balance", async () => {
+    const m = await load();
+    withLoan(m);
+    store(m).upsertRecommendation(paydown());
+    store(m).upsertRecommendation(harvest());
+    const v = approve(m);
+    // The version's own figures: the evaluator moved USD 10,000 from cash to the loan.
+    const loanAfter = m.snapshotResults(v);
+    expect(loanAfter.proposed.byClass.find((c) => c.assetClass === "cash")?.value).toBe(15_000);
+    const t = render(m, v, "issued");
+    expect(t).toContain("What changes Cash in Fictional Taxable Account: from $25,000.00 to $15,000.00. Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000.00 to $40,000.00.");
+    // The loan isn't an investment: it isn't counted among the holdings that stay as they are.
+    expect(t).toContain("Your other 2 holdings stay as they are.");
+    expect(t).toContain("Household context, shown for reference and not included in its figures: Fictional Home Loan (Fictional Loan Account), amount owed: $50,000.00 currently, $40,000.00 proposed.");
+    expect(t).not.toMatch(/Fictional Home Loan −?\$50K/);
+    // The flat harvest is named with its reason and says it leaves the modeled allocation as it is; the paydown is counted, never named.
+    expect(t).toContain(`Why Harvest the equity fund's tax losses : ${HARVEST_BENEFIT} This action doesn't change the modeled allocation.`);
+    expect(t).toContain("One other approved action is part of this proposal; its effect is included in the figures throughout this document.");
+    for (const internal of ["INTERNAL-PAYDOWN-CANARY", "INTERNAL-PAYDOWN-RATIONALE-CANARY", APPROVAL_NOTE]) expect(t, internal).not.toContain(internal);
+
+    // The route issues the same client wording; the advisor record carries the same fingerprint and the left-out action.
+    expect((await post({ snapshot: json(v), timeZone: "UTC" })).status).toBe(200);
+    const issued = textOf(m.fake.html.at(-1)!);
+    expect(issued).toContain("Amount owed on Fictional Home Loan in Fictional Loan Account: from $50,000.00 to $40,000.00.");
+    expect(issued).not.toContain("INTERNAL-PAYDOWN-CANARY");
+    const r = render(m, v, "advisor_record");
+    expect(r).toContain("Change: 2 approved actions, changing 1 holding line (cash lines included) and 1 amount owed; 1 of them leaves the modeled values unchanged.");
+    expect(r).toContain(PAYDOWN_TITLE);
+    for (const doc of [t, r, issued]) expect(doc).toContain(v.fingerprint);
+  });
+
+  it("an included tax-loss harvest alone: the modeled allocation stays the same, with the approved action and its reason; distinct from a reasoned Keep current", async () => {
+    const m = await load();
+    portfolio(m, "growth");
+    const INTERNAL_TITLE = "INTERNAL-FEE-CANARY: desk 2 share-class switch";
+    store(m).upsertRecommendation(harvest());
+    store(m).upsertRecommendation(rec("rec_fee", { type: "replace_high_fee_fund", title: INTERNAL_TITLE, rationale: "INTERNAL-FEE-RATIONALE-CANARY.", relatedHoldingId: BONDS, relatedAccountId: ACC, includeInPdf: false }));
+    const holdingsBefore = JSON.stringify(store(m).holdings);
+    const v = approve(m);
+    const t = render(m, v, "issued");
+    expect(t).toContain("What changes The approved actions don't change the modeled allocation: your holdings stay at $500,000.00 in the investment scope, in the same mix.");
+    expect(t).toContain(`Why Harvest the equity fund's tax losses : ${HARVEST_BENEFIT}`);
+    expect(t).toContain("One other approved action is part of this proposal; its effect is included in the figures throughout this document.");
+    expect(t).not.toContain("No approved recommendation changes your holdings");
+    // Not a Keep current: no recommendation to keep the current holdings.
+    expect(t).not.toContain("we recommend keeping your current holdings");
+    for (const internal of ["INTERNAL-FEE-CANARY", "INTERNAL-FEE-RATIONALE-CANARY", APPROVAL_NOTE]) expect(t, internal).not.toContain(internal);
+    const r = render(m, v, "advisor_record");
+    expect(r).toContain("No modeled change: 2 approved actions, and none changes a holding's modeled value (checked on the version's frozen holdings).");
+    expect(r).toContain(INTERNAL_TITLE);
+    for (const doc of [t, r]) expect(doc).toContain(v.fingerprint);
+    expect(JSON.stringify(store(m).holdings)).toBe(holdingsBefore);
   });
 });

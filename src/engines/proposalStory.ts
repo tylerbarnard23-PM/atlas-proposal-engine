@@ -18,6 +18,8 @@ export interface StoryGoal {
 
 export interface StoryChangeRow {
   holdingId: string;
+  /** "holding": an investment or cash line; "owed": a liability, whose before and after are the amount owed (no sign). */
+  kind: "holding" | "owed";
   name: string;
   accountName: string;
   /** In the reporting currency; null when the holding isn't valued in it. A new position starts at 0, an exit ends at 0. */
@@ -30,14 +32,20 @@ export interface StoryReason {
   title: string;
   /** The client benefit, else the rationale; null when there is neither. */
   why: string | null;
+  /** The evaluator applied this action without changing any modeled value (a tax-loss harvest, for one); false when that isn't known. */
+  unchangedModel: boolean;
 }
 
 export interface ProposalStory {
   goal: StoryGoal;
-  /** "change": approved actions change holdings; "keep_current": a reasoned Keep current and nothing changes; "none": nothing approved changes anything. */
-  outcome: "change" | "keep_current" | "none";
+  /**
+   * "change": approved actions change holdings; "keep_current": a reasoned Keep current and nothing changes;
+   * "no_modeled_change": approved actions (not Keep current) that leave every modeled value as it is; "none": no
+   * approved action at all besides Keep current.
+   */
+  outcome: "change" | "keep_current" | "no_modeled_change" | "none";
   changes: StoryChangeRow[];
-  /** Holdings (not cash, not liabilities) that no approved action changes. */
+  /** Holdings (not cash, not liabilities) that no approved action changes; a liability is never counted here. */
   unchanged: { count: number };
   /** Approved actions whose text is in the client PDF (`includeInPdf`), in saved order. */
   reasons: StoryReason[];
@@ -63,6 +71,7 @@ export function storyGoal(client: ClientProfile, brief: PresentedClientBrief | u
 }
 
 const isPosition = (h: Holding) => !h.isLiability && h.assetClass !== "liability";
+const owed = (v: number | null) => (v == null ? null : Math.abs(v));
 
 /**
  * Whether the evaluator moved a holding. Its resolved reporting value decides when both sides are valued: a locked
@@ -83,7 +92,8 @@ const hasValue = (h: Holding) => Math.abs(reportingValue(h) ?? 0) >= EPSILON || 
 /**
  * The holdings whose value the approved set changes, from the document's own current and proposed holdings (the
  * shared evaluator's result). In the order of the current holdings, then new positions; cash lines included, since a
- * change in cash is a change the client sees.
+ * change in cash is a change the client sees. A liability the approved set changes (a debt paydown) follows, as the
+ * amount owed before and after; liabilities are never counted as unchanged holdings.
  */
 export function storyChanges(current: Holding[], proposed: Holding[], accounts: Account[]): { changes: StoryChangeRow[]; unchanged: number } {
   const accountName = (id: string) => accounts.find((a) => a.id === id)?.name ?? id;
@@ -96,12 +106,17 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
       if (h.assetClass !== "cash") unchanged += 1;
       continue;
     }
-    changes.push({ holdingId: h.id, name: h.assetName, accountName: accountName(h.accountId), before: reportingValue(h), after: p ? reportingValue(p) : 0 });
+    changes.push({ holdingId: h.id, kind: "holding", name: h.assetName, accountName: accountName(h.accountId), before: reportingValue(h), after: p ? reportingValue(p) : 0 });
   }
   const known = new Set(current.map((h) => h.id));
   for (const p of proposed.filter(isPosition)) {
     if (known.has(p.id) || !hasValue(p)) continue;
-    changes.push({ holdingId: p.id, name: p.assetName, accountName: accountName(p.accountId), before: 0, after: reportingValue(p) });
+    changes.push({ holdingId: p.id, kind: "holding", name: p.assetName, accountName: accountName(p.accountId), before: 0, after: reportingValue(p) });
+  }
+  for (const h of current.filter((x) => !isPosition(x))) {
+    const p = after.get(h.id);
+    if (!p || !moved(h, p)) continue;
+    changes.push({ holdingId: h.id, kind: "owed", name: h.assetName, accountName: accountName(h.accountId), before: owed(reportingValue(h)), after: owed(reportingValue(p)) });
   }
   return { changes, unchanged };
 }
@@ -116,6 +131,11 @@ export function proposalStory(input: {
   approved: Recommendation[];
   /** The approved proposal is a reasoned Keep current with no change beside it (keepCurrentProblems). */
   noChange: boolean;
+  /**
+   * The approved recommendations the evaluator's action record shows changing a value (applyWithActionRecord on the
+   * same inputs); null when that record isn't available (a version under an earlier evaluator rule).
+   */
+  modeled: ReadonlySet<string> | null;
 }): ProposalStory {
   const goal = storyGoal(input.client, input.brief);
   const { changes, unchanged } = storyChanges(input.holdings, input.proposedHoldings, input.accounts);
@@ -130,10 +150,10 @@ export function proposalStory(input: {
   const shown = actions.filter((r) => r.includeInPdf);
   return {
     goal,
-    outcome: changes.length > 0 ? "change" : "none",
+    outcome: changes.length > 0 ? "change" : actions.length > 0 ? "no_modeled_change" : "none",
     changes,
     unchanged: { count: unchanged },
-    reasons: shown.map((r) => ({ id: r.id, title: r.title, why: why(r) })),
+    reasons: shown.map((r) => ({ id: r.id, title: r.title, why: why(r), unchangedModel: input.modeled != null && !input.modeled.has(r.id) })),
     leftOut: actions.length - shown.length,
     keepReasons: [],
   };
