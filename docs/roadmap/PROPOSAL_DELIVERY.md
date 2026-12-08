@@ -129,6 +129,32 @@ Impact note, written before the code change. Neither fix changes a figure, a per
   - The desk result's two additive fields.
 - **Issued documents:** versions issued under this layout marker, which isn't released yet. Older versions keep the Reviewed Package layout and are unaffected. The historical reprint is rechecked on the preview.
 
+## Review fixes, round 4 (the owner, on `4f86c1e`): exchange-rate evidence in the advisor record
+
+Impact note, written before the code change.
+
+- **Finding:**
+  - The advisor record's evidence line looked up a rate from the holding's statement currency in the rates passed to the template. That is not the rate the version's value was calculated with.
+  - A USD holding approved in EUR printed no rate.
+  - A CAD holding approved in EUR printed CAD/USD.
+  - A CAD holding approved in USD printed CAD/USD, though no conversion was used.
+  - The figures themselves were right.
+- **Change:** the evidence line prints the frozen version's own valuation, the one every figure uses. It comes from the shared normalization (`normalizeHoldings` on the version's frozen holdings and rates):
+  - the resolved valuation currency, next to the statement currency;
+  - the approved amount;
+  - the pair, the rate, its source and date, with a note for an inverse or cross rate;
+  - the resulting reporting value.
+  - When the value is already in the reporting currency, the line says there is no conversion.
+- **Scope:**
+  - The advisor record's explanation only.
+  - No figure, client PDF text, persisted field, fingerprint input or readiness gate changes.
+  - The version's documents already use its frozen `inputs.fxRates`, so a rate changed in the workspace after approval doesn't reach a reissued record.
+- **Regressions:**
+  - A USD holding approved in EUR shows EUR/USD.
+  - A CAD holding approved in EUR shows EUR/USD while a CAD/USD rate is stored.
+  - A CAD holding approved in USD shows no conversion.
+  - After approval, the workspace's EUR/USD rate changes. The reissued record, rendered and through the final-PDF route, still cites the frozen 1.0800 and the same reporting value and fingerprint.
+
 ## Checks
 
 - Template tests, using fictional workspaces:
