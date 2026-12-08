@@ -28,7 +28,7 @@ export interface StoryChangeRow {
 export interface StoryReason {
   id: string;
   title: string;
-  /** The client benefit, else the rationale; null when the advisor left the action's prose out of the document. */
+  /** The client benefit, else the rationale; null when there is neither. */
   why: string | null;
 }
 
@@ -39,7 +39,10 @@ export interface ProposalStory {
   changes: StoryChangeRow[];
   /** Holdings (not cash, not liabilities) that no approved action changes. */
   unchanged: { count: number };
+  /** Approved actions whose text is in the client PDF (`includeInPdf`), in saved order. */
   reasons: StoryReason[];
+  /** Approved actions the advisor left out of the client PDF: counted, never named; their effect stays in `changes`. */
+  leftOut: number;
   /** The Keep current reasons, for that outcome. */
   keepReasons: string[];
 }
@@ -62,6 +65,22 @@ export function storyGoal(client: ClientProfile, brief: PresentedClientBrief | u
 const isPosition = (h: Holding) => !h.isLiability && h.assetClass !== "liability";
 
 /**
+ * Whether the evaluator moved a holding. Its resolved reporting value decides when both sides are valued: a locked
+ * approved value moves in its own currency while the statement amount moves in proportion, so a zero statement row
+ * stays zero after a sale from a positive approved value (proposalEngine). The amounts are the fallback when the
+ * holding isn't valued in the reporting currency.
+ */
+function moved(before: Holding, after: Holding): boolean {
+  const a = reportingValue(before);
+  const b = reportingValue(after);
+  if (a != null && b != null) return Math.abs(b - a) >= EPSILON;
+  if ((a == null) !== (b == null)) return true;
+  const approved = (h: Holding) => h.proposalApprovedValue?.amount ?? 0;
+  return Math.abs(after.nativeMarketValue - before.nativeMarketValue) >= EPSILON || Math.abs(approved(after) - approved(before)) >= EPSILON;
+}
+const hasValue = (h: Holding) => Math.abs(reportingValue(h) ?? 0) >= EPSILON || Math.abs(h.nativeMarketValue) >= EPSILON || Math.abs(h.proposalApprovedValue?.amount ?? 0) >= EPSILON;
+
+/**
  * The holdings whose value the approved set changes, from the document's own current and proposed holdings (the
  * shared evaluator's result). In the order of the current holdings, then new positions; cash lines included, since a
  * change in cash is a change the client sees.
@@ -73,8 +92,7 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
   let unchanged = 0;
   for (const h of current.filter(isPosition)) {
     const p = after.get(h.id);
-    const moved = !p || Math.abs(p.nativeMarketValue - h.nativeMarketValue) >= EPSILON;
-    if (!moved) {
+    if (p && !moved(h, p)) {
       if (h.assetClass !== "cash") unchanged += 1;
       continue;
     }
@@ -82,7 +100,7 @@ export function storyChanges(current: Holding[], proposed: Holding[], accounts: 
   }
   const known = new Set(current.map((h) => h.id));
   for (const p of proposed.filter(isPosition)) {
-    if (known.has(p.id) || Math.abs(p.nativeMarketValue) < EPSILON) continue;
+    if (known.has(p.id) || !hasValue(p)) continue;
     changes.push({ holdingId: p.id, name: p.assetName, accountName: accountName(p.accountId), before: 0, after: reportingValue(p) });
   }
   return { changes, unchanged };
@@ -103,16 +121,20 @@ export function proposalStory(input: {
   const { changes, unchanged } = storyChanges(input.holdings, input.proposedHoldings, input.accounts);
   const keep = input.approved.filter(isKeepCurrent);
   const actions = input.approved.filter((r) => !isKeepCurrent(r));
-  const why = (r: Recommendation) => (r.includeInPdf ? (r.clientBenefit?.trim() || r.rationale.trim() || null) : null);
+  const why = (r: Recommendation) => r.clientBenefit?.trim() || r.rationale.trim() || null;
   if (input.noChange && keep.length > 0) {
-    return { goal, outcome: "keep_current", changes: [], unchanged: { count: unchanged }, reasons: [], keepReasons: keep.filter((r) => r.includeInPdf).map((r) => r.rationale.trim()) };
+    return { goal, outcome: "keep_current", changes: [], unchanged: { count: unchanged }, reasons: [], leftOut: 0, keepReasons: keep.filter((r) => r.includeInPdf).map((r) => r.rationale.trim()) };
   }
+  // An action left out of the client PDF (includeInPdf: false) keeps its effect in the figures, but none of its
+  // advisor-written text (title, benefit, rationale) reaches the client's copy.
+  const shown = actions.filter((r) => r.includeInPdf);
   return {
     goal,
     outcome: changes.length > 0 ? "change" : "none",
     changes,
     unchanged: { count: unchanged },
-    reasons: actions.map((r) => ({ id: r.id, title: r.title, why: why(r) })),
+    reasons: shown.map((r) => ({ id: r.id, title: r.title, why: why(r) })),
+    leftOut: actions.length - shown.length,
     keepReasons: [],
   };
 }

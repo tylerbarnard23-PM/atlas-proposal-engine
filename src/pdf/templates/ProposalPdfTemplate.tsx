@@ -649,14 +649,24 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 {story.unchanged.count === 0 ? "No other holding stays as it is." : story.unchanged.count === 1 ? "Your other holding stays as it is." : `Your other ${story.unchanged.count} holdings stay as they are.`}
               </p>
               <h3 style={h3}>Why</h3>
-              <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
-                {story.reasons.map((r) => (
-                  <li key={r.id}>
-                    <strong>{r.title}</strong>
-                    {r.why ? `: ${r.why}` : "."}
-                  </li>
-                ))}
-              </ol>
+              {story.reasons.length > 0 && (
+                <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
+                  {story.reasons.map((r) => (
+                    <li key={r.id}>
+                      <strong>{r.title}</strong>
+                      {r.why ? `: ${r.why}` : "."}
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {/* Left out of the client PDF (includeInPdf: false): counted, never named; its effect is in the figures. */}
+              {story.leftOut > 0 && (
+                <p className="pdf-text" data-testid="story-left-out">
+                  {story.leftOut === 1
+                    ? "One other approved action is part of this proposal; its effect is included in the figures throughout this document."
+                    : `${story.leftOut} other approved actions are part of this proposal; their effects are included in the figures throughout this document.`}
+                </p>
+              )}
             </>
           )}
           {desk && (
@@ -804,10 +814,21 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             {unvalued.length + issues.length + (brief ? brief.notDiscussed.length + brief.conflicts.length + brief.missingDetails.length : 0) === 0 && <li>None recorded.</li>}
           </ul>
           <h3 style={h3}>What the client PDF shows and withholds</h3>
-          <p className="pdf-text" data-testid="record-withheld">
-            The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
-            {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
-          </p>
+          {/* The client PDF this version actually issues: a version approved before the delivery layout reprints its own (earlier) layout. */}
+          {storyLayout ? (
+            <p className="pdf-text" data-testid="record-withheld">
+              The client PDF issued from version {snap.version} opens with Your Proposal (the goal, what {story.outcome === "keep_current" ? "stays the same" : "changes"} and why), then the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
+              {" "}It doesn&apos;t include the approval note, compliance notes, implementation steps, where each action came from, this readiness detail, or the Reviewed Package and Compliance Checklist that follow here.
+              {story.leftOut > 0 ? ` Actions left out of the client PDF (${story.leftOut}) aren't named there; their effects are in its figures.` : ""}
+            </p>
+          ) : (
+            <p className="pdf-text" data-testid="record-withheld">
+              The client PDF issued from version {snap.version} uses the layout in force when it was approved: it has no Your Proposal page, and it includes{" "}
+              {[snap.note?.trim() ? "the approval note" : null, "the Reviewed Package (with its readiness summary and approved actions)", enabled("appendix_compliance") ? "the Compliance Checklist" : null].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1")}
+              , alongside the portfolio, recommendation, risk, tax, data-source, assumption and disclosure pages, and prints this version&apos;s fingerprint on its cover.
+              {" "}It doesn&apos;t include compliance notes, implementation steps or where each action came from.
+            </p>
+          )}
         </div>
       </PageWrap>
     );

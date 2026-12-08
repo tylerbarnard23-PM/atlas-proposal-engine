@@ -88,7 +88,7 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 
 ## Review fixes (Codex on `82203d1`, and the owner)
 
-Before the code change, impact checked against the table above. The fixes change no figure, no persisted field and no gate.
+Impact, checked against the table above. The fixes change no figure, no persisted field and no gate.
 1. **Changed holdings.** The story compares the evaluator's resolved reporting values, with the amounts as the fallback for an unvalued holding.
    - **Regression:** a USD 30,000 sale from a USD 350,000 approved value on a zero statement row shows the holding from $350,000.00 to $320,000.00 and the cash from $25,000.00 to $55,000.00.
    - **Impact:** the story only; no engine change.

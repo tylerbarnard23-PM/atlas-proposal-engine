@@ -161,17 +161,46 @@ describe("the client PDF leads with the goal, what changes and why", () => {
     expect(JSON.stringify(store(m).holdings)).toBe(holdingsBefore);
   });
 
-  it("an approved action whose prose is left out still shows its effect, without a reason", async () => {
+  it("an action left out of the client PDF: its effect stays in the figures; its advisor-written title and prose appear nowhere in the client PDF", async () => {
     const m = await load();
     fundedChange(m);
-    store(m).upsertRecommendation({ ...store(m).recommendations[0], includeInPdf: false });
+    const INTERNAL_TITLE = "INTERNAL-TITLE-CANARY: desk 7 bond top-up, pending custodian sweep";
+    const INTERNAL_RATIONALE = "INTERNAL-RATIONALE-CANARY: matches the desk's Q4 duration ladder.";
+    store(m).upsertRecommendation({ ...store(m).recommendations[0], title: INTERNAL_TITLE, rationale: INTERNAL_RATIONALE, includeInPdf: false });
     store(m).upsertRecommendation(rec("rec_trim", { type: "reduce", title: "Trim 5,000 from the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 5_000, actionAmountUnit: "amount", clientBenefit: "Keeps equity at the model weight." }));
-    const t = render(m, approve(m), "issued");
+    const v = approve(m);
+    const t = render(m, v, "issued");
+    // Its financial effect is in the figures: the bond purchase and its cash.
     expect(t).toContain("Fictional Core Bond Fund in Fictional Taxable Account: from $125,000.00 to $145,000.00.");
     expect(t).toContain("Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $345,000.00.");
     expect(t).toContain("Cash in Fictional Taxable Account: from $25,000.00 to $10,000.00.");
-    expect(t).toContain("Why Add 20,000 to the core bond fund . Trim 5,000 from the equity fund : Keeps equity at the model weight.");
-    expect(t).not.toContain(BENEFIT);
+    expect(t).toContain("Why Trim 5,000 from the equity fund : Keeps equity at the model weight. One other approved action is part of this proposal; its effect is included in the figures throughout this document.");
+    // Its advisor-written text appears nowhere in the client PDF, through the route too.
+    for (const internal of [INTERNAL_TITLE, "INTERNAL-TITLE-CANARY", INTERNAL_RATIONALE, BENEFIT, COMPLIANCE, STEP]) expect(t, internal).not.toContain(internal);
+    const res = await post({ snapshot: json(v), timeZone: "UTC" });
+    expect(res.status).toBe(200);
+    const issued = textOf(m.fake.html.at(-1)!);
+    expect(issued).toContain("from $125,000.00 to $145,000.00");
+    expect(issued).not.toContain("INTERNAL-TITLE-CANARY");
+    expect(issued).not.toContain("INTERNAL-RATIONALE-CANARY");
+    // The advisor record carries it, marked as left out.
+    const r = render(m, v, "advisor_record");
+    expect(r).toContain(INTERNAL_TITLE);
+    expect(r).toContain(`Rationale: ${INTERNAL_RATIONALE}`);
+    expect(r).toContain("Prose in the client PDF: no (its effect is still shown to the client).");
+  });
+
+  it("a sale from a positive approved value on a zero-value statement row shows the holding's reduction and the cash proceeds", async () => {
+    const m = await load();
+    portfolio(m, "growth");
+    // The statement row reads 0; the advisor locked an approved value of USD 350,000 (the value every figure uses).
+    store(m).patchHolding(EQUITY, { nativeMarketValue: 0, proposalApprovedValue: { amount: 350_000, currency: "USD", source: { kind: "statement", asOf: "2026-10-31", confidence: "high" }, lockedAt: T, lockedBy: "Fictional Approver" } as never });
+    store(m).upsertRecommendation(rec("rec_sell", { type: "reduce", title: "Sell 30,000 of the equity fund", relatedHoldingId: EQUITY, relatedAccountId: ACC, actionAmount: 30_000, actionAmountUnit: "amount", clientBenefit: "Brings equity back to the model weight." }));
+    const v = approve(m);
+    const t = render(m, v, "issued");
+    expect(t).toContain("What changes Fictional Equity Fund in Fictional Taxable Account: from $350,000.00 to $320,000.00. Cash in Fictional Taxable Account: from $25,000.00 to $55,000.00.");
+    expect(t).toContain("Your other holding stays as it is.");
+    expect(t).not.toContain("Your other 2 holdings");
   });
 });
 
@@ -275,7 +304,17 @@ describe("a version approved before the delivery layout reprints as approved", (
     expect(t).toContain("Reviewed Package");
     expect(t).toContain(APPROVAL_NOTE);
     expect(t).not.toContain("Your Proposal");
-    expect(render(m, old, "advisor_record")).toContain("Advisor record: internal, not for the client.");
+    const r = render(m, old, "advisor_record");
+    expect(r).toContain("Advisor record: internal, not for the client.");
+    // It describes that version's own client PDF: the earlier layout, approval note and Reviewed Package included.
+    expect(r).toContain("The client PDF issued from version 1 uses the layout in force when it was approved: it has no Your Proposal page, and it includes the approval note and the Reviewed Package (with its readiness summary and approved actions), alongside the portfolio");
+    // What it says matches that client PDF: the approval note and Reviewed Package are in it; this fixture's checklist section is off, so neither mentions it.
+    expect(t).toContain(APPROVAL_NOTE);
+    expect(t).toContain("Approved actions, in order");
+    expect(t).not.toContain("Compliance Checklist");
+    expect(r).not.toContain("the Compliance Checklist,");
+    expect(r).not.toContain("opens with Your Proposal");
+    expect(r).not.toContain("It doesn't include the approval note");
     // Its match status ignores the marker it doesn't have.
     m.useAtlasStore.setState({ snapshots: [old] });
     expect(m.snapshotStatus(old, store(m), NOW)).toEqual({ kind: "matches" });
