@@ -36,10 +36,10 @@ describe("the fictional sample's client brief", () => {
     expect(store).toMatch(/export const STORE_VERSION = 11;/); // nothing persisted changes shape
   });
 
-  it("Try with a sample opens Stratovell AI", async () => {
+  it("Try a fictional sample opens Stratovell AI", async () => {
     const { SAMPLE_HOME } = await import("@/engines/sampleSession");
     expect(SAMPLE_HOME).toBe("/copilot");
-    expect(fs.readFileSync("src/components/landing/LandingActions.tsx", "utf8")).toMatch(/"Continue the sample" : "Try with a sample"/);
+    expect(fs.readFileSync("src/components/landing/LandingActions.tsx", "utf8")).toMatch(/"Continue the sample" : "Try a fictional sample"/);
   });
 });
 

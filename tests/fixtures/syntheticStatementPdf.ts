@@ -81,6 +81,75 @@ export const CAD_ROW_LINES = [
 
 const escape = (s: string) => s.replace(/\\/g, "\\\\").replace(/\(/g, "\\(").replace(/\)/g, "\\)");
 
+// Statement-first onboarding (8 December 2026): the fictional Okafor household's two statements, a joint brokerage
+// (USD 3,454,135.00, the eight positions of tests/support/okaforFixture.ts) and a rollover IRA (USD 565,000.00): USD
+// 4,019,135.00 together. The third is the brokerage's later statement (same account number, USD 3,488,650.00): an
+// overlap, never a third account. Fictional institution, client and numbers; synthetic data only.
+const OKAFOR_HEAD = ["*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***", "Harborview Sample Custody (fictional institution)", "Client: Daniel & Priya Okafor (fictional)"];
+const OKAFOR_COLUMNS = "Holding                                Symbol      Qty       Price       Market Value";
+const OKAFOR_FOOT = "*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***";
+
+export const OKAFOR_BROKERAGE_LINES = [
+  ...OKAFOR_HEAD,
+  "Account: Okafor Joint Brokerage (fictional)",
+  "Account Number: XXXX-4417",
+  "Statement Date: November 30, 2026",
+  "Amounts shown in USD. Not a real client statement.",
+  "",
+  OKAFOR_COLUMNS,
+  "Apple Inc.                             AAPL        3800      USD 231.40  USD 879,320.00",
+  "NVIDIA Corporation                     NVDA        6000      USD 123.63  USD 741,780.00",
+  "Microsoft Corporation                  MSFT        1400      USD 468.20  USD 655,480.00",
+  "Vanguard Total Stock Market ETF        VTI         2500      USD 227.05  USD 567,625.00",
+  "Vanguard Total Intl Stock ETF          VXUS        2600      USD 64.30   USD 167,180.00",
+  "iShares Core US Aggregate Bond ETF     AGG         1500      USD 99.10   USD 148,650.00",
+  "NY State General Obligation 3.5% 2032  64990FAB1   200000    USD 98.85   USD 197,700.00",
+  "Cash & Money Market                    CASH        96400     USD 1.00    USD 96,400.00",
+  "Total Account Value                                                  USD 3,454,135.00",
+  "",
+  "Bond quantity is face value; bond price is per 100 of face value.",
+  OKAFOR_FOOT,
+];
+
+export const OKAFOR_IRA_LINES = [
+  ...OKAFOR_HEAD,
+  "Account: Daniel Okafor Rollover IRA (fictional)",
+  "Account Number: XXXX-8823",
+  "Statement Date: November 30, 2026",
+  "Amounts shown in USD. Not a real client statement.",
+  "",
+  OKAFOR_COLUMNS,
+  "Vanguard Total Stock Market ETF        VTI         1200      USD 227.05  USD 272,460.00",
+  "Vanguard Total Intl Stock ETF          VXUS        1500      USD 64.30   USD 96,450.00",
+  "iShares Core US Aggregate Bond ETF     AGG         1000      USD 99.10   USD 99,100.00",
+  "Cash & Money Market                    CASH        96990     USD 1.00    USD 96,990.00",
+  "Total Account Value                                                  USD 565,000.00",
+  "",
+  OKAFOR_FOOT,
+];
+
+export const OKAFOR_BROKERAGE_LATER_LINES = [
+  ...OKAFOR_HEAD,
+  "Account: Okafor Joint Brokerage (fictional)",
+  "Account Number: XXXX-4417",
+  "Statement Date: December 5, 2026",
+  "Amounts shown in USD. Not a real client statement.",
+  "",
+  OKAFOR_COLUMNS,
+  "Apple Inc.                             AAPL        3800      USD 235.00  USD 893,000.00",
+  "NVIDIA Corporation                     NVDA        6000      USD 125.00  USD 750,000.00",
+  "Microsoft Corporation                  MSFT        1400      USD 470.00  USD 658,000.00",
+  "Vanguard Total Stock Market ETF        VTI         2500      USD 230.00  USD 575,000.00",
+  "Vanguard Total Intl Stock ETF          VXUS        2600      USD 65.00   USD 169,000.00",
+  "iShares Core US Aggregate Bond ETF     AGG         1500      USD 99.50   USD 149,250.00",
+  "NY State General Obligation 3.5% 2032  64990FAB1   200000    USD 99.00   USD 198,000.00",
+  "Cash & Money Market                    CASH        96400     USD 1.00    USD 96,400.00",
+  "Total Account Value                                                  USD 3,488,650.00",
+  "",
+  "Bond quantity is face value; bond price is per 100 of face value.",
+  OKAFOR_FOOT,
+];
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */

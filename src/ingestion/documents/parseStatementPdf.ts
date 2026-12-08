@@ -5,6 +5,7 @@ import { detectCurrency } from "../normalizers/detectCurrency";
 import { isFinancialPlan, parseFinancialPlan, planToAccounts, reconcile } from "./financialPlan";
 import { extractHoldingsTable, type HoldingsTable } from "./holdingsTable";
 import { statementDateOf } from "./statementDate";
+import { statementHeaderOf } from "./statementHeader";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { safeId } from "@/utils/formatting";
 
@@ -101,6 +102,14 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
   // one clear date they stay undated for the advisor to record.
   const asOf = statementDateOf(pdf.pages.flat());
   account.statementDate = asOf.date;
+  // Statement-first onboarding: the account and client the statement's own labelled header lines name (else the file
+  // name, as before). The account number is kept masked.
+  const header = statementHeaderOf(pdf.pages.flat());
+  if (header.accountName) {
+    account.accountName = header.accountName;
+    account.accountType = header.accountType;
+  }
+  account.accountNumberMasked = header.accountNumberMasked;
   if (!asOf.date) {
     warnings.push({
       code: "MISSING_VALUATION_DATE",
@@ -153,6 +162,7 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
     extractionMethod: "pdf-layout-table",
     extractionMs: Date.now() - start,
     documentKind: "statement_table",
+    clientNameDetected: header.clientName,
     asOfDate: asOf.date,
     pageCount: pdf.pageCount,
     reconciliation,

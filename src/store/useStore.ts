@@ -50,6 +50,7 @@ import { allocationLegGroups } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
+import { decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
 import type { RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
@@ -260,6 +261,13 @@ export interface AtlasActions {
   loadImportedEngagement: (imported: ImportedWorkspace) => void;
   // Adds an imported document's accounts and holdings to the current client.
   addImportedToEngagement: (imported: ImportedWorkspace) => void;
+  /**
+   * Statement-first onboarding: commits one statement, all or nothing. Each statement account is added, or, by the
+   * advisor's explicit choice, updates an account it overlaps (planStatementImport): that account's holdings are replaced
+   * by the statement's and the account record is kept. Refused, with nothing written, when an overlapping account has no
+   * decision. Holdings an update removes are handled as a deleted holding is (references kept, marked unresolved).
+   */
+  applyStatementImport: (imported: ImportedWorkspace, decisions: Record<string, StatementDecision | undefined>) => { ok: true; added: number; updated: number } | { ok: false; error: string };
   clearAll: () => void;
   setHasHydrated: (b: boolean) => void;
   /**
@@ -788,6 +796,35 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           holdings: [...s.holdings, ...imported.holdings],
           sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
         })),
+      applyStatementImport: (imported, decisions) => {
+        const s = get();
+        const plan = planStatementImport(imported, s);
+        const problem = decisionProblem(plan, decisions);
+        if (problem) return { ok: false, error: problem };
+        const now = todayIso();
+        const added: Account[] = [];
+        const holdings: Holding[] = [];
+        const updated = new Map<string, Account>();
+        for (const p of plan) {
+          const d = decisions[p.incoming.id];
+          if (d?.kind === "update") {
+            const target = s.accounts.find((a) => a.id === d.accountId)!;
+            updated.set(target.id, { ...target, asOf: p.incoming.asOf ?? target.asOf, accountNumberMasked: target.accountNumberMasked ?? p.incoming.accountNumberMasked, updatedAt: now });
+            holdings.push(...p.holdings.map((h) => ({ ...h, accountId: target.id })));
+          } else {
+            added.push(p.incoming);
+            holdings.push(...p.holdings);
+          }
+        }
+        const removed = new Set(s.holdings.filter((h) => updated.has(h.accountId)).map((h) => h.id));
+        set({
+          accounts: [...s.accounts.map((a) => updated.get(a.id) ?? a), ...added],
+          holdings: [...s.holdings.filter((h) => !removed.has(h.id)), ...holdings],
+          sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
+          recommendations: removed.size ? markRemovedLinks(s.recommendations, { holdingIds: removed, accountIds: new Set() }, now) : s.recommendations,
+        });
+        return { ok: true, added: added.length, updated: updated.size };
+      },
       clearAll: () => set(blankState()),
       setHasHydrated: (b) => set({ hasHydrated: b }),
       setDraftScope: (accountIds) => set((s) => draftChange(s, { scopeAccountIds: accountIds == null ? null : [...new Set(accountIds)] })),

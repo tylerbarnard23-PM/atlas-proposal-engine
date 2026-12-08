@@ -61,11 +61,10 @@ export function PdfImport() {
     setState({ step: "reading", page: 0, total: 0, fileName: file.name });
     setReview({});
     try {
-      const pdf = await readPdfInBrowser(file, (page, total) => setState({ step: "reading", page, total, fileName: file.name }));
-      const result = parseStatementPdf(pdf, file.name.replace(/\.pdf$/i, ""));
+      const result = await readStatementPdf(file, (page, total) => setState({ step: "reading", page, total, fileName: file.name }));
       setState({ step: "done", result, file });
     } catch (e) {
-      setState({ step: "error", message: e instanceof PdfReadError ? e.message : `Couldn't read that PDF: ${(e as Error).message}` });
+      setState({ step: "error", message: pdfErrorMessage(e) });
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
@@ -144,6 +143,14 @@ export function PdfImport() {
   );
 }
 
+/** Reads a PDF in the browser and recognizes it (statement-first onboarding reads statements the same way). */
+export async function readStatementPdf(file: File, onPage?: (page: number, total: number) => void): Promise<ExtractionResult> {
+  const pdf = await readPdfInBrowser(file, onPage);
+  return parseStatementPdf(pdf, file.name.replace(/\.pdf$/i, ""));
+}
+
+export const pdfErrorMessage = (e: unknown) => (e instanceof PdfReadError ? e.message : `Couldn't read that PDF: ${(e as Error).message}`);
+
 // Statement warnings the import review shows in its own words, live: the rows that couldn't be read (listed in the
 // table with what to do about them) and the total mismatch (the reconciliation above, recalculated with the
 // advisor's entries). Every other warning is shown as read.
@@ -163,13 +170,16 @@ export function ImportResult({
   targetName,
   review = {},
   onReview,
+  actions,
 }: {
   result: ExtractionResult;
   fileName: string;
-  onLoad: (mode: "new" | "add" | "target") => void;
+  onLoad?: (mode: "new" | "add" | "target") => void;
   targetName?: string;
   review?: ImportReview;
   onReview?: (next: ImportReview) => void;
+  /** Statement-first onboarding: its own commit panel in place of the load buttons. */
+  actions?: React.ReactNode;
 }) {
   const rows = result.accounts.flatMap((a) => a.holdings.map((h) => ({ a, h })));
   const isPlan = result.documentKind === "financial_plan_lifeview";
@@ -370,18 +380,20 @@ export function ImportResult({
         unclassified={unclassified}
       />
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        {targetName && !isPlan && <Button onClick={() => onLoad("target")}>Add to {targetName}</Button>}
-        <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad(isPlan ? "new" : "add")}>
-          {isPlan ? "Load as new client" : "Add to current client"}
-        </Button>
-        <Button variant="secondary" onClick={() => onLoad(isPlan ? "add" : "new")}>
-          {isPlan ? "Add to current client instead" : "Load as new client instead"}
-        </Button>
-        <span className="text-2xs text-ink-500">
-          Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
-        </span>
-      </div>
+      {actions ?? (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {targetName && !isPlan && <Button onClick={() => onLoad?.("target")}>Add to {targetName}</Button>}
+          <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad?.(isPlan ? "new" : "add")}>
+            {isPlan ? "Load as new client" : "Add to current client"}
+          </Button>
+          <Button variant="secondary" onClick={() => onLoad?.(isPlan ? "add" : "new")}>
+            {isPlan ? "Add to current client instead" : "Load as new client instead"}
+          </Button>
+          <span className="text-2xs text-ink-500">
+            Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
+          </span>
+        </div>
+      )}
     </div>
   );
 }

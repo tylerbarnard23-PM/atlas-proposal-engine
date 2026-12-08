@@ -16,6 +16,7 @@ import { hasMoneyAmounts, recommendationsInOtherCurrencies } from "@/engines/rec
 import { clientBrief } from "@/engines/clientDiscovery";
 import { movedDiscoveryLink, OBJECTIVES_PATH } from "@/components/profile/objectivesLinks";
 import { leaveSampleFirst } from "@/components/layout/useSampleMode";
+import { EngagementStart } from "@/components/onboarding/EngagementStart";
 
 export default function ClientProfilePage() {
   // #111: discovery moved to Client objectives; a link saved to its old anchor here still lands on it,
@@ -101,6 +102,7 @@ ${affected.length} recommendation${affected.length === 1 ? " has" : "s have"} am
         }
       />
 
+      <EngagementStart />
       <div className="max-w-4xl space-y-6">
         <Card>
           <CardHeader>

@@ -66,6 +66,7 @@ export function extractionToWorkspace(
       // a brokerage account; a plan's balance-sheet line could be anything.
       type: ea.accountType ?? (opts.sourceType === "csv" || opts.sourceType === "excel" ? "brokerage" : "custom"),
       institution: result.detectedInstitution,
+      accountNumberMasked: ea.accountNumberMasked,
       baseCurrency: ea.currency ?? opts.reportingCurrency,
       country: opts.country,
       asOf: ea.statementDate ?? result.asOfDate,
