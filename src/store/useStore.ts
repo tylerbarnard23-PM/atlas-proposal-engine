@@ -166,7 +166,7 @@ export type StatementSaveOutcome =
  */
 export async function saveStatementImport(imported: ImportedWorkspace, decisions: Record<string, StatementDecision | undefined>): Promise<StatementSaveOutcome> {
   const mark = tabSync.mark();
-  const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+  const message = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
   const failed = (error: unknown): StatementSaveOutcome => {
     tabSync.revert();
     return { ok: false, why: "failed", error: `The browser couldn't save the statement (${message(error)}). Nothing was added: the household is as it was. Free some browser storage or close other Stratovell tabs, then add the statement again.` };

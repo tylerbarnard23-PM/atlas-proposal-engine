@@ -217,6 +217,29 @@ export function ImportResult({
   const setBasis = (id: string, v: number | "unknown" | undefined) =>
     set((r) => ({ ...r, costBasis: v === undefined ? omit(r.costBasis, id) : { ...r.costBasis, [id]: v } }));
 
+  // The review of 95a80e2: a document whose rows can't be attributed to its accounts stops here, before any value
+  // can be reviewed or loaded: one account statement at a time. Onboarding's commit panel says so with its own action.
+  if (result.accountAttribution?.status === "unreliable") {
+    return (
+      <div className="space-y-3" data-testid="import-review">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-700">
+          <Badge tone="navy">{KIND_LABEL[result.documentKind ?? ""] ?? "PDF"}</Badge>
+          {result.clientNameDetected && <span>Client: <span className="font-medium text-ink-900">{result.clientNameDetected}</span></span>}
+          {result.pageCount && <span>· {result.pageCount} pages</span>}
+        </div>
+        {actions ?? (
+          <div role="alert" className="flex items-start gap-2 rounded-md bg-negative-50 ring-1 ring-inset ring-negative-600/30 px-3 py-2.5 text-[13px] text-ink-900" data-testid="import-unattributed">
+            <XCircle className="h-4 w-4 mt-0.5 shrink-0 text-negative-600" />
+            <span>
+              This document appears to hold more than one account, but its rows can&apos;t be attributed to them reliably
+              {result.accountAttribution.problem ? ` (${result.accountAttribution.problem})` : ""}. Nothing can be loaded from it: supply one account statement at a time.
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
+
   if (rows.length === 0) {
     return (
       <div role="alert" className="flex items-start gap-2 rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2.5 text-[13px] text-ink-800">
