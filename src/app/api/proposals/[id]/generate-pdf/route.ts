@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
+import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import * as React from "react";
 import {
   ProposalPdfTemplate,
@@ -184,7 +185,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");

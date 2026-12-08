@@ -1,5 +1,6 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
+import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import type {
   Account,
   AdvisorProfile,
@@ -117,6 +118,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     accountWording: ACCOUNT_WORDING,
     // Proposal delivery: this version's client PDF leads with Your Proposal; its working record is the advisor record.
     deliveryLayout: DELIVERY_LAYOUT,
+    // #137: this version's holdings appendix names the currency of each amount (statement, approved, reporting).
+    holdingCurrencyLabels: HOLDING_CURRENCY_LABELS,
   });
   const inputBasis = recordInputBasis(
     { holdings: normalizeHoldings(ws.holdings, ws.fxRates, reportingCurrency), accounts: ws.accounts, actions: approved, fxRates: ws.fxRates, reportingCurrency },
@@ -212,6 +215,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.accountWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).accountWording;
   // And a version approved before the delivery layout marker.
   if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
+  // And one approved before the holding currency labels (#137).
+  if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
   if (contentHash(a) === contentHash(b)) return { kind: "matches" };
   const parts = PARTS.filter(({ key }) =>
     key === "alternative" ? canonicalJson(a.alternative) !== canonicalJson(b.alternative) : canonicalJson(a.inputs[key]) !== canonicalJson(b.inputs[key])
@@ -264,6 +269,8 @@ export function snapshotTemplateProps(
     ...(i.accountWording ? { accountWording: i.accountWording } : {}),
     // Proposal delivery: only a version approved with the marker gets the client-story layout; an older one reprints as approved.
     ...(i.deliveryLayout ? { deliveryLayout: i.deliveryLayout } : {}),
+    // #137: only a version approved with the marker gets the labelled holdings appendix; an older one reprints as approved.
+    ...(i.holdingCurrencyLabels ? { holdingCurrencyLabels: i.holdingCurrencyLabels } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,
