@@ -132,7 +132,7 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
   - the reserve in its own saved currency, with the code (`EUR 20,000.00`), never converted or relabelled;
   - the reason, for example "its designated eligible cash is valued in USD, but the reserve was set in EUR".
 
-  Funding is then "can't be verified".
+  Funding is then "can't be verified". The evaluator also leaves out an action that would spend from an unresolved rule ("… so this action can't be funded"). That side is then "not funded" for that stated reason. It is still never shown as below the reserve.
 - **Measured shortfalls.** "Ends below its … reserve" is kept for a reserve the eligible cash is known to fall below, in the reserve's own currency. That status stays "not funded".
 
 ### Contract impact note (before editing)

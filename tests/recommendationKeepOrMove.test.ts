@@ -283,3 +283,87 @@ describe("an in-scope holding with no usable value makes the distance unavailabl
     expect([c.keep.offModelUnavailable, c.move.offModelUnavailable]).toEqual([null, null]);
   });
 });
+
+describe("funding the comparison can't verify (Codex review of 38ae84f)", () => {
+  it("a purchase whose linked holding was deleted is listed as not applied, with its reason, and is never 'funded'", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    model(m);
+    inDraft(m, buyBonds("rec_bonds", 20_000));
+    // Deleting the holding keeps the recommendation and its draft membership (marked for review).
+    store(m).removeHolding(BONDS);
+    expect(store(m).workingDraft.memberIds).toContain("rec_bonds");
+    const c = compare(m, e);
+    expect(c.move.notApplied).toEqual([
+      { recommendationId: "rec_bonds", title: "Add 20,000 to the core bond fund", reason: `its holding ${BONDS} was removed, so it isn't applied and moves no cash` },
+    ]);
+    expect(c.move.fundingStatus).toBe("unverified");
+    expect(c.move.funded).toBe(false);
+    // Nothing was bought: Move's cash is today's.
+    expect(c.move.cash.map((x) => [x.before, x.after])).toEqual([[25_000, 25_000]]);
+    expect(c.keep).toMatchObject({ notApplied: [], fundingStatus: "funded" });
+    const html = m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: c, approvedNow: "", onKeepCurrent: () => {} }));
+    expect(textOf(html)).toContain(`Funding can't be verified: “Add 20,000 to the core bond fund” wasn't applied: its holding ${BONDS} was removed, so it isn't applied and moves no cash`);
+    expect(textOf(html)).not.toContain("funded within each account's cash");
+    expect(html).toContain('data-testid="kom-move" data-funded="no" data-funding-status="unverified"');
+  });
+
+  const eurReserve = (m: M) =>
+    m.useAtlasStore.setState((s) => ({ accounts: s.accounts.map((a) => (a.id === ACC ? { ...a, funding: { cashHoldingId: CASH, reserve: 20_000, reserveCurrency: "EUR" as const } } : a)) }));
+
+  it("a saved EUR 20,000 reserve whose designated cash was removed keeps its EUR label and says why it can't be verified", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    model(m);
+    inDraft(m, trim(10_000));
+    eurReserve(m);
+    store(m).removeHolding(CASH);
+    const c = compare(m, e);
+    for (const side of [c.keep, c.move]) {
+      // Not a measured shortfall: nothing is known to be below the reserve.
+      expect(side.belowReserve).toEqual([]);
+      expect(side.reserveUnverified).toEqual([{ accountId: ACC, accountName: "Fictional Taxable Account", reserve: 20_000, reserveCurrency: "EUR", reason: "its designated eligible cash was removed" }]);
+    }
+    // Keep current applies nothing: its funding can't be verified. Move's sale is left out by the evaluator itself (the
+    // rule doesn't resolve), with that reason: not funded, and still no claim that cash is below the reserve.
+    expect(c.keep.fundingStatus).toBe("unverified");
+    expect(c.move.fundingStatus).toBe("not_funded");
+    expect(c.move.leftOut).toEqual([{ recommendationIds: ["rec_trim"], reason: `Fictional Taxable Account's eligible cash ${CASH} was removed, so this action can't be funded. Choose its eligible cash again.` }]);
+    const text = panelText(m, e);
+    expect(text).toContain("Funding can't be verified: Fictional Taxable Account's EUR 20,000.00 reserve can't be checked: its designated eligible cash was removed.");
+    expect(text).toContain(`Left out: Fictional Taxable Account's eligible cash ${CASH} was removed, so this action can't be funded. Choose its eligible cash again. Funding can't be verified: Fictional Taxable Account's EUR 20,000.00 reserve can't be checked: its designated eligible cash was removed.`);
+    expect(text).not.toContain("$20,000.00 reserve");
+    expect(text).not.toContain("ends below");
+  });
+
+  it("the same EUR reserve on cash now valued in USD keeps EUR and names both currencies; a USD reserve the cash really falls below is a measured shortfall", async () => {
+    const m = await load();
+    const e = await engines();
+    portfolio(m, "growth");
+    model(m);
+    inDraft(m, buyBonds("rec_bonds", 10_000));
+    eurReserve(m);
+    const c = compare(m, e);
+    for (const side of [c.keep, c.move]) {
+      expect(side.belowReserve).toEqual([]);
+      expect(side.reserveUnverified).toEqual([{ accountId: ACC, accountName: "Fictional Taxable Account", reserve: 20_000, reserveCurrency: "EUR", reason: "its designated eligible cash is valued in USD, but the reserve was set in EUR" }]);
+    }
+    expect(c.keep.fundingStatus).toBe("unverified");
+    // The evaluator leaves the purchase out until the reserve is restated: not funded, for that reason.
+    expect(c.move.fundingStatus).toBe("not_funded");
+    expect(c.move.leftOut.map((u) => u.reason)).toEqual([`Fictional Taxable Account's eligible cash ${CASH} is valued in USD, but its reserve was set in EUR, so this action can't be funded. Restate its reserve in the Allocation desk.`]);
+    const text = panelText(m, e);
+    expect(text).toContain("Fictional Taxable Account's EUR 20,000.00 reserve can't be checked: its designated eligible cash is valued in USD, but the reserve was set in EUR.");
+    expect(text).not.toContain("$20,000.00 reserve");
+
+    // Control: a USD 20,000 reserve on the same cash is measured: USD 15,000 left is USD 5,000 below it.
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 20_000, reserveCurrency: "USD" });
+    const measured = compare(m, e);
+    expect(measured.move.reserveUnverified).toEqual([]);
+    expect(measured.move.belowReserve).toEqual([{ accountId: ACC, accountName: "Fictional Taxable Account", reserve: 20_000, headroom: -5_000, currency: "USD" }]);
+    expect(measured.move.fundingStatus).toBe("not_funded");
+    expect(panelText(m, e)).toContain("Fictional Taxable Account's eligible cash ends below its $20,000.00 reserve (−$5,000.00 headroom).");
+  });
+});
