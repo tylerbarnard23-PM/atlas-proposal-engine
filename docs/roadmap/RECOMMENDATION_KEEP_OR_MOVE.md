@@ -119,3 +119,28 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). There's no 
 | **Store paths, readiness, PDF, Copilot, backups** | **N/A.** |
 | **Money semantics** | **Affected (display):** no distance is stated over a partial denominator. Nothing is converted without a rate. |
 | **Privacy and authority** | **N/A:** fictional data. |
+
+## Codex review of 38ae84f: funding the comparison can't verify
+
+**Findings.**
+1. **A deleted holding.** When a draft member's linked holding is deleted, the recommendation and its draft membership are kept, marked for review. The evaluator skips the missing holding without an unresolved entry, so Move listed the purchase and said "funded", although nothing was bought.
+2. **A reserve that can't be checked.** When an account's designated cash is removed, or the saved reserve's currency no longer matches it, `reserveStatus` reports the reserve as breached with no known balance. The panel then dropped the reserve's own currency and printed it in the reporting currency's symbol: a saved EUR 20,000 reserve read "$20,000.00" in a USD report, unconverted. It was also described as a measured shortfall ("ends below").
+
+**Rule.**
+- **Unapplied actions.** A draft action whose linked holding, account or destination account no longer resolves (the shared `unresolvedRecommendationLinks`) is listed under that side's unapplied actions, with its reason: "its holding … was removed, so it isn't applied and moves no cash". Funding is then "can't be verified", never "funded". The evaluator's own unresolved entries are listed first and never duplicated.
+- **Unverifiable reserves.** A reserve whose designated cash is missing, is no longer a cash line, can't be valued, or is valued in a currency other than the reserve's is **unverifiable**, not a measured shortfall. Each side lists it under `reserveUnverified`, with:
+  - the reserve in its own saved currency, with the code (`EUR 20,000.00`), never converted or relabelled;
+  - the reason, for example "its designated eligible cash is valued in USD, but the reserve was set in EUR".
+
+  Funding is then "can't be verified".
+- **Measured shortfalls.** "Ends below its … reserve" is kept for a reserve the eligible cash is known to fall below, in the reserve's own currency. That status stays "not funded".
+
+### Contract impact note (before editing)
+
+| Area | Impact |
+|---|---|
+| **Engine and ordering** | **Affected (additive, read-only):**<br>- Each side of `compareKeepAndMove` gains `reserveUnverified: { accountId, accountName, reserve, reserveCurrency, reason }[]`.<br>- `belowReserve` keeps only measured shortfalls.<br>- `notApplied` adds unresolved draft links.<br>`evaluateDesk`, `reserveStatus` and the proposal engine are unchanged. Unresolved links are read with the existing shared helper; there is no second calculation path.<br>**Evidence:** regression tests, failing before the change:<br>- a deleted bond holding makes the purchase unapplied and Move unverified, with today's cash;<br>- a saved EUR 20,000 reserve with removed cash keeps EUR and isn't "below";<br>- the same reserve on cash valued in USD names both currencies;<br>- control: a USD reserve that the cash falls below is still a measured shortfall ("not funded"). |
+| **Desk and previews** | **Affected (display):** the comparison panel's funding line. |
+| **Store paths, readiness, PDF, Copilot, backups** | **N/A:** readiness already blocks an unresolved link or funding rule. |
+| **Money semantics** | **Affected (display):** a reserve is shown in its own currency, with its code when it can't be checked. Nothing is converted. |
+| **Privacy and authority** | **N/A:** fictional data. |
