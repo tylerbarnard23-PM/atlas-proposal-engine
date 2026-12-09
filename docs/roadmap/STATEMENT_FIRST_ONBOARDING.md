@@ -85,3 +85,41 @@ Written before the change, as its own commit.
 | Alternatives | N/A. |
 | Money semantics | **Evidence**, all with fictional data. Each item is its own test. <ul><li>The consolidated Okafor document (brokerage and IRA pages, one household total) imports two accounts: •••• 4417 with 8 holdings and •••• 8823 with 4. The total is USD 4,019,135, after reload too.</li><li>A consolidated document whose rows can't be attributed is stopped, with nothing written.</li><li>A Beta row that is unreadable cannot erase the saved Beta holding, and neither can a missing Beta row. Both are kept through Cancel and reload.</li><li>A complete, reconciled replacement still works.</li><li>A refused save shows no success and keeps the household and the statement.</li><li>A retry that succeeds persists after reload.</li></ul> |
 | Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
+
+## Review of bad7482: exact replacement, declared accounts, currency subtotals
+
+Written before the change, as its own commit. Three import issues were reproduced on `bad7482` with fictional statements.
+
+1. **Exact replacement.** A statement's row total is accepted as matching its printed total within a rounding tolerance of `max(1, total × 0.000001)`. On a USD 3.5 million account that is about USD 3.50, so a statement missing a USD 2.00 cash sweep still reads as complete, and Update replaced the saved holdings, erasing the saved sweep.
+   - **Rule:** for a statement whose total is printed in cents, Update is allowed only when the reviewed rows equal the printed total **to the cent**. The reader records that the total was printed in cents (`Reconciliation.statedInCents`, on the account's own reconciliation for a consolidated statement). `planStatementImport` checks the incoming account's reviewed totals (`accountCompleteness` stated vs extracted) against it.
+   - **Scope:** the stricter check is specific to replacement. Adding the statement as a new or separate account, import completeness, readiness and the import review status are unchanged. The import review only shows the difference alongside "accounted for".
+   - **What the advisor sees:** the Update choice is disabled with the difference ("a USD 2.00 difference: an update must match its total to the cent"). The saved sweep stays through Cancel and reload.
+   - **Control:** a fully reconciled statement still updates.
+2. **Declared accounts.** A document that declares two accounts ("Consolidated statement: 2 accounts"), states two equal account totals and is missing the second account's header has only one account section and one *distinct* total. It is therefore not flagged, and is saved as one merged account, through onboarding and the Import Center alike.
+   - **Rule:** the reader also stops attribution when either of these holds:
+     - the document declares more accounts than it has account headers;
+     - its single section states several account totals whose sum, not any one of them, equals the rows' sum. That means each total closes a different group of rows.
+   - **Result:** `accountAttribution: { status: "unreliable" }`, so both paths stop before saving and ask for separate account statements, as they already do.
+   - **Controls:**
+     - A single-account statement that repeats its own account header on a second page is still one account, reconciled.
+     - Two accounts that are clearly identified, each with its own header, number and an equal balance, are still imported separately.
+3. **Currency subtotals.** When a consolidated statement's accounts are in different currencies (for example USD and CAD), the document-level total currently adds the USD and CAD amounts as one number. That number is meaningless, and it reaches the import review and the saved completeness.
+   - **Rule:** when the accounts don't share one currency, the document reconciliation and the saved completeness carry **verified subtotals by currency**: `byCurrency: [{ currency, stated, extracted }]`. They carry no cross-currency `stated` or `extracted` sum.
+     - **Complete import:** the saved completeness has no single stated/extracted pair or currency.
+     - **Incomplete import:** it keeps the failing account's own figures, in that account's currency.
+   - **Household total that can't be compared:** a total in one currency over accounts in several is not used as a check and doesn't stop attribution. A warning says so. Each account is still checked against its own total.
+   - **Where the subtotals show:** the import review, the onboarding commit panel and Accounts & Assets' import line ("USD 3,454,135.00 and CAD 565,000.00, each matching its account's total").
+   - **Reporting-currency household value:** it uses the existing conversion (`normalizeHoldings` → `valuationSummary`, with the workspace's FX rates). It is labelled with its currency, and a CAD account shows its own currency amount beside the converted value.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no new calculation path. The household value is the existing `normalizeHoldings` → `valuationSummary`. Subtotals are sums within one currency of values the reader already extracted. |
+| Desk and previews | N/A. |
+| Store paths | **Affected (refusal only).** `applyStatementImport` and `saveStatementImport` refuse an Update that isn't exact to the cent, through `decisionProblem`, writing nothing. They also refuse a document whose declared accounts can't be attributed, through `attributionProblem`. Evidence: store tests with storage compared byte for byte. |
+| Readiness | N/A: completeness status rules are unchanged. A mixed-currency import's saved completeness carries `byCurrency` in place of a cross-currency sum. |
+| Copilot | N/A: the Copilot snapshot doesn't read the import totals. |
+| Backups | **Affected (additive).** `ImportCompleteness.byCurrency` is persisted on the source document and added to the v11 backup schema as optional, so it survives export and restore. The extraction summary's reconciliation gains optional `byCurrency` and `statedInCents`. Older backups restore unchanged. A backup containing `byCurrency` is rejected by a build without this change, as with earlier additive v11 fields. No store version change and no migration: older saved documents simply lack the field. Evidence: export, restore and reload of a USD/CAD import. |
+| Transitions | Unchanged. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, fictional data, each its own test and failing on `bad7482` where it is a regression. <ul><li>Missing USD 2.00 sweep: Update refused with the USD 2.00 difference. The saved sweep survives Cancel and reload. An exact statement updates.</li><li>Declared two accounts with equal totals and a missing header: stopped in onboarding and the Import Center. A repeated page header stays one account. Two identified accounts with equal balances stay separate.</li><li>USD and CAD accounts with no comparable household total: subtotals by currency in the review and in saved completeness, through a reload and a backup. The household value is labelled and converted with the saved rates.</li></ul> |
+| Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
