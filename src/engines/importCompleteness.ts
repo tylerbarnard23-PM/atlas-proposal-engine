@@ -138,6 +138,8 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
     const rec = x.reconciliation;
     const unreadableRows = each.reduce((sum, c) => sum + c.unreadableRows, 0);
     const currencies = new Set(each.map((c) => c.currency));
+    // The review of 46fa4f4: a printed household total that couldn't be compared is kept apart, in its own currency.
+    const household = rec?.uncomparedHouseholdTotal ? { uncomparedHouseholdTotal: rec.uncomparedHouseholdTotal } : {};
     if (currencies.size > 1) {
       // The review of bad7482: accounts in different currencies have no single total. Their totals are kept by currency;
       // an incomplete import keeps its failing account's own figures, in that account's currency.
@@ -150,7 +152,7 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
         by.set(c.currency, t);
       }
       const byCurrency = [...by.values()].sort((p, q) => p.currency.localeCompare(q.currency));
-      return worst ? { ...worst, unreadableRows, byCurrency } : { status: "complete", unreadableRows, byCurrency };
+      return worst ? { ...worst, unreadableRows, byCurrency, ...household } : { status: "complete", unreadableRows, byCurrency, ...household };
     }
     return {
       ...(worst ?? { status: "complete" as const }),
@@ -158,6 +160,7 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
       extracted: round2(each.reduce((sum, c) => sum + (c.extracted ?? 0), 0)),
       currency: rec?.currency,
       unreadableRows,
+      ...household,
     };
   }
   const rec = reviewedReconciliation(x, review);

@@ -237,18 +237,36 @@ function statedTotals(lines: string[], label: RegExp = ACCOUNT_TOTAL): { amount:
     if (cells.length < 2 || !label.test(cells[0])) continue;
     const withAmounts = cells.slice(1).filter((c) => (moneyAmounts(c) ?? []).length > 0);
     const amounts = withAmounts.flatMap((c) => moneyAmounts(c) ?? []);
-    // The review of bad7482: whether the total is printed to the cent (its last amount ends in two decimals).
-    if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line), cents: /\d[.,]\d{2}\)?$/.test(withAmounts[withAmounts.length - 1]) });
+    // Whether the total is printed to the cent (the review of bad7482), read from the number itself (the review of
+    // 46fa4f4): "USD 3,454,137.00" and "3,454,137.00 USD" both are; "USD 3,454,137" isn't.
+    if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line), cents: printedInCents(withAmounts[withAmounts.length - 1]) });
   }
   return found;
 }
 
-// The review of bad7482: the number of accounts a document says it holds ("Consolidated statement: 2 accounts"), if any.
+/** Whether an amount cell's printed number has two decimal digits, whatever currency code or symbol surrounds it. */
+function printedInCents(cell: string): boolean {
+  const numbers = cell.match(/\d(?:[\d.,']*\d)?/g);
+  return !!numbers && /[.,]\d{2}$/.test(numbers[numbers.length - 1]);
+}
+
+// The number of accounts a document says it holds (the review of bad7482), from an explicit statement-level declaration
+// on a line of its own (the review of 46fa4f4): "Consolidated statement: 2 accounts", "This statement covers two
+// accounts", "Number of accounts: 2". A phrase inside a sentence ("our guide to consolidating two accounts") isn't one.
 const NUMBER_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+const N = "(\\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)";
+const DECLARATIONS = [
+  new RegExp(`^(?:consolidated\\s+)?statement(?:\\s+of\\s+accounts)?\\s*[:\\-–—]\\s*${N}\\s+accounts\\.?$`, "i"),
+  new RegExp(`^this\\s+(?:consolidated\\s+)?statement\\s+(?:covers|includes|holds|contains)\\s+${N}\\s+accounts\\.?$`, "i"),
+  new RegExp(`^(?:number\\s+of\\s+accounts|accounts\\s+in\\s+this\\s+statement)\\s*:\\s*${N}\\.?$`, "i"),
+];
 function declaredAccounts(lines: string[]): number | undefined {
   let most: number | undefined;
   for (const line of lines) {
-    for (const m of line.matchAll(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+accounts\b/gi)) {
+    const text = line.replace(/\s+/g, " ").trim();
+    for (const re of DECLARATIONS) {
+      const m = re.exec(text);
+      if (!m) continue;
       const n = NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
       if (n >= 2) most = Math.max(most ?? 0, n);
     }
@@ -410,7 +428,11 @@ function consolidated(
     warnings.push({
       code: "CUSTOM_REQUIRES_REVIEW",
       severity: "info",
-      message: `The statement's household total (${fmt(household[0].amount, household[0].currency)}) covers accounts in ${[...currencies].filter(Boolean).sort().join(" and ")}, so it can't be compared without the statement's exchange rate. Each account is checked against its own total.`,
+      message:
+        currencies.size === 1 && parts[0].totals[0]?.currency
+          ? // The review of 46fa4f4: accounts in one currency, a household total in another: both figures, each in its own currency.
+            `The statement's household total (${fmt(household[0].amount, household[0].currency)}) is in ${household[0].currency ?? "an unstated currency"} and its accounts are in ${parts[0].totals[0].currency}, so the two can't be compared without the statement's exchange rate. Each account is checked against its own total; together they come to ${fmt(sectionTotal, parts[0].totals[0].currency)}.`
+          : `The statement's household total (${fmt(household[0].amount, household[0].currency)}) covers accounts in ${[...currencies].filter(Boolean).sort().join(" and ")}, so it can't be compared without the statement's exchange rate. Each account is checked against its own total.`,
     });
   }
   const documentDate = statementDateOf(all.slice(0, preambleEnd).map((l) => l.text)).date;
@@ -433,20 +455,25 @@ function consolidated(
   const recs = accounts.map((a) => a.reconciliation!);
   const currency = recs.every((r) => r.currency === recs[0].currency) ? recs[0].currency : undefined;
   const status = recs.every((r) => r.status === "matched") ? "matched" : recs.some((r) => r.status === "mismatch") ? "mismatch" : "unavailable";
+  // The review of 46fa4f4: a household total that can't be compared is never the stated total. The stated total is then
+  // the verified sum of the account totals, and the printed household total is kept apart, in its own currency.
+  const uncompared = household.length > 0 && !comparable ? { uncomparedHouseholdTotal: { amount: household[0].amount, ...(household[0].currency ? { currency: household[0].currency as CurrencyCode } : {}) } } : {};
+  const stated = household.length > 0 && comparable ? household[0].amount : sectionTotal;
   // The review of bad7482: accounts in different currencies have no single total, only subtotals by currency.
   const reconciliation: Reconciliation = currency
     ? {
         status,
-        assetsStated: household[0]?.amount ?? sectionTotal,
-        netWorthStated: household[0]?.amount ?? sectionTotal,
+        assetsStated: stated,
+        netWorthStated: stated,
         assetsExtracted: round2(recs.reduce((sum, r) => sum + r.assetsExtracted, 0)),
         liabilitiesExtracted: 0,
         netWorthExtracted: round2(recs.reduce((sum, r) => sum + r.netWorthExtracted, 0)),
         tolerance: recs.reduce((sum, r) => sum + r.tolerance, 0),
         currency,
         ...(recs.every((r) => r.statedInCents) ? { statedInCents: true } : {}),
+        ...uncompared,
       }
-    : { status, assetsExtracted: 0, liabilitiesExtracted: 0, netWorthExtracted: 0, tolerance: 0, byCurrency: currencySubtotals(recs) };
+    : { status, assetsExtracted: 0, liabilitiesExtracted: 0, netWorthExtracted: 0, tolerance: 0, byCurrency: currencySubtotals(recs), ...uncompared };
   warnings.unshift({
     code: "CUSTOM_REQUIRES_REVIEW",
     severity: "info",

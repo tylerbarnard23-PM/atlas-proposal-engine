@@ -441,8 +441,10 @@ function schemas(strict: boolean) {
   // Import review (the review of c2de17a; additive, optional, still v11): an import whose entered values the stated
   // total can't include stays unresolved, with that reason. Older envelopes stay strict without it.
   // The review of bad7482 (additive, optional, still v11): an import whose accounts are in different currencies keeps
-  // its totals by currency, never one sum; a reconciliation records that its total was printed in cents.
+  // its totals by currency, never one sum; a reconciliation records that its total was printed in cents. The review of
+  // 46fa4f4 (additive, optional, still v11): a household total that could not be compared, kept in its own currency.
   const currencySubtotal = obj({ currency, stated: finite.optional(), extracted: finite });
+  const printedTotal = obj({ amount: finite, currency: currency.optional() });
   const sourceDocumentV11 = sourceDocument.extend({
     extraction: obj({
       ok: z.boolean(),
@@ -452,7 +454,7 @@ function schemas(strict: boolean) {
       asOfDate: dateText.optional(),
       pageCount: z.number().int().nonnegative().optional(),
       detectedInstitution: text().optional(),
-      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional() }).optional(),
+      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional(), uncomparedHouseholdTotal: printedTotal.optional() }).optional(),
     }).optional(),
     importCompleteness: obj({
       ...importCompletenessShape,
@@ -460,6 +462,7 @@ function schemas(strict: boolean) {
       unverifiedRows: z.number().int().positive().optional(),
       otherCurrencies: z.array(currency).optional(),
       byCurrency: z.array(currencySubtotal).optional(),
+      uncomparedHouseholdTotal: printedTotal.optional(),
     }).optional(),
   });
   const section = obj({ key: text(), label: text(), enabled: z.boolean(), required: z.boolean().optional() });

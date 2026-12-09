@@ -865,6 +865,17 @@ export interface Reconciliation {
    * accounts are reconciled on their own; the document's stated and extracted amounts are then not a sum (0).
    */
   byCurrency?: CurrencySubtotal[];
+  /**
+   * The review of 46fa4f4: a printed household total that couldn't be compared with the accounts' totals (another
+   * currency, or accounts in several), kept in its own currency. The stated total is then the accounts' verified sum.
+   */
+  uncomparedHouseholdTotal?: PrintedTotal;
+}
+
+/** A total as printed on a statement, in its own currency (none when the statement doesn't state one). */
+export interface PrintedTotal {
+  amount: number;
+  currency?: CurrencyCode;
 }
 
 /** Verified accounts' stated and extracted totals in one currency (never summed across currencies). */
@@ -922,6 +933,8 @@ export interface ImportCompleteness {
   otherCurrencies?: CurrencyCode[];
   /** The review of bad7482: an import whose accounts are in different currencies: its totals by currency, never one sum. */
   byCurrency?: CurrencySubtotal[];
+  /** The review of 46fa4f4: the statement's household total that couldn't be compared, in its own currency. */
+  uncomparedHouseholdTotal?: PrintedTotal;
 }
 
 export interface Holding {

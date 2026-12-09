@@ -277,6 +277,37 @@ export const USD_CAD_PAGES = [
 /** The same with a household total in USD only, which can't be compared with a CAD account without its rate. */
 export const USD_CAD_USD_HOUSEHOLD_PAGES = [USD_CAD_PAGES[0], [...USD_CAD_PAGES[1].slice(0, -2), "Total Household Value                                                USD 3,564,000.00", "", OKAFOR_FOOT]];
 
+// The review of 46fa4f4 (#139). Fictional data only.
+const totalLine = (printed: string) => `Total Account Value                                                  ${printed}`;
+/** 1. The sweep account's next statement, its USD 2.00 sweep missing, its total printed as given (rows: USD 3,454,135.00). */
+export const sweepShortLines = (printedTotal: string) =>
+  fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+    "Alpha Growth Fund (fictional)          ALPHX       10000     USD 195.41  USD 1,954,137.00",
+    "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+  ], null, [totalLine(printedTotal)]);
+/** The control: the same statement with its sweep, its total printed with the currency code after it. */
+export const SWEEP_FULL_SUFFIX_LINES = fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+  "Alpha Growth Fund (fictional)          ALPHX       10000     USD 195.41  USD 1,954,137.00",
+  "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+  "Cash Sweep (fictional)                 SWEEP       2         USD 1.00    USD 2.00",
+], null, [totalLine("3,454,137.00 USD")]);
+/** 2. The consolidated Okafor statement (USD accounts) with its household total printed in CAD. */
+export const OKAFOR_CAD_HOUSEHOLD_PAGES = [
+  OKAFOR_CONSOLIDATED_PAGES[0],
+  OKAFOR_CONSOLIDATED_PAGES[1].map((l) => (l.startsWith("Total Household Value") ? "Total Household Value                                                CAD 5,490,621.58" : l)),
+];
+/** 3. A valid single-account statement whose footer mentions consolidating two accounts. */
+export const OKAFOR_BROKERAGE_FOOTER_GUIDE_LINES = [
+  ...OKAFOR_BROKERAGE_LINES.slice(0, -1),
+  "See our guide to consolidating two accounts at example.invalid (fictional).",
+  OKAFOR_BROKERAGE_LINES[OKAFOR_BROKERAGE_LINES.length - 1],
+];
+/** Explicit declarations in other words still count: "This statement covers two accounts". */
+export const DECLARED_COVERS_TWO_PAGES = [
+  DECLARED_TWO_EQUAL_PAGES[0].map((l) => (l.startsWith("Consolidated statement") ? "This statement covers two accounts." : l)),
+  DECLARED_TWO_EQUAL_PAGES[1],
+];
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */

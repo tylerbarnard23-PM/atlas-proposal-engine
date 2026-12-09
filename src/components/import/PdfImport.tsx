@@ -155,7 +155,11 @@ export const pdfErrorMessage = (e: unknown) => (e instanceof PdfReadError ? e.me
 // Statement warnings the import review shows in its own words, live: the rows that couldn't be read (listed in the
 // table with what to do about them) and the total mismatch (the reconciliation above, recalculated with the
 // advisor's entries). Every other warning is shown as read.
-const SHOWN_BY_REVIEW = [/couldn't be read reliably and won't be imported/, /^The imported rows add up to /];
+const SHOWN_BY_REVIEW = [/couldn't be read reliably and won't be imported/, /^The imported rows add up to /, /^The statement's household total \(/];
+
+/** A printed total in its own currency, by code (the review of 46fa4f4): never converted, never a bare symbol. */
+const printedMoney = (t: { amount: number; currency?: string }) =>
+  t.currency ? codeMoney(t.amount, t.currency) : `${t.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (currency not stated)`;
 
 const PREVIEW_DOC = "import-preview";
 
@@ -736,8 +740,47 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
           <span className={`font-semibold ${matched ? "text-positive-600" : "text-negative-600"}`}>
             {matched ? "Each account matches its own total." : "An account doesn't match its own total."}
           </span>{" "}
-          Verified by currency: {parts.join(" and ")}. The accounts are in different currencies and the statement gives no total
-          they can be compared with, so they aren&apos;t added together here.
+          Verified by currency: {parts.join(" and ")}. The accounts are in different currencies
+          {rec.uncomparedHouseholdTotal ? (
+            <>
+              {" "}and the statement&apos;s household total, <span data-testid="uncompared-household-total">{printedMoney(rec.uncomparedHouseholdTotal)}</span>, can&apos;t be compared
+              with them without the statement&apos;s exchange rate
+            </>
+          ) : (
+            <> and the statement gives no total they can be compared with</>
+          )}
+          , so they aren&apos;t added together here.
+        </div>
+      </div>
+    );
+  }
+  // The review of 46fa4f4: accounts in one currency and a household total printed in another. Both figures, each in its own
+  // currency; the household total isn't used as a check.
+  if (rec.uncomparedHouseholdTotal) {
+    const matched = rec.status === "matched";
+    const cur = rec.currency ?? "USD";
+    return (
+      <div
+        role={matched ? "status" : "alert"}
+        data-testid="import-household-uncompared"
+        className={`flex items-start gap-2 rounded-md ring-1 ring-inset px-3 py-2 text-[13px] text-ink-800 ${matched ? "bg-positive-50 ring-positive-500/40" : "bg-negative-50 ring-negative-500/30"}`}
+      >
+        {matched ? <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" /> : <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />}
+        <div>
+          <span className={`font-semibold ${matched ? "text-positive-600" : "text-negative-600"}`}>
+            {matched ? "Each account matches its own total." : "An account doesn't match its own total."}
+          </span>{" "}
+          {matched ? (
+            <>Verified account total: {codeMoney(rec.netWorthExtracted, cur)} ({lines} rows).</>
+          ) : (
+            <>
+              The rows add up to {codeMoney(rec.netWorthExtracted, cur)}; the account totals add up to{" "}
+              {rec.netWorthStated === undefined ? "n/a" : codeMoney(rec.netWorthStated, cur)}.
+            </>
+          )}{" "}
+          The statement&apos;s household total, <span data-testid="uncompared-household-total">{printedMoney(rec.uncomparedHouseholdTotal)}</span>, is in{" "}
+          {rec.uncomparedHouseholdTotal.currency ? "another currency" : "a currency it doesn't state"}: the two can&apos;t be compared without the
+          statement&apos;s exchange rate, so the household total isn&apos;t used as a check.
         </div>
       </div>
     );
