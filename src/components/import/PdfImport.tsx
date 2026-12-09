@@ -716,6 +716,17 @@ function StillOpen({
 
 export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconciliation; lines: number; statement?: boolean }) {
   const fmt = (n?: number) => (n === undefined ? "n/a" : formatCurrency(n, rec?.currency ?? "USD"));
+  // The review of c692215: an account total whose currency couldn't be established was stated, but can't be checked.
+  if (rec?.status === "unavailable" && rec.currencyProblem) {
+    return (
+      <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700" data-testid="import-total-currency-problem">
+        <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
+        {lines} line{lines === 1 ? "" : "s"} found. The statement&apos;s account total can&apos;t be checked because its currency{" "}
+        {rec.currencyProblem.kind === "conflict" ? `is printed as both ${rec.currencyProblem.currencies.join(" and ")}` : "can't be established"}, so review each value
+        carefully.
+      </div>
+    );
+  }
   if (!rec || rec.status === "unavailable") {
     return (
       <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700">
