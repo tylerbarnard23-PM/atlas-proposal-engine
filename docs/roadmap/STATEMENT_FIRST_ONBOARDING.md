@@ -186,3 +186,37 @@ Written before the change, as its own commit. Reproduced on `ed50b74` with a fic
 | Alternatives | N/A. |
 | Money semantics | **Evidence**, fictional data, failing on `ed50b74` where it is a regression: the $2-short sweep statement with its total printed twice, whole dollars and cents, in both page orders: Update refused, sweep kept through the refusal and a reload. Controls: the fully reconciled statement with its total printed both ways updates in both orders; whole dollars only, in both orders, keeps the tolerance; the existing single-total controls are unchanged. |
 | Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
+
+## Review of c692215: one order-independent rule for repeated account totals
+
+Written before the change, as its own commit. Reproduced on `c692215` with the fictional $2-short sweep statement (rows USD 3,454,135.00), its account total printed twice, once per page:
+- **`USD 3,454,137` and `CAD 3,454,137.00`.** The last total decides the currency. With CAD last, the total is "in a different currency from its holdings" and Update is refused with a generic reason ("states no total"). With USD last, the CAD copy is ignored, the reader's USD 3.45 tolerance applies, and Update can erase the saved USD 2.00 sweep.
+- **`USD 3,454,137` and an unlabelled `3,454,137.00`.** A labelled account-total line whose amount carries no currency code or symbol isn't read as a total at all (`moneyAmounts` needs one). The cents copy is lost in **both** page orders, and Update can erase the sweep either way.
+
+**Rule** (`parseStatementPdf.statedTotals` and `reconcileRows`; one decision, whatever the page order):
+1. **Reading.** On a labelled account-total line (`ACCOUNT_TOTAL`), an amount printed without a currency (`3,454,137.00`, `3,454,137`) is read as a total with no currency. It keeps its printed precision. It counts only if it has a thousands separator or two decimals, so a bare count isn't mistaken for a total.
+2. **Conflicting currencies.** If the account's totals explicitly name more than one currency, the total can't be checked. The reconciliation is `unavailable`, with `currencyProblem: { kind: "conflict", currencies }` (sorted). The review warns, naming the currencies and amounts. Update is refused: "its account total is printed in different currencies (CAD and USD), so its rows can't be checked against it".
+3. **Unlabelled totals.** The account's currency is established from the explicitly named total currency and the holdings' currencies together, and must be exactly one. Then every total, labelled or not, is in that currency, and the total counts as printed in cents if any occurrence prints cents. So the $2-short statement is refused to the cent, in both orders.
+4. **Currency not established.** If every total is unlabelled and the holdings don't establish one currency (several, or none), the total can't be checked. The reconciliation is `unavailable` with `currencyProblem: { kind: "unknown", holdingCurrencies }`, and Update is refused: "its account total doesn't state a currency and its holdings are in several currencies (CAD, USD), so its rows can't be checked against it".
+5. **Unchanged:**
+   - totals of different amounts still conflict, and the document stops before saving;
+   - one explicitly named total currency that differs from the holdings' is still "in a different currency from its holdings" (unavailable), now whichever page it is on;
+   - a statement printed entirely in whole dollars keeps the tolerance;
+   - household totals (`HOUSEHOLD_TOTAL`, the consolidated path) and holdings-report portfolio totals keep their existing path;
+   - consolidated statements still require exactly one account total per section.
+6. **Also changed:** a statement whose only account total is unlabelled was previously "no stated total". It is now checked against that total, in the currency its holdings establish.
+
+**Saved record.** The saved completeness of an `unavailable` total keeps its existing wording ("no stated total to check the import against"); the import review and the Update refusal name the currency problem. Changing the completeness reason would change the persisted `ImportCompleteness` contract and is left out of this change.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no new calculation path; reading and reconciling the statement's own totals only. |
+| Desk and previews | N/A. |
+| Store paths | `decisionProblem` (through `planStatementImport` → `replacementBlockers`) refuses Update for both currency problems, in either page order. Evidence: `saveStatementImport` refused, store and storage byte for byte, the sweep after a reload. |
+| Readiness | Completeness rules unchanged; an `unavailable` total is still "unknown" (no stated total). |
+| Copilot | N/A. |
+| Backups | **Affected (additive).** `currencyProblem` is optional on the extraction summary's reconciliation in the v11 schema; older backups restore unchanged; a build without the field rejects a backup carrying it, as with earlier additive v11 fields. No store version change. |
+| Transitions | Unchanged. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, fictional data, failing on `c692215` where it is a regression. In both page orders: <ul><li>USD/CAD totals: Update refused, naming CAD and USD.</li><li>USD/unlabelled cents totals: Update refused to the cent (USD 2.00 difference).</li><li>Unlabelled totals over USD and CAD holdings: Update refused, currency not established.</li></ul> For each refusal: saved workspace unchanged byte for byte and the sweep kept through a reload. Controls: the fully reconciled statement with a USD and an unlabelled total updates in both orders; whole dollars only, in both orders, keeps the tolerance; the earlier single- and repeated-total controls are unchanged. |
+| Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
