@@ -277,3 +277,51 @@ Change:
 | Privacy and authority | Fictional data only; no new service, key or provider. The Claude projection keeps its allow-list and masking; advisor authority is unchanged. |
 
 Browser evidence (preview, desktop and phone) covers the two advisor-facing screens: the import review of the $2-short statement, and a saved currency explanation in "Still open" and readiness before and after a reload.
+
+### #141 review: statements saved by #139, and the within-tolerance badge
+
+Written before the change, from `6e4985e`.
+
+**1. Statements already saved by released #139.** Their stored completeness is `unknown` / `no_stated_total` without `currencyProblem`. The previous note left them on the generic "no stated total" line, which is untrue: the statement states a total. The reason is already saved with them: #139 stores the extraction's `reconciliation.currencyProblem` in the workspace and in v11 backups.
+
+Change:
+- `recordedCompleteness` reads it at read time. When the stored completeness is `unknown` / `no_stated_total` and has no `currencyProblem`, it takes the reason from the applicable saved reconciliation:
+  - a single-account statement: the document's reconciliation;
+  - a consolidated statement whose accounts are still saved with it: the first account whose total was unavailable (the account `completenessOf` reported as unknown);
+  - only when that reconciliation's status is `unavailable`.
+- Only the explanation is added. The stored record is never rewritten. Its status, reason and figures, including what the advisor's import review entered or left out, come from storage unchanged. Pass or fail is unchanged.
+- When neither the stored completeness nor the saved reconciliation has a currency reason (a genuine no-total statement, or a consolidated statement restored from a backup, which keeps only the document's reconciliation), the existing generic line stays.
+- Consumers: `importIssues` and `forReadiness` both go through `recordedCompleteness`. So the explanation reaches:
+  - readiness, in the browser and on the projection the final-PDF route receives;
+  - Accounts & Assets;
+  - the Copilot snapshot;
+  - the privacy-filtered connector share, which now reads `recordedCompleteness` itself rather than the raw stored field. The allow-list and masking are unchanged: currency codes only, file names stay "Statement N".
+- **Approved versions** froze `forReadiness` without the field. `snapshotStatus` compares a frozen document without `currencyProblem` without it, as it already does for markers added after approval (`clientBrief`, `accountWording`, …). So a version approved under #139 doesn't report "imports changed". Final issuance still evaluates its frozen inputs.
+- **Copilot input revision:** for a workspace holding such a record, the revision changes once, because the snapshot now carries the explanation. An earlier Stratovell AI answer, or a Claude share made from it, reads as made before a change and is asked again or re-shared. This is accepted: what Claude sees has changed.
+- The test that expected the reason to disappear for an older record is replaced. A record in #139's shape (no `currencyProblem` on the completeness, the reason on its reconciliation) is explained through readiness, the Copilot snapshot and the connector share, after a reload and after a backup restore without reimporting. A record with neither keeps the generic line.
+
+**2. The within-tolerance badge.** For an account total, the reader's tolerance is relative (the larger of USD 1 and one millionth of the total: USD 3.51 on USD 3,510,000). It isn't per-row rounding, so the badge's "within per-row rounding (USD 3.51 for 2 rows rounded to the cent)" was wrong.
+
+Change:
+- The badge says only what is observed: "**Not an exact match.** 2 rows add up to USD 3,509,998.00, USD 2.00 short of the statement total of USD 3,510,000.00."
+- The account row says "USD 2.00 short of the statement total".
+- The Update warning no longer says "within rounding". Adding is allowed, but an update replaces saved positions, so it must match to the cent.
+- Unchanged: the exact-match control ("Matches the statement's total"), the whole-dollar control (Update available) and `replacementBlockers`' decision.
+- **Readiness advice** (`imports_complete` hint) is made accurate for every reason the gate can fail:
+  - the rows don't reach the total;
+  - rows couldn't be read;
+  - entered values can't be added to it;
+  - the total itself can't be used (none was found, or its currency is conflicting or not stated).
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no calculation or tolerance changes. |
+| Desk and previews | **Affected (wording):** `recommendationPreview` quotes the explanation for #139 records too. |
+| Store paths | N/A: nothing written. The read-time explanation never changes stored completeness. The Update refusal keeps its decision; the wording is shared. |
+| Readiness | **Affected (wording):** detail and hint. Pass or fail is unchanged. Approved versions are compared without the new field when they froze none. |
+| Copilot | **Affected (additive):** the snapshot and connector share carry the explanation for #139 records. The input revision changes once for those workspaces (see above). No key, provider or model change. |
+| Backups | N/A: the schema is unchanged. Restore keeps the stored completeness and the reconciliation; the explanation is read from them. |
+| Transitions | N/A. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence:** the $2 shortfall still blocks Update with the corrected badge; exact and whole-dollar controls unchanged. |
+| Privacy and authority | Fictional data only. A fictional backup in #139's shape is restored in the browser; no reimport. |
