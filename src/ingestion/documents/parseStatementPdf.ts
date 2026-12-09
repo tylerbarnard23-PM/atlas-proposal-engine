@@ -380,7 +380,10 @@ function reconcileRows(account: ExtractedAccount, totals: { amount: number; curr
     warnings.push(mismatchWarning(netWorthExtracted, stated.amount, currency));
     markMismatch(account);
   }
-  return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base, ...(stated.cents ? { statedInCents: true } : {}) };
+  // The review of ed50b74: a total printed more than once in the same currency and amount counts as printed in cents
+  // if any occurrence is, so the decision doesn't depend on which page comes last. (Different amounts conflict above.)
+  const inCents = totals.some((t) => t.cents && t.currency === stated.currency && Math.round(t.amount * 100) === Math.round(stated.amount * 100));
+  return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base, ...(inCents ? { statedInCents: true } : {}) };
 }
 
 /**

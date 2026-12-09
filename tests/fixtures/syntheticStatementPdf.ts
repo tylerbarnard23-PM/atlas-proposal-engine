@@ -308,6 +308,18 @@ export const DECLARED_COVERS_TWO_PAGES = [
   DECLARED_TWO_EQUAL_PAGES[1],
 ];
 
+// The review of ed50b74 (#139). Fictional data only.
+/** The sweep account's December statement with every row (USD 3,454,137.00), its total printed as given. */
+export const sweepFullLines = (printedTotal: string) =>
+  fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+    "Alpha Growth Fund (fictional)          ALPHX       10000     USD 195.41  USD 1,954,137.00",
+    "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+    "Cash Sweep (fictional)                 SWEEP       2         USD 1.00    USD 2.00",
+  ], null, [totalLine(printedTotal)]);
+/** A summary page for the same account: its header again and its account total, printed as given, with no rows. */
+export const sweepSummaryPage = (printedTotal: string) =>
+  fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [], null, [totalLine(printedTotal)]).filter((l) => l !== OKAFOR_COLUMNS);
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */

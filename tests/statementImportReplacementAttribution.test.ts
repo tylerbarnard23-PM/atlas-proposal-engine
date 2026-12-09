@@ -13,7 +13,9 @@ import {
   OKAFOR_BROKERAGE_FOOTER_GUIDE_LINES,
   OKAFOR_CAD_HOUSEHOLD_PAGES,
   SWEEP_FULL_SUFFIX_LINES,
+  sweepFullLines,
   sweepShortLines,
+  sweepSummaryPage,
   textPdfPages,
 } from "./fixtures/syntheticStatementPdf";
 
@@ -401,6 +403,77 @@ describe("6. only an explicit statement-level declaration declares accounts", ()
       expect(await t.saveStatementImport(ws, {})).toMatchObject({ ok: false, why: "invalid" });
       t.st().addImportedToEngagement(ws);
       t.st().loadImportedEngagement(ws);
+      expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
+      expect(t.st().accounts).toEqual([]);
+    });
+  }
+});
+
+describe("7. a total printed more than once: any cents occurrence requires a cents match, in either page order", () => {
+  async function savedSweep() {
+    const t = await tab();
+    blank(t);
+    expect(await t.saveStatementImport(await t.statement([SWEEP_SAVED_LINES], "sweep-november.pdf"), {})).toEqual({ ok: true, added: 1, updated: 0 });
+    return { t, account: t.st().accounts[0], sweep: t.st().holdings.find((h) => h.identifier?.value === "SWEEP")! };
+  }
+  // The rows page prints its total in whole dollars, the summary page in cents; reversing the pages reverses which
+  // occurrence comes last.
+  const ORDERS = [
+    ["whole dollars first, cents last", "rows page first", (rows: string[], summary: string[]) => [rows, summary]],
+    ["cents first, whole dollars last", "summary page first", (rows: string[], summary: string[]) => [summary, rows]],
+  ] as const;
+
+  for (const [order, pageOrder, pagesOf] of ORDERS) {
+    it(`the $2-short sweep statement, ${order}: Update is refused through the save path and the saved sweep survives a reload`, async () => {
+      const { t, account, sweep } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,137.00")), "sweep-december-total-twice.pdf");
+      expect(ws.accounts).toHaveLength(1);
+      expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject({ status: "matched", netWorthStated: 3_454_137, netWorthExtracted: 3_454_135, currency: "USD", statedInCents: true });
+      const [p] = t.planStatementImport(ws, t.st());
+      expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
+      expect(p.replaceBlocked).toEqual([
+        "its rows add up to USD 3,454,135.00 but its statement total is USD 3,454,137.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+      ]);
+      const storedBefore = ls.getItem(STORAGE_KEY);
+      const stateBefore = JSON.stringify(t.st());
+      expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toMatchObject({ ok: false, why: "invalid" });
+      expect(JSON.stringify(t.st())).toBe(stateBefore);
+      expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
+      const reloaded = await tab();
+      expect(reloaded.st().holdings.find((h) => h.id === sweep.id)).toEqual(sweep);
+      expect(reloaded.total()).toBe(3_500_000);
+    });
+
+    it(`control, ${order}: the fully reconciled statement with its total printed both ways updates the account, sweep included`, async () => {
+      const { t, account } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepFullLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,137.00")), "sweep-december-total-twice.pdf");
+      expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject({ status: "matched", netWorthStated: 3_454_137, netWorthExtracted: 3_454_137, statedInCents: true });
+      expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toEqual({ ok: true, added: 0, updated: 1 });
+      const reloaded = await tab();
+      expect(reloaded.st().holdings.map((h) => [h.identifier?.value, h.nativeMarketValue])).toEqual([
+        ["ALPHX", 1_954_137],
+        ["BETAX", 1_499_998],
+        ["SWEEP", 2],
+      ]);
+      expect(reloaded.total()).toBe(3_454_137);
+    });
+
+    it(`control, ${pageOrder}: whole dollars in every occurrence keep the reader's rounding tolerance`, async () => {
+      const { t } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("3,454,137 USD")), "sweep-december-whole-dollars-twice.pdf");
+      expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject({ status: "matched", netWorthStated: 3_454_137 });
+      expect(ws.sourceDocument.extraction!.reconciliation!.statedInCents).toBeUndefined();
+      expect(t.planStatementImport(ws, t.st())[0].replaceBlocked).toEqual([]);
+    });
+
+    it(`control, ${pageOrder}: two different totals still stop the document before saving`, async () => {
+      const t = await tab();
+      blank(t);
+      const r = await t.read(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,139.00")), "sweep-december-two-totals.pdf");
+      expect(r.ok && r.warnings.some((w) => w.severity === "critical" && /states 2 different account totals/.test(w.message))).toBe(true);
+      const storedBefore = ls.getItem(STORAGE_KEY);
+      const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,139.00")), "sweep-december-two-totals.pdf");
+      expect(await t.saveStatementImport(ws, {})).toMatchObject({ ok: false });
       expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
       expect(t.st().accounts).toEqual([]);
     });
