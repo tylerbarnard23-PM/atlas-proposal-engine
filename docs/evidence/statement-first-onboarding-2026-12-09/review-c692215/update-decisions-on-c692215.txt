@@ -1,0 +1,7 @@
+Update decisions on c692215 (the -short sweep statement against the saved November statement; probe of planStatementImport, fictional data)
+USD/CAD, rows first: overlaps=1 replaceBlocked=["its statement states no total, so a missing row can't be ruled out"]
+USD/CAD, summary first: overlaps=1 replaceBlocked=[]
+USD/unlabelled, rows first: overlaps=1 replaceBlocked=[]
+USD/unlabelled, summary first: overlaps=1 replaceBlocked=[]
+unknown currency, rows first: overlaps=1 replaceBlocked=["its statement states no total, so a missing row can't be ruled out"]
+unknown currency, summary first: overlaps=1 replaceBlocked=["its statement states no total, so a missing row can't be ruled out"]
