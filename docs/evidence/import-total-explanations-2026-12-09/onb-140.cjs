@@ -1,4 +1,4 @@
-// #140: how Stratovell explains the decisions it already makes about a statement's total. Fresh browser contexts,
+// #140 (corrected in the #141 review): how Stratovell explains the decisions it already makes about a statement's total. Fresh browser contexts,
 // fictional statements only (reused from the #139 evidence). Usage: [SHARE=url] node onb-140.cjs <evidenceDir> <outDir> <origin>
 //  A. the USD 2.00 shortfall (the total printed once, and twice in both page orders): one neutral badge and one Update
 //     warning with the same currency and figures; never "Matches the statement's total"; no prompt to add a second
@@ -88,22 +88,22 @@ async function shortfall(browser, phone) {
   for (const [label, file, rows, stated] of SHORT) {
     await upload(page, file);
     const gap = `add up to ${rows}, USD 2.00 short of the statement total of ${stated}`;
-    const badge = await textOf(page, "import-total-within-rounding");
+    const badge = await textOf(page, "import-total-not-exact");
     const row = await textOf(page, "account-total-status");
     const warning = await textOf(page, "update-blocked");
     const reason = await page.getByTestId("update-blocked").getAttribute("data-reason");
     const blocked = await textOf(page, "commit-blocked");
     const review = squash(await page.getByTestId("statement-review").innerText());
     check(
-      `$2 short, ${label}${tag}: the badge is neutral, with the currency and the amount short, never "Matches the statement's total"`,
-      badge.startsWith(`Within rounding of the statement's total. 2 rows ${gap}`) && !review.includes("Matches the statement's total"),
+      `$2 short, ${label}${tag}: the badge is neutral, with the currency and the amount short, never "Matches the statement's total", and attributes no cause`,
+      badge === `Not an exact match. 2 rows ${gap}.` && !review.includes("Matches the statement's total") && !/rounding/i.test(review),
       badge
     );
-    check(`$2 short, ${label}${tag}: the account row says the same ("within rounding: USD 2.00 short")`, row === "within rounding: USD 2.00 short", row);
+    check(`$2 short, ${label}${tag}: the account row says the same ("USD 2.00 short of the statement total")`, row === "USD 2.00 short of the statement total", row);
     check(
       `$2 short, ${label}${tag}: one Update warning gives the currency, the amount short and why Update is blocked; Update stays disabled`,
       reason === "cents" &&
-        warning === `Update isn't available: the rows ${gap}. That's within rounding of the statement's total, but an update replaces saved positions, so it must match its statement total to the cent. ${NAME}'s saved positions are kept.` &&
+        warning === `Update isn't available: the rows ${gap}. An update replaces saved positions, so it must match its statement total to the cent. ${NAME}'s saved positions are kept.` &&
         !review.includes("wasn't read completely") &&
         (await page.getByTestId("overlap-update").isDisabled()),
       warning
@@ -126,10 +126,10 @@ async function shortfall(browser, phone) {
 
   for (const order of ["rows-first", "summary-first"]) {
     await upload(page, pdf("review-ed50b74", "pdfs", `okafor-sweep-short-whole-dollars-twice-${order}-2026-12-05.pdf`));
-    const badge = await textOf(page, "import-total-within-rounding");
+    const badge = await textOf(page, "import-total-not-exact");
     check(
       `control, whole dollars only, ${order.replace("-first", " page first")}${tag}: Update stays available; the badge is neutral, not "Matches"`,
-      (await page.getByTestId("update-blocked").count()) === 0 && (await page.getByTestId("overlap-update").isEnabled()) && badge.startsWith("Within rounding of the statement's total. 2 rows add up to USD 3,454,135.00, USD 2.00 short"),
+      (await page.getByTestId("update-blocked").count()) === 0 && (await page.getByTestId("overlap-update").isEnabled()) && badge === "Not an exact match. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00.",
       badge
     );
     await cancel(page);
@@ -171,6 +171,9 @@ const CURRENCY = [
   },
 ];
 
+// #141 review: the readiness advice covers a total that can't be used, not only missing or unreadable rows.
+const ADVICE = "or the total itself can't be used (none was found, or its currency is conflicting or not stated)";
+
 async function savedLines(page) {
   await page.goto(`${ORIGIN}/accounts-assets`, { waitUntil: "networkidle" });
   const notice = squash(await page.getByRole("alert").filter({ hasText: "Import incomplete:" }).first().innerText());
@@ -200,7 +203,7 @@ async function currency(browser, phone, c, order) {
   );
   if (!phone || order === "rows-first") await shot(page, `${p}${c.shot}-review`);
   await add(page);
-  const ok = (l) => l.notice.includes(`Import incomplete: ${line}.`) && l.readiness.includes(line) && !l.notice.includes("no stated total") && !l.readiness.includes("no stated total");
+  const ok = (l) => l.notice.includes(`Import incomplete: ${line}.`) && l.readiness.includes(line) && l.readiness.includes(ADVICE) && !l.notice.includes("no stated total") && !l.readiness.includes("no stated total");
   const rec = async (pg) => (await saved(pg)).sourceDocuments.find((d) => d.fileName === fileName)?.importCompleteness;
   const first = await savedLines(page);
   check(`${c.name}${tag}: saved: Import incomplete (Accounts & Assets) and readiness (PDF Preview) name the currencies`, ok(first) && JSON.stringify((await rec(page))?.currencyProblem) === JSON.stringify(c.problem), first);

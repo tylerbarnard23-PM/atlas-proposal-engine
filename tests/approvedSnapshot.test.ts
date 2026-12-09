@@ -823,3 +823,38 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     expect(m.parseBackup(JSON.stringify(v10), ids)).toMatchObject({ ok: false });
   });
 });
+
+describe("#141 review: a version approved under #139 with a no-total import saved without its currency reason", () => {
+  // A fictional statement saved by #139 whose holdings were later removed (so readiness passes and a version can be
+  // approved): its completeness without the reason, the reason on its saved reconciliation.
+  const problem = { kind: "conflict", currencies: ["CAD", "USD"] } as const;
+  const saved139 = {
+    id: "sd_fictional_139",
+    fileName: "fictional-usd-cad.pdf",
+    sourceType: "pdf_text",
+    uploadedAt: NOW.toISOString(),
+    extractionStatus: "extracted",
+    importCompleteness: { status: "unknown", reason: "no_stated_total", currency: undefined, unreadableRows: 0 },
+    extraction: { ok: true, extractionMethod: "pdf_text", extractionMs: 1, documentKind: "statement_table", accounts: [], reconciliation: { status: "unavailable", assetsExtracted: 1, liabilitiesExtracted: 0, netWorthExtracted: 1, tolerance: 1, currencyProblem: problem } },
+  } as never;
+
+  it("isn't reported as changed by the explanation now read from its saved extraction; a change to the stored decision still is", async () => {
+    const m = await load();
+    approvedStory(m);
+    m.useAtlasStore.setState({ sourceDocuments: [saved139] });
+    const now = json(approve(m));
+    // A version approved now freezes the explanation with it.
+    expect(now.inputs.sourceDocuments[0].importCompleteness).toMatchObject({ currencyProblem: problem });
+    // As #139 froze it: without the reason, its fingerprint recomputed over what it holds.
+    const inputs = json(now.inputs);
+    delete inputs.sourceDocuments[0].importCompleteness.currencyProblem;
+    const base = { ...now, inputs };
+    const v139: ApprovedSnapshot = { ...base, fingerprint: m.snapshotFingerprint(base) };
+    expect(m.snapshotIntegrity(v139)).toBeNull();
+    expect(m.snapshotStatus(v139, store(m), NOW)).toEqual({ kind: "matches" });
+    expect(m.snapshotStatus(now, store(m), NOW)).toEqual({ kind: "matches" });
+    // The stored decision changing is still a change.
+    m.useAtlasStore.setState({ sourceDocuments: [{ ...(saved139 as object), importCompleteness: { status: "complete", unreadableRows: 0 } } as never] });
+    expect(m.snapshotStatus(v139, store(m), NOW)).toEqual({ kind: "changed", parts: ["imports"] });
+  });
+});

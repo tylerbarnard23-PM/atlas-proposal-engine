@@ -187,7 +187,7 @@ export function StatementCommit({
 
 /**
  * Why Update isn't available for a statement account (#140: one explanation of the existing decision). A statement
- * within rounding of a total printed in cents gets one warning with the currency, the amount short or over, and why
+ * not exactly matching a total printed in cents gets one warning with the currency, the amount short or over, and why
  * an update needs the cent; a total whose currency can't be established says so; anything else wasn't read completely.
  */
 export function UpdateBlocked({ plan: p }: { plan: StatementAccountPlan }) {
@@ -198,8 +198,8 @@ export function UpdateBlocked({ plan: p }: { plan: StatementAccountPlan }) {
       <p className="flex items-start gap-2 rounded-md bg-paper ring-1 ring-inset ring-warning-500/40 p-2 text-[13px] text-ink-800" data-testid="update-blocked" data-reason="cents">
         <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning-600" aria-hidden />
         <span>
-          <span className="font-medium">Update isn&apos;t available:</span> the rows {rowsAgainstTotal(b.stated, b.extracted, b.currency)}. That&apos;s within
-          rounding of the statement&apos;s total, but an update replaces saved positions, so it must match its statement total to the cent. {saved}
+          <span className="font-medium">Update isn&apos;t available:</span> the rows {rowsAgainstTotal(b.stated, b.extracted, b.currency)}. An update
+          replaces saved positions, so it must match its statement total to the cent. {saved}
         </span>
       </p>
     );

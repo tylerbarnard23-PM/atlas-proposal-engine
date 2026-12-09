@@ -611,11 +611,14 @@ describe("9. #140: one explanation of each existing decision, at review and once
 
       // The badge: neutral, never "Matches", with the currency and the amount short.
       const badge = await render((R) => R.createElement(ReconciliationBadge, { rec: x.reconciliation, lines: 2, statement: true }));
-      expect(badge).toContain("Within rounding of the statement's total. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00");
+      expect(badge).toContain("Not an exact match. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00.");
       expect(badge).not.toContain("Matches the statement's total");
+      // #141 review: no cause is attributed; an account total's tolerance is relative, not per-row rounding.
+      expect(badge).not.toMatch(/rounding/i);
       // The account row says the same, in the same words.
       const review = await render((R) => R.createElement(ImportResult, { result: x, fileName: "sweep-december-total-twice.pdf", review: {}, onReview: () => undefined }));
-      expect(review).toContain("statement total $3,454,137.00 · within rounding: USD 2.00 short");
+      expect(review).toContain("statement total $3,454,137.00 · USD 2.00 short of the statement total");
+      expect(review).not.toMatch(/rounding/i);
       expect(review).not.toContain("Matches the statement's total");
 
       // The existing decision: Update is blocked by the cents rule alone; one warning says so, with the same figures.
@@ -623,7 +626,7 @@ describe("9. #140: one explanation of each existing decision, at review and once
       expect(p.blockedBy).toEqual({ kind: "cents", stated: 3_454_137, extracted: 3_454_135, currency: "USD" });
       const warning = await render((R) => R.createElement(UpdateBlocked, { plan: p }));
       expect(warning).toBe(
-        " Update isn't available: the rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00. That's within rounding of the statement's total, but an update replaces saved positions, so it must match its statement total to the cent. Okafor Sweep Brokerage (fictional)'s saved positions are kept. "
+        " Update isn't available: the rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00. An update replaces saved positions, so it must match its statement total to the cent. Okafor Sweep Brokerage (fictional)'s saved positions are kept. "
       );
       expect(warning).not.toContain("wasn't read completely");
       // No prompt to add a second account when Update isn't available.
@@ -666,7 +669,7 @@ describe("9. #140: one explanation of each existing decision, at review and once
       expect(t.decisionProblem([p], {})).toMatch(/Choose whether to update it or add a separate account\.$/);
       const { ReconciliationBadge } = await import("@/components/import/PdfImport");
       const badge = await render((R) => R.createElement(ReconciliationBadge, { rec: ws.sourceDocument.extraction!.reconciliation, lines: 2, statement: true }));
-      expect(badge).toContain("Within rounding of the statement's total. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00");
+      expect(badge).toContain("Not an exact match. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00.");
       expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toEqual({ ok: true, added: 0, updated: 1 });
     });
   }
@@ -745,19 +748,88 @@ describe("9. #140: one explanation of each existing decision, at review and once
     }
   }
 
-  it("older records: a saved no-total completeness without the currency reason keeps the existing line", async () => {
+  // #141 review: statements saved by released #139 stored the completeness without the reason, and the reason on the
+  // extraction's reconciliation (in the workspace and in v11 backups). The explanation is read from it.
+  const as139 = (t: Tab, file: string) =>
+    t.st().sourceDocuments.map((d) => {
+      if (d.fileName !== file) return d;
+      const { currencyProblem: _drop, ...stored } = d.importCompleteness!;
+      void _drop;
+      return { ...d, importCompleteness: stored };
+    });
+  for (const s of SAVED) {
+    it(`#139 records: ${s.name}, saved without the reason on its completeness: explained from its saved reconciliation, through a reload and a backup restore without reimporting`, async () => {
+      const t = await tab();
+      blank(t);
+      const file = "sweep-december-currency.pdf";
+      const [rows, summary] = s.pages();
+      expect(await t.saveStatementImport(await t.statement([rows, summary], file), {})).toEqual({ ok: true, added: 1, updated: 0 });
+      // Stored as #139 stored it: the completeness without the reason, the reconciliation with it.
+      t.useAtlasStore.setState({ sourceDocuments: as139(t, file) });
+      const stored = t.st().sourceDocuments.find((d) => d.fileName === file)!;
+      expect(stored.importCompleteness).not.toHaveProperty("currencyProblem");
+      expect(stored.extraction!.reconciliation).toMatchObject({ status: "unavailable", currencyProblem: s.problem });
+      const storedText = JSON.stringify(stored.importCompleteness);
+
+      const explained = async (u: Tab) => {
+        const doc = u.st().sourceDocuments.find((d) => d.fileName === file)!;
+        // Nothing is written back: the stored decision and figures are kept as saved.
+        expect(JSON.stringify(doc.importCompleteness)).toBe(storedText);
+        expect(u.recordedCompleteness(doc)).toEqual({ ...doc.importCompleteness, currencyProblem: s.problem });
+        const want = `${file}: ${s.line}`;
+        expect(u.importIssues(u.st().sourceDocuments, u.st().holdings).map(u.describeImportIssue)).toEqual([want]);
+        const { evaluateWorkspaceReadiness } = await import("@/engines/complianceEngine");
+        const { copilotSnapshot } = await import("@/copilot/request");
+        const { connectorShare } = await import("@/copilot/connectorInputs");
+        // Readiness, in the browser and on the final-PDF route's projection: still blocked, now explained.
+        for (const sourceDocuments of [u.st().sourceDocuments, u.st().sourceDocuments.map(u.forReadiness)]) {
+          const check = evaluateWorkspaceReadiness({ ...u.st(), sourceDocuments, now: NOW }).find((c) => c.code === "imports_complete")!;
+          expect(check).toMatchObject({ passed: false, detail: want });
+        }
+        // Claude's privacy-filtered projection: currency codes only, the file name replaced.
+        const snap = copilotSnapshot(u.st());
+        expect(u.importIssues(snap.sourceDocuments!, snap.holdings).map(u.describeImportIssue)).toEqual([want]);
+        expect(JSON.stringify(snap.sourceDocuments)).not.toContain('"extraction"');
+        const shared = connectorShare(snap, { salt: "s".repeat(32) }).inputs.sourceDocuments!;
+        expect(shared).toEqual([expect.objectContaining({ fileName: "Statement 1", importCompleteness: expect.objectContaining({ status: "unknown", currencyProblem: s.problem }) })]);
+        expect(JSON.stringify(shared)).not.toContain(file);
+        // The connector reads it from the live workspace too (not only from the projection).
+        expect(connectorShare(u.st(), { salt: "s".repeat(32) }).inputs.sourceDocuments).toEqual(shared);
+      };
+      await explained(await tab());
+      await explained(await throughBackup(await tab()));
+    });
+  }
+
+  it("#139 records: a genuine no-total statement keeps the existing line (no reason on either record)", async () => {
     const t = await tab();
     blank(t);
-    const file = "sweep-december-currency.pdf";
-    expect(await t.saveStatementImport(await t.statement([sweepShortLines("USD 3,454,137"), sweepSummaryPage("CAD 3,454,137.00")], file), {})).toEqual({ ok: true, added: 1, updated: 0 });
-    const docs = t.st().sourceDocuments.map((d) => {
-      if (d.fileName !== file) return d;
-      const { currencyProblem: _drop, ...older } = d.importCompleteness!;
-      void _drop;
-      return { ...d, importCompleteness: older };
-    });
-    expect(t.importIssues(docs, t.st().holdings).map(t.describeImportIssue)).toEqual([`${file}: no stated total to check the import against, so completeness is unknown`]);
-    // Its projection is unchanged: nothing is derived again from the stored extraction.
-    expect(t.forReadiness(docs.find((d) => d.fileName === file)!).importCompleteness).not.toHaveProperty("currencyProblem");
+    const file = "sweep-december-no-total.pdf";
+    expect(await t.saveStatementImport(await t.statement([SWEEP_SAVED_LINES.filter((l) => !l.startsWith("Total Account Value"))], file), {})).toEqual({ ok: true, added: 1, updated: 0 });
+    const doc = t.st().sourceDocuments.find((d) => d.fileName === file)!;
+    expect(doc.importCompleteness).toMatchObject({ status: "unknown", reason: "no_stated_total" });
+    expect(doc.importCompleteness).not.toHaveProperty("currencyProblem");
+    expect(doc.extraction!.reconciliation?.currencyProblem).toBeUndefined();
+    const generic = [`${file}: no stated total to check the import against, so completeness is unknown`];
+    for (const u of [await tab(), await throughBackup(await tab())]) {
+      expect(u.importIssues(u.st().sourceDocuments, u.st().holdings).map(u.describeImportIssue)).toEqual(generic);
+      expect(u.forReadiness(u.st().sourceDocuments[0]).importCompleteness).not.toHaveProperty("currencyProblem");
+    }
+  });
+
+  it("#139 records: the reason is read only for an unknown no-total completeness; a stored decision is never changed", async () => {
+    const t = await tab();
+    const problem = { kind: "conflict", currencies: ["CAD", "USD"] } as const;
+    const doc = (importCompleteness: object, accounts?: object[]) =>
+      ({ id: "sd_fictional", fileName: "fictional.pdf", sourceType: "pdf_text", uploadedAt: NOW.toISOString(), extractionStatus: "extracted", importCompleteness, extraction: { ok: true, extractionMethod: "x", extractionMs: 1, documentKind: "statement_table", accounts, reconciliation: { status: "unavailable", assetsExtracted: 1, liabilitiesExtracted: 0, netWorthExtracted: 1, tolerance: 1, currencyProblem: problem } } }) as never;
+    const unknown = { status: "unknown", reason: "no_stated_total", unreadableRows: 0 };
+    expect(t.recordedCompleteness(doc(unknown))).toEqual({ ...unknown, currencyProblem: problem });
+    // Another stored outcome keeps its own explanation.
+    for (const other of [{ status: "complete", unreadableRows: 0 }, { status: "incomplete", reason: "unreadable_rows", unreadableRows: 2 }]) expect(t.recordedCompleteness(doc(other))).toEqual(other);
+    // A consolidated statement: the first account whose total was unavailable, as completenessOf reported it.
+    const rec = (status: string, currencyProblem?: object) => ({ status, assetsExtracted: 1, liabilitiesExtracted: 0, netWorthExtracted: 1, tolerance: 1, ...(currencyProblem ? { currencyProblem } : {}) });
+    const unknownHeld = { kind: "unknown", holdingCurrencies: ["CAD", "USD"] } as const;
+    expect(t.recordedCompleteness(doc(unknown, [{ holdings: [], reconciliation: rec("matched") }, { holdings: [], reconciliation: rec("unavailable", unknownHeld) }]))).toEqual({ ...unknown, currencyProblem: unknownHeld });
+    expect(t.recordedCompleteness(doc(unknown, [{ holdings: [], reconciliation: rec("unavailable") }, { holdings: [], reconciliation: rec("unavailable", unknownHeld) }]))).toEqual(unknown);
   });
 });

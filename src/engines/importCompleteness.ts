@@ -212,8 +212,30 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
   return { status: "complete", ...base };
 }
 
-/** The stored condition, or (for documents imported before it was stored) the one derived from the extraction. */
-export const recordedCompleteness = (doc: SourceDocument) => doc.importCompleteness ?? completenessOf(doc);
+/**
+ * #141 review: why a saved extraction's unchecked total couldn't be used, from its applicable reconciliation: a
+ * consolidated statement's first account whose total was unavailable (the one completenessOf reports as unknown) while
+ * its accounts are still saved with it, else the document's own. Undefined when it recorded none (no total at all).
+ */
+export function savedCurrencyProblem(x?: Pick<ExtractionResult, "accounts" | "reconciliation">): CurrencyProblem | undefined {
+  if (!x) return undefined;
+  const accounts = x.accounts ?? [];
+  const rec = accounts.length > 1 && accounts.every((a) => a.reconciliation) ? accounts.find((a) => a.reconciliation!.status === "unavailable")?.reconciliation : x.reconciliation;
+  return rec?.status === "unavailable" ? rec.currencyProblem : undefined;
+}
+
+/**
+ * The stored condition, or (for documents imported before it was stored) the one derived from the extraction.
+ * #141 review: a no-total completeness saved without its currency reason (released #139) takes the reason its saved
+ * extraction already records. Only the explanation is added: the stored status, reason and figures (with the
+ * advisor's import review) are kept, and nothing is written back.
+ */
+export function recordedCompleteness(doc: SourceDocument): ImportCompleteness | undefined {
+  const c = doc.importCompleteness ?? completenessOf(doc);
+  if (c?.status !== "unknown" || c.reason !== "no_stated_total" || c.currencyProblem) return c;
+  const currencyProblem = savedCurrencyProblem(doc.extraction);
+  return currencyProblem ? { ...c, currencyProblem } : c;
+}
 
 /**
  * Open import issues: documents not imported completely that still have

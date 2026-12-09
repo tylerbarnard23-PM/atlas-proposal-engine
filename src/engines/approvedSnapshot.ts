@@ -217,6 +217,19 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
   // And one approved before the holding currency labels (#137).
   if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
+  // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
+  // from its saved extraction; only the explanation was added, never its status or figures.
+  const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
+  b.inputs = {
+    ...b.inputs,
+    sourceDocuments: (b.inputs.sourceDocuments ?? []).map((d) => {
+      const frozen = frozenDocs.get(d.id)?.importCompleteness;
+      if (!frozen || frozen.currencyProblem || !d.importCompleteness?.currencyProblem) return d;
+      const { currencyProblem: _added, ...kept } = d.importCompleteness;
+      void _added;
+      return { ...d, importCompleteness: kept };
+    }),
+  };
   if (contentHash(a) === contentHash(b)) return { kind: "matches" };
   const parts = PARTS.filter(({ key }) =>
     key === "alternative" ? canonicalJson(a.alternative) !== canonicalJson(b.alternative) : canonicalJson(a.inputs[key]) !== canonicalJson(b.inputs[key])

@@ -354,9 +354,9 @@ export function ImportResult({
                             : open.length > 0
                               ? "total can't be verified"
                               : Math.round((stated - r.netWorthExtracted) * 100) !== 0
-                                ? // #140: within the reader's rounding but not exact, in the badge's words (the review of bad7482: an
-                                  // update can't replace saved holdings with it when the total is printed in cents).
-                                  `within rounding: ${rowsGap(stated, r.netWorthExtracted, r.currency ?? currency)}`
+                                ? // #140: accepted by the reader's tolerance but not exact, in the badge's words (the review of bad7482:
+                                  // an update can't replace saved holdings with it when the total is printed in cents).
+                                  rowsGap(stated, r.netWorthExtracted, r.currency ?? currency)
                                 : "accounted for"}
                         </span>
                       </>
@@ -464,10 +464,10 @@ const omit = <V,>(m: Record<string, V> | undefined, id: string): Record<string, 
 /** An amount with its currency code ("CAD 25.00"), for a document with more than one currency. */
 const codeMoney = (v: number, cur: string) => codeAmount(v, cur);
 
-/** #140: "USD 2.00 short" or "USD 2.00 over": the rows against the statement's total, with the currency. */
+/** #140: "USD 2.00 short of the statement total" or "USD 2.00 over the statement total", with the currency. */
 const rowsGap = (stated: number, extracted: number, cur?: string) => {
   const cents = Math.round((extracted - stated) * 100);
-  return `${codeAmount(Math.abs(cents) / 100, cur)} ${cents < 0 ? "short" : "over"}`;
+  return `${codeAmount(Math.abs(cents) / 100, cur)} ${cents < 0 ? "short of" : "over"} the statement total`;
 };
 
 /**
@@ -817,16 +817,16 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
       </div>
     );
   }
-  // #140: "Matches the statement's total" only for an exact match. Within the reader's per-row rounding but not exact
-  // (a missing cash sweep can hide there), the badge is neutral and gives the currency and the amount short or over.
+  // #140: "Matches the statement's total" only for an exact match. Accepted by the reader's tolerance but not exact (a
+  // missing cash sweep can hide there), the badge is neutral and says what was observed: the currency and the amount
+  // short or over. #141 review: no cause is attributed (an account total's tolerance is relative, not per-row rounding).
   if (rec.status === "matched" && statement && rec.netWorthStated !== undefined && Math.round((rec.netWorthStated - rec.netWorthExtracted) * 100) !== 0) {
     return (
-      <div role="status" className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-800" data-testid="import-total-within-rounding">
+      <div role="status" className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-800" data-testid="import-total-not-exact">
         <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
         <div>
-          <span className="font-semibold text-ink-900">Within rounding of the statement&apos;s total.</span> {lines} rows{" "}
-          {rowsAgainstTotal(rec.netWorthStated, rec.netWorthExtracted, rec.currency ?? "USD")}, within per-row rounding ({codeAmount(rec.tolerance, rec.currency ?? "USD")} for{" "}
-          {lines} rows rounded to the cent) but not an exact match.
+          <span className="font-semibold text-ink-900">Not an exact match.</span> {lines} row{lines === 1 ? "" : "s"}{" "}
+          {rowsAgainstTotal(rec.netWorthStated, rec.netWorthExtracted, rec.currency ?? "USD")}.
         </div>
       </div>
     );
