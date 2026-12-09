@@ -161,3 +161,28 @@ Written before the change, as its own commit. Three cases were reproduced on `46
 | Alternatives | N/A. |
 | Money semantics | **Evidence**, fictional data, failing on `46fa4f4` where it is a regression: <ul><li>`3,454,137.00 USD` with rows USD 2.00 short: Update refused, saved sweep kept through the refusal and a reload. `USD 3,454,137.00` refused too. The whole-dollar forms still allow Update.</li><li>USD accounts with a CAD household total: USD account sum and CAD household total kept apart in the review and the saved record, through a reload and a backup restore.</li><li>A single-account statement with a "consolidating two accounts" footer saves through onboarding and the Import Center. The declared and ambiguous documents still stop.</li></ul> |
 | Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
+
+## Review of ed50b74: a repeated total's printed precision
+
+Written before the change, as its own commit. Reproduced on `ed50b74` with a fictional statement: the December sweep statement (rows USD 2.00 short) whose account total appears twice, once as `USD 3,454,137` and once as `USD 3,454,137.00`. `reconcileRows` takes precision only from the **last** occurrence. With the cents total last, `statedInCents` is set and Update is refused. With the pages reversed (cents first, whole dollars last), it isn't, so the reader's tolerance (USD 3.45) lets Update erase the saved USD 2.00 sweep. Same document content, opposite decision.
+
+- **Rule:** when the same account total appears more than once **in the same currency and amount**, the total counts as printed in cents if **any** of those occurrences prints cents. Update then requires the rows to match it to the cent. The decision doesn't depend on page order.
+- **Unchanged:**
+  - totals of different amounts are still conflicting: the single-account reader still stops the document as unattributable ("states 2 different account totals"), and `reconcileRows` still reports a conflict;
+  - a statement whose every occurrence is printed in whole dollars keeps the tolerance, and Update stays available;
+  - a consolidated statement still requires exactly one total per account section, so it is not affected;
+  - which occurrence supplies the stated amount and currency (the last), and every other reconciliation rule.
+- **Not in this change:** occurrences of the same amount in different currencies, or with no currency printed, are not treated as the same currency. Their handling is as before.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no new calculation path. Only how `statedInCents` is derived in `reconcileRows` changes. |
+| Desk and previews | N/A. |
+| Store paths | Unchanged rules. A repeated same-currency, same-amount total with any cents occurrence is now refused by `decisionProblem` in either page order. Evidence: `saveStatementImport` refuses, store and storage compared byte for byte, the saved sweep survives a reload. |
+| Readiness | N/A: completeness rules unchanged. |
+| Copilot | N/A. |
+| Backups | N/A: `statedInCents` already exists; no schema or store version change. |
+| Transitions | Unchanged. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, fictional data, failing on `ed50b74` where it is a regression: the $2-short sweep statement with its total printed twice, whole dollars and cents, in both page orders: Update refused, sweep kept through the refusal and a reload. Controls: the fully reconciled statement with its total printed both ways updates in both orders; whole dollars only, in both orders, keeps the tolerance; the existing single-total controls are unchanged. |
+| Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
