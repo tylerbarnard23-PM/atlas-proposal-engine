@@ -1,0 +1,111 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R 6 0 R] /Count 2 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 1593 >>
+stream
+BT /F1 9 Tf 36 744 Td
+(*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***) Tj
+0 -18 Td
+(Harborview Sample Custody \(fictional institution\)) Tj
+0 -18 Td
+(Client: Daniel & Priya Okafor \(fictional\)) Tj
+0 -18 Td
+(Consolidated statement: 2 accounts) Tj
+0 -18 Td
+0 -18 Td
+(Account: Okafor Joint Brokerage \(fictional\)) Tj
+0 -18 Td
+(Account Number: XXXX-4417) Tj
+0 -18 Td
+(Statement Date: November 30, 2026) Tj
+0 -18 Td
+(Amounts shown in USD. Not a real client statement.) Tj
+0 -18 Td
+0 -18 Td
+(Holding                                Symbol      Qty       Price       Market Value) Tj
+0 -18 Td
+(Apple Inc.                             AAPL        3800      USD 231.40  USD 879,320.00) Tj
+0 -18 Td
+(NVIDIA Corporation                     NVDA        6000      USD 123.63  USD 741,780.00) Tj
+0 -18 Td
+(Microsoft Corporation                  MSFT        1400      USD 468.20  USD 655,480.00) Tj
+0 -18 Td
+(Vanguard Total Stock Market ETF        VTI         2500      USD 227.05  USD 567,625.00) Tj
+0 -18 Td
+(Vanguard Total Intl Stock ETF          VXUS        2600      USD 64.30   USD 167,180.00) Tj
+0 -18 Td
+(iShares Core US Aggregate Bond ETF     AGG         1500      USD 99.10   USD 148,650.00) Tj
+0 -18 Td
+(NY State General Obligation 3.5% 2032  64990FAB1   200000    USD 98.85   USD 197,700.00) Tj
+0 -18 Td
+(Cash & Money Market                    CASH        96400     USD 1.00    USD 96,400.00) Tj
+0 -18 Td
+(Total Account Value                                                  USD 3,454,135.00) Tj
+0 -18 Td
+0 -18 Td
+(Bond quantity is face value; bond price is per 100 of face value.) Tj
+ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>
+endobj
+7 0 obj
+<< /Length 1039 >>
+stream
+BT /F1 9 Tf 36 744 Td
+(Account: Daniel Okafor Rollover IRA \(fictional\)) Tj
+0 -18 Td
+(Account Number: XXXX-8823) Tj
+0 -18 Td
+(Statement Date: November 30, 2026) Tj
+0 -18 Td
+(Amounts shown in USD. Not a real client statement.) Tj
+0 -18 Td
+0 -18 Td
+(Holding                                Symbol      Qty       Price       Market Value) Tj
+0 -18 Td
+(Vanguard Total Stock Market ETF        VTI         1200      USD 227.05  USD 272,460.00) Tj
+0 -18 Td
+(Vanguard Total Intl Stock ETF          VXUS        1500      USD 64.30   USD 96,450.00) Tj
+0 -18 Td
+(iShares Core US Aggregate Bond ETF     AGG         1000      USD 99.10   USD 99,100.00) Tj
+0 -18 Td
+(Cash & Money Market                    CASH        96990     USD 1.00    USD 96,990.00) Tj
+0 -18 Td
+(Total Account Value                                                  USD 565,000.00) Tj
+0 -18 Td
+0 -18 Td
+(Total Household Value                                                CAD 5,490,621.58) Tj
+0 -18 Td
+0 -18 Td
+(*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***) Tj
+ET
+endstream
+endobj
+xref
+0 8
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000121 00000 n 
+0000000216 00000 n 
+0000000342 00000 n 
+0000001987 00000 n 
+0000002113 00000 n 
+trailer
+<< /Size 8 /Root 1 0 R >>
+startxref
+3204
+%%EOF

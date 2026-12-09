@@ -26,7 +26,7 @@ const SRC = path.join(__dirname, "..", "src");
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the public introduction at /", () => {
-  it("is server-rendered with the product story, one Try with a sample action and both Claude options", async () => {
+  it("is server-rendered with the product story, Upload client statements first (then manual entry and the sample) and both Claude options", async () => {
     const src = fs.readFileSync(path.join(SRC, "app", "page.tsx"), "utf8");
     expect(src).not.toMatch(/^"use client"/m); // a server component: crawlers get the content
     const { default: Landing } = await import("@/app/page");
@@ -34,9 +34,11 @@ describe("the public introduction at /", () => {
     const t = text(html);
     expect(t).toMatch(/From a client's goals and holdings to a proposal you approve\./);
     expect(html).toContain('data-testid="try-sample"');
-    expect(t).toContain("Try with a sample");
-    // #123: a new visitor gets one action; the Claude section explains, it doesn't add its own buttons.
-    expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(1); // besides the page's own section links
+    expect(t).toContain("Try a fictional sample");
+    // Statement-first onboarding: a new visitor gets Upload client statements, Enter holdings manually and Try a fictional
+    // sample, in that order; the Claude section explains, it doesn't add its own buttons.
+    expect(t).toMatch(/Upload client statements.*Enter holdings manually.*Try a fictional sample/);
+    expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(3); // besides the page's own section links
     for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
     expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
     expect(t).toMatch(/In Stratovell, with your Claude Console API key/);

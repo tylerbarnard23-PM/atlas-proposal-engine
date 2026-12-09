@@ -1,6 +1,6 @@
-import type { Account, AssetClass, CurrencyCode, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, SourceDocument, SourceType } from "@/domain/types";
+import type { Account, AssetClass, CurrencyCode, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, SourceDocument, SourceType } from "@/domain/types";
 import { safeId, todayIso } from "@/utils/formatting";
-import { completenessOf, enteredValue, leftOut, reviewedReconciliation, uncomparedEntries, type ImportReview } from "@/engines/importCompleteness";
+import { accountCompleteness, accountView, completenessOf, enteredValue, leftOut, reviewedReconciliation, uncomparedEntries, type ImportReview } from "@/engines/importCompleteness";
 import { validCostBasis } from "@/engines/taxFacts";
 import { formatCurrencyCode } from "@/utils/formatting";
 import { quantityPriceBasis } from "@/engines/quantityPrice";
@@ -11,6 +11,11 @@ export interface ImportedWorkspace {
   accounts: Account[];
   holdings: Holding[];
   sourceDocument: SourceDocument;
+  /**
+   * The review of 95a80e2: whether each new account (by id) was read completely, with the advisor's import review. An
+   * existing account's holdings are replaced only by a complete account (src/engines/importOverlap.ts).
+   */
+  accountCompleteness?: Record<string, ImportCompleteness | undefined>;
 }
 
 // Converts an extraction into workspace records: one Account per extracted
@@ -37,7 +42,11 @@ export function extractionToWorkspace(
   // With the advisor's entries the rows may now account for the stated total; the per-row mismatch flag then no
   // longer applies. The observed extraction is stored unchanged either way.
   // An entry the total can't include (another currency) leaves the total unverified, so the flag stays.
-  const reconciled = reviewedReconciliation(result, review)?.status === "matched" && uncomparedEntries(result, review).length === 0;
+  // The review of 95a80e2: a consolidated statement's account by its own total.
+  const reconciledFor = (ea: ExtractedAccount) => {
+    const view = accountView(result, ea);
+    return reviewedReconciliation(view, review)?.status === "matched" && uncomparedEntries(view, review).length === 0;
+  };
   const sourceDocument: SourceDocument = {
     id: safeId("sd"),
     fileName: opts.fileName,
@@ -57,7 +66,9 @@ export function extractionToWorkspace(
 
   const accounts: Account[] = [];
   const holdings: Holding[] = [];
+  const completeness: Record<string, ImportCompleteness | undefined> = {};
   for (const ea of result.accounts) {
+    const reconciled = reconciledFor(ea);
     const isLiabilityAccount = ea.holdings.every((h) => h.isLiability);
     const account: Account = {
       id: safeId("acc"),
@@ -66,6 +77,7 @@ export function extractionToWorkspace(
       // a brokerage account; a plan's balance-sheet line could be anything.
       type: ea.accountType ?? (opts.sourceType === "csv" || opts.sourceType === "excel" ? "brokerage" : "custom"),
       institution: result.detectedInstitution,
+      accountNumberMasked: ea.accountNumberMasked,
       baseCurrency: ea.currency ?? opts.reportingCurrency,
       country: opts.country,
       asOf: ea.statementDate ?? result.asOfDate,
@@ -75,6 +87,7 @@ export function extractionToWorkspace(
       updatedAt: now,
     };
     if (!opts.targetAccountId) accounts.push(account);
+    completeness[account.id] = accountCompleteness(result, ea, review);
     const accountId = opts.targetAccountId ?? account.id;
     for (const eh of ea.holdings) {
       if (eh.status === "excluded") continue;
@@ -128,7 +141,7 @@ export function extractionToWorkspace(
       });
     }
   }
-  return { clientName: result.clientNameDetected, accounts, holdings, sourceDocument };
+  return { clientName: result.clientNameDetected, accounts, holdings, sourceDocument, accountCompleteness: completeness };
 }
 
 /**

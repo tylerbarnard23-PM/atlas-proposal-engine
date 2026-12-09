@@ -3,6 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { SAMPLE_MODE, startOwnEngagement, type StartOwnOutcome } from "@/store/useStore";
+import { startOwnNext } from "@/engines/sampleSession";
 
 // #123: "Start your own engagement" after leaving the sample. Reached by a full page load after the sample flag is
 // cleared, so this tab's store saves to the advisor's own key. Whether the advisor has saved work is decided from what
@@ -25,7 +26,7 @@ export default function StartOwnPage() {
     setState("saving");
     void startOwnEngagement().then(
       (r) => {
-        if (r.ok) return window.location.replace("/client-profile");
+        if (r.ok) return window.location.replace(startOwnNext(window.location.search));
         setState(r.why === "saved" ? "saved" : r);
       },
       // Never left on "Saving…": anything unexpected is reported like a failed save.
@@ -63,7 +64,7 @@ export default function StartOwnPage() {
           </div>
         ) : (
           <p className="text-[14px] text-ink-600" role="status">
-            {kind === "saving" ? "Saving the blank client… Client Profile opens once it is saved." : "Starting a blank client…"}
+            {kind === "saving" ? "Saving the blank client… the next step opens once it is saved." : "Starting a blank client…"}
           </p>
         )}
       </div>

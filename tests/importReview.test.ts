@@ -248,7 +248,7 @@ describe("the review screen", () => {
 
   it("before review: the totals by account, the unmatched row with its source and inputs, and every blocker", async () => {
     const t = text(await render({}));
-    expect(t).toContain("rivera · recognized $535,000.00 · statement total $560,000.00 · difference $25,000.00");
+    expect(t).toContain("Rivera Joint Brokerage (fictional) · recognized $535,000.00 · statement total $560,000.00 · difference $25,000.00");
     expect(t).toContain("Value not read: not imported");
     expect(t).toContain("Not a holding (heading, subtotal or note)");
     expect(t).toMatch(/Page 1 Harbor Point Income Fund HPIFX 2000 USD 12\.50/);
@@ -263,7 +263,7 @@ describe("the review screen", () => {
 
   it("after review: the advisor's entries are labelled, the total is accounted for, and only confirmation remains", async () => {
     const t = text(await render({ entered: { HPIFX: 25_000 }, costBasis: { VTI: 281_250.5, AGG: "unknown", HPIFX: "unknown" } }));
-    expect(t).toContain("rivera · recognized $560,000.00 · statement total $560,000.00 · accounted for");
+    expect(t).toContain("Rivera Joint Brokerage (fictional) · recognized $560,000.00 · statement total $560,000.00 · accounted for");
     expect(t).toContain("Matches the statement's total.");
     expect(t).toContain("$25,000.00 entered by you");
     expect(t).toContain("$281,250.50 entered by you");

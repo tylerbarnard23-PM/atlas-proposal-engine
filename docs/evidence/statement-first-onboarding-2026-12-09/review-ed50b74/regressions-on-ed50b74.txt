@@ -1,0 +1,247 @@
+
+ RUN  v5.0.5 <checkout of ed50b74>
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings 733ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > control: the fully reconciled December statement updates the account, sweep included, through a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > control: the fully reconciled December statement updates the account, sweep included, through a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > stays specific to cents totals: the same rows under a whole-dollar total keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > stays specific to cents totals: the same rows under a whole-dollar total keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that declares two accounts, with two equal totals and no second header is unattributable, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that declares two accounts, with two equal totals and no second header is unattributable, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > control: the fully reconciled December statement updates the account, sweep included, through a reload 44ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > stays specific to cents totals: the same rows under a whole-dollar total keep the reader's rounding tolerance 22ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that declares two accounts, with two equal totals and no second header is unattributable, in onboarding and the Import Center 45ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that has two equal totals, each closing a different group of rows, and no second header is unattributable, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that has two equal totals, each closing a different group of rows, and no second header is unattributable, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: one account whose header repeats on its second page reads as one account, matched to its one total
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: one account whose header repeats on its second page reads as one account, matched to its one total
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: two clearly identified accounts with equal balances are imported as two accounts
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: two clearly identified accounts with equal balances are imported as two accounts
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > each account reconciles with its own total; the document's reconciliation and completeness keep subtotals by currency
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that has two equal totals, each closing a different group of rows, and no second header is unattributable, in onboarding and the Import Center 40ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: one account whose header repeats on its second page reads as one account, matched to its one total 25ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > control: two clearly identified accounts with equal balances are imported as two accounts 18ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > each account reconciles with its own total; the document's reconciliation and completeness keep subtotals by currency 21ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > saved: the completeness keeps its subtotals through a reload and a backup; the household total is converted to USD by the workspace's rates
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > a household total in USD alone over a CAD account is noted, not compared, and doesn't stop the import
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "USD 3,454,137.00" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "USD 3,454,137.00" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > saved: the completeness keeps its subtotals through a reload and a backup; the household total is converted to USD by the workspace's rates 71ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > a household total in USD alone over a CAD account is noted, not compared, and doesn't stop the import 16ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "USD 3,454,137.00" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload 32ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("USD 3,454,137") keep the reader's rounding tolerance, so Update stays available
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("USD 3,454,137") keep the reader's rounding tolerance, so Update stays available
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("3,454,137 USD") keep the reader's rounding tolerance, so Update stays available
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("3,454,137 USD") keep the reader's rounding tolerance, so Update stays available
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: the full statement printed as "3,454,137.00 USD" updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: the full statement printed as "3,454,137.00 USD" updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload 41ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("USD 3,454,137") keep the reader's rounding tolerance, so Update stays available 16ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: whole dollars ("3,454,137 USD") keep the reader's rounding tolerance, so Update stays available 16ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: the full statement printed as "3,454,137.00 USD" updates the account, sweep included 30ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the review: the verified USD account sum is the stated total; the CAD household total is kept apart and explained
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the saved record keeps both through a reload and a backup restore; the household value is the existing USD valuation
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the review: the verified USD account sum is the stated total; the CAD household total is kept apart and explained 19ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the saved record keeps both through a reload and a backup restore; the household value is the existing USD valuation 90ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > accounts in several currencies record the uncompared household total beside their subtotals
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > control: "Consolidated statement: 2 accounts" with a missing second header still stops, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > control: "This statement covers two accounts." with a missing second header still stops, in onboarding and the Import Center
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, whole dollars first, cents last: Update is refused through the save path and the saved sweep survives a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, whole dollars first, cents last: Update is refused through the save path and the saved sweep survives a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > accounts in several currencies record the uncompared household total beside their subtotals 14ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center 48ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > control: "Consolidated statement: 2 accounts" with a missing second header still stops, in onboarding and the Import Center 13ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > control: "This statement covers two accounts." with a missing second header still stops, in onboarding and the Import Center 13ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, whole dollars first, cents last: Update is refused through the save path and the saved sweep survives a reload 26ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, whole dollars first, cents last: the fully reconciled statement with its total printed both ways updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, whole dollars first, cents last: the fully reconciled statement with its total printed both ways updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: whole dollars in every occurrence keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: whole dollars in every occurrence keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: two different totals still stop the document before saving
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: two different totals still stop the document before saving
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, cents first, whole dollars last: Update is refused through the save path and the saved sweep survives a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, cents first, whole dollars last: Update is refused through the save path and the saved sweep survives a reload
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, whole dollars first, cents last: the fully reconciled statement with its total printed both ways updates the account, sweep included 41ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: whole dollars in every occurrence keep the reader's rounding tolerance 21ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, rows page first: two different totals still stop the document before saving 19ms
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, cents first, whole dollars last: the fully reconciled statement with its total printed both ways updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, cents first, whole dollars last: the fully reconciled statement with its total printed both ways updates the account, sweep included
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: whole dollars in every occurrence keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: whole dollars in every occurrence keep the reader's rounding tolerance
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: two different totals still stop the document before saving
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+stderr | tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: two different totals still stop the document before saving
+Warning: UnknownErrorException: Ensure that the `standardFontDataUrl` API parameter is provided.
+
+ × tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, cents first, whole dollars last: Update is refused through the save path and the saved sweep survives a reload 26ms
+   → expected { status: 'matched', …(7) } to match object { status: 'matched', …(4) }
+(4 matching properties omitted from actual)
+ × tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, cents first, whole dollars last: the fully reconciled statement with its total printed both ways updates the account, sweep included 24ms
+   → expected { status: 'matched', …(7) } to match object { status: 'matched', …(3) }
+(5 matching properties omitted from actual)
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: whole dollars in every occurrence keep the reader's rounding tolerance 28ms
+ ✓ tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, summary page first: two different totals still stop the document before saving 18ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > the $2-short sweep statement, cents first, whole dollars last: Update is refused through the save path and the saved sweep survives a reload
+AssertionError: expected { status: 'matched', …(7) } to match object { status: 'matched', …(4) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "currency": "USD",
+    "netWorthExtracted": 3454135,
+    "netWorthStated": 3454137,
+-   "statedInCents": true,
+    "status": "matched",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:431:60
+    429|       const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,…
+    430|       expect(ws.accounts).toHaveLength(1);
+    431|       expect(ws.sourceDocument.extraction!.reconciliation).toMatchObje…
+       |                                                            ^
+    432|       const [p] = t.planStatementImport(ws, t.st());
+    433|       expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/2]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 7. a total printed more than once: any cents occurrence requires a cents match, in either page order > control, cents first, whole dollars last: the fully reconciled statement with its total printed both ways updates the account, sweep included
+AssertionError: expected { status: 'matched', …(7) } to match object { status: 'matched', …(3) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "netWorthExtracted": 3454137,
+    "netWorthStated": 3454137,
+-   "statedInCents": true,
+    "status": "matched",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:450:60
+    448|       const { t, account } = await savedSweep();
+    449|       const ws = await t.statement(pagesOf(sweepFullLines("USD 3,454,1…
+    450|       expect(ws.sourceDocument.extraction!.reconciliation).toMatchObje…
+       |                                                            ^
+    451|       expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { …
+    452|       const reloaded = await tab();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/2]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  2 failed | 27 passed (29)
+   Start at  15:29:57
+   Duration  1.80s (tests 94%, transform 5%, import 1%)
+

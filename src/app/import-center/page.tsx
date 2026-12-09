@@ -602,8 +602,11 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
     ? "image_screenshot"
     : "pdf_text") as SourceType;
 
+  // The review of 95a80e2: rows that can't be attributed to the document's accounts are never loaded.
+  const unattributed = result.accountAttribution?.status === "unreliable";
+
   function commit() {
-    if (saved) return;
+    if (saved || unattributed) return;
     const imported = extractionToWorkspace(result, {
       fileName: fileName || result.accounts[0]?.accountName || "Imported",
       sizeBytes,
@@ -652,9 +655,15 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
               <option key={a.id} value={a.id}>Add to: {a.name}</option>
             ))}
           </Select>
-          <Button onClick={commit} disabled={!!saved}>{saved ? "Saved" : "Save to proposal"}</Button>
+          <Button onClick={commit} disabled={!!saved || unattributed}>{saved ? "Saved" : "Save to proposal"}</Button>
         </div>
       </div>
+      {unattributed && (
+        <div role="alert" className="px-4 py-2.5 bg-negative-50 border-b border-ink-100 text-[13px] text-ink-900" data-testid="import-unattributed">
+          This document appears to hold more than one account, but its rows can&apos;t be attributed to them reliably
+          {result.accountAttribution?.problem ? ` (${result.accountAttribution.problem})` : ""}. Nothing can be saved from it: supply one account statement at a time.
+        </div>
+      )}
       {saved && (
         <div role="status" className="px-4 py-2.5 bg-positive-50 border-b border-positive-500/30 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-800">
           <span>

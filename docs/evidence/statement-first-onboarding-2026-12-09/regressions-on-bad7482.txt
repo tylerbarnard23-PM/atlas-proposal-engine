@@ -1,0 +1,194 @@
+
+ RUN  v5.0.5 <scratch>/wt-bad
+
+
+
+
+
+
+
+
+ ❯ tests/statementImportReplacementAttribution.test.ts (10 tests | 6 failed) 977ms
+   ❯ 1. an update must match a cents statement total to the cent (3)
+     × the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings 574ms
+   ❯ 2. a document naming fewer accounts than it holds stops before saving (4)
+     × a document that declares two accounts, with two equal totals and no second header is unattributable, in onboarding and the Import Center 52ms
+     × a document that has two equal totals, each closing a different group of rows, and no second header is unattributable, in onboarding and the Import Center 33ms
+   ❯ 3. USD and CAD accounts are verified by currency, never summed (3)
+     × each account reconciles with its own total; the document's reconciliation and completeness keep subtotals by currency 36ms
+     × saved: the completeness keeps its subtotals through a reload and a backup; the household total is converted to USD by the workspace's rates 41ms
+     × a household total in USD alone over a CAD account is noted, not compared, and doesn't stop the import 29ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 1. an update must match a cents statement total to the cent > the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings
+AssertionError: expected { status: 'matched', …(7) } to match object { status: 'matched', …(3) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "netWorthExtracted": 3509998,
+    "netWorthStated": 3510000,
+-   "statedInCents": true,
+    "status": "matched",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:101:17
+     99|     // The reader's own check is unchanged: USD 2.00 short of USD 3,51…
+    100|     const rec = ws.sourceDocument.extraction!.reconciliation!;
+    101|     expect(rec).toMatchObject({ status: "matched", netWorthStated: 3_5…
+       |                 ^
+    102|     expect(rec.tolerance).toBeGreaterThan(2);
+    103|     expect(ws.sourceDocument.importCompleteness).toMatchObject({ statu…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that declares two accounts, with two equal totals and no second header is unattributable, in onboarding and the Import Center
+AssertionError: expected undefined to deeply equal { status: 'unreliable', …(2) }
+
+- Expected:
+{
+  "accounts": 2,
+  "problem": StringMatching /it says it holds 2 accounts but names only one account/,
+  "status": "unreliable",
+}
+
++ Received:
+undefined
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:173:36
+    171|       const t = await tab();
+    172|       const r = await t.read(pages as unknown as string[][], "okafor-t…
+    173|       expect(r.accountAttribution).toEqual({ status: "unreliable", acc…
+       |                                    ^
+    174|       expect(r.accountAttribution?.problem).toMatch(problem);
+    175|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 2. a document naming fewer accounts than it holds stops before saving > a document that has two equal totals, each closing a different group of rows, and no second header is unattributable, in onboarding and the Import Center
+AssertionError: expected undefined to deeply equal { status: 'unreliable', …(2) }
+
+- Expected:
+{
+  "accounts": 2,
+  "problem": StringMatching /it states 2 account totals, each closing a different group of rows, but names only one account/,
+  "status": "unreliable",
+}
+
++ Received:
+undefined
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:173:36
+    171|       const t = await tab();
+    172|       const r = await t.read(pages as unknown as string[][], "okafor-t…
+    173|       expect(r.accountAttribution).toEqual({ status: "unreliable", acc…
+       |                                    ^
+    174|       expect(r.accountAttribution?.problem).toMatch(problem);
+    175|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > each account reconciles with its own total; the document's reconciliation and completeness keep subtotals by currency
+AssertionError: expected { status: 'matched', …(7) } to match object { status: 'matched', …(1) }
+(7 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "byCurrency": [
+-     {
+-       "currency": "CAD",
+-       "extracted": 150000,
+-       "stated": 150000,
+-     },
+-     {
+-       "currency": "USD",
+-       "extracted": 3454135,
+-       "stated": 3454135,
+-     },
+-   ],
+    "status": "matched",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:232:30
+    230|     ]);
+    231|     // No sum of USD and CAD anywhere: the document's figures are by c…
+    232|     expect(r.reconciliation).toMatchObject({ status: "matched", byCurr…
+       |                              ^
+    233|     expect(r.reconciliation?.netWorthStated).toBeUndefined();
+    234|     expect(r.reconciliation?.currency).toBeUndefined();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > saved: the completeness keeps its subtotals through a reload and a backup; the household total is converted to USD by the workspace's rates
+AssertionError: expected [ { status: 'complete', …(4) } ] to deeply equal [ { status: 'complete', …(2) } ]
+
+- Expected
++ Received
+
+  [
+    {
+-     "byCurrency": [
+-       {
+-         "currency": "CAD",
+-         "extracted": 150000,
+-         "stated": 150000,
+-       },
+-       {
+-         "currency": "USD",
+-         "extracted": 3454135,
+-         "stated": 3454135,
+-       },
+-     ],
++     "currency": undefined,
++     "extracted": 3604135,
++     "stated": 3604135,
+      "status": "complete",
+      "unreadableRows": 0,
+    },
+  ]
+
+ ❯ check tests/statementImportReplacementAttribution.test.ts:248:71
+    246|     expect(t.st().fxRates.filter((f) => f.base === "CAD" && f.quote ==…
+    247|     const check = (s: Tab) => {
+    248|       expect(s.st().sourceDocuments.map((d) => d.importCompleteness)).…
+       |                                                                       ^
+    249|       expect(s.st().holdings.filter((h) => h.currency === "CAD").map((…
+    250|       // The household valuation goes through the existing conversion:…
+ ❯ tests/statementImportReplacementAttribution.test.ts:254:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 3. USD and CAD accounts are verified by currency, never summed > a household total in USD alone over a CAD account is noted, not compared, and doesn't stop the import
+AssertionError: expected { status: 'unreliable', …(2) } to deeply equal { status: 'separate', accounts: 2 }
+
+- Expected
++ Received
+
+  {
+    "accounts": 2,
+-   "status": "separate",
++   "problem": "its household total and account totals are in different currencies",
++   "status": "unreliable",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:262:34
+    260|     const t = await tab();
+    261|     const r = await t.read(USD_CAD_USD_HOUSEHOLD_PAGES, "okafor-usd-ca…
+    262|     expect(r.accountAttribution).toEqual({ status: "separate", account…
+       |                                  ^
+    263|     expect(r.reconciliation).toMatchObject({ status: "matched", byCurr…
+    264|     expect(r.warnings.map((w) => w.message)).toContainEqual(
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 4 passed (10)
+   Start at  14:41:17
+   Duration  1.14s (tests 97%, import 2%, transform 1%, worker 1%)
+

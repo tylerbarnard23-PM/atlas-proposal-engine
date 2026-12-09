@@ -248,6 +248,14 @@ export function ValueReviewTable({
           const cur = c?.currency ?? r.currency ?? "USD";
           const stated = c?.stated ?? r.netWorthStated ?? r.assetsStated;
           const extracted = c?.extracted ?? r.netWorthExtracted;
+          // The review of bad7482: accounts in different currencies are verified by currency, never as one sum.
+          const byCurrency = c?.byCurrency ?? r.byCurrency;
+          const subtotals = byCurrency?.map((t) => moneyIn(t.extracted, t.currency, reportingCurrency)).join(" and ");
+          // The review of 46fa4f4: a household total printed in another currency, kept in its own (never converted).
+          const household = c?.uncomparedHouseholdTotal ?? r.uncomparedHouseholdTotal;
+          const householdNote = household
+            ? ` The statement's household total, ${household.currency ? `${household.currency} ${household.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${household.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (currency not stated)`}, couldn't be compared with ${subtotals ? "them" : "it"} without the statement's exchange rate, so it isn't used as a check.`
+            : "";
           return (
             <div
               key={d.id}
@@ -259,7 +267,11 @@ export function ValueReviewTable({
               {!mismatch ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
               <span>
                 <span className="font-medium">{d.fileName}</span>:{" "}
-                {!mismatch
+                {!mismatch && subtotals
+                  ? `each account's lines add up to its own total: ${subtotals}, by currency (not added together, as the statement gives no comparable total).${householdNote}`
+                  : !mismatch && household
+                  ? `each account's lines add up to its own total; verified account total ${moneyIn(stated ?? extracted, cur, reportingCurrency)}.${householdNote}`
+                  : !mismatch
                   ? `the imported lines add up to the document's own totals (${moneyIn(stated ?? extracted, cur, reportingCurrency)}).`
                   : c?.reason === "total_unverified"
                     ? `${describeImportIssue({ kind: "total_unverified", documentId: d.id, fileName: d.fileName, currency: c.currency, rows: c.unverifiedRows, otherCurrencies: c.otherCurrencies }).replace(`${d.fileName}: `, "")}.`

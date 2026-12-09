@@ -2,22 +2,28 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, FolderOpen, PlayCircle } from "lucide-react";
-import { SAMPLE_HOME, openSample } from "@/engines/sampleSession";
+import { ArrowRight, FileUp, FolderOpen, PenLine, PlayCircle } from "lucide-react";
+import { SAMPLE_HOME, leaveSample, openSample } from "@/engines/sampleSession";
 import { useWorkspaceSummary } from "./useWorkspaceSummary";
 
 const primary = "inline-flex items-center justify-center gap-2 rounded-md bg-gold-400 px-5 h-11 text-[15px] font-semibold text-navy-900 shadow-card hover:bg-gold-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-200";
 const secondary = "inline-flex items-center justify-center gap-2 rounded-md bg-white/10 px-5 h-11 text-[15px] font-medium text-white ring-1 ring-inset ring-white/30 hover:bg-white/15 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-white";
 
+/** A blank engagement first (a saved one is never replaced: /sample/start-own), then the statement upload or manual entry. */
+export const UPLOAD_START = "/sample/start-own?next=/onboarding";
+export const MANUAL_START = "/sample/start-own?next=/accounts-assets";
+
 /**
- * #123: the landing page's actions. A new visitor gets one action, Try with a sample: the fictional household opens in
- * Stratovell AI with its objectives reviewed, ready for a proposal. A returning browser is offered its own engagement
- * too; the sample lives under its own key and never touches it (src/engines/sampleSession.ts).
+ * The landing page's actions. Statement-first onboarding (docs/roadmap/STATEMENT_FIRST_ONBOARDING.md): a new advisor's
+ * primary action is Upload client statements, with Enter holdings manually and Try a fictional sample beside it. A
+ * returning advisor's is Resume [household]. The sample lives under its own key (src/engines/sampleSession.ts): entering
+ * or leaving it never touches the advisor's work.
  */
 export function LandingActions() {
   const { summary, storage } = useWorkspaceSummary();
   const [error, setError] = React.useState<string | null>(null);
   const own = summary?.saved ? summary.clientName ?? "your engagement" : null;
+  const inSample = !!summary?.inSample;
 
   function trySample() {
     setError(null);
@@ -29,19 +35,57 @@ export function LandingActions() {
     window.location.assign(SAMPLE_HOME);
   }
 
+  // From the sample, the advisor's own work opens by a full load once the sample flag is cleared (the store picks its key at load).
+  function leaveTo(href: string) {
+    setError(null);
+    if (storage && inSample) {
+      const r = leaveSample(storage);
+      if (!r.ok) return setError(r.error);
+    }
+    window.location.assign(href);
+  }
+
+  const upload = (cls: string) =>
+    own && !inSample ? (
+      <Link href="/onboarding" className={cls} data-testid="upload-statements">
+        <FileUp className="h-5 w-5" aria-hidden />
+        Upload client statements
+      </Link>
+    ) : (
+      <button type="button" onClick={() => leaveTo(own ? "/onboarding" : UPLOAD_START)} className={cls} data-testid="upload-statements">
+        <FileUp className="h-5 w-5" aria-hidden />
+        Upload client statements
+      </button>
+    );
+  const sample = (
+    <button type="button" onClick={trySample} className={secondary} data-testid="try-sample">
+      <PlayCircle className="h-5 w-5" aria-hidden />
+      {inSample ? "Continue the sample" : "Try a fictional sample"}
+    </button>
+  );
+
   return (
-    <div className="space-y-3" data-testid="landing-actions">
+    <div className="space-y-3" data-testid="landing-actions" data-visitor={own ? "returning" : "new"}>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={trySample} className={primary} data-testid="try-sample">
-          <PlayCircle className="h-5 w-5" aria-hidden />
-          {summary?.inSample ? "Continue the sample" : "Try with a sample"}
-        </button>
-        {own && (
-          <Link href={summary?.inSample ? "/sample/return" : "/dashboard"} className={secondary} data-testid={summary?.inSample ? "return-engagement" : "resume-engagement"}>
-            <FolderOpen className="h-5 w-5" aria-hidden />
-            {summary?.inSample ? "Return to" : "Resume"} {own}
-            {summary?.inSample && <ArrowRight className="h-4 w-4" aria-hidden />}
-          </Link>
+        {own ? (
+          <>
+            <Link href={inSample ? "/sample/return" : "/dashboard"} className={primary} data-testid={inSample ? "return-engagement" : "resume-engagement"}>
+              <FolderOpen className="h-5 w-5" aria-hidden />
+              {inSample ? "Return to" : "Resume"} {own}
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+            {upload(secondary)}
+            {sample}
+          </>
+        ) : (
+          <>
+            {upload(primary)}
+            <button type="button" onClick={() => leaveTo(MANUAL_START)} className={secondary} data-testid="enter-manually">
+              <PenLine className="h-5 w-5" aria-hidden />
+              Enter holdings manually
+            </button>
+            {sample}
+          </>
         )}
         {summary?.legacyParked && (
           <Link href="/sample/return" className={secondary} data-testid="restore-parked">
@@ -51,7 +95,8 @@ export function LandingActions() {
         )}
       </div>
       <p className="text-[13px] text-white/75" data-testid="landing-sample-note">
-        The sample is a fictional household with reviewed objectives, ready for a proposal. It opens in this browser, with no sign-in. {own ? `${own} stays saved here, untouched: the sample is kept separately.` : "Your work stays in this browser unless you choose to share it."}
+        Statements are read in this browser, not uploaded to a server. The sample is a fictional household with reviewed objectives, kept separately.{" "}
+        {own ? `${own} stays saved here, untouched by the sample.` : "Your work stays in this browser unless you choose to share it."}
       </p>
       {error && (
         <p role="alert" className="text-[13px] text-gold-200" data-testid="landing-error">

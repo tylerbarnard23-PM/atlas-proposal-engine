@@ -1,0 +1,52 @@
+PASS  landing: new advisor sees Upload client statements first, then Enter holdings manually and Try a fictional sample: ["Upload client statements","Enter holdings manually","Try a fictional sample"]
+PASS  landing: Upload client statements is the primary (gold) action
+PASS  start: a blank engagement opens on Upload client statements: http://onb.localhost:3139/onboarding
+PASS  brokerage: reconciled against its own total: Okafor Joint Brokerage (fictional) · recognized $3,454,135.00 · statement total $3,454,135.00 · accounted for Apple Inc. — Taxa
+PASS  brokerage: destination and account shown before anything is saved: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Okafor Joint Brokerage (fictional) (•••• 4417): 8 holdings, $3,454,135.00, as of Nov 30, 2026 Will be added as a new account. 1 account to add. Nothing is
+PASS  brokerage: nothing saved before Add
+PASS  brokerage: added; the household total is the brokerage: $3,454,135.00
+PASS  after the first statement: Add another statement and Continue to client goals: ["Add another statement","Continue to client goals"]
+PASS  IRA: a different account (number •••• 8823): added, no overlap: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Daniel Okafor Rollover IRA (fictional) (•••• 8823): 4 holdings, $565,000.00, as of Nov 30, 2026 Will be added as a
+PASS  IRA: the brokerage is kept; two accounts; household total $4,019,135.00: {"rows":["Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage Nov 30, 2026 8 $3,454,135.00","Daniel Okafor Rollover IRA (fictional) (•••• 8823) IRA — Traditional Nov 30, 2026 4 $565,000.00"],"total":"$4,019,135.00"}
+PASS  reload: household total still $4,019,135.00 with both accounts: $4,019,135.00
+PASS  overlap: shown with its reasons and the double count it would make: What to do with Okafor Joint Brokerage (fictional) May already be in this household as Okafor Joint Brokerage (fictional) (•••• 4417): same account number, same account name, same positions; 8 of 8 positions already there. It now holds 8 holdings, $3,454,135.0
+PASS  overlap: Add is disabled until a choice is made: Okafor Joint Brokerage (fictional) may already be in this household as Okafor Joint Brokerage (fictional). Choose whether to update it or add a separate account.
+PASS  cancel: the engagement is unchanged (2 accounts, 12 holdings, $4,019,135.00): $4,019,135.00
+PASS  overlap: Add is enabled once Update is chosen
+PASS  update: the brokerage is updated, not added again: 2 accounts, 12 holdings, $4,053,650.00 (never $7,507,785.00): {"accounts":2,"holdings":12,"total":"$4,053,650.00"}
+PASS  update: after reload still $4,053,650.00: $4,053,650.00
+PASS  goals: the reviewed accounts, holdings and values are carried forward: FROM THE STATEMENTS Carried forward as reviewed on import. Values are unconfirmed until you confirm them in Accounts & Assets. ACCOUNT TYPE AS OF HOLDINGS VALUE (USD) Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage Dec 5, 2026 8 $3,488,650.00 Daniel Okafor Rollover IRA (fictional) (•••• 882
+PASS  goals: goals, liquidity need and restriction recorded and reviewed: 10 of 10 answered · 10 reviewed Prepare proposal with Claude Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+PASS  goals: Prepare proposal with Claude is the next action
+PASS  Stratovell AI: reached with the household; nothing is sent to Claude or shared on arrival: {"mode":"Claude not connected: nothing can be shared","posts":[]}
+PASS  journey: reached without using the sidebar: only page actions were clicked
+PASS  returning advisor: Resume Okafor Household is primary, then Upload client statements and the sample: ["Resume Okafor Household","Upload client statements","Try a fictional sample"]
+PASS  returning advisor: Resume opens the Okafor engagement
+PASS  sample: opens under its own key; the advisor's workspace is untouched
+PASS  sample: the landing page offers Return to Okafor Household as primary
+PASS  sample: after leaving it, the advisor's household is intact ($4,053,650.00, 2 accounts): $4,053,650.00
+PASS  landing (phone): new advisor sees Upload client statements first, then Enter holdings manually and Try a fictional sample: ["Upload client statements","Enter holdings manually","Try a fictional sample"]
+PASS  landing (phone): Upload client statements is the primary (gold) action
+PASS  start (phone): a blank engagement opens on Upload client statements: http://onb.localhost:3139/onboarding
+PASS  brokerage (phone): reconciled against its own total: Okafor Joint Brokerage (fictional) · recognized $3,454,135.00 · statement total $3,454,135.00 · accounted for Apple Inc. — Taxa
+PASS  brokerage (phone): destination and account shown before anything is saved: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Okafor Joint Brokerage (fictional) (•••• 4417): 8 holdings, $3,454,135.00, as of Nov 30, 2026 Will be added as a new account. 1 account to add. Nothing is
+PASS  brokerage (phone): nothing saved before Add
+PASS  brokerage (phone): added; the household total is the brokerage: $3,454,135.00
+PASS  after the first statement (phone): Add another statement and Continue to client goals: ["Add another statement","Continue to client goals"]
+PASS  IRA (phone): a different account (number •••• 8823): added, no overlap: Destination: Okafor Household · the statement names Daniel & Priya Okafor (fictional) Daniel Okafor Rollover IRA (fictional) (•••• 8823): 4 holdings, $565,000.00, as of Nov 30, 2026 Will be added as a
+PASS  IRA (phone): the brokerage is kept; two accounts; household total $4,019,135.00: {"rows":["Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage · as of Nov 30, 2026 8 $3,454,135.00","Daniel Okafor Rollover IRA (fictional) (•••• 8823) IRA — Traditional · as of Nov 30, 2026 4 $565,000.00"],"total":"$4,019,135.00"}
+PASS  reload (phone): household total still $4,019,135.00 with both accounts: $4,019,135.00
+PASS  overlap (phone): shown with its reasons and the double count it would make: What to do with Okafor Joint Brokerage (fictional) May already be in this household as Okafor Joint Brokerage (fictional) (•••• 4417): same account number, same account name, same positions; 8 of 8 positions already there. It now holds 8 holdings, $3,454,135.0
+PASS  overlap (phone): Add is disabled until a choice is made: Okafor Joint Brokerage (fictional) may already be in this household as Okafor Joint Brokerage (fictional). Choose whether to update it or add a separate account.
+PASS  cancel (phone): the engagement is unchanged (2 accounts, 12 holdings, $4,019,135.00): $4,019,135.00
+PASS  overlap (phone): Add is enabled once Update is chosen
+PASS  update (phone): the brokerage is updated, not added again: 2 accounts, 12 holdings, $4,053,650.00 (never $7,507,785.00): {"accounts":2,"holdings":12,"total":"$4,053,650.00"}
+PASS  update (phone): after reload still $4,053,650.00: $4,053,650.00
+PASS  goals (phone): the reviewed accounts, holdings and values are carried forward: FROM THE STATEMENTS Carried forward as reviewed on import. Values are unconfirmed until you confirm them in Accounts & Assets. ACCOUNT HOLDINGS VALUE (USD) Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage · as of Dec 5, 2026 8 $3,488,650.00 Daniel Okafor Rollover IRA (fictional) (•••• 8823) 
+PASS  goals (phone): goals, liquidity need and restriction recorded and reviewed: 10 of 10 answered · 10 reviewed Prepare proposal with Claude Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+PASS  goals (phone): Prepare proposal with Claude is the next action
+PASS  Stratovell AI (phone): reached with the household; nothing is sent to Claude or shared on arrival: {"mode":"Claude not connected: nothing can be shared","posts":[]}
+PASS  journey (phone): reached without using the sidebar: only page actions were clicked
+PASS  manual entry: opens Accounts & Assets on a blank engagement (no accounts, no holdings, not the sample): http://onb.localhost:3139/accounts-assets
+PASS  blank engagement: Upload client statements is the primary action, then manual entry and the sample: ["Upload client statements","Enter holdings manually","Try a fictional sample"]
+51/51 checks passed (http://onb.localhost:3139)

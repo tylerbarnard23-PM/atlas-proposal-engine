@@ -811,6 +811,18 @@ export interface ExtractedAccount {
   fields: Record<string, ExtractedField>;
   warnings: DataQualityIssue[];
   confidence: ConfidenceLevel;
+  /** A consolidated statement's account, reconciled with its own stated total (the review of 95a80e2). */
+  reconciliation?: Reconciliation;
+}
+
+/**
+ * Whether a statement holding several accounts could attribute every row to one of them (the review of 95a80e2):
+ * "separate" — read as separate accounts; "unreliable" — read as one account, and the guided flow stops before commit.
+ */
+export interface AccountAttribution {
+  status: "separate" | "unreliable";
+  accounts: number;
+  problem?: string;
 }
 
 export interface ExtractionResult {
@@ -828,6 +840,7 @@ export interface ExtractionResult {
   asOfDate?: string;
   pageCount?: number;
   reconciliation?: Reconciliation;
+  accountAttribution?: AccountAttribution;
 }
 
 export type DocumentKind = "financial_plan_lifeview" | "statement_table" | "holdings_report" | "generated_proposal";
@@ -845,6 +858,37 @@ export interface Reconciliation {
   tolerance: number;
   /** The currency the stated and extracted totals are in. */
   currency?: CurrencyCode;
+  /** The review of bad7482: the stated total was printed in cents, so its rows should match it to the cent. */
+  statedInCents?: boolean;
+  /**
+   * The review of bad7482: a document whose accounts are in different currencies has no single total. Each currency's
+   * accounts are reconciled on their own; the document's stated and extracted amounts are then not a sum (0).
+   */
+  byCurrency?: CurrencySubtotal[];
+  /**
+   * The review of 46fa4f4: a printed household total that couldn't be compared with the accounts' totals (another
+   * currency, or accounts in several), kept in its own currency. The stated total is then the accounts' verified sum.
+   */
+  uncomparedHouseholdTotal?: PrintedTotal;
+  /**
+   * The review of c692215: why the account total's currency couldn't be established, so its rows weren't checked
+   * against it and it can't replace saved holdings: its totals name different currencies, or they name none and the
+   * holdings don't establish exactly one.
+   */
+  currencyProblem?: { kind: "conflict"; currencies: CurrencyCode[] } | { kind: "unknown"; holdingCurrencies: CurrencyCode[] };
+}
+
+/** A total as printed on a statement, in its own currency (none when the statement doesn't state one). */
+export interface PrintedTotal {
+  amount: number;
+  currency?: CurrencyCode;
+}
+
+/** Verified accounts' stated and extracted totals in one currency (never summed across currencies). */
+export interface CurrencySubtotal {
+  currency: CurrencyCode;
+  stated?: number;
+  extracted: number;
 }
 
 export interface SourceDocument {
@@ -893,6 +937,10 @@ export interface ImportCompleteness {
   /** total_unverified (import review): entered values the stated total can't include, and their other currencies. */
   unverifiedRows?: number;
   otherCurrencies?: CurrencyCode[];
+  /** The review of bad7482: an import whose accounts are in different currencies: its totals by currency, never one sum. */
+  byCurrency?: CurrencySubtotal[];
+  /** The review of 46fa4f4: the statement's household total that couldn't be compared, in its own currency. */
+  uncomparedHouseholdTotal?: PrintedTotal;
 }
 
 export interface Holding {

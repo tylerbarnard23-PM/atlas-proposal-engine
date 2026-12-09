@@ -26,6 +26,7 @@ import { ReadinessBanner } from "@/components/proposal/ReadinessBanner";
 import { summarizeAllocation } from "@/engines/insightEngine";
 import Link from "next/link";
 import { ArrowRight, ShieldCheck, FileSignature } from "lucide-react";
+import { EngagementStart } from "@/components/onboarding/EngagementStart";
 
 export default function DashboardPage() {
   return (
@@ -87,6 +88,7 @@ function DashboardInner() {
         }
       />
 
+      <EngagementStart />
       <ReadinessBanner checks={readiness} className="mb-6" />
       <ValuationNotice summary={nw} reportingCurrency={reportingCurrency} className="mb-6" />
       <ImportNotice className="mb-6" />

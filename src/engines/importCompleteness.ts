@@ -1,5 +1,7 @@
-import type { CurrencyCode, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
+import type { CurrencyCode, CurrencySubtotal, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
 import { validCostBasis } from "./taxFacts";
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // Whether an imported document was imported completely. A PDF whose rows
 // don't add up to the total it states, whose total can't be found, or that
@@ -101,7 +103,6 @@ export function reviewedReconciliation(x: Pick<ExtractionResult, "accounts" | "r
   const entered = enteredRows(x, review).filter(({ h }) => (h.currency ?? rec.currency) === rec.currency);
   if (entered.length === 0) return rec;
   const stated = (rec.netWorthStated ?? rec.assetsStated)!;
-  const round2 = (n: number) => Math.round(n * 100) / 100;
   const add = entered.reduce((s, { h, v }) => s + (h.isLiability ? -v : v), 0);
   const addAssets = entered.reduce((s, { h, v }) => s + (h.isLiability ? 0 : v), 0);
   const netWorthExtracted = round2(rec.netWorthExtracted + add);
@@ -110,10 +111,58 @@ export function reviewedReconciliation(x: Pick<ExtractionResult, "accounts" | "r
   return { ...rec, status: matched ? "matched" : "mismatch", assetsExtracted: round2(rec.assetsExtracted + addAssets), netWorthExtracted, tolerance };
 }
 
+type ExtractionView = Pick<ExtractionResult, "ok" | "accounts" | "reconciliation" | "documentKind" | "warnings">;
+
+/**
+ * The review of 95a80e2: one account's part of an extraction. A consolidated statement's account is checked against its
+ * own stated total; any other account is checked with its whole document, so an incomplete document leaves each of
+ * its accounts incomplete.
+ */
+export function accountView<X extends ExtractionView>(x: X, a: ExtractedAccount): X {
+  return a.reconciliation ? { ...x, accounts: [a], reconciliation: a.reconciliation } : x;
+}
+
+/** Whether one extracted account was read completely: its own total for a consolidated statement's account, else its document's. */
+export function accountCompleteness(x: ExtractionView, a: ExtractedAccount, review?: ImportReview): ImportCompleteness | undefined {
+  return completenessOf({ extraction: accountView(x, a) as ExtractionResult }, review);
+}
+
 /** Completeness of a freshly extracted document, recorded on its SourceDocument, with the advisor's import review. */
 export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?: ImportReview): ImportCompleteness | undefined {
   const x = doc.extraction;
   if (!x || !x.ok) return undefined;
+  // A consolidated statement is complete only when each of its accounts is, each checked against its own total.
+  if (x.accounts.length > 1 && x.accounts.every((a) => a.reconciliation)) {
+    const each = x.accounts.map((a) => accountCompleteness(x, a, review)!);
+    const worst = each.find((c) => c.status === "incomplete") ?? each.find((c) => c.status === "unknown");
+    const rec = x.reconciliation;
+    const unreadableRows = each.reduce((sum, c) => sum + c.unreadableRows, 0);
+    const currencies = new Set(each.map((c) => c.currency));
+    // The review of 46fa4f4: a printed household total that couldn't be compared is kept apart, in its own currency.
+    const household = rec?.uncomparedHouseholdTotal ? { uncomparedHouseholdTotal: rec.uncomparedHouseholdTotal } : {};
+    if (currencies.size > 1) {
+      // The review of bad7482: accounts in different currencies have no single total. Their totals are kept by currency;
+      // an incomplete import keeps its failing account's own figures, in that account's currency.
+      const by = new Map<CurrencyCode, CurrencySubtotal>();
+      for (const c of each) {
+        if (!c.currency) continue;
+        const t = by.get(c.currency) ?? { currency: c.currency, stated: 0, extracted: 0 };
+        t.stated = c.stated === undefined || t.stated === undefined ? undefined : round2(t.stated + c.stated);
+        t.extracted = round2(t.extracted + (c.extracted ?? 0));
+        by.set(c.currency, t);
+      }
+      const byCurrency = [...by.values()].sort((p, q) => p.currency.localeCompare(q.currency));
+      return worst ? { ...worst, unreadableRows, byCurrency, ...household } : { status: "complete", unreadableRows, byCurrency, ...household };
+    }
+    return {
+      ...(worst ?? { status: "complete" as const }),
+      stated: rec?.netWorthStated ?? rec?.assetsStated,
+      extracted: round2(each.reduce((sum, c) => sum + (c.extracted ?? 0), 0)),
+      currency: rec?.currency,
+      unreadableRows,
+      ...household,
+    };
+  }
   const rec = reviewedReconciliation(x, review);
   const unreadableRows = x.accounts.flatMap((a) => a.holdings).filter((h) => isUnmatchedRow(h) && enteredValue(h, review) === undefined && !leftOut(h, review)).length;
   const totalled = !!x.documentKind && TOTALLED_KINDS.has(x.documentKind);
