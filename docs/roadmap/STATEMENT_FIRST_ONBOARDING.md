@@ -123,3 +123,41 @@ Written before the change, as its own commit. Three import issues were reproduce
 | Alternatives | N/A. |
 | Money semantics | **Evidence**, fictional data, each its own test and failing on `bad7482` where it is a regression. <ul><li>Missing USD 2.00 sweep: Update refused with the USD 2.00 difference. The saved sweep survives Cancel and reload. An exact statement updates.</li><li>Declared two accounts with equal totals and a missing header: stopped in onboarding and the Import Center. A repeated page header stays one account. Two identified accounts with equal balances stay separate.</li><li>USD and CAD accounts with no comparable household total: subtotals by currency in the review and in saved completeness, through a reload and a backup. The household value is labelled and converted with the saved rates.</li></ul> |
 | Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
+
+## Review of 46fa4f4: printed precision, uncompared household totals, explicit declarations
+
+Written before the change, as its own commit. Three cases were reproduced on `46fa4f4` with fictional statements.
+
+1. **Printed precision.** Whether a total is printed in cents is read from the end of its table cell. `USD 3,454,137.00` is recognized, but `3,454,137.00 USD` is not, because the cell ends in a currency code. That statement keeps the reader's rounding tolerance, so an Update with the rows USD 2.00 short (a missing sweep) is allowed and erases the saved sweep.
+   - **Rule:** precision comes from the printed number itself: the cell's last numeric token, with two decimal digits after its separator. A currency code or symbol on either side, or a trailing mark, doesn't matter.
+   - **Then:** `3,454,137.00 USD` and `USD 3,454,137.00` both set `statedInCents`, and Update is refused unless the rows match to the cent.
+   - **Control:** `USD 3,454,137` and `3,454,137 USD` (whole dollars) keep the tolerance, so Update stays allowed.
+2. **A household total in another currency.** Accounts all in USD with a printed household total in CAD: the document reconciliation stores the CAD figure as `netWorthStated` with `currency: "USD"`. The review then says the rows add up to "the total the statement states" in USD, and the saved completeness carries a CAD amount labelled USD.
+   - **Rule:** a household total that can't be compared (its currency differs from the accounts', or the accounts are in several currencies) is never stored as the stated total. The document reconciliation and the saved completeness keep each figure in its own currency:
+     - `stated`/`extracted` (and `currency`) are the **verified sum of the account totals**, in the accounts' one currency (or `byCurrency` when the accounts are in several);
+     - `uncomparedHouseholdTotal: { amount, currency }` is the **printed household total**, in its own currency, marked as not compared.
+   - **Display:** the import review, Accounts & Assets' import line and the saved record state both figures and say they couldn't be compared without the statement's exchange rate. The household valuation is unchanged: the existing conversion, labelled with its currency.
+3. **Declared accounts.** Any phrase "N accounts" anywhere in the document counts as a declaration, so a valid single-account statement whose footer says "See our guide to consolidating two accounts" is stopped as unattributable.
+   - **Rule:** only an explicit statement-level declaration counts, as a whole line:
+     - "Consolidated statement: 2 accounts" (also "Statement: …", with "two");
+     - "This statement covers/includes/holds/contains 2 accounts";
+     - "Number of accounts: 2" / "Accounts in this statement: 2".
+     A phrase inside a sentence does not count.
+   - **Controls kept:**
+     - a declared document with a missing header still stops, in onboarding and the Import Center;
+     - an undeclared document whose totals each close a different group of rows still stops;
+     - a repeated page header stays one account;
+     - two identified accounts with equal balances stay separate.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no new calculation path; the household value is still `normalizeHoldings` → `valuationSummary`. |
+| Desk and previews | N/A. |
+| Store paths | Unchanged rules. A suffix-currency cents statement is now refused by `decisionProblem` like a prefix one. A footer-only single-account statement now saves. Evidence: store tests with storage compared byte for byte. |
+| Readiness | N/A: completeness status rules are unchanged. A document with an uncompared household total stores the verified account sum, not the household figure, as its stated total. |
+| Copilot | N/A: the snapshot doesn't read import totals. |
+| Backups | **Affected (additive).** `uncomparedHouseholdTotal` is optional on the extraction summary's reconciliation and on `ImportCompleteness` in the v11 schema; older backups restore unchanged; a build without the field rejects a backup carrying it, as with earlier additive v11 fields. No store version change. Evidence: export, restore and reload of a USD-accounts/CAD-household import. |
+| Transitions | Unchanged. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, fictional data, failing on `46fa4f4` where it is a regression: <ul><li>`3,454,137.00 USD` with rows USD 2.00 short: Update refused, saved sweep kept through the refusal and a reload. `USD 3,454,137.00` refused too. The whole-dollar forms still allow Update.</li><li>USD accounts with a CAD household total: USD account sum and CAD household total kept apart in the review and the saved record, through a reload and a backup restore.</li><li>A single-account statement with a "consolidating two accounts" footer saves through onboarding and the Import Center. The declared and ambiguous documents still stop.</li></ul> |
+| Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
