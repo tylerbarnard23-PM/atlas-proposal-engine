@@ -465,6 +465,8 @@ function schemas(strict: boolean) {
       otherCurrencies: z.array(currency).optional(),
       byCurrency: z.array(currencySubtotal).optional(),
       uncomparedHouseholdTotal: printedTotal.optional(),
+      // #140 (additive, optional, still v11): why an unknown completeness's total couldn't be checked (its currency).
+      currencyProblem: currencyProblem.optional(),
     }).optional(),
   });
   const section = obj({ key: text(), label: text(), enabled: z.boolean(), required: z.boolean().optional() });

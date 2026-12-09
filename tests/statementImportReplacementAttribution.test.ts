@@ -115,7 +115,7 @@ describe("1. an update must match a cents statement total to the cent", () => {
     const [p] = t.planStatementImport(ws, t.st());
     expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
     expect(p.replaceBlocked).toEqual([
-      "its rows add up to USD 3,509,998.00 but its statement total is USD 3,510,000.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+      "its rows add up to USD 3,509,998.00, USD 2.00 short of its statement total of USD 3,510,000.00, and an update must match its statement total to the cent",
     ]);
     const storedBefore = ls.getItem(STORAGE_KEY);
     const stateBefore = JSON.stringify(t.st());
@@ -123,7 +123,7 @@ describe("1. an update must match a cents statement total to the cent", () => {
     expect(await t.saveStatementImport(ws, update)).toEqual({
       ok: false,
       why: "invalid",
-      error: expect.stringMatching(/^Okafor Sweep Brokerage \(fictional\) can't replace saved holdings: .*a USD 2\.00 difference/),
+      error: expect.stringMatching(/^Okafor Sweep Brokerage \(fictional\) can't replace saved holdings: .*USD 2\.00 short of its statement total of USD 3,510,000\.00/),
     });
     expect(t.st().applyStatementImport(ws, update).ok).toBe(false);
     // Nothing was written, in this tab or in storage; the saved sweep survives, and a reload.
@@ -295,7 +295,7 @@ describe("4. a total's printed precision comes from the number itself", () => {
       const [p] = t.planStatementImport(ws, t.st());
       expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
       expect(p.replaceBlocked).toEqual([
-        "its rows add up to USD 3,454,135.00 but its statement total is USD 3,454,137.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+        "its rows add up to USD 3,454,135.00, USD 2.00 short of its statement total of USD 3,454,137.00, and an update must match its statement total to the cent",
       ]);
       const storedBefore = ls.getItem(STORAGE_KEY);
       const stateBefore = JSON.stringify(t.st());
@@ -434,7 +434,7 @@ describe("7. a total printed more than once: any cents occurrence requires a cen
       const [p] = t.planStatementImport(ws, t.st());
       expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
       expect(p.replaceBlocked).toEqual([
-        "its rows add up to USD 3,454,135.00 but its statement total is USD 3,454,137.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+        "its rows add up to USD 3,454,135.00, USD 2.00 short of its statement total of USD 3,454,137.00, and an update must match its statement total to the cent",
       ]);
       const storedBefore = ls.getItem(STORAGE_KEY);
       const stateBefore = JSON.stringify(t.st());
@@ -526,7 +526,7 @@ describe("8. repeated account totals: one rule for currency and precision, whate
       expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject({ status: "matched", netWorthStated: 3_454_137, netWorthExtracted: 3_454_135, currency: "USD", statedInCents: true });
       expect(ws.sourceDocument.extraction!.reconciliation!.currencyProblem).toBeUndefined();
       await refused(t, ws, account.id, sweep, [
-        "its rows add up to USD 3,454,135.00 but its statement total is USD 3,454,137.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+        "its rows add up to USD 3,454,135.00, USD 2.00 short of its statement total of USD 3,454,137.00, and an update must match its statement total to the cent",
       ]);
     });
 
@@ -578,5 +578,186 @@ describe("8. repeated account totals: one rule for currency and precision, whate
     const restored = await throughBackup(await tab());
     const doc = restored.st().sourceDocuments.find((d) => d.fileName === "sweep-december-usd-cad.pdf")!;
     expect(doc.extraction!.reconciliation).toMatchObject({ status: "unavailable", currencyProblem: { kind: "conflict", currencies: ["CAD", "USD"] } });
+  });
+});
+
+describe("9. #140: one explanation of each existing decision, at review and once saved", () => {
+  const ORDERS = [
+    ["rows page first", (rows: string[], summary: string[]) => [rows, summary]],
+    ["summary page first", (rows: string[], summary: string[]) => [summary, rows]],
+  ] as const;
+  const text = (html: string) =>
+    html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&amp;/g, "&").replace(/&ldquo;|&rdquo;|\u201c|\u201d/g, '"').replace(/\s+/g, " ");
+  async function render(el: (React: typeof import("react")) => import("react").ReactElement) {
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    return text(renderToStaticMarkup(el(React)));
+  }
+  async function savedSweep() {
+    const t = await tab();
+    blank(t);
+    expect(await t.saveStatementImport(await t.statement([SWEEP_SAVED_LINES], "sweep-november.pdf"), {})).toEqual({ ok: true, added: 1, updated: 0 });
+    return { t, account: t.st().accounts[0], sweep: t.st().holdings.find((h) => h.identifier?.value === "SWEEP")! };
+  }
+  const SHORT = "add up to USD 3,454,135.00, USD 2.00 short of";
+
+  for (const [order, pagesOf] of ORDERS) {
+    it(`the USD 2.00 shortfall, ${order}: the same figures in the badge, the account row, the Update warning and the refusal; Update still refused`, async () => {
+      const { t, account, sweep } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,137.00")), "sweep-december-total-twice.pdf");
+      const x = ws.sourceDocument.extraction!;
+      const { ImportResult, ReconciliationBadge } = await import("@/components/import/PdfImport");
+      const { UpdateBlocked } = await import("@/components/onboarding/StatementCommit");
+
+      // The badge: neutral, never "Matches", with the currency and the amount short.
+      const badge = await render((R) => R.createElement(ReconciliationBadge, { rec: x.reconciliation, lines: 2, statement: true }));
+      expect(badge).toContain("Within rounding of the statement's total. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00");
+      expect(badge).not.toContain("Matches the statement's total");
+      // The account row says the same, in the same words.
+      const review = await render((R) => R.createElement(ImportResult, { result: x, fileName: "sweep-december-total-twice.pdf", review: {}, onReview: () => undefined }));
+      expect(review).toContain("statement total $3,454,137.00 · within rounding: USD 2.00 short");
+      expect(review).not.toContain("Matches the statement's total");
+
+      // The existing decision: Update is blocked by the cents rule alone; one warning says so, with the same figures.
+      const [p] = t.planStatementImport(ws, t.st());
+      expect(p.blockedBy).toEqual({ kind: "cents", stated: 3_454_137, extracted: 3_454_135, currency: "USD" });
+      const warning = await render((R) => R.createElement(UpdateBlocked, { plan: p }));
+      expect(warning).toBe(
+        " Update isn't available: the rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00. That's within rounding of the statement's total, but an update replaces saved positions, so it must match its statement total to the cent. Okafor Sweep Brokerage (fictional)'s saved positions are kept. "
+      );
+      expect(warning).not.toContain("wasn't read completely");
+      // No prompt to add a second account when Update isn't available.
+      const none = t.decisionProblem([p], {})!;
+      expect(none).toBe(
+        "Okafor Sweep Brokerage (fictional) may already be in this household as Okafor Sweep Brokerage (fictional), and Update isn't available for this statement. Cancel keeps Okafor Sweep Brokerage (fictional) as saved."
+      );
+      expect(none).not.toMatch(/separate account/);
+
+      // The store's refusal: same figures, same words; nothing written; the sweep survives a reload.
+      const storedBefore = ls.getItem(STORAGE_KEY);
+      const r = await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } });
+      expect(r).toMatchObject({ ok: false, why: "invalid" });
+      expect(r.ok ? "" : r.error).toContain(`its rows ${SHORT} its statement total of USD 3,454,137.00`);
+      for (const said of [badge, warning]) expect(said).toContain(SHORT);
+      expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
+      const reloaded = await tab();
+      expect(reloaded.st().holdings.find((h) => h.id === sweep.id)).toEqual(sweep);
+      expect(reloaded.total()).toBe(3_500_000);
+    });
+
+    it(`control, ${order}: an exact match says "Matches the statement's total" and updates`, async () => {
+      const { t, account } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepFullLines("USD 3,454,137"), sweepSummaryPage("USD 3,454,137.00")), "sweep-december-total-twice.pdf");
+      const { ReconciliationBadge } = await import("@/components/import/PdfImport");
+      const badge = await render((R) => R.createElement(ReconciliationBadge, { rec: ws.sourceDocument.extraction!.reconciliation, lines: 3, statement: true }));
+      expect(badge).toContain("Matches the statement's total. 3 rows add up to $3,454,137.00, the total the statement states.");
+      expect(t.planStatementImport(ws, t.st())[0]).toMatchObject({ replaceBlocked: [] });
+      expect(t.planStatementImport(ws, t.st())[0].blockedBy).toBeUndefined();
+      expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toEqual({ ok: true, added: 0, updated: 1 });
+      expect((await tab()).total()).toBe(3_454_137);
+    });
+
+    it(`control, ${order}: whole dollars only keep Update available, as before; the badge is neutral, not "Matches"`, async () => {
+      const { t, account } = await savedSweep();
+      const ws = await t.statement(pagesOf(sweepShortLines("USD 3,454,137"), sweepSummaryPage("3,454,137 USD")), "sweep-december-whole-dollars-twice.pdf");
+      const [p] = t.planStatementImport(ws, t.st());
+      expect(p.replaceBlocked).toEqual([]);
+      expect(p.blockedBy).toBeUndefined();
+      expect(t.decisionProblem([p], {})).toMatch(/Choose whether to update it or add a separate account\.$/);
+      const { ReconciliationBadge } = await import("@/components/import/PdfImport");
+      const badge = await render((R) => R.createElement(ReconciliationBadge, { rec: ws.sourceDocument.extraction!.reconciliation, lines: 2, statement: true }));
+      expect(badge).toContain("Within rounding of the statement's total. 2 rows add up to USD 3,454,135.00, USD 2.00 short of the statement total of USD 3,454,137.00");
+      expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toEqual({ ok: true, added: 0, updated: 1 });
+    });
+  }
+
+  const SAVED = [
+    {
+      name: "USD and CAD account totals",
+      pages: () => [sweepShortLines("USD 3,454,137"), sweepSummaryPage("CAD 3,454,137.00")],
+      problem: { kind: "conflict", currencies: ["CAD", "USD"] },
+      line: "its account total is printed in different currencies (CAD and USD), so the import can't be checked against it and its completeness is unknown",
+    },
+    {
+      name: "unlabelled totals over USD and CAD holdings",
+      pages: () => [sweepMixedCurrencyLines("3,454,137"), sweepSummaryPage("3,454,137.00")],
+      problem: { kind: "unknown", holdingCurrencies: ["CAD", "USD"] },
+      line: "its account total doesn't state a currency and its holdings are in several currencies (CAD, USD), so the import can't be checked against it and its completeness is unknown",
+    },
+  ] as const;
+  for (const s of SAVED) {
+    for (const [order, pagesOf] of ORDERS) {
+      it(`saved: ${s.name}, ${order}: Still open, readiness, the Copilot and the connector explain it, through a reload and a backup restore`, async () => {
+        const t = await tab();
+        blank(t);
+        const file = "sweep-december-currency.pdf";
+        const [rows, summary] = s.pages();
+        const ws = await t.statement(pagesOf(rows, summary), file);
+        // At review: Still open says the same thing as it will once saved.
+        const { ImportResult } = await import("@/components/import/PdfImport");
+        const review = await render((R) => R.createElement(ImportResult, { result: ws.sourceDocument.extraction!, fileName: file, review: {}, onReview: () => undefined }));
+        expect(review).toContain(`Blocks the final PDF ("Imported documents fully accounted for"): ${file}: ${s.line}.`);
+        expect(review).not.toContain("no stated total");
+        // Said once: the reader's own warning isn't repeated under the badge.
+        expect(review.match(/so the rows can't be checked against it/g)).toHaveLength(1);
+        expect(review).not.toContain("can't be checked against the holdings");
+        expect(await t.saveStatementImport(ws, {})).toEqual({ ok: true, added: 1, updated: 0 });
+
+        const explained = async (u: Tab) => {
+          const doc = u.st().sourceDocuments.find((d) => d.fileName === file)!;
+          expect(doc.importCompleteness).toMatchObject({ status: "unknown", reason: "no_stated_total", currencyProblem: s.problem });
+          const { evaluateWorkspaceReadiness } = await import("@/engines/complianceEngine");
+          const { copilotSnapshot } = await import("@/copilot/request");
+          const { connectorShare } = await import("@/copilot/connectorInputs");
+          const want = `${file}: ${s.line}`;
+          expect(u.importIssues(u.st().sourceDocuments, u.st().holdings).map(u.describeImportIssue)).toEqual([want]);
+          // Readiness, in the browser and on the projection the final-PDF route receives: still blocked, now explained.
+          for (const sourceDocuments of [u.st().sourceDocuments, u.st().sourceDocuments.map(u.forReadiness)]) {
+            const check = evaluateWorkspaceReadiness({ ...u.st(), sourceDocuments, now: NOW }).find((c) => c.code === "imports_complete")!;
+            expect(check).toMatchObject({ passed: false, detail: want });
+          }
+          // Stratovell AI's snapshot, and the connector's share: currency codes only, the file name still replaced.
+          const snap = copilotSnapshot(u.st());
+          expect(u.importIssues(snap.sourceDocuments!, snap.holdings).map(u.describeImportIssue)).toEqual([want]);
+          const shared = connectorShare(snap, { salt: "s".repeat(32) }).inputs.sourceDocuments!;
+          expect(shared).toEqual([expect.objectContaining({ fileName: "Statement 1", importCompleteness: expect.objectContaining({ currencyProblem: s.problem }) })]);
+          expect(JSON.stringify(shared)).not.toContain(file);
+          expect(u.importIssues(shared, snap.holdings.map((h) => ({ ...h, sourceTrace: { ...h.sourceTrace!, sourceDocumentId: shared[0].id } }))).map(u.describeImportIssue)).toEqual([`Statement 1: ${s.line}`]);
+          // The Recommendations preview of an action on one of its holdings quotes the same explanation.
+          const { previewRecommendation } = await import("@/engines/recommendationPreview");
+          const { newRecommendation } = await import("@/engines/recommendationAmounts");
+          const { normalizeHoldings } = await import("@/engines/normalizationEngine");
+          const h = u.st().holdings[0];
+          const rec = { ...newRecommendation("USD"), id: "rec_fictional", title: "Fictional trim", type: "rebalance" as const, relatedHoldingId: h.id, relatedAccountId: h.accountId, actionAmount: -1_000, actionAmountUnit: "amount" as const };
+          const card = previewRecommendation({
+            rec,
+            holdings: normalizeHoldings(u.st().holdings, u.st().fxRates, "USD"),
+            recommendations: [],
+            accounts: u.st().accounts,
+            fx: { reportingCurrency: "USD", rates: u.st().fxRates },
+            sourceDocuments: u.st().sourceDocuments,
+          });
+          expect(card.warnings.find((w) => w.kind === "incomplete_import")?.message).toContain(`(${want})`);
+        };
+        await explained(await tab());
+        await explained(await throughBackup(await tab()));
+      });
+    }
+  }
+
+  it("older records: a saved no-total completeness without the currency reason keeps the existing line", async () => {
+    const t = await tab();
+    blank(t);
+    const file = "sweep-december-currency.pdf";
+    expect(await t.saveStatementImport(await t.statement([sweepShortLines("USD 3,454,137"), sweepSummaryPage("CAD 3,454,137.00")], file), {})).toEqual({ ok: true, added: 1, updated: 0 });
+    const docs = t.st().sourceDocuments.map((d) => {
+      if (d.fileName !== file) return d;
+      const { currencyProblem: _drop, ...older } = d.importCompleteness!;
+      void _drop;
+      return { ...d, importCompleteness: older };
+    });
+    expect(t.importIssues(docs, t.st().holdings).map(t.describeImportIssue)).toEqual([`${file}: no stated total to check the import against, so completeness is unknown`]);
+    // Its projection is unchanged: nothing is derived again from the stored extraction.
+    expect(t.forReadiness(docs.find((d) => d.fileName === file)!).importCompleteness).not.toHaveProperty("currencyProblem");
   });
 });

@@ -1,4 +1,5 @@
-import type { Account, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
+import type { Account, CurrencyCode, CurrencyProblem, Holding, ImportCompleteness, SourceDocument } from "@/domain/types";
+import { currencyProblemReason, rowsAgainstTotal } from "./importCompleteness";
 
 /**
  * Statement-first onboarding: which existing account a statement's account may already be. A hint for the advisor,
@@ -26,6 +27,11 @@ export interface StatementAccountPlan {
    * or none. Adding it as a separate account is unaffected: that never touches saved positions.
    */
   replaceBlocked: string[];
+  /**
+   * #140, for the explanation only: what blocks the update when it's only the cents rule (the rows are within the
+   * reader's rounding of a total printed in cents, but not exact), or why its total can't be checked (its currency).
+   */
+  blockedBy?: { kind: "cents"; stated: number; extracted: number; currency?: CurrencyCode } | { kind: "currency"; problem: CurrencyProblem };
 }
 
 /** What the advisor chose for one statement account: add it, or update an overlapping account with it. */
@@ -69,14 +75,11 @@ export function replacementBlockers(
   c: ImportCompleteness | undefined,
   unmatchedNames: string[] = [],
   statedInCents = false,
-  currencyProblem?: Reconciliation["currencyProblem"]
+  currencyProblem?: CurrencyProblem
 ): string[] {
   // The review of c692215: an account total whose currency couldn't be established can't be checked against its rows.
   if (currencyProblem) {
-    const why =
-      currencyProblem.kind === "conflict"
-        ? `its account total is printed in different currencies (${currencyProblem.currencies.join(" and ")}), so its rows can't be checked against it`
-        : `its account total doesn't state a currency and its holdings ${currencyProblem.holdingCurrencies.length ? `are in several currencies (${currencyProblem.holdingCurrencies.join(", ")})` : "don't state one"}, so its rows can't be checked against it`;
+    const why = `its ${currencyProblemReason(currencyProblem)}, so its rows can't be checked against it`;
     const rows = c && c.unreadableRows > 0 ? [`${c.unreadableRows} row${c.unreadableRows === 1 ? "" : "s"} couldn't be read${unmatchedNames.length ? `: ${unmatchedNames.join(", ")}` : ""}`] : [];
     return [why, ...rows];
   }
@@ -86,11 +89,8 @@ export function replacementBlockers(
     // The reader's rounding tolerance (about USD 3.50 on USD 3.5 million) is enough to hide a missing cash sweep.
     if (!statedInCents || c.stated === undefined || c.extracted === undefined) return [];
     const diffCents = Math.round((c.stated - c.extracted) * 100);
-    return diffCents === 0
-      ? []
-      : [
-          `its rows add up to ${money(c.extracted, c.currency)} but its statement total is ${money(c.stated, c.currency)}: a ${money(Math.abs(diffCents) / 100, c.currency)} difference, and an update must match its statement total to the cent`,
-        ];
+    // #140: the same figures and words as the import review ("USD 2.00 short of the statement total").
+    return diffCents === 0 ? [] : [`its rows ${rowsAgainstTotal(c.stated, c.extracted, c.currency, "its")}, and an update must match its statement total to the cent`];
   }
   const out: string[] = [];
   if (c.reason === "total_mismatch") out.push(`its rows add up to ${money(c.extracted, c.currency)} but its statement total is ${money(c.stated, c.currency)}, so a row is missing or misread`);
@@ -120,7 +120,15 @@ export function planStatementImport(
     const c = imported.accountCompleteness?.[incoming.id];
     // The account's own reconciliation (a consolidated statement's), else its document's.
     const rec = extracted?.reconciliation ?? (extraction?.accounts.length === 1 ? extraction.reconciliation : undefined);
-    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : [], !!rec?.statedInCents, rec?.currencyProblem) };
+    const replaceBlocked = replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : [], !!rec?.statedInCents, rec?.currencyProblem);
+    // #140: the decision above, labelled for its explanation. Only a sole cents blocker is "cents"; a currency problem
+    // keeps any unreadable rows listed with it.
+    const blockedBy: StatementAccountPlan["blockedBy"] = rec?.currencyProblem
+      ? { kind: "currency", problem: rec.currencyProblem }
+      : replaceBlocked.length === 1 && c?.status === "complete" && c.stated !== undefined && c.extracted !== undefined
+        ? { kind: "cents", stated: c.stated, extracted: c.extracted, currency: c.currency }
+        : undefined;
+    return { incoming, holdings, overlaps, replaceBlocked, ...(blockedBy ? { blockedBy } : {}) };
   });
 }
 
@@ -137,7 +145,13 @@ export function decisionProblem(plan: StatementAccountPlan[], decisions: Record<
   const targets = new Set<string>();
   for (const p of plan) {
     const d = decisions[p.incoming.id];
-    if (p.overlaps.length > 0 && !d) return `${p.incoming.name} may already be in this household as ${p.overlaps.map((o) => o.account.name).join(" or ")}. Choose whether to update it or add a separate account.`;
+    if (p.overlaps.length > 0 && !d) {
+      const names = p.overlaps.map((o) => o.account.name).join(" or ");
+      // #140: when Update isn't available, don't prompt for a choice between it and a second account.
+      return p.replaceBlocked.length
+        ? `${p.incoming.name} may already be in this household as ${names}, and Update isn't available for this statement. Cancel keeps ${names} as saved.`
+        : `${p.incoming.name} may already be in this household as ${names}. Choose whether to update it or add a separate account.`;
+    }
     if (d?.kind === "update") {
       if (!p.overlaps.some((o) => o.account.id === d.accountId)) return `${p.incoming.name} can only update an account it overlaps.`;
       if (p.replaceBlocked.length) return `${p.incoming.name} can't replace saved holdings: ${p.replaceBlocked.join("; ")}.`;

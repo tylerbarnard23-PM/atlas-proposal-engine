@@ -17,13 +17,16 @@ import { extractionToWorkspace, importedAssetClass, importedValuationDate, isUnc
 import { useImportTarget } from "./importTarget";
 import {
   accountView,
+  codeAmount,
   completenessOf,
+  currencyProblemReason,
   describeImportIssue,
   enteredValue,
   importIssues,
   isUnmatchedRow,
   leftOut,
   reviewedReconciliation,
+  rowsAgainstTotal,
   uncomparedEntries,
   type ImportReview,
 } from "@/engines/importCompleteness";
@@ -155,6 +158,7 @@ export const pdfErrorMessage = (e: unknown) => (e instanceof PdfReadError ? e.me
 // Statement warnings the import review shows in its own words, live: the rows that couldn't be read (listed in the
 // table with what to do about them) and the total mismatch (the reconciliation above, recalculated with the
 // advisor's entries). Every other warning is shown as read.
+const CURRENCY_PROBLEM_WARNING = /^The statement prints this account's total in different currencies|^The statement's account total doesn't state a currency/;
 const SHOWN_BY_REVIEW = [/couldn't be read reliably and won't be imported/, /^The imported rows add up to /, /^The statement's household total \(/];
 
 /** A printed total in its own currency, by code (the review of 46fa4f4): never converted, never a bare symbol. */
@@ -288,6 +292,8 @@ export function ImportResult({
 
       {result.warnings
         .filter((w) => !SHOWN_BY_REVIEW.some((re) => re.test(w.message)))
+        // #140: the badge already explains an account total whose currency couldn't be established; said once.
+        .filter((w) => !(rec?.status === "unavailable" && rec.currencyProblem && CURRENCY_PROBLEM_WARNING.test(w.message)))
         .map((w, i) => (
           <div key={i} className="flex items-start gap-2 text-[12px] text-ink-600">
             <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-ink-400" /> {w.message}
@@ -333,14 +339,24 @@ export function ImportResult({
                       <>
                         {" · "}statement total {money(stated, r?.currency ?? currency)}
                         {" · "}
-                        <span className={r?.status === "matched" && open.length === 0 ? "text-positive-600" : "text-negative-600 font-medium"} data-testid="account-total-status">
+                        <span
+                          className={
+                            r?.status === "matched" && open.length === 0
+                              ? Math.round((stated - r.netWorthExtracted) * 100) === 0
+                                ? "text-positive-600"
+                                : "text-ink-700"
+                              : "text-negative-600 font-medium"
+                          }
+                          data-testid="account-total-status"
+                        >
                           {r?.status !== "matched"
                             ? `difference ${money(stated - (r?.netWorthExtracted ?? 0), r?.currency ?? currency)}`
                             : open.length > 0
                               ? "total can't be verified"
-                              : r?.statedInCents && Math.round((stated - r.netWorthExtracted) * 100) !== 0
-                                ? // The review of bad7482: within rounding, but not to the cent: an update can't replace saved holdings with it.
-                                  `accounted for within rounding (difference ${money(stated - r.netWorthExtracted, r.currency ?? currency)})`
+                              : Math.round((stated - r.netWorthExtracted) * 100) !== 0
+                                ? // #140: within the reader's rounding but not exact, in the badge's words (the review of bad7482: an
+                                  // update can't replace saved holdings with it when the total is printed in cents).
+                                  `within rounding: ${rowsGap(stated, r.netWorthExtracted, r.currency ?? currency)}`
                                 : "accounted for"}
                         </span>
                       </>
@@ -446,7 +462,13 @@ const omit = <V,>(m: Record<string, V> | undefined, id: string): Record<string, 
 };
 
 /** An amount with its currency code ("CAD 25.00"), for a document with more than one currency. */
-const codeMoney = (v: number, cur: string) => `${cur} ${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const codeMoney = (v: number, cur: string) => codeAmount(v, cur);
+
+/** #140: "USD 2.00 short" or "USD 2.00 over": the rows against the statement's total, with the currency. */
+const rowsGap = (stated: number, extracted: number, cur?: string) => {
+  const cents = Math.round((extracted - stated) * 100);
+  return `${codeAmount(Math.abs(cents) / 100, cur)} ${cents < 0 ? "short" : "over"}`;
+};
 
 /**
  * The review of c2de17a: an entered value the statement's total can't include. The total can't be verified, so the
@@ -721,9 +743,8 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
     return (
       <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700" data-testid="import-total-currency-problem">
         <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
-        {lines} line{lines === 1 ? "" : "s"} found. The statement&apos;s account total can&apos;t be checked because its currency{" "}
-        {rec.currencyProblem.kind === "conflict" ? `is printed as both ${rec.currencyProblem.currencies.join(" and ")}` : "can't be established"}, so review each value
-        carefully.
+        {lines} line{lines === 1 ? "" : "s"} found. The statement&apos;s {currencyProblemReason(rec.currencyProblem)}, so the rows can&apos;t be checked against it.
+        Review each value carefully.
       </div>
     );
   }
@@ -796,21 +817,28 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
       </div>
     );
   }
+  // #140: "Matches the statement's total" only for an exact match. Within the reader's per-row rounding but not exact
+  // (a missing cash sweep can hide there), the badge is neutral and gives the currency and the amount short or over.
+  if (rec.status === "matched" && statement && rec.netWorthStated !== undefined && Math.round((rec.netWorthStated - rec.netWorthExtracted) * 100) !== 0) {
+    return (
+      <div role="status" className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-800" data-testid="import-total-within-rounding">
+        <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
+        <div>
+          <span className="font-semibold text-ink-900">Within rounding of the statement&apos;s total.</span> {lines} rows{" "}
+          {rowsAgainstTotal(rec.netWorthStated, rec.netWorthExtracted, rec.currency ?? "USD")}, within per-row rounding ({codeAmount(rec.tolerance, rec.currency ?? "USD")} for{" "}
+          {lines} rows rounded to the cent) but not an exact match.
+        </div>
+      </div>
+    );
+  }
   if (rec.status === "matched") {
     return (
       <div role="status" className="flex items-start gap-2 rounded-md bg-positive-50 ring-1 ring-inset ring-positive-500/40 px-3 py-2 text-[13px] text-ink-800">
         <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" />
         {statement ? (
           <div>
-            <span className="font-semibold text-positive-600">Matches the statement&apos;s total.</span> {lines} rows add up to{" "}
-            {rec.netWorthStated === undefined || Math.abs(rec.netWorthStated - rec.netWorthExtracted) < 0.005 ? (
-              <>{fmt(rec.netWorthExtracted)}, the total the statement states.</>
-            ) : (
-              <>
-                {fmt(rec.netWorthExtracted)}; the statement states {fmt(rec.netWorthStated)}. The difference is within per-row rounding (
-                {fmt(rec.tolerance)} for {lines} rows rounded to the cent).
-              </>
-            )}
+            <span className="font-semibold text-positive-600">Matches the statement&apos;s total.</span> {lines} rows add up to {fmt(rec.netWorthExtracted)}
+            {rec.netWorthStated === undefined ? "." : ", the total the statement states."}
           </div>
         ) : (
           <div>

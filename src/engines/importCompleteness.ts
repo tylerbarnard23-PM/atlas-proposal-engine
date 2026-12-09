@@ -1,4 +1,4 @@
-import type { CurrencyCode, CurrencySubtotal, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
+import type { CurrencyCode, CurrencyProblem, CurrencySubtotal, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
 import { validCostBasis } from "./taxFacts";
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
@@ -22,6 +22,34 @@ export interface ImportIssue {
   rows?: number;
   /** total_unverified: the currencies of entered values other than the total's. */
   otherCurrencies?: CurrencyCode[];
+  /** #140, no_stated_total: the account total was stated, but its currency couldn't be established. */
+  currencyProblem?: CurrencyProblem;
+}
+
+/** An amount with its currency code ("USD 2.00"), as the import's explanations print it. */
+export const codeAmount = (n: number, currency?: string) =>
+  `${currency ? `${currency} ` : ""}${n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * #140: how an account total's rows compare with it, in one sentence shared by the import review, the Update
+ * decision and the store's refusal: "add up to USD 3,509,998.00, USD 2.00 short of the statement total of
+ * USD 3,510,000.00". Short when the rows add up to less than the total; over when more. Explains; decides nothing.
+ */
+export function rowsAgainstTotal(stated: number, extracted: number, currency?: string, whose: "the" | "its" = "the"): string {
+  const cents = Math.round((extracted - stated) * 100);
+  const gap = cents === 0 ? "exactly" : `${codeAmount(Math.abs(cents) / 100, currency)} ${cents < 0 ? "short of" : "over"}`;
+  return `add up to ${codeAmount(extracted, currency)}, ${gap} ${whose} statement total of ${codeAmount(stated, currency)}`;
+}
+
+/**
+ * #140: why an account total's currency couldn't be established, shared by the import review, the Update refusal and
+ * every saved explanation (Still open, readiness, the advisor record, Stratovell AI): "account total is printed in
+ * different currencies (CAD and USD)" or "account total doesn't state a currency and its holdings are in several
+ * currencies (CAD, USD)".
+ */
+export function currencyProblemReason(p: CurrencyProblem): string {
+  if (p.kind === "conflict") return `account total is printed in different currencies (${p.currencies.join(" and ")})`;
+  return `account total doesn't state a currency and its holdings ${p.holdingCurrencies.length ? `are in several currencies (${p.holdingCurrencies.join(", ")})` : "don't state one"}`;
 }
 
 // Documents whose completeness can be checked against a stated total.
@@ -179,7 +207,8 @@ export function completenessOf(doc: Pick<SourceDocument, "extraction">, review?:
     return { status: "incomplete", reason: "total_unverified", ...base, unverifiedRows: uncompared.length, ...(otherCurrencies.length ? { otherCurrencies } : {}) };
   }
   if (unreadableRows > 0) return { status: "incomplete", reason: "unreadable_rows", ...base };
-  if (totalled && rec?.status !== "matched") return { status: "unknown", reason: "no_stated_total", ...base };
+  // #140: a total whose currency couldn't be established was stated; the record keeps why it couldn't be checked.
+  if (totalled && rec?.status !== "matched") return { status: "unknown", reason: "no_stated_total", ...base, ...(rec?.currencyProblem ? { currencyProblem: rec.currencyProblem } : {}) };
   return { status: "complete", ...base };
 }
 
@@ -201,7 +230,7 @@ export function importIssues(docs: SourceDocument[], holdings: Pick<Holding, "so
     const common = { documentId: doc.id, fileName: doc.fileName, stated: c.stated, extracted: c.extracted, currency: c.currency };
     if (c.reason === "total_mismatch") issues.push({ kind: "total_mismatch", ...common });
     if (c.unreadableRows > 0) issues.push({ kind: "unreadable_rows", ...common, rows: c.unreadableRows });
-    if (c.reason === "no_stated_total") issues.push({ kind: "no_stated_total", ...common });
+    if (c.reason === "no_stated_total") issues.push({ kind: "no_stated_total", ...common, ...(c.currencyProblem ? { currencyProblem: c.currencyProblem } : {}) });
     if (c.reason === "total_unverified") issues.push({ kind: "total_unverified", ...common, rows: c.unverifiedRows ?? 1, ...(c.otherCurrencies?.length ? { otherCurrencies: c.otherCurrencies } : {}) });
   }
   return issues;
@@ -224,7 +253,10 @@ export function describeImportIssue(i: ImportIssue): string {
     case "unreadable_rows":
       return `${i.fileName}: ${i.rows} row${i.rows === 1 ? "" : "s"} couldn't be read and weren't imported`;
     case "no_stated_total":
-      return `${i.fileName}: no stated total to check the import against, so completeness is unknown`;
+      // #140: a record saved without the reason (before #140) keeps the existing line.
+      return i.currencyProblem
+        ? `${i.fileName}: its ${currencyProblemReason(i.currencyProblem)}, so the import can't be checked against it and its completeness is unknown`
+        : `${i.fileName}: no stated total to check the import against, so completeness is unknown`;
     case "total_unverified": {
       const n = i.rows ?? 1;
       const values = `${n} entered value${n === 1 ? "" : "s"}`;
