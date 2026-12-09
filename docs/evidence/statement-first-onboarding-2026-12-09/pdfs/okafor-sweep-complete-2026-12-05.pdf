@@ -1,0 +1,60 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [4 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>
+endobj
+5 0 obj
+<< /Length 1026 >>
+stream
+BT /F1 9 Tf 36 744 Td
+(*** FICTIONAL SAMPLE STATEMENT - NOT A REAL ACCOUNT ***) Tj
+0 -18 Td
+(Harborview Sample Custody \(fictional institution\)) Tj
+0 -18 Td
+(Client: Daniel & Priya Okafor \(fictional\)) Tj
+0 -18 Td
+(Account: Okafor Sweep Brokerage \(fictional\)) Tj
+0 -18 Td
+(Account Number: XXXX-6060) Tj
+0 -18 Td
+(Statement Date: December 5, 2026) Tj
+0 -18 Td
+(Amounts shown in USD. Not a real client statement.) Tj
+0 -18 Td
+0 -18 Td
+(Holding                                Symbol      Qty       Price       Market Value) Tj
+0 -18 Td
+(Alpha Growth Fund \(fictional\)          ALPHX       10000     USD 201.00  USD 2,010,000.00) Tj
+0 -18 Td
+(Beta Income Fund \(fictional\)           BETAX       14999.98  USD 100.00  USD 1,499,998.00) Tj
+0 -18 Td
+(Cash Sweep \(fictional\)                 SWEEP       2         USD 1.00    USD 2.00) Tj
+0 -18 Td
+(Total Account Value                                                  USD 3,510,000.00) Tj
+0 -18 Td
+0 -18 Td
+(*** FICTIONAL - SYNTHETIC DATA ONLY - NOT A REAL STATEMENT ***) Tj
+ET
+endstream
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000210 00000 n 
+0000000336 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1414
+%%EOF
