@@ -320,6 +320,20 @@ export const sweepFullLines = (printedTotal: string) =>
 export const sweepSummaryPage = (printedTotal: string) =>
   fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [], null, [totalLine(printedTotal)]).filter((l) => l !== OKAFOR_COLUMNS);
 
+// The review of c692215 (#139). Fictional data only.
+/** The sweep account's December statement with one holding in USD and one in CAD, its total printed as given. */
+export const sweepMixedCurrencyLines = (printedTotal: string) =>
+  fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+    "Alpha Growth Fund (fictional)          ALPHX       10000     USD 195.41  USD 1,954,137.00",
+    "Beta Income Fund (fictional)           BETAX       14999.98  CAD 100.00  CAD 1,499,998.00",
+  ], null, [totalLine(printedTotal)]);
+/** A summary page for the same account with a household reporting total under its account total. */
+export const sweepSummaryWithHouseholdPage = (printedTotal: string, household: string) => {
+  const page = sweepSummaryPage(printedTotal);
+  const at = page.indexOf(totalLine(printedTotal)) + 1;
+  return [...page.slice(0, at), `Total Household Value                                                ${household}`, ...page.slice(at)];
+};
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */

@@ -445,6 +445,8 @@ function schemas(strict: boolean) {
   // 46fa4f4 (additive, optional, still v11): a household total that could not be compared, kept in its own currency.
   const currencySubtotal = obj({ currency, stated: finite.optional(), extracted: finite });
   const printedTotal = obj({ amount: finite, currency: currency.optional() });
+  // The review of c692215 (additive, optional, still v11): why an account total's currency couldn't be established.
+  const currencyProblem = z.union([obj({ kind: z.literal("conflict"), currencies: z.array(currency) }), obj({ kind: z.literal("unknown"), holdingCurrencies: z.array(currency) })]);
   const sourceDocumentV11 = sourceDocument.extend({
     extraction: obj({
       ok: z.boolean(),
@@ -454,7 +456,7 @@ function schemas(strict: boolean) {
       asOfDate: dateText.optional(),
       pageCount: z.number().int().nonnegative().optional(),
       detectedInstitution: text().optional(),
-      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional(), uncomparedHouseholdTotal: printedTotal.optional() }).optional(),
+      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional(), uncomparedHouseholdTotal: printedTotal.optional(), currencyProblem: currencyProblem.optional() }).optional(),
     }).optional(),
     importCompleteness: obj({
       ...importCompletenessShape,

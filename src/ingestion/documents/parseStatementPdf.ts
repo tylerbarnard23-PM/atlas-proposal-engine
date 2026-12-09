@@ -227,6 +227,7 @@ function holdingsReport(pdf: PdfText, table: HoldingsTable, start: number, fileN
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
+const amount2 = (n: number) => n.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 // The statement's account totals, in order: lines whose label is an account
 // or portfolio total, with a money amount; a line's last amount is its total.
@@ -240,9 +241,21 @@ function statedTotals(lines: string[], label: RegExp = ACCOUNT_TOTAL): { amount:
     // Whether the total is printed to the cent (the review of bad7482), read from the number itself (the review of
     // 46fa4f4): "USD 3,454,137.00" and "3,454,137.00 USD" both are; "USD 3,454,137" isn't.
     if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line), cents: printedInCents(withAmounts[withAmounts.length - 1]) });
+    // The review of c692215: an account total printed without a currency ("3,454,137.00") is still a total, with its
+    // printed precision; its currency is established later from the account's other totals and holdings. Only an
+    // amount with a thousands separator or two decimals counts, so a count isn't mistaken for a total. Household
+    // totals keep their existing path.
+    else if (label === ACCOUNT_TOTAL) {
+      const bare = cells.slice(1).filter((c) => BARE_AMOUNT.test(c));
+      if (bare.length > 0) {
+        const cell = bare[bare.length - 1];
+        found.push({ amount: (cell.startsWith("(") || cell.startsWith("-") ? -1 : 1) * Number(cell.replace(/[(),-]/g, "")), currency: detectCurrency(line), cents: printedInCents(cell) });
+      }
+    }
   }
   return found;
 }
+const BARE_AMOUNT = /^(?:\(\d{1,3}(?:,\d{3})+(?:\.\d{2})?\)|\(\d+\.\d{2}\)|-?\d{1,3}(?:,\d{3})+(?:\.\d{2})?|-?\d+\.\d{2})$/;
 
 /** Whether an amount cell's printed number has two decimal digits, whatever currency code or symbol surrounds it. */
 function printedInCents(cell: string): boolean {
@@ -357,9 +370,11 @@ function reconcileRows(account: ExtractedAccount, totals: { amount: number; curr
   const assetsExtracted = valued.reduce((s, h) => s + Math.max(0, h.marketValue!), 0);
   const netWorthExtracted = valued.reduce((s, h) => s + h.marketValue!, 0);
   const stated = totals[totals.length - 1];
-  const currencies = new Set(valued.map((h) => h.currency ?? stated?.currency));
+  // The review of c692215: one decision whatever the page order. The currencies the totals name, and the holdings'.
+  const named = [...new Set(totals.map((t) => t.currency).filter((c): c is string => !!c))].sort() as CurrencyCode[];
+  const held = [...new Set(valued.map((h) => h.currency).filter((c): c is CurrencyCode => !!c))].sort();
   const tolerance = Math.max(1, Math.abs(stated?.amount ?? 0) * 1e-6);
-  const currency = (stated?.currency ?? (currencies.size === 1 ? [...currencies][0] : undefined)) as CurrencyCode | undefined;
+  const currency = named.length === 1 ? named[0] : held.length === 1 ? held[0] : undefined;
   const base = { assetsExtracted, liabilitiesExtracted: 0, netWorthExtracted, tolerance, currency };
   if (!stated) return { status: "unavailable", ...base };
   if (conflicting(totals)) {
@@ -367,11 +382,29 @@ function reconcileRows(account: ExtractedAccount, totals: { amount: number; curr
     markMismatch(account);
     return { status: "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
   }
-  if (currencies.size > 1 || (stated.currency && !currencies.has(stated.currency))) {
+  // Totals that explicitly name different currencies can't be checked, in either page order.
+  if (named.length > 1) {
     warnings.push({
       code: "CUSTOM_REQUIRES_REVIEW",
       severity: "warning",
-      message: `The statement's total (${stated.currency} ${stated.amount.toLocaleString("en-US")}) is in a different currency from its holdings, so it couldn't be checked.`,
+      message: `The statement prints this account's total in different currencies (${named.map((c) => `${c} ${amount2(stated.amount)}`).join(" and ")}), so it can't be checked against the holdings.`,
+    });
+    return { status: "unavailable", ...base, currencyProblem: { kind: "conflict", currencies: named } };
+  }
+  // Totals that name no currency take the holdings' one currency; without one, the total can't be checked.
+  if (named.length === 0 && held.length !== 1) {
+    warnings.push({
+      code: "CUSTOM_REQUIRES_REVIEW",
+      severity: "warning",
+      message: `The statement's account total doesn't state a currency and its holdings ${held.length ? `are in several currencies (${held.join(", ")})` : "don't state one"}, so it can't be checked against the holdings.`,
+    });
+    return { status: "unavailable", ...base, currencyProblem: { kind: "unknown", holdingCurrencies: held } };
+  }
+  if (held.length > 1 || (named.length === 1 && held.some((c) => c !== named[0]))) {
+    warnings.push({
+      code: "CUSTOM_REQUIRES_REVIEW",
+      severity: "warning",
+      message: `The statement's total (${named[0]} ${stated.amount.toLocaleString("en-US")}) is in a different currency from its holdings, so it couldn't be checked.`,
     });
     return { status: "unavailable", ...base };
   }
@@ -380,9 +413,10 @@ function reconcileRows(account: ExtractedAccount, totals: { amount: number; curr
     warnings.push(mismatchWarning(netWorthExtracted, stated.amount, currency));
     markMismatch(account);
   }
-  // The review of ed50b74: a total printed more than once in the same currency and amount counts as printed in cents
-  // if any occurrence is, so the decision doesn't depend on which page comes last. (Different amounts conflict above.)
-  const inCents = totals.some((t) => t.cents && t.currency === stated.currency && Math.round(t.amount * 100) === Math.round(stated.amount * 100));
+  // The review of ed50b74: a total printed more than once counts as printed in cents if any occurrence is, so the
+  // decision doesn't depend on which page comes last. Different amounts conflict above; by the review of c692215 every
+  // occurrence is now in the one established currency, named or not.
+  const inCents = totals.some((t) => t.cents);
   return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base, ...(inCents ? { statedInCents: true } : {}) };
 }
 

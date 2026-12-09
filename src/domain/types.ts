@@ -870,6 +870,12 @@ export interface Reconciliation {
    * currency, or accounts in several), kept in its own currency. The stated total is then the accounts' verified sum.
    */
   uncomparedHouseholdTotal?: PrintedTotal;
+  /**
+   * The review of c692215: why the account total's currency couldn't be established, so its rows weren't checked
+   * against it and it can't replace saved holdings: its totals name different currencies, or they name none and the
+   * holdings don't establish exactly one.
+   */
+  currencyProblem?: { kind: "conflict"; currencies: CurrencyCode[] } | { kind: "unknown"; holdingCurrencies: CurrencyCode[] };
 }
 
 /** A total as printed on a statement, in its own currency (none when the statement doesn't state one). */

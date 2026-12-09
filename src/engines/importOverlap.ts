@@ -1,4 +1,4 @@
-import type { Account, Holding, ImportCompleteness, SourceDocument } from "@/domain/types";
+import type { Account, Holding, ImportCompleteness, Reconciliation, SourceDocument } from "@/domain/types";
 
 /**
  * Statement-first onboarding: which existing account a statement's account may already be. A hint for the advisor,
@@ -65,7 +65,21 @@ const money = (n: number | undefined, currency?: string) =>
  * reconciled account can: its rows add up to its own stated total, and every row was read or resolved. A missing or
  * unreadable row must never erase a saved position.
  */
-export function replacementBlockers(c: ImportCompleteness | undefined, unmatchedNames: string[] = [], statedInCents = false): string[] {
+export function replacementBlockers(
+  c: ImportCompleteness | undefined,
+  unmatchedNames: string[] = [],
+  statedInCents = false,
+  currencyProblem?: Reconciliation["currencyProblem"]
+): string[] {
+  // The review of c692215: an account total whose currency couldn't be established can't be checked against its rows.
+  if (currencyProblem) {
+    const why =
+      currencyProblem.kind === "conflict"
+        ? `its account total is printed in different currencies (${currencyProblem.currencies.join(" and ")}), so its rows can't be checked against it`
+        : `its account total doesn't state a currency and its holdings ${currencyProblem.holdingCurrencies.length ? `are in several currencies (${currencyProblem.holdingCurrencies.join(", ")})` : "don't state one"}, so its rows can't be checked against it`;
+    const rows = c && c.unreadableRows > 0 ? [`${c.unreadableRows} row${c.unreadableRows === 1 ? "" : "s"} couldn't be read${unmatchedNames.length ? `: ${unmatchedNames.join(", ")}` : ""}`] : [];
+    return [why, ...rows];
+  }
   if (!c) return ["it couldn't be checked against a statement total"];
   if (c.status === "complete") {
     // The review of bad7482: a total printed in cents must be matched to the cent before saved holdings are replaced.
@@ -106,7 +120,7 @@ export function planStatementImport(
     const c = imported.accountCompleteness?.[incoming.id];
     // The account's own reconciliation (a consolidated statement's), else its document's.
     const rec = extracted?.reconciliation ?? (extraction?.accounts.length === 1 ? extraction.reconciliation : undefined);
-    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : [], !!rec?.statedInCents) };
+    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : [], !!rec?.statedInCents, rec?.currencyProblem) };
   });
 }
 
