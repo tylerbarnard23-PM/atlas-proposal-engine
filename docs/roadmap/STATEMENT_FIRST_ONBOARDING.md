@@ -220,3 +220,60 @@ Written before the change, as its own commit. Reproduced on `c692215` with the f
 | Alternatives | N/A. |
 | Money semantics | **Evidence**, fictional data, failing on `c692215` where it is a regression. In both page orders: <ul><li>USD/CAD totals: Update refused, naming CAD and USD.</li><li>USD/unlabelled cents totals: Update refused to the cent (USD 2.00 difference).</li><li>Unlabelled totals over USD and CAD holdings: Update refused, currency not established.</li></ul> For each refusal: saved workspace unchanged byte for byte and the sweep kept through a reload. Controls: the fully reconciled statement with a USD and an unlabelled total updates in both orders; whole dollars only, in both orders, keeps the tolerance; the earlier single- and repeated-total controls are unchanged. |
 | Privacy and authority | Fictional data only; no new service, key or provider; advisor authority unchanged. |
+
+## #140: explaining the total decisions (wording only)
+
+Written before the change, as its own commit, from released `main` (`d9ec091`). The scope is how Stratovell explains decisions it already makes:
+- what Add and Update allow;
+- the cents rule for Update;
+- what readiness requires;
+- what is shared with Claude.
+
+None of these change.
+
+**At import review.** Reproduced on production with the fictional $2-short sweep statement (rows USD 3,509,998.00, statement total USD 3,510,000.00, printed in cents) over the saved November statement:
+- the badge says **"Matches the statement's total."** in green, because the reader's per-row tolerance (USD 3.51) covers the USD 2.00;
+- the account row says "accounted for within rounding (difference $2.00)", also in green;
+- the Update option is disabled under a red box titled "this statement wasn't read completely", although every row was read;
+- the commit line asks the advisor to "Choose whether to update it or add a separate account", although Update isn't available.
+
+Change:
+1. **One rule for "Matches the statement's total"**: only for an exact match, to the cent. When the rows are within the reader's rounding but not exact (`ReconciliationBadge`), the badge is neutral: "Within rounding of the statement's total", with the rows' total, the currency, the amount short or over, and the statement total.
+   - Whole-dollar statements get the same neutral wording when they aren't exact. Their Update stays available, as now.
+   - The account row says the same in the same words ("within rounding: USD 2.00 short"), not in green.
+2. **Update blocked only by the cents rule** (`planStatementImport` → `replacementBlockers`, unchanged decision): the Update option carries one warning instead of the red "wasn't read completely" box. That warning gives:
+   - the currency;
+   - the amount short or over;
+   - why: an update replaces saved positions, so it must match its statement total to the cent, and the saved positions are kept.
+
+   The refusal text the store returns gives the same figures in the same words (`replacementBlockers`, shared).
+3. **When every Update is unavailable and nothing is chosen**, the commit line no longer prompts "update it or add a separate account". It says Update isn't available for this statement and that Cancel keeps the saved account as it is.
+   - The Add as a separate account option stays where it is, unchanged.
+   - Other blockers (unreadable rows, a total mismatch, no total) keep their existing box.
+   - A currency problem gets its own title ("its total can't be checked") instead of "wasn't read completely".
+
+**After saving.** A saved statement whose account total couldn't be checked because of its currency (`Reconciliation.currencyProblem`, from #139) is recorded as completeness `unknown`, reason `no_stated_total`. Every consumer of `describeImportIssue` then says "no stated total to check the import against", which is untrue: the statement states a total.
+
+Change:
+- `completenessOf` copies the reconciliation's `currencyProblem` onto the stored `ImportCompleteness` (optional, additive).
+- `importIssues` carries it on the `no_stated_total` issue.
+- `describeImportIssue` explains it once, in words shared with the Update refusal (one helper):
+  - `<file>: its account total is printed in different currencies (CAD and USD), so the import can't be checked against it`;
+  - `<file>: its account total doesn't state a currency and its holdings are in several currencies (CAD, USD), so the import can't be checked against it`.
+- The issue kind, the `unknown` status and readiness are unchanged: it still blocks "Imported documents fully accounted for".
+- **Older records** (no `currencyProblem` on the stored completeness, including statements saved by #139 since its release this morning) keep the existing line. Nothing is re-derived from the extraction at read time. So `forReadiness`, approved versions' frozen inputs, their fingerprints and the Copilot input revision are unchanged for every record already saved.
+
+| Area | Note |
+|---|---|
+| Engine and ordering | N/A: no calculation changes. `replacementBlockers` keeps its decision; only its sentence for the cents rule is reworded. |
+| Desk and previews | **Affected (wording):** `recommendationPreview` quotes `describeImportIssue`, so it names the currencies. Evidence: unit test. |
+| Store paths | **Affected (wording):** `saveStatementImport` refuses as before. Its refusal (`decisionProblem` → `replacementBlockers`) uses the new sentence, with the same figures. Evidence: the round-5/6 save-path regressions are updated to the new sentence. Still refused, storage byte for byte, the sweep kept through a reload. |
+| Readiness | **Affected (wording):** `complianceEngine` details, the PDF preview, the builder and the final-PDF route all describe issues through `describeImportIssue` on the `forReadiness` projection, which carries the stored `currencyProblem`. Pass or fail is unchanged. Evidence: the readiness detail names the currencies for a saved conflict and for an unknown currency, and a record without the field keeps the existing line. |
+| Copilot | **Affected (additive):** `import_issues` and the paused-sizing message use the shared description. The connector's allow-list (`DOC_COMPLETENESS_KEYS`) adds `currencyProblem`, which holds currency codes only, like the `otherCurrencies` it already shares. The file name stays replaced by "Statement N", and no amounts are added. Demo mode needs no key. Evidence: connector test. |
+| Backups | **Affected (additive):** v11 `importCompleteness` accepts optional `currencyProblem`. Older backups restore unchanged, and the store version is unchanged. As with earlier additive v11 fields, a build without the field rejects a backup carrying it. Evidence: export → restore → reload keeps both explanations. |
+| Transitions | N/A: no references change. |
+| Alternatives | N/A. |
+| Money semantics | **Evidence**, fictional data (existing fixtures):<ul><li>The USD 2.00 shortfall: the same figures and words in the badge, the account row, the Update warning and the store refusal, in both page orders. Update is still blocked.</li><li>An exact match: "Matches the statement's total", and Update succeeds.</li><li>Whole dollars only: Update stays available, as now.</li></ul> |
+| Privacy and authority | Fictional data only; no new service, key or provider. The Claude projection keeps its allow-list and masking; advisor authority is unchanged. |
+
+Browser evidence (preview, desktop and phone) covers the two advisor-facing screens: the import review of the $2-short statement, and a saved currency explanation in "Still open" and readiness before and after a reload.
