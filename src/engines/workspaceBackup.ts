@@ -440,12 +440,26 @@ function schemas(strict: boolean) {
   });
   // Import review (the review of c2de17a; additive, optional, still v11): an import whose entered values the stated
   // total can't include stays unresolved, with that reason. Older envelopes stay strict without it.
+  // The review of bad7482 (additive, optional, still v11): an import whose accounts are in different currencies keeps
+  // its totals by currency, never one sum; a reconciliation records that its total was printed in cents.
+  const currencySubtotal = obj({ currency, stated: finite.optional(), extracted: finite });
   const sourceDocumentV11 = sourceDocument.extend({
+    extraction: obj({
+      ok: z.boolean(),
+      extractionMethod: text(),
+      extractionMs: finite,
+      documentKind: z.enum(["financial_plan_lifeview", "statement_table", "holdings_report", "generated_proposal"]).optional(),
+      asOfDate: dateText.optional(),
+      pageCount: z.number().int().nonnegative().optional(),
+      detectedInstitution: text().optional(),
+      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional() }).optional(),
+    }).optional(),
     importCompleteness: obj({
       ...importCompletenessShape,
       reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total", "total_unverified"]).optional(),
       unverifiedRows: z.number().int().positive().optional(),
       otherCurrencies: z.array(currency).optional(),
+      byCurrency: z.array(currencySubtotal).optional(),
     }).optional(),
   });
   const section = obj({ key: text(), label: text(), enabled: z.boolean(), required: z.boolean().optional() });

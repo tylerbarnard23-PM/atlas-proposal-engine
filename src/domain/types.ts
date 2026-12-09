@@ -858,6 +858,20 @@ export interface Reconciliation {
   tolerance: number;
   /** The currency the stated and extracted totals are in. */
   currency?: CurrencyCode;
+  /** The review of bad7482: the stated total was printed in cents, so its rows should match it to the cent. */
+  statedInCents?: boolean;
+  /**
+   * The review of bad7482: a document whose accounts are in different currencies has no single total. Each currency's
+   * accounts are reconciled on their own; the document's stated and extracted amounts are then not a sum (0).
+   */
+  byCurrency?: CurrencySubtotal[];
+}
+
+/** Verified accounts' stated and extracted totals in one currency (never summed across currencies). */
+export interface CurrencySubtotal {
+  currency: CurrencyCode;
+  stated?: number;
+  extracted: number;
 }
 
 export interface SourceDocument {
@@ -906,6 +920,8 @@ export interface ImportCompleteness {
   /** total_unverified (import review): entered values the stated total can't include, and their other currencies. */
   unverifiedRows?: number;
   otherCurrencies?: CurrencyCode[];
+  /** The review of bad7482: an import whose accounts are in different currencies: its totals by currency, never one sum. */
+  byCurrency?: CurrencySubtotal[];
 }
 
 export interface Holding {

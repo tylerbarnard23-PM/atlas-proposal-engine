@@ -334,7 +334,10 @@ export function ImportResult({
                             ? `difference ${money(stated - (r?.netWorthExtracted ?? 0), r?.currency ?? currency)}`
                             : open.length > 0
                               ? "total can't be verified"
-                              : "accounted for"}
+                              : r?.statedInCents && Math.round((stated - r.netWorthExtracted) * 100) !== 0
+                                ? // The review of bad7482: within rounding, but not to the cent: an update can't replace saved holdings with it.
+                                  `accounted for within rounding (difference ${money(stated - r.netWorthExtracted, r.currency ?? currency)})`
+                                : "accounted for"}
                         </span>
                       </>
                     );
@@ -714,6 +717,28 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
       <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700">
         <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
         {lines} line{lines === 1 ? "" : "s"} found. The document doesn&apos;t state totals to check against, so review each value carefully.
+      </div>
+    );
+  }
+  // The review of bad7482: accounts in different currencies are verified by currency, never as one sum.
+  if (rec.byCurrency && rec.byCurrency.length > 0) {
+    const matched = rec.status === "matched";
+    // Currency codes, never symbols: "$" alone can't tell CAD from USD.
+    const parts = rec.byCurrency.map((t) => `${codeMoney(t.extracted, t.currency)}${t.stated !== undefined && Math.abs(t.stated - t.extracted) >= 0.005 ? ` (statement ${codeMoney(t.stated, t.currency)})` : ""}`);
+    return (
+      <div
+        role={matched ? "status" : "alert"}
+        data-testid="import-currency-subtotals"
+        className={`flex items-start gap-2 rounded-md ring-1 ring-inset px-3 py-2 text-[13px] text-ink-800 ${matched ? "bg-positive-50 ring-positive-500/40" : "bg-negative-50 ring-negative-500/30"}`}
+      >
+        {matched ? <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" /> : <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />}
+        <div>
+          <span className={`font-semibold ${matched ? "text-positive-600" : "text-negative-600"}`}>
+            {matched ? "Each account matches its own total." : "An account doesn't match its own total."}
+          </span>{" "}
+          Verified by currency: {parts.join(" and ")}. The accounts are in different currencies and the statement gives no total
+          they can be compared with, so they aren&apos;t added together here.
+        </div>
       </div>
     );
   }

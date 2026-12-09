@@ -248,6 +248,9 @@ export function ValueReviewTable({
           const cur = c?.currency ?? r.currency ?? "USD";
           const stated = c?.stated ?? r.netWorthStated ?? r.assetsStated;
           const extracted = c?.extracted ?? r.netWorthExtracted;
+          // The review of bad7482: accounts in different currencies are verified by currency, never as one sum.
+          const byCurrency = c?.byCurrency ?? r.byCurrency;
+          const subtotals = byCurrency?.map((t) => moneyIn(t.extracted, t.currency, reportingCurrency)).join(" and ");
           return (
             <div
               key={d.id}
@@ -259,7 +262,9 @@ export function ValueReviewTable({
               {!mismatch ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
               <span>
                 <span className="font-medium">{d.fileName}</span>:{" "}
-                {!mismatch
+                {!mismatch && subtotals
+                  ? `each account's lines add up to its own total: ${subtotals}, by currency (not added together, as the statement gives no comparable total).`
+                  : !mismatch
                   ? `the imported lines add up to the document's own totals (${moneyIn(stated ?? extracted, cur, reportingCurrency)}).`
                   : c?.reason === "total_unverified"
                     ? `${describeImportIssue({ kind: "total_unverified", documentId: d.id, fileName: d.fileName, currency: c.currency, rows: c.unverifiedRows, otherCurrencies: c.otherCurrencies }).replace(`${d.fileName}: `, "")}.`

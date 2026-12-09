@@ -1,0 +1,268 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  DECLARED_TWO_EQUAL_PAGES,
+  EQUAL_BALANCES_PAGES,
+  REPEATED_HEADER_PAGES,
+  SWEEP_COMPLETE_LINES,
+  SWEEP_MISSING_LINES,
+  SWEEP_SAVED_LINES,
+  UNDECLARED_TWO_EQUAL_PAGES,
+  USD_CAD_PAGES,
+  USD_CAD_USD_HOUSEHOLD_PAGES,
+  textPdfPages,
+} from "./fixtures/syntheticStatementPdf";
+
+// The review of bad7482 on #139 (docs/roadmap/STATEMENT_FIRST_ONBOARDING.md): an update replaces saved holdings only
+// when the statement's rows match its cents total to the cent; a document that declares or totals more accounts than
+// it names stops before saving, in onboarding and the Import Center; and accounts in different currencies are verified
+// by currency, never summed. Each "tab" is a fresh module instance of the real store sharing one localStorage, as in
+// tests/statementImportSafeguards.test.ts. Fictional data only.
+
+const ls = vi.hoisted(() => {
+  const data = new Map<string, string>();
+  return {
+    data,
+    getItem: (k: string) => (data.has(k) ? data.get(k)! : null),
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  };
+});
+
+const STORAGE_KEY = "atlas-proposal-engine";
+const NOW = new Date("2026-12-09T12:00:00Z");
+
+beforeEach(() => {
+  ls.clear();
+  (globalThis as { window?: unknown }).window = Object.assign(new EventTarget(), { localStorage: ls, location: { search: "" } });
+});
+
+/** A tab loading now, with what the tests read from it. */
+async function tab() {
+  vi.resetModules();
+  const store = await import("@/store/useStore");
+  const { readPdfInNode } = await import("@/ingestion/pdf/readPdfNode");
+  const { parseStatementPdf } = await import("@/ingestion/documents/parseStatementPdf");
+  const { extractionToWorkspace } = await import("@/ingestion/documents/toWorkspace");
+  const overlap = await import("@/engines/importOverlap");
+  const backup = await import("@/engines/workspaceBackup");
+  const completeness = await import("@/engines/importCompleteness");
+  const { normalizeHoldings } = await import("@/engines/normalizationEngine");
+  const { valuationSummary } = await import("@/engines/valuationTotals");
+  const { DISCLOSURE_LIBRARY } = await import("@/domain/disclosureLibrary");
+  const read = async (pages: string[][], file: string) => parseStatementPdf(await readPdfInNode(textPdfPages(pages)), file.replace(/\.pdf$/, ""));
+  const statement = async (pages: string[][], file: string) => extractionToWorkspace(await read(pages, file), { fileName: file, reportingCurrency: "USD" });
+  const st = () => store.useAtlasStore.getState();
+  const total = () => valuationSummary(normalizeHoldings(st().holdings, st().fxRates, st().client.proposalOutputCurrency)).net.value;
+  return { ...store, ...overlap, ...backup, ...completeness, DISCLOSURE_LIBRARY, read, statement, st, total };
+}
+type Tab = Awaited<ReturnType<typeof tab>>;
+
+/** A blank engagement named Okafor Household, as the onboarding page leaves it. */
+function blank(t: Tab) {
+  t.st().startNewClient();
+  t.st().setClient({ householdName: "Okafor Household" });
+}
+
+/** An export and restore through a backup file, then a reload. */
+async function throughBackup(t: Tab): Promise<Tab> {
+  const before = t.st();
+  const disclosureIds = { disclosureIds: t.DISCLOSURE_LIBRARY.map((d) => d.id) };
+  const exported = t.exportBackup(before, NOW, disclosureIds);
+  if (!exported.ok) throw new Error(exported.errors.join("; "));
+  const parsed = t.parseBackup(exported.text, disclosureIds);
+  if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+  t.st().startNewClient();
+  expect(await t.st().restoreWorkspace(t.restoredState(parsed.backup, { advisor: before.advisor, disclosures: t.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
+  return tab();
+}
+
+describe("1. an update must match a cents statement total to the cent", () => {
+  async function savedSweep() {
+    const t = await tab();
+    blank(t);
+    expect(await t.saveStatementImport(await t.statement([SWEEP_SAVED_LINES], "sweep-november.pdf"), {})).toEqual({ ok: true, added: 1, updated: 0 });
+    const account = t.st().accounts[0];
+    const sweep = t.st().holdings.find((h) => h.identifier?.value === "SWEEP")!;
+    expect(sweep).toMatchObject({ accountId: account.id, nativeMarketValue: 2 });
+    expect(t.total()).toBe(3_500_000);
+    return { t, account, sweep };
+  }
+
+  it("the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings", async () => {
+    const { t, account, sweep } = await savedSweep();
+    const ws = await t.statement([SWEEP_MISSING_LINES], "sweep-december.pdf");
+    // The reader's own check is unchanged: USD 2.00 short of USD 3,510,000.00 is within its tolerance.
+    const rec = ws.sourceDocument.extraction!.reconciliation!;
+    expect(rec).toMatchObject({ status: "matched", netWorthStated: 3_510_000, netWorthExtracted: 3_509_998, statedInCents: true });
+    expect(rec.tolerance).toBeGreaterThan(2);
+    expect(ws.sourceDocument.importCompleteness).toMatchObject({ status: "complete", stated: 3_510_000, extracted: 3_509_998 });
+
+    // The advisor is shown the USD 2.00 difference, and Update is refused.
+    const [p] = t.planStatementImport(ws, t.st());
+    expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
+    expect(p.replaceBlocked).toEqual([
+      "its rows add up to USD 3,509,998.00 but its statement total is USD 3,510,000.00: a USD 2.00 difference, and an update must match its statement total to the cent",
+    ]);
+    const storedBefore = ls.getItem(STORAGE_KEY);
+    const stateBefore = JSON.stringify(t.st());
+    const update = { [ws.accounts[0].id]: { kind: "update" as const, accountId: account.id } };
+    expect(await t.saveStatementImport(ws, update)).toEqual({
+      ok: false,
+      why: "invalid",
+      error: expect.stringMatching(/^Okafor Sweep Brokerage \(fictional\) can't replace saved holdings: .*a USD 2\.00 difference/),
+    });
+    expect(t.st().applyStatementImport(ws, update).ok).toBe(false);
+    // Nothing was written, in this tab or in storage; the saved sweep survives, and a reload.
+    expect(JSON.stringify(t.st())).toBe(stateBefore);
+    expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
+    expect(t.st().holdings.find((h) => h.id === sweep.id)).toEqual(sweep);
+    const reloaded = await tab();
+    expect(reloaded.st().holdings.find((h) => h.id === sweep.id)).toEqual(sweep);
+    expect(reloaded.total()).toBe(3_500_000);
+
+    // Adding it as a separate account stays possible: nothing saved is replaced.
+    expect(await reloaded.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "add" } })).toEqual({ ok: true, added: 1, updated: 0 });
+    expect(reloaded.st().holdings.find((h) => h.id === sweep.id)).toEqual(sweep);
+  });
+
+  it("control: the fully reconciled December statement updates the account, sweep included, through a reload", async () => {
+    const { t, account, sweep } = await savedSweep();
+    const ws = await t.statement([SWEEP_COMPLETE_LINES], "sweep-december.pdf");
+    const [p] = t.planStatementImport(ws, t.st());
+    expect(p.replaceBlocked).toEqual([]);
+    expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { kind: "update", accountId: account.id } })).toEqual({ ok: true, added: 0, updated: 1 });
+    const check = (s: Tab) => {
+      expect(s.st().accounts.map((a) => [a.id, a.asOf])).toEqual([[account.id, "2026-12-05"]]);
+      expect(s.st().holdings.map((h) => [h.identifier?.value, h.nativeMarketValue])).toEqual([
+        ["ALPHX", 2_010_000],
+        ["BETAX", 1_499_998],
+        ["SWEEP", 2],
+      ]);
+      expect(s.st().holdings.some((h) => h.id === sweep.id)).toBe(false);
+      expect(s.total()).toBe(3_510_000);
+    };
+    check(t);
+    check(await tab());
+  });
+
+  it("stays specific to cents totals: the same rows under a whole-dollar total keep the reader's rounding tolerance", async () => {
+    const { t, account } = await savedSweep();
+    const lines = SWEEP_MISSING_LINES.map((l) => (l.startsWith("Total Account Value") ? l.replace("3,510,000.00", "3,510,000") : l));
+    const ws = await t.statement([lines], "sweep-december-whole-dollars.pdf");
+    expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject({ status: "matched", netWorthStated: 3_510_000 });
+    expect(ws.sourceDocument.extraction!.reconciliation!.statedInCents).toBeUndefined();
+    const [p] = t.planStatementImport(ws, t.st());
+    expect(p.replaceBlocked).toEqual([]);
+    expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]);
+  });
+});
+
+describe("2. a document naming fewer accounts than it holds stops before saving", () => {
+  for (const [label, pages, problem] of [
+    ["declares two accounts, with two equal totals and no second header", DECLARED_TWO_EQUAL_PAGES, /it says it holds 2 accounts but names only one account/],
+    ["has two equal totals, each closing a different group of rows, and no second header", UNDECLARED_TWO_EQUAL_PAGES, /it states 2 account totals, each closing a different group of rows, but names only one account/],
+  ] as const) {
+    it(`a document that ${label} is unattributable, in onboarding and the Import Center`, async () => {
+      const t = await tab();
+      const r = await t.read(pages as unknown as string[][], "okafor-two-equal.pdf");
+      expect(r.accountAttribution).toEqual({ status: "unreliable", accounts: 2, problem: expect.stringMatching(problem) });
+      expect(r.accountAttribution?.problem).toMatch(problem);
+
+      blank(t);
+      const ws = await t.statement(pages as unknown as string[][], "okafor-two-equal.pdf");
+      expect(t.attributionProblem(ws)).toMatch(/Nothing was added: supply one account statement at a time\./);
+      const storedBefore = ls.getItem(STORAGE_KEY);
+      const stateBefore = JSON.stringify(t.st());
+      // Statement-first onboarding: refused, nothing written.
+      expect(await t.saveStatementImport(ws, {})).toEqual({ ok: false, why: "invalid", error: t.attributionProblem(ws) });
+      // The Import Center's two store actions ignore it as well.
+      t.st().addImportedToEngagement(ws);
+      t.st().loadImportedEngagement(ws);
+      expect(JSON.stringify(t.st())).toBe(stateBefore);
+      expect(ls.getItem(STORAGE_KEY)).toBe(storedBefore);
+      expect((await tab()).st().accounts).toEqual([]);
+    });
+  }
+
+  it("control: one account whose header repeats on its second page reads as one account, matched to its one total", async () => {
+    const t = await tab();
+    const r = await t.read(REPEATED_HEADER_PAGES, "okafor-repeated-header.pdf");
+    expect(r.accountAttribution).toBeUndefined();
+    expect(r.accounts).toHaveLength(1);
+    expect(r.accounts[0].holdings).toHaveLength(4);
+    expect(r.reconciliation).toMatchObject({ status: "matched", netWorthStated: 1_000_000, netWorthExtracted: 1_000_000 });
+    blank(t);
+    expect(await t.saveStatementImport(await t.statement(REPEATED_HEADER_PAGES, "okafor-repeated-header.pdf"), {})).toEqual({ ok: true, added: 1, updated: 0 });
+  });
+
+  it("control: two clearly identified accounts with equal balances are imported as two accounts", async () => {
+    const t = await tab();
+    const r = await t.read(EQUAL_BALANCES_PAGES, "okafor-equal-balances.pdf");
+    expect(r.accountAttribution).toEqual({ status: "separate", accounts: 2 });
+    expect(r.accounts.map((a) => [a.accountName, a.accountNumberMasked, a.reconciliation?.status, a.reconciliation?.netWorthStated])).toEqual([
+      ["Okafor Joint Brokerage (fictional)", "•••• 4417", "matched", 500_000],
+      ["Daniel Okafor Rollover IRA (fictional)", "•••• 8823", "matched", 500_000],
+    ]);
+    blank(t);
+    expect(await t.saveStatementImport(await t.statement(EQUAL_BALANCES_PAGES, "okafor-equal-balances.pdf"), {})).toEqual({ ok: true, added: 2, updated: 0 });
+    expect(t.total()).toBe(1_000_000);
+  });
+});
+
+describe("3. USD and CAD accounts are verified by currency, never summed", () => {
+  const SUBTOTALS = [
+    { currency: "CAD", stated: 150_000, extracted: 150_000 },
+    { currency: "USD", stated: 3_454_135, extracted: 3_454_135 },
+  ];
+
+  it("each account reconciles with its own total; the document's reconciliation and completeness keep subtotals by currency", async () => {
+    const t = await tab();
+    const r = await t.read(USD_CAD_PAGES, "okafor-usd-cad.pdf");
+    expect(r.accountAttribution).toEqual({ status: "separate", accounts: 2 });
+    expect(r.accounts.map((a) => [a.accountNumberMasked, a.reconciliation?.status, a.reconciliation?.currency, a.reconciliation?.netWorthStated])).toEqual([
+      ["•••• 4417", "matched", "USD", 3_454_135],
+      ["•••• 3131", "matched", "CAD", 150_000],
+    ]);
+    // No sum of USD and CAD anywhere: the document's figures are by currency.
+    expect(r.reconciliation).toMatchObject({ status: "matched", byCurrency: SUBTOTALS });
+    expect(r.reconciliation?.netWorthStated).toBeUndefined();
+    expect(r.reconciliation?.currency).toBeUndefined();
+    expect(JSON.stringify(r.reconciliation)).not.toMatch(/3604135/);
+    const c = t.completenessOf({ extraction: r });
+    expect(c).toEqual({ status: "complete", unreadableRows: 0, byCurrency: SUBTOTALS });
+  });
+
+  it("saved: the completeness keeps its subtotals through a reload and a backup; the household total is converted to USD by the workspace's rates", async () => {
+    const t = await tab();
+    blank(t);
+    const ws = await t.statement(USD_CAD_PAGES, "okafor-usd-cad.pdf");
+    expect(t.attributionProblem(ws)).toBeNull();
+    expect(await t.saveStatementImport(ws, {})).toEqual({ ok: true, added: 2, updated: 0 });
+    expect(t.st().fxRates.filter((f) => f.base === "CAD" && f.quote === "USD").map((f) => f.rate)).toEqual([0.732]);
+    const check = (s: Tab) => {
+      expect(s.st().sourceDocuments.map((d) => d.importCompleteness)).toEqual([{ status: "complete", unreadableRows: 0, byCurrency: SUBTOTALS }]);
+      expect(s.st().holdings.filter((h) => h.currency === "CAD").map((h) => h.nativeMarketValue)).toEqual([100_000, 50_000]);
+      // The household valuation goes through the existing conversion: USD 3,454,135 + CAD 150,000 × 0.732.
+      expect(s.total()).toBe(3_563_935);
+      expect(s.st().client.proposalOutputCurrency).toBe("USD");
+    };
+    check(t);
+    check(await tab());
+    check(await throughBackup(await tab()));
+  });
+
+  it("a household total in USD alone over a CAD account is noted, not compared, and doesn't stop the import", async () => {
+    const t = await tab();
+    const r = await t.read(USD_CAD_USD_HOUSEHOLD_PAGES, "okafor-usd-cad-household.pdf");
+    expect(r.accountAttribution).toEqual({ status: "separate", accounts: 2 });
+    expect(r.reconciliation).toMatchObject({ status: "matched", byCurrency: SUBTOTALS });
+    expect(r.warnings.map((w) => w.message)).toContainEqual(
+      "The statement's household total (USD 3,564,000.00) covers accounts in CAD and USD, so it can't be compared without the statement's exchange rate. Each account is checked against its own total."
+    );
+  });
+});

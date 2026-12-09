@@ -65,9 +65,19 @@ const money = (n: number | undefined, currency?: string) =>
  * reconciled account can: its rows add up to its own stated total, and every row was read or resolved. A missing or
  * unreadable row must never erase a saved position.
  */
-export function replacementBlockers(c: ImportCompleteness | undefined, unmatchedNames: string[] = []): string[] {
+export function replacementBlockers(c: ImportCompleteness | undefined, unmatchedNames: string[] = [], statedInCents = false): string[] {
   if (!c) return ["it couldn't be checked against a statement total"];
-  if (c.status === "complete") return [];
+  if (c.status === "complete") {
+    // The review of bad7482: a total printed in cents must be matched to the cent before saved holdings are replaced.
+    // The reader's rounding tolerance (about USD 3.50 on USD 3.5 million) is enough to hide a missing cash sweep.
+    if (!statedInCents || c.stated === undefined || c.extracted === undefined) return [];
+    const diffCents = Math.round((c.stated - c.extracted) * 100);
+    return diffCents === 0
+      ? []
+      : [
+          `its rows add up to ${money(c.extracted, c.currency)} but its statement total is ${money(c.stated, c.currency)}: a ${money(Math.abs(diffCents) / 100, c.currency)} difference, and an update must match its statement total to the cent`,
+        ];
+  }
   const out: string[] = [];
   if (c.reason === "total_mismatch") out.push(`its rows add up to ${money(c.extracted, c.currency)} but its statement total is ${money(c.stated, c.currency)}, so a row is missing or misread`);
   if (c.reason === "total_unverified") out.push("values entered during review can't be checked against its statement total");
@@ -90,10 +100,13 @@ export function planStatementImport(
       .map((a) => accountOverlap(incoming, holdings, a, current.holdings.filter((h) => h.accountId === a.id)))
       .filter((o): o is AccountOverlap => o != null);
     // Names of this account's rows that couldn't be read and weren't resolved in review (none are imported).
-    const extracted = imported.sourceDocument?.extraction?.accounts[i];
+    const extraction = imported.sourceDocument?.extraction;
+    const extracted = extraction?.accounts[i];
     const unmatched = (extracted?.holdings ?? []).filter((h) => h.status === "needs_review" && h.marketValue == null).map((h) => h.assetName ?? h.symbol ?? "an unnamed row");
     const c = imported.accountCompleteness?.[incoming.id];
-    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : []) };
+    // The account's own reconciliation (a consolidated statement's), else its document's.
+    const rec = extracted?.reconciliation ?? (extraction?.accounts.length === 1 ? extraction.reconciliation : undefined);
+    return { incoming, holdings, overlaps, replaceBlocked: replacementBlockers(c, c && c.unreadableRows > 0 ? unmatched : [], !!rec?.statedInCents) };
   });
 }
 

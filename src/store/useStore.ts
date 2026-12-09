@@ -307,9 +307,10 @@ export interface AtlasActions {
   // Clears the client, accounts, holdings and recommendations but keeps the
   // firm & branding, which are set once and reused for every client.
   startNewClient: () => void;
-  // Loads an imported document as a new engagement (keeps firm & branding).
+  // Loads an imported document as a new engagement (keeps firm & branding). Ignored for a document whose rows can't be
+  // attributed to its accounts (attributionProblem), as onboarding's applyStatementImport refuses it.
   loadImportedEngagement: (imported: ImportedWorkspace) => void;
-  // Adds an imported document's accounts and holdings to the current client.
+  // Adds an imported document's accounts and holdings to the current client. Ignored for an unattributable document.
   addImportedToEngagement: (imported: ImportedWorkspace) => void;
   /**
    * Statement-first onboarding: commits one statement, all or nothing. Each statement account is added, or, by the
@@ -826,6 +827,9 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
+          // The review of bad7482: a document whose rows can't be attributed to its accounts is never saved (the Import
+          // Center disables its Save too); one account statement at a time.
+          if (attributionProblem(imported)) return {};
           const fresh = blankState();
           const name = imported.clientName?.trim() || "Imported client";
           return {
@@ -841,11 +845,15 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           };
         }),
       addImportedToEngagement: (imported) =>
-        set((s) => ({
-          accounts: [...s.accounts, ...imported.accounts],
-          holdings: [...s.holdings, ...imported.holdings],
-          sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
-        })),
+        set((s) =>
+          attributionProblem(imported)
+            ? {}
+            : {
+                accounts: [...s.accounts, ...imported.accounts],
+                holdings: [...s.holdings, ...imported.holdings],
+                sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
+              }
+        ),
       applyStatementImport: (imported, decisions) => {
         const s = get();
         const plan = planStatementImport(imported, s);

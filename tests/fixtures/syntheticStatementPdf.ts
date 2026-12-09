@@ -163,6 +163,120 @@ export const OKAFOR_CONSOLIDATED_UNATTRIBUTED_PAGES = [
   OKAFOR_CONSOLIDATED_PAGES[1].filter((l) => !l.startsWith("Account")),
 ];
 
+// The review of bad7482 (#139). Fictional data only.
+const fictionalStatement = (account: string, number: string, date: string, rows: string[], total: string | null, extra: string[] = []) => [
+  ...OKAFOR_HEAD,
+  `Account: ${account}`,
+  `Account Number: ${number}`,
+  `Statement Date: ${date}`,
+  "Amounts shown in USD. Not a real client statement.",
+  "",
+  OKAFOR_COLUMNS,
+  ...rows,
+  ...(total ? [`Total Account Value                                                  USD ${total}`] : []),
+  ...extra,
+  "",
+  OKAFOR_FOOT,
+];
+const SWEEP_ACCOUNT = "Okafor Sweep Brokerage (fictional)";
+/** 1. A USD 3.5 million account with a USD 2.00 cash sweep, saved first. */
+export const SWEEP_SAVED_LINES = fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "November 30, 2026", [
+  "Alpha Growth Fund (fictional)          ALPHX       10000     USD 200.00  USD 2,000,000.00",
+  "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+  "Cash Sweep (fictional)                 SWEEP       2         USD 1.00    USD 2.00",
+], "3,500,000.00");
+/** The next statement with its USD 2.00 sweep row missing: its rows are USD 2.00 short of its printed total. */
+export const SWEEP_MISSING_LINES = fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+  "Alpha Growth Fund (fictional)          ALPHX       10000     USD 201.00  USD 2,010,000.00",
+  "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+], "3,510,000.00");
+/** The control: the same statement with its sweep row, exact to the cent. */
+export const SWEEP_COMPLETE_LINES = fictionalStatement(SWEEP_ACCOUNT, "XXXX-6060", "December 5, 2026", [
+  "Alpha Growth Fund (fictional)          ALPHX       10000     USD 201.00  USD 2,010,000.00",
+  "Beta Income Fund (fictional)           BETAX       14999.98  USD 100.00  USD 1,499,998.00",
+  "Cash Sweep (fictional)                 SWEEP       2         USD 1.00    USD 2.00",
+], "3,510,000.00");
+
+/** 2. A document declaring two accounts, with two equal totals, whose second account header is missing. */
+export const DECLARED_TWO_EQUAL_PAGES = [
+  [
+    ...OKAFOR_HEAD,
+    "Consolidated statement: 2 accounts",
+    "Statement Date: November 30, 2026",
+    "",
+    "Account: Okafor Joint Brokerage (fictional)",
+    "Account Number: XXXX-4417",
+    OKAFOR_COLUMNS,
+    "Alpha Growth Fund (fictional)          ALPHX       1000      USD 300.00  USD 300,000.00",
+    "Beta Income Fund (fictional)           BETAX       2000      USD 100.00  USD 200,000.00",
+    "Total Account Value                                                  USD 500,000.00",
+  ],
+  [
+    OKAFOR_COLUMNS,
+    "Vanguard Total Stock Market ETF        VTI         1000      USD 250.00  USD 250,000.00",
+    "Cash & Money Market                    CASH        250000    USD 1.00    USD 250,000.00",
+    "Total Account Value                                                  USD 500,000.00",
+    "",
+    OKAFOR_FOOT,
+  ],
+];
+/** The same two equal totals, no declaration: each total closes a different group of rows. */
+export const UNDECLARED_TWO_EQUAL_PAGES = [DECLARED_TWO_EQUAL_PAGES[0].filter((l) => !l.startsWith("Consolidated statement")), DECLARED_TWO_EQUAL_PAGES[1]];
+/** Control: one account over two pages, its own header repeated on the second page, one total. */
+export const REPEATED_HEADER_PAGES = [
+  [
+    ...OKAFOR_HEAD,
+    "Account: Okafor Joint Brokerage (fictional)",
+    "Account Number: XXXX-4417",
+    "Statement Date: November 30, 2026",
+    OKAFOR_COLUMNS,
+    "Alpha Growth Fund (fictional)          ALPHX       1000      USD 300.00  USD 300,000.00",
+    "Beta Income Fund (fictional)           BETAX       2000      USD 100.00  USD 200,000.00",
+  ],
+  [
+    "Account: Okafor Joint Brokerage (fictional)",
+    "Account Number: XXXX-4417",
+    OKAFOR_COLUMNS,
+    "Vanguard Total Stock Market ETF        VTI         1000      USD 250.00  USD 250,000.00",
+    "Cash & Money Market                    CASH        250000    USD 1.00    USD 250,000.00",
+    "Total Account Value                                                  USD 1,000,000.00",
+    "",
+    OKAFOR_FOOT,
+  ],
+];
+/** Control: two clearly identified accounts with equal balances, declared, with a household total. */
+export const EQUAL_BALANCES_PAGES = [
+  DECLARED_TWO_EQUAL_PAGES[0],
+  [
+    "Account: Daniel Okafor Rollover IRA (fictional)",
+    "Account Number: XXXX-8823",
+    ...DECLARED_TWO_EQUAL_PAGES[1].slice(0, 4),
+    "Total Household Value                                                USD 1,000,000.00",
+    "",
+    OKAFOR_FOOT,
+  ],
+];
+
+/** 3. A USD brokerage and a CAD account, each reconciled with its own total, and no household total. */
+export const USD_CAD_PAGES = [
+  [...OKAFOR_HEAD, "Consolidated statement: 2 accounts", "", ...OKAFOR_BROKERAGE_LINES.filter((l) => l !== OKAFOR_FOOT && !OKAFOR_HEAD.includes(l))],
+  [
+    "Account: Okafor Canadian Account (fictional)",
+    "Account Number: XXXX-3131",
+    "Statement Date: November 30, 2026",
+    "Amounts shown in CAD. Not a real client statement.",
+    "",
+    OKAFOR_COLUMNS,
+    "Fictional Maple Bond Fund              MAPL        4000      CAD 25.00   CAD 100,000.00",
+    "Fictional Canadian Equity Fund         CANEQ       2000      CAD 25.00   CAD 50,000.00",
+    "Total Account Value                                                  CAD 150,000.00",
+    "",
+    OKAFOR_FOOT,
+  ],
+];
+/** The same with a household total in USD only, which can't be compared with a CAD account without its rate. */
+export const USD_CAD_USD_HOUSEHOLD_PAGES = [USD_CAD_PAGES[0], [...USD_CAD_PAGES[1].slice(0, -2), "Total Household Value                                                USD 3,564,000.00", "", OKAFOR_FOOT]];
+
 export interface PlacedText {
   text: string;
   /** Display coordinates: x from the left edge, y from the top, as the page is seen. */

@@ -1,4 +1,4 @@
-import type { CurrencyCode, DataQualityIssue, DocumentKind, ExtractedAccount, ExtractionResult, Reconciliation } from "@/domain/types";
+import type { CurrencyCode, CurrencySubtotal, DataQualityIssue, DocumentKind, ExtractedAccount, ExtractionResult, Reconciliation } from "@/domain/types";
 import type { PdfText } from "../pdf/layoutLines";
 import { moneyAmounts, parsePastedText } from "../parsers/parsePastedText";
 import { detectCurrency } from "../normalizers/detectCurrency";
@@ -85,9 +85,19 @@ export function parseStatementPdf(pdf: PdfText, fileName?: string): ExtractionRe
     if (c.ok) return c.result;
     unattributed = c.problem;
   } else {
+    const names = sections.length === 0 ? "no account" : "only one account";
+    const stated = statedTotals(all.map((l) => l.text));
     // Several different account totals under at most one account header: more accounts than the document names.
-    const totals = new Set(statedTotals(all.map((l) => l.text)).map((t) => t.amount.toFixed(2)));
-    if (totals.size > 1) unattributed = `it states ${totals.size} different account totals but names ${sections.length === 0 ? "no account" : "only one account"}`;
+    const totals = new Set(stated.map((t) => t.amount.toFixed(2)));
+    // The review of bad7482: a document that says it holds more accounts than it names, or whose several totals (equal
+    // or not) each close a different group of rows (the rows add up to their sum, not to any one of them).
+    const declared = declaredAccounts(all.map((l) => l.text));
+    const rowsCents = Math.round(readRows(all, fileName).holdings.reduce((sum, h) => sum + (h.marketValue ?? 0), 0) * 100);
+    const sumCents = Math.round(stated.reduce((sum, t) => sum + t.amount, 0) * 100);
+    const eachClosesRows = stated.length > 1 && rowsCents === sumCents && !stated.some((t) => Math.round(t.amount * 100) === rowsCents);
+    if (declared && declared > Math.max(1, sections.length)) unattributed = `it says it holds ${declared} accounts but names ${names}`;
+    else if (totals.size > 1) unattributed = `it states ${totals.size} different account totals but names ${names}`;
+    else if (eachClosesRows) unattributed = `it states ${stated.length} account totals, each closing a different group of rows, but names ${names}`;
   }
 
   // Keep only rows with a currency amount.
@@ -220,15 +230,44 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 
 // The statement's account totals, in order: lines whose label is an account
 // or portfolio total, with a money amount; a line's last amount is its total.
-function statedTotals(lines: string[], label: RegExp = ACCOUNT_TOTAL): { amount: number; currency?: string }[] {
-  const found: { amount: number; currency?: string }[] = [];
+function statedTotals(lines: string[], label: RegExp = ACCOUNT_TOTAL): { amount: number; currency?: string; cents: boolean }[] {
+  const found: { amount: number; currency?: string; cents: boolean }[] = [];
   for (const line of lines) {
     const cells = line.split(/ {2,}/).map((c) => c.trim()).filter(Boolean);
     if (cells.length < 2 || !label.test(cells[0])) continue;
-    const amounts = cells.slice(1).flatMap((c) => moneyAmounts(c) ?? []);
-    if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line) });
+    const withAmounts = cells.slice(1).filter((c) => (moneyAmounts(c) ?? []).length > 0);
+    const amounts = withAmounts.flatMap((c) => moneyAmounts(c) ?? []);
+    // The review of bad7482: whether the total is printed to the cent (its last amount ends in two decimals).
+    if (amounts.length > 0) found.push({ amount: amounts[amounts.length - 1], currency: detectCurrency(line), cents: /\d[.,]\d{2}\)?$/.test(withAmounts[withAmounts.length - 1]) });
   }
   return found;
+}
+
+// The review of bad7482: the number of accounts a document says it holds ("Consolidated statement: 2 accounts"), if any.
+const NUMBER_WORDS: Record<string, number> = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+function declaredAccounts(lines: string[]): number | undefined {
+  let most: number | undefined;
+  for (const line of lines) {
+    for (const m of line.matchAll(/\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\s+accounts\b/gi)) {
+      const n = NUMBER_WORDS[m[1].toLowerCase()] ?? Number(m[1]);
+      if (n >= 2) most = Math.max(most ?? 0, n);
+    }
+  }
+  return most;
+}
+
+/** Stated and extracted totals per currency, for reconciliations in different currencies (never one sum). */
+function currencySubtotals(recs: Reconciliation[]): CurrencySubtotal[] {
+  const by = new Map<CurrencyCode, CurrencySubtotal>();
+  for (const r of recs) {
+    if (!r.currency) continue;
+    const t = by.get(r.currency) ?? { currency: r.currency, stated: 0, extracted: 0 };
+    const stated = r.netWorthStated ?? r.assetsStated;
+    t.stated = stated === undefined || t.stated === undefined ? undefined : round2(t.stated + stated);
+    t.extracted = round2(t.extracted + r.netWorthExtracted);
+    by.set(r.currency, t);
+  }
+  return [...by.values()].sort((a, b) => a.currency.localeCompare(b.currency));
 }
 
 // A document that states its total more than once must state the same total.
@@ -295,7 +334,7 @@ function unreadableWarning(account: ExtractedAccount, warnings: DataQualityIssue
 }
 
 // An account's rows reconciled with its statement's own total, in the same currency.
-function reconcileRows(account: ExtractedAccount, totals: { amount: number; currency?: string }[], warnings: DataQualityIssue[]): Reconciliation {
+function reconcileRows(account: ExtractedAccount, totals: { amount: number; currency?: string; cents?: boolean }[], warnings: DataQualityIssue[]): Reconciliation {
   const valued = account.holdings.filter((h) => h.marketValue != null);
   const assetsExtracted = valued.reduce((s, h) => s + Math.max(0, h.marketValue!), 0);
   const netWorthExtracted = valued.reduce((s, h) => s + h.marketValue!, 0);
@@ -323,7 +362,7 @@ function reconcileRows(account: ExtractedAccount, totals: { amount: number; curr
     warnings.push(mismatchWarning(netWorthExtracted, stated.amount, currency));
     markMismatch(account);
   }
-  return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base };
+  return { status: matched ? "matched" : "mismatch", assetsStated: stated.amount, netWorthStated: stated.amount, ...base, ...(stated.cents ? { statedInCents: true } : {}) };
 }
 
 /**
@@ -352,17 +391,28 @@ function consolidated(
     if (totals.length !== 1) problems.push(`${named(s, i)} states ${totals.length === 0 ? "no account total" : `${totals.length} account totals`}`);
     return { s, lines, totals };
   });
+  const declared = declaredAccounts(all.map((l) => l.text));
+  if (declared && declared > sections.length) problems.push(`it says it holds ${declared} accounts but names ${sections.length}`);
   const household = statedTotals(all.map((l) => l.text), HOUSEHOLD_TOTAL);
   const sectionTotal = round2(parts.reduce((sum, p) => sum + (p.totals[0]?.amount ?? 0), 0));
   const currencies = new Set(parts.map((p) => p.totals[0]?.currency));
+  // The review of bad7482: a household total in one currency over accounts in several can't be compared without its
+  // exchange rate. It isn't used as a check (each account is still checked against its own total), and doesn't stop.
+  const comparable = currencies.size === 1 && (!household[0]?.currency || currencies.has(household[0].currency));
   if (household.length > 0) {
     if (conflicting(household)) problems.push("it states conflicting household totals");
-    else if (currencies.size > 1 || (household[0].currency && !currencies.has(household[0].currency))) problems.push("its household total and account totals are in different currencies");
-    else if (Math.round(Math.abs(household[0].amount - sectionTotal) * 100) > 0) problems.push(`its household total (${fmt(household[0].amount, household[0].currency)}) isn't the sum of its account totals (${fmt(sectionTotal, household[0].currency)})`);
+    else if (comparable && Math.round(Math.abs(household[0].amount - sectionTotal) * 100) > 0) problems.push(`its household total (${fmt(household[0].amount, household[0].currency)}) isn't the sum of its account totals (${fmt(sectionTotal, household[0].currency)})`);
   }
   if (problems.length > 0) return { ok: false, problem: problems.join("; ") };
 
   const warnings: DataQualityIssue[] = [];
+  if (household.length > 0 && !comparable) {
+    warnings.push({
+      code: "CUSTOM_REQUIRES_REVIEW",
+      severity: "info",
+      message: `The statement's household total (${fmt(household[0].amount, household[0].currency)}) covers accounts in ${[...currencies].filter(Boolean).sort().join(" and ")}, so it can't be compared without the statement's exchange rate. Each account is checked against its own total.`,
+    });
+  }
   const documentDate = statementDateOf(all.slice(0, preambleEnd).map((l) => l.text)).date;
   const accounts = parts.map(({ s, lines, totals }) => {
     const account = readRows(lines, fileName);
@@ -382,16 +432,21 @@ function consolidated(
   }
   const recs = accounts.map((a) => a.reconciliation!);
   const currency = recs.every((r) => r.currency === recs[0].currency) ? recs[0].currency : undefined;
-  const reconciliation: Reconciliation = {
-    status: recs.every((r) => r.status === "matched") ? "matched" : recs.some((r) => r.status === "mismatch") ? "mismatch" : "unavailable",
-    assetsStated: household[0]?.amount ?? sectionTotal,
-    netWorthStated: household[0]?.amount ?? sectionTotal,
-    assetsExtracted: round2(recs.reduce((sum, r) => sum + r.assetsExtracted, 0)),
-    liabilitiesExtracted: 0,
-    netWorthExtracted: round2(recs.reduce((sum, r) => sum + r.netWorthExtracted, 0)),
-    tolerance: recs.reduce((sum, r) => sum + r.tolerance, 0),
-    currency,
-  };
+  const status = recs.every((r) => r.status === "matched") ? "matched" : recs.some((r) => r.status === "mismatch") ? "mismatch" : "unavailable";
+  // The review of bad7482: accounts in different currencies have no single total, only subtotals by currency.
+  const reconciliation: Reconciliation = currency
+    ? {
+        status,
+        assetsStated: household[0]?.amount ?? sectionTotal,
+        netWorthStated: household[0]?.amount ?? sectionTotal,
+        assetsExtracted: round2(recs.reduce((sum, r) => sum + r.assetsExtracted, 0)),
+        liabilitiesExtracted: 0,
+        netWorthExtracted: round2(recs.reduce((sum, r) => sum + r.netWorthExtracted, 0)),
+        tolerance: recs.reduce((sum, r) => sum + r.tolerance, 0),
+        currency,
+        ...(recs.every((r) => r.statedInCents) ? { statedInCents: true } : {}),
+      }
+    : { status, assetsExtracted: 0, liabilitiesExtracted: 0, netWorthExtracted: 0, tolerance: 0, byCurrency: currencySubtotals(recs) };
   warnings.unshift({
     code: "CUSTOM_REQUIRES_REVIEW",
     severity: "info",

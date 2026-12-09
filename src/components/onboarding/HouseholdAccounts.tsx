@@ -4,7 +4,7 @@ import * as React from "react";
 import { useAtlasStore } from "@/store/useStore";
 import type { Account, FxRate, Holding } from "@/domain/types";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
-import { coverageLabel, formatTotal, valuationSummary } from "@/engines/valuationTotals";
+import { coverageLabel, formatNative, formatTotal, valuationSummary } from "@/engines/valuationTotals";
 import { accountTypeName } from "@/domain/accountTaxonomy";
 import { formatCalendarDate } from "@/utils/formatting";
 
@@ -12,6 +12,18 @@ import { formatCalendarDate } from "@/utils/formatting";
 export function holdingsTotal(holdings: Holding[], fxRates: FxRate[], reportingCurrency: string): { text: string; summary: ReturnType<typeof valuationSummary> } {
   const summary = valuationSummary(normalizeHoldings(holdings, fxRates, reportingCurrency));
   return { text: formatTotal(summary.net, reportingCurrency), summary };
+}
+
+/**
+ * The review of bad7482: an account held in one currency other than the reporting currency, shown in its own currency
+ * ("CAD 150,000.00"), so its converted value is never read as the statement's figure. Null when it's in the reporting
+ * currency or mixes currencies.
+ */
+export function nativeTotal(holdings: Pick<Holding, "currency" | "nativeMarketValue" | "isLiability">[], reportingCurrency: string): string | null {
+  const currencies = new Set(holdings.map((h) => h.currency));
+  if (holdings.length === 0 || currencies.size !== 1 || holdings[0].currency === reportingCurrency) return null;
+  const amount = holdings.reduce((sum, h) => sum + (h.isLiability ? -Math.abs(h.nativeMarketValue) : h.nativeMarketValue), 0);
+  return formatNative({ currency: holdings[0].currency, amount: Math.round(amount * 100) / 100 });
 }
 
 /** The household's name as the advisor sees it, or null while a blank client has none. */
@@ -59,14 +71,29 @@ export function HouseholdAccounts({ caption }: { caption?: string }) {
                 <td className="hidden sm:table-cell py-1.5 pr-3 text-ink-700">{accountTypeName(a.type)}</td>
                 <td className="hidden sm:table-cell py-1.5 pr-3 text-ink-700">{a.asOf ? formatCalendarDate(a.asOf) : "—"}</td>
                 <td className="py-1.5 pr-3 text-right tabular-nums">{own.length}</td>
-                <td className="py-1.5 text-right tabular-nums">{holdingsTotal(own, fxRates, rc).text}</td>
+                <td className="py-1.5 text-right tabular-nums" data-testid="household-account-value">
+                  {(() => {
+                    const native = nativeTotal(own, rc);
+                    const converted = holdingsTotal(own, fxRates, rc).text;
+                    return native ? (
+                      <>
+                        {native}
+                        <span className="block text-2xs text-ink-500">
+                          {converted} converted
+                        </span>
+                      </>
+                    ) : (
+                      converted
+                    );
+                  })()}
+                </td>
               </tr>
             );
           })}
         </tbody>
         <tfoot>
           <tr className="font-medium text-ink-900">
-            <td className="pt-2 pr-3">Household total</td>
+            <td className="pt-2 pr-3">Household total ({rc})</td>
             <td className="hidden sm:table-cell" />
             <td className="hidden sm:table-cell" />
             <td className="pt-2 pr-3 text-right tabular-nums">{holdings.length}</td>

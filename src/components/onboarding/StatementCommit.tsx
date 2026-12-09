@@ -9,7 +9,7 @@ import type { ImportReview } from "@/engines/importCompleteness";
 import { extractionToWorkspace } from "@/ingestion/documents/toWorkspace";
 import { OVERLAP_REASON_LABELS, attributionProblem, decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
 import { formatCalendarDate } from "@/utils/formatting";
-import { accountLabel, holdingsTotal } from "./HouseholdAccounts";
+import { accountLabel, holdingsTotal, nativeTotal } from "./HouseholdAccounts";
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const o0 = (p: { overlaps: { account: { name: string } }[] }) => p.overlaps[0];
@@ -104,7 +104,10 @@ export function StatementCommit({
       </p>
       <ul className="space-y-3">
         {plan.map((p, i) => {
-          const total = holdingsTotal(p.holdings, fxRates, rc).text;
+          // The review of bad7482: an account in another currency shows its own amount, and its converted value labelled.
+          const native = nativeTotal(p.holdings, rc);
+          const converted = holdingsTotal(p.holdings, fxRates, rc).text;
+          const total = native ? `${native} (${converted} converted)` : converted;
           const asOf = p.incoming.asOf ? `, as of ${formatCalendarDate(p.incoming.asOf)}` : "";
           return (
             <li key={i} className="space-y-2" data-testid="statement-account">
