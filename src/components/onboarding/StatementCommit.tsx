@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import type { ExtractionResult } from "@/domain/types";
 import type { ImportReview } from "@/engines/importCompleteness";
 import { extractionToWorkspace } from "@/ingestion/documents/toWorkspace";
-import { OVERLAP_REASON_LABELS, attributionProblem, decisionProblem, planStatementImport, type StatementDecision } from "@/engines/importOverlap";
+import { OVERLAP_REASON_LABELS, attributionProblem, decisionProblem, planStatementImport, type StatementAccountPlan, type StatementDecision } from "@/engines/importOverlap";
+import { rowsAgainstTotal } from "@/engines/importCompleteness";
 import { formatCalendarDate } from "@/utils/formatting";
 import { accountLabel, holdingsTotal, nativeTotal } from "./HouseholdAccounts";
 
@@ -148,19 +149,7 @@ export function StatementCommit({
                       </span>
                     </label>
                   ))}
-                  {p.replaceBlocked.length > 0 && (
-                    <div className="rounded-md bg-paper ring-1 ring-inset ring-negative-600/30 p-2 text-[13px] text-ink-800" data-testid="update-blocked">
-                      <p className="font-medium text-negative-600">Update isn&apos;t available: this statement wasn&apos;t read completely, so it could erase saved positions.</p>
-                      <ul className="mt-1 list-disc pl-5">
-                        {p.replaceBlocked.map((b) => (
-                          <li key={b}>{b[0].toUpperCase() + b.slice(1)}.</li>
-                        ))}
-                      </ul>
-                      <p className="mt-1 text-ink-600">
-                        {o0(p).account.name}&apos;s saved positions are kept. Resolve the rows above, or upload a complete copy of the statement, then update it.
-                      </p>
-                    </div>
-                  )}
+                  {p.replaceBlocked.length > 0 && <UpdateBlocked plan={p} />}
                   <label className="flex items-start gap-2 text-[13px] text-ink-900">
                     <input type="radio" name={`overlap-${i}`} checked={choices[i]?.kind === "add"} onChange={() => setChoices((c) => ({ ...c, [i]: { kind: "add" } }))} data-testid="overlap-add" />
                     <span>Add as a separate account: only if it is a different account. Both count in the household total.</span>
@@ -192,6 +181,45 @@ export function StatementCommit({
           <XCircle className="h-4 w-4 mt-0.5 shrink-0" aria-hidden /> {error}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * Why Update isn't available for a statement account (#140: one explanation of the existing decision). A statement
+ * not exactly matching a total printed in cents gets one warning with the currency, the amount short or over, and why
+ * an update needs the cent; a total whose currency can't be established says so; anything else wasn't read completely.
+ */
+export function UpdateBlocked({ plan: p }: { plan: StatementAccountPlan }) {
+  const saved = `${o0(p).account.name}'s saved positions are kept.`;
+  if (p.blockedBy?.kind === "cents") {
+    const b = p.blockedBy;
+    return (
+      <p className="flex items-start gap-2 rounded-md bg-paper ring-1 ring-inset ring-warning-500/40 p-2 text-[13px] text-ink-800" data-testid="update-blocked" data-reason="cents">
+        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning-600" aria-hidden />
+        <span>
+          <span className="font-medium">Update isn&apos;t available:</span> the rows {rowsAgainstTotal(b.stated, b.extracted, b.currency)}. An update
+          replaces saved positions, so it must match its statement total to the cent. {saved}
+        </span>
+      </p>
+    );
+  }
+  const currency = p.blockedBy?.kind === "currency";
+  return (
+    <div className="rounded-md bg-paper ring-1 ring-inset ring-negative-600/30 p-2 text-[13px] text-ink-800" data-testid="update-blocked" data-reason={currency ? "currency" : "incomplete"}>
+      <p className="font-medium text-negative-600">
+        {currency
+          ? "Update isn't available: this statement's total can't be checked, so it could erase saved positions."
+          : "Update isn't available: this statement wasn't read completely, so it could erase saved positions."}
+      </p>
+      <ul className="mt-1 list-disc pl-5">
+        {p.replaceBlocked.map((b) => (
+          <li key={b}>{b[0].toUpperCase() + b.slice(1)}.</li>
+        ))}
+      </ul>
+      <p className="mt-1 text-ink-600">
+        {saved} {currency ? "Upload a statement whose total can be checked, then update it." : "Resolve the rows above, or upload a complete copy of the statement, then update it."}
+      </p>
     </div>
   );
 }

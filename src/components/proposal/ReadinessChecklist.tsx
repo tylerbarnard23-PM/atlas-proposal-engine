@@ -30,7 +30,7 @@ export const READINESS_FIX: Record<string, { href: string; label: string; hint: 
   imports_complete: {
     href: "/accounts-assets?review=1",
     label: "Accounts & Assets",
-    hint: "An imported document wasn't fully accounted for (its rows don't reach its stated total, or some rows couldn't be read). Confirming the imported rows doesn't fix that: import a complete copy of the document, or remove that import's holdings and enter the positions from the document by hand.",
+    hint: "An imported document couldn't be checked against its own total: its rows don't reach that total, some rows couldn't be read, entered values can't be added to it, or the total itself can't be used (none was found, or its currency is conflicting or not stated). Confirming the imported rows doesn't fix that: import a copy of the document whose total can be checked, or remove that import's holdings and enter the positions from the document by hand.",
   },
   recommendation_currency: {
     href: "/recommendations",

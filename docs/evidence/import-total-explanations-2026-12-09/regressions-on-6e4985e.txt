@@ -1,0 +1,10 @@
+     × isn't reported as changed by the explanation now read from its saved extraction; a change to the stored decision still is 34ms
+     × the USD 2.00 shortfall, rows page first: the same figures in the badge, the account row, the Update warning and the refusal; Update still refused 238ms
+     × control, rows page first: whole dollars only keep Update available, as before; the badge is neutral, not "Matches" 23ms
+     × the USD 2.00 shortfall, summary page first: the same figures in the badge, the account row, the Update warning and the refusal; Update still refused 23ms
+     × control, summary page first: whole dollars only keep Update available, as before; the badge is neutral, not "Matches" 22ms
+     × #139 records: USD and CAD account totals, saved without the reason on its completeness: explained from its saved reconciliation, through a reload and a backup restore without reimporting 35ms
+     × #139 records: unlabelled totals over USD and CAD holdings, saved without the reason on its completeness: explained from its saved reconciliation, through a reload and a backup restore without reimporting 40ms
+     × #139 records: the reason is read only for an unknown no-total completeness; a stored decision is never changed 12ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 8 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  8 failed | 77 passed (85)

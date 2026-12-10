@@ -875,8 +875,11 @@ export interface Reconciliation {
    * against it and it can't replace saved holdings: its totals name different currencies, or they name none and the
    * holdings don't establish exactly one.
    */
-  currencyProblem?: { kind: "conflict"; currencies: CurrencyCode[] } | { kind: "unknown"; holdingCurrencies: CurrencyCode[] };
+  currencyProblem?: CurrencyProblem;
 }
+
+/** Why an account total's currency couldn't be established (the review of c692215). */
+export type CurrencyProblem = { kind: "conflict"; currencies: CurrencyCode[] } | { kind: "unknown"; holdingCurrencies: CurrencyCode[] };
 
 /** A total as printed on a statement, in its own currency (none when the statement doesn't state one). */
 export interface PrintedTotal {
@@ -941,6 +944,8 @@ export interface ImportCompleteness {
   byCurrency?: CurrencySubtotal[];
   /** The review of 46fa4f4: the statement's household total that couldn't be compared, in its own currency. */
   uncomparedHouseholdTotal?: PrintedTotal;
+  /** #140: an unknown completeness because the account total's currency couldn't be established (no_stated_total). */
+  currencyProblem?: CurrencyProblem;
 }
 
 export interface Holding {

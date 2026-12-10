@@ -1,0 +1,17 @@
+     × the December statement without its USD 2.00 sweep reads as complete within the reader's rounding, but can't replace the saved holdings 754ms
+     × "USD 3,454,137.00" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload 23ms
+     × "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload 25ms
+     × the $2-short sweep statement, whole dollars first, cents last: Update is refused through the save path and the saved sweep survives a reload 21ms
+     × the $2-short sweep statement, cents first, whole dollars last: Update is refused through the save path and the saved sweep survives a reload 20ms
+     × a USD total and an unlabelled 3,454,137.00, rows page first: the cents are kept in USD, so the $2-short statement is refused 37ms
+     × a USD total and an unlabelled 3,454,137.00, summary page first: the cents are kept in USD, so the $2-short statement is refused 21ms
+     × the USD 2.00 shortfall, rows page first: the same figures in the badge, the account row, the Update warning and the refusal; Update still refused 206ms
+     × control, rows page first: whole dollars only keep Update available, as before; the badge is neutral, not "Matches" 20ms
+     × the USD 2.00 shortfall, summary page first: the same figures in the badge, the account row, the Update warning and the refusal; Update still refused 21ms
+     × control, summary page first: whole dollars only keep Update available, as before; the badge is neutral, not "Matches" 24ms
+     × saved: USD and CAD account totals, rows page first: Still open, readiness, the Copilot and the connector explain it, through a reload and a backup restore 46ms
+     × saved: USD and CAD account totals, summary page first: Still open, readiness, the Copilot and the connector explain it, through a reload and a backup restore 28ms
+     × saved: unlabelled totals over USD and CAD holdings, rows page first: Still open, readiness, the Copilot and the connector explain it, through a reload and a backu
+     × saved: unlabelled totals over USD and CAD holdings, summary page first: Still open, readiness, the Copilot and the connector explain it, through a reload and a ba
+⎯⎯⎯⎯⎯⎯ Failed Tests 15 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  15 failed | 38 passed (53)

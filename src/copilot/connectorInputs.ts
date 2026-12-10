@@ -2,6 +2,7 @@ import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Reco
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
 import { contentHash } from "@/engines/snapshotRecord";
+import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot } from "./snapshot";
 import { accountFact, holdingFact } from "./questionFacts";
@@ -64,7 +65,16 @@ const REC_KEYS = [
   "type", "currentValue", "proposedValue", "actionAmount", "actionAmountUnit", "currency", "currencyReview", "priority",
   "status", "includeInPdf", "approvedByAdvisor", "origin", "createdAt", "updatedAt",
 ] as const;
-const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows", "unverifiedRows", "otherCurrencies"] as const;
+// #140: currencyProblem holds currency codes only, like otherCurrencies; the file name is still replaced.
+const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows", "unverifiedRows", "otherCurrencies", "currencyProblem"] as const;
+/**
+ * A document's completeness as readiness reads it (#141 review: with the currency reason a #139 record's saved extraction
+ * keeps), allow-listed: status, reasons, totals and currency codes only. Never the extraction or the file name.
+ */
+const completenessFor = (doc: SourceDocument) => {
+  const c = doc.importCompleteness ? recordedCompleteness(doc) : undefined;
+  return c ? { importCompleteness: pick(c, DOC_COMPLETENESS_KEYS) } : {};
+};
 /** The active alternative's shared name: the advisor's own name for it stays in the browser. */
 export const SHARED_ALTERNATIVE_NAME = "Active proposal";
 /** The prefixes of share-scoped identifiers (src/copilot/connectorMask.ts recognises them). */
@@ -272,7 +282,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
       } as unknown as Recommendation;
     }),
     disclosures: [],
-    sourceDocuments: docs.map((doc, i) => ({ id: docLabel.get(doc.id)!, fileName: `Statement ${i + 1}`, sourceType: doc.sourceType, extractionStatus: doc.extractionStatus, ...(doc.importCompleteness ? { importCompleteness: pick(doc.importCompleteness, DOC_COMPLETENESS_KEYS) } : {}) }) as unknown as SourceDocument),
+    sourceDocuments: docs.map((doc, i) => ({ id: docLabel.get(doc.id)!, fileName: `Statement ${i + 1}`, sourceType: doc.sourceType, extractionStatus: doc.extractionStatus, ...completenessFor(doc) }) as unknown as SourceDocument),
     fxConfirmation: ws.fxConfirmation ?? null,
     workingDraft: {
       ...pick(ws.workingDraft, ["targets", "createdAt", "updatedAt"]),
