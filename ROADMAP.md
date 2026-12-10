@@ -5,6 +5,16 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Next up: advisor proposal workflow — 7 December 2026
+
+**Build before recording.** The owner decided on 7 December 2026 to build these three improvements now, before recording. Video 2, including its rehearsal and recording, is paused until the owner resumes it.
+
+Take them in this order, one at a time. The [advisor UX roadmap](docs/roadmap/ADVISOR_UX_PHASES.md#next-up-build-before-recording) holds the acceptance checks.
+
+1. **Import review:** Reconcile statement totals, trace material figures to their sources, and resolve missing or unmatched data inline. *In review: draft [PR #129](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/129).*
+2. **Recommendation builder:** Show current value, proposed value, net change, and funding while editing. Support a reasoned no-change proposal. *In progress: draft [PR #130](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/130).*
+3. **Proposal delivery:** Put the client's goal, changes, and rationale on page one. Keep sources, assumptions, and the exact approved version in a separate advisor record. *Queued.*
+
 ## Delivery decision — 24 October 2026
 
 Build the employer-facing **synthetic advisor demo first** using [delivery packages with the approved D2a model/manager slice](docs/roadmap/DEMO_DELIVERY_PLAN.md) and the [Claude command playbook](docs/roadmap/CLAUDE_COMMANDS.md). **D1 (allocation desk) is released (PR #72, `0381db1`). D2 (funded alternatives) is released (PR #75, `073049f`).** **D2a (model/manager proposals) is released (PR #79, `c0ee4e9`).** **D3 (review once, present consistently) is released (PR #81, `85b3910`).** **D4 (the bounded contextual agent) is released (PR #82, `3738588`, 16 November 2026).** One owner-operated real-Claude run passed; the 27-trial evaluation and real-model browser checks are not performed (budget unapproved). **D5 is in progress:** its security and dependency gate (PR #88, `ba5f6ce`) and the #86 request-limit fix (PR #89, `569b96f`) are released and production-verified; the naming screening for #35 is saved and awaits the owner's choice. The small review-copy/optional-identifier cleanup is already delivered (PR #70 (merged `8b06b6a`)); D1 builds on it and must not repeat it. The prior stand-alone R11-first prompt is superseded. Routine design choices are authorized within the accepted scope; don't insert another approval-only planning round.
@@ -36,6 +46,14 @@ The approved [valuation scope and safe-retirement plan](docs/roadmap/VALUATION_S
 - R23a is complete and live: PR #66 (Codex-reviewed head `d088dab657c802d18c8e34882f245603f31ab75e`) merged as `e56335e5fdb4f2f343cdea605333b16cda9ad932` on 23 October 2026 (production `dpl_DUsfyjnmjxaUaLNfBhrNfHixwqsy`). It precedes persisted-schema migrations: each later store version needs a matching backup migration step. R23b is not started; #55 stays open.
 - Naming #35: **Stratovell** (Stratovell Proposal System, formerly Atlas Proposal Engine) was selected by Tyler on 17 November 2026; the visible rename is in PR #90 ([screening](docs/roadmap/D5_NAMING_SCREENING.md); not trademark or legal clearance). Counsel's clearance and the announcement gate remain before LinkedIn. Technical identities keep the `atlas-proposal-engine` name; preserve browser storage and working links.
 - This roadmap does not merge, deploy, change hosting, run a new live model, purchase data or authorize external trading.
+
+## Advisor UX review — 4 December 2026
+
+The owner's live use of the released connector, and a page-by-page walkthrough with the fictional Okafor engagement, found six problems that stop a working advisor, not just a demo ([review](docs/research/2026-12-04-advisor-ux-review.md)). Accepted by the owner on 4 December 2026, in three phases, as [Advisor UX phases](docs/roadmap/ADVISOR_UX_PHASES.md):
+
+- **Phase 1, make today's flow work end to end:** answer Claude's question where it's shown (1), report and label imported data truthfully (3), and status that tells the truth (5). Its first slice, the answer card with reviewed account tax treatment, explicit unknown cost basis, Share answer with Claude, the connector badge and statement source labels, is in its own PR.
+- **Phase 2, organise around the advisor's job:** a four-stage navigation (4), a client list as home with backup restore as "Add client" (6), each in its own PR.
+- **Phase 3, deepen the planning:** a scored risk-tolerance questionnaire and the client facts a proposal depends on (2), in its own PR.
 
 ## Client-data privacy prerequisite
 

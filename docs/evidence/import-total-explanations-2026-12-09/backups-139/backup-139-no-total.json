@@ -1,0 +1,564 @@
+{
+  "format": "atlas-workspace-backup",
+  "schemaVersion": 1,
+  "workspaceVersion": 11,
+  "exportedAt": "2026-12-09T21:17:53.623Z",
+  "notice": "Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first.",
+  "omitted": [
+    "Original source files (PDF, CSV and other uploads) are not included: Stratovell never stores them. Each document's name, dates, completeness and reconciliation are kept.",
+    "Extracted rows and raw text of imported documents (Statement Workbench row review) are not included. The imported holdings, with their own source trace, are.",
+    "The legacy security-quote cache is not included; Stratovell no longer uses it. Each holding keeps its own recorded value source and date.",
+    "Generated insights are not included; they're recalculated.",
+    "The disclosure library comes from the app, not the file; the proposal's selected disclosures are kept.",
+    "Credentials and API keys are never part of a workspace or a backup."
+  ],
+  "engagement": {
+    "client": {
+      "id": "cli_nfsb03wt",
+      "fullName": "Daniel & Priya Okafor (fictional)",
+      "householdName": "Okafor Household",
+      "countryOfResidence": "US",
+      "taxResidency": "US",
+      "reportingCountry": "US",
+      "baseCurrency": "USD",
+      "proposalOutputCurrency": "USD",
+      "locale": "en-US",
+      "riskTolerance": "moderate",
+      "investmentObjective": "",
+      "timeHorizonYears": 10,
+      "liquidityNeeds": "moderate",
+      "incomeNeeds": "modest",
+      "taxSensitivity": "moderate"
+    },
+    "accounts": [
+      {
+        "id": "acc_babx8up2qd7g",
+        "name": "Okafor Sweep Brokerage (fictional)",
+        "type": "brokerage",
+        "accountNumberMasked": "•••• 6060",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-11-30",
+        "isLiabilityAccount": false,
+        "createdAt": "2026-12-09T21:17:47.740Z",
+        "updatedAt": "2026-12-09T21:17:47.740Z"
+      }
+    ],
+    "holdings": [
+      {
+        "id": "h_cnfp6nofqd7g",
+        "accountId": "acc_babx8up2qd7g",
+        "assetName": "Alpha Growth Fund (fictional)",
+        "identifier": {
+          "type": "ticker",
+          "value": "ALPHX"
+        },
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "quantity": 10000,
+        "price": 200,
+        "nativeMarketValue": 2000000,
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From okafor-sweep-no-total-2026-11-30.pdf"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "sourceTrace": {
+          "sourceDocumentId": "sd_79r0nqdoqd7g",
+          "sourceType": "pdf_text",
+          "page": 1,
+          "rawText": "Alpha Growth Fund (fictional)  ALPHX  10000  USD 200.00  USD 2,000,000.00",
+          "extractionMethod": "pdf-layout-table",
+          "extractionConfidence": "low"
+        },
+        "advisorVerification": "unverified",
+        "createdAt": "2026-12-09T21:17:47.740Z",
+        "updatedAt": "2026-12-09T21:17:47.740Z"
+      },
+      {
+        "id": "h_jcr1tasvqd7g",
+        "accountId": "acc_babx8up2qd7g",
+        "assetName": "Beta Income Fund (fictional)",
+        "identifier": {
+          "type": "ticker",
+          "value": "BETAX"
+        },
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "quantity": 14999.98,
+        "price": 100,
+        "nativeMarketValue": 1499998,
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From okafor-sweep-no-total-2026-11-30.pdf"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "sourceTrace": {
+          "sourceDocumentId": "sd_79r0nqdoqd7g",
+          "sourceType": "pdf_text",
+          "page": 1,
+          "rawText": "Beta Income Fund (fictional)  BETAX  14999.98  USD 100.00  USD 1,499,998.00",
+          "extractionMethod": "pdf-layout-table",
+          "extractionConfidence": "low"
+        },
+        "advisorVerification": "unverified",
+        "createdAt": "2026-12-09T21:17:47.740Z",
+        "updatedAt": "2026-12-09T21:17:47.740Z"
+      },
+      {
+        "id": "h_w8mnd9rgqd7g",
+        "accountId": "acc_babx8up2qd7g",
+        "assetName": "Cash Sweep (fictional)",
+        "identifier": {
+          "type": "ticker",
+          "value": "SWEEP"
+        },
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "quantity": 2,
+        "price": 1,
+        "nativeMarketValue": 2,
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From okafor-sweep-no-total-2026-11-30.pdf"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "sourceTrace": {
+          "sourceDocumentId": "sd_79r0nqdoqd7g",
+          "sourceType": "pdf_text",
+          "page": 1,
+          "rawText": "Cash Sweep (fictional)  SWEEP  2  USD 1.00  USD 2.00",
+          "extractionMethod": "pdf-layout-table",
+          "extractionConfidence": "low"
+        },
+        "advisorVerification": "unverified",
+        "createdAt": "2026-12-09T21:17:47.740Z",
+        "updatedAt": "2026-12-09T21:17:47.740Z"
+      }
+    ],
+    "recommendations": [],
+    "fxRates": [
+      {
+        "base": "USD",
+        "quote": "USD",
+        "rate": 1,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "EUR",
+        "quote": "USD",
+        "rate": 1.085,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "GBP",
+        "quote": "USD",
+        "rate": 1.262,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "CHF",
+        "quote": "USD",
+        "rate": 1.118,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "JPY",
+        "quote": "USD",
+        "rate": 0.00638,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "CAD",
+        "quote": "USD",
+        "rate": 0.732,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "AUD",
+        "quote": "USD",
+        "rate": 0.661,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "SGD",
+        "quote": "USD",
+        "rate": 0.741,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "HKD",
+        "quote": "USD",
+        "rate": 0.128,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      },
+      {
+        "base": "MXN",
+        "quote": "USD",
+        "rate": 0.0584,
+        "asOf": "2026-04-30T00:00:00Z",
+        "source": "ECB"
+      }
+    ],
+    "fxRefresh": null,
+    "fxConfirmation": null,
+    "sourceDocuments": [
+      {
+        "id": "sd_79r0nqdoqd7g",
+        "fileName": "okafor-sweep-no-total-2026-11-30.pdf",
+        "sourceType": "pdf_text",
+        "sizeBytes": 1498,
+        "uploadedAt": "2026-12-09T21:17:47.740Z",
+        "statementDate": "2026-11-30",
+        "extractionStatus": "extracted",
+        "extractionConfidence": "medium",
+        "extractionMethod": "pdf-layout-table",
+        "pageCount": 1,
+        "extraction": {
+          "ok": true,
+          "extractionMethod": "pdf-layout-table",
+          "extractionMs": 5,
+          "documentKind": "statement_table",
+          "asOfDate": "2026-11-30",
+          "pageCount": 1,
+          "reconciliation": {
+            "status": "unavailable",
+            "assetsExtracted": 3500000,
+            "liabilitiesExtracted": 0,
+            "netWorthExtracted": 3500000,
+            "tolerance": 1,
+            "currency": "USD"
+          }
+        },
+        "importCompleteness": {
+          "status": "unknown",
+          "reason": "no_stated_total",
+          "extracted": 3500000,
+          "currency": "USD",
+          "unreadableRows": 0
+        }
+      }
+    ],
+    "proposal": {
+      "id": "prop_ju2bif2d",
+      "clientId": "cli_nfsb03wt",
+      "advisorId": "adv_atlas_01",
+      "title": "Wealth Proposal",
+      "createdAt": "2026-12-09T21:17:46.956Z",
+      "updatedAt": "2026-12-09T21:17:46.956Z",
+      "approvalStatus": "draft",
+      "sections": [
+        {
+          "key": "executive_summary",
+          "label": "Executive Summary",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "client_profile",
+          "label": "Client Profile",
+          "enabled": true
+        },
+        {
+          "key": "current_portfolio",
+          "label": "Current Portfolio",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "proposed_portfolio",
+          "label": "Proposed Portfolio",
+          "enabled": true
+        },
+        {
+          "key": "recommendations",
+          "label": "Advisor Recommendations",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "before_after_allocation",
+          "label": "Before / After Allocation",
+          "enabled": true
+        },
+        {
+          "key": "currency_exposure",
+          "label": "Currency Exposure",
+          "enabled": true
+        },
+        {
+          "key": "country_exposure",
+          "label": "Country Exposure",
+          "enabled": true
+        },
+        {
+          "key": "risk_review",
+          "label": "Risk Review",
+          "enabled": true
+        },
+        {
+          "key": "liquidity",
+          "label": "Liquidity Profile",
+          "enabled": true
+        },
+        {
+          "key": "fee_analysis",
+          "label": "Fee Analysis",
+          "enabled": true
+        },
+        {
+          "key": "income_analysis",
+          "label": "Income Analysis",
+          "enabled": true
+        },
+        {
+          "key": "tax_considerations",
+          "label": "Tax Considerations",
+          "enabled": true
+        },
+        {
+          "key": "implementation",
+          "label": "Implementation Plan",
+          "enabled": true
+        },
+        {
+          "key": "data_sources",
+          "label": "Data Sources & Quality",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "market_data_sources",
+          "label": "Valuation Sources & Dates",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "assumptions",
+          "label": "Assumptions",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "disclosures",
+          "label": "Disclosures",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "appendix_holdings",
+          "label": "Appendix — Holdings",
+          "enabled": true
+        },
+        {
+          "key": "appendix_accounts",
+          "label": "Appendix — Accounts",
+          "enabled": true
+        },
+        {
+          "key": "appendix_market_data",
+          "label": "Appendix — Valuation & Exchange-Rate Sources",
+          "enabled": true
+        },
+        {
+          "key": "appendix_compliance",
+          "label": "Appendix — Compliance Checklist",
+          "enabled": false
+        }
+      ],
+      "recommendationIds": [],
+      "assumptionIds": [],
+      "disclosureIds": [
+        "general_risk",
+        "no_guarantee",
+        "tax_legal",
+        "data_source",
+        "valuation_disclaimer",
+        "market_data_disclaimer",
+        "fx_disclaimer",
+        "advisor_approval",
+        "fees_expenses",
+        "conflicts_of_interest",
+        "not_an_offer"
+      ]
+    },
+    "proposalSections": [
+      {
+        "key": "executive_summary",
+        "label": "Executive Summary",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "client_profile",
+        "label": "Client Profile",
+        "enabled": true
+      },
+      {
+        "key": "current_portfolio",
+        "label": "Current Portfolio",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "proposed_portfolio",
+        "label": "Proposed Portfolio",
+        "enabled": true
+      },
+      {
+        "key": "recommendations",
+        "label": "Advisor Recommendations",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "before_after_allocation",
+        "label": "Before / After Allocation",
+        "enabled": true
+      },
+      {
+        "key": "currency_exposure",
+        "label": "Currency Exposure",
+        "enabled": true
+      },
+      {
+        "key": "country_exposure",
+        "label": "Country Exposure",
+        "enabled": true
+      },
+      {
+        "key": "risk_review",
+        "label": "Risk Review",
+        "enabled": true
+      },
+      {
+        "key": "liquidity",
+        "label": "Liquidity Profile",
+        "enabled": true
+      },
+      {
+        "key": "fee_analysis",
+        "label": "Fee Analysis",
+        "enabled": true
+      },
+      {
+        "key": "income_analysis",
+        "label": "Income Analysis",
+        "enabled": true
+      },
+      {
+        "key": "tax_considerations",
+        "label": "Tax Considerations",
+        "enabled": true
+      },
+      {
+        "key": "implementation",
+        "label": "Implementation Plan",
+        "enabled": true
+      },
+      {
+        "key": "data_sources",
+        "label": "Data Sources & Quality",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "market_data_sources",
+        "label": "Valuation Sources & Dates",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "assumptions",
+        "label": "Assumptions",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "disclosures",
+        "label": "Disclosures",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "appendix_holdings",
+        "label": "Appendix — Holdings",
+        "enabled": true
+      },
+      {
+        "key": "appendix_accounts",
+        "label": "Appendix — Accounts",
+        "enabled": true
+      },
+      {
+        "key": "appendix_market_data",
+        "label": "Appendix — Valuation & Exchange-Rate Sources",
+        "enabled": true
+      },
+      {
+        "key": "appendix_compliance",
+        "label": "Appendix — Compliance Checklist",
+        "enabled": false
+      }
+    ],
+    "dismissedInsights": [],
+    "pdfHistory": [],
+    "unresolvedLinks": [],
+    "workingDraft": {
+      "id": "draft_working",
+      "name": "Working draft",
+      "scopeAccountIds": null,
+      "memberIds": [],
+      "targets": {},
+      "inputBasis": null,
+      "createdAt": "2026-12-09T21:17:46.956Z",
+      "updatedAt": "2026-12-09T21:17:46.956Z"
+    },
+    "alternatives": [],
+    "unresolvedFunding": [],
+    "strategies": [],
+    "models": [],
+    "snapshots": []
+  },
+  "firm": {
+    "advisor": {
+      "id": "adv_atlas_01",
+      "name": "Margaret S. Whitfield",
+      "email": "mwhitfield@harborandpine.example",
+      "firmName": "Harbor & Pine Wealth Partners",
+      "phone": "+1 415 555 0117",
+      "jurisdictions": [
+        "US",
+        "GB",
+        "CH"
+      ]
+    }
+  }
+}

@@ -1,6 +1,8 @@
-import type { Account, AssetClass, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, SourceDocument, SourceType } from "@/domain/types";
+import type { Account, AssetClass, CurrencyCode, DataQualityIssue, ExtractedAccount, ExtractedHolding, ExtractionResult, Holding, ImportCompleteness, SourceDocument, SourceType } from "@/domain/types";
 import { safeId, todayIso } from "@/utils/formatting";
-import { completenessOf } from "@/engines/importCompleteness";
+import { accountCompleteness, accountView, completenessOf, enteredValue, leftOut, reviewedReconciliation, uncomparedEntries, type ImportReview } from "@/engines/importCompleteness";
+import { validCostBasis } from "@/engines/taxFacts";
+import { formatCurrencyCode } from "@/utils/formatting";
 import { quantityPriceBasis } from "@/engines/quantityPrice";
 import { detectIdentifierType } from "../normalizers/detectIdentifier";
 
@@ -9,6 +11,11 @@ export interface ImportedWorkspace {
   accounts: Account[];
   holdings: Holding[];
   sourceDocument: SourceDocument;
+  /**
+   * The review of 95a80e2: whether each new account (by id) was read completely, with the advisor's import review. An
+   * existing account's holdings are replaced only by a complete account (src/engines/importOverlap.ts).
+   */
+  accountCompleteness?: Record<string, ImportCompleteness | undefined>;
 }
 
 // Converts an extraction into workspace records: one Account per extracted
@@ -25,9 +32,21 @@ export function extractionToWorkspace(
     sourceType?: SourceType;
     /** Put every holding in this existing account instead of creating accounts. */
     targetAccountId?: string;
+    /** The advisor's import review: entered values, rows left out, missing cost basis (see importCompleteness). */
+    review?: ImportReview;
   }
 ): ImportedWorkspace {
   const now = todayIso();
+  const at = new Date().toISOString();
+  const review = opts.review;
+  // With the advisor's entries the rows may now account for the stated total; the per-row mismatch flag then no
+  // longer applies. The observed extraction is stored unchanged either way.
+  // An entry the total can't include (another currency) leaves the total unverified, so the flag stays.
+  // The review of 95a80e2: a consolidated statement's account by its own total.
+  const reconciledFor = (ea: ExtractedAccount) => {
+    const view = accountView(result, ea);
+    return reviewedReconciliation(view, review)?.status === "matched" && uncomparedEntries(view, review).length === 0;
+  };
   const sourceDocument: SourceDocument = {
     id: safeId("sd"),
     fileName: opts.fileName,
@@ -41,11 +60,15 @@ export function extractionToWorkspace(
     pageCount: result.pageCount,
     extraction: { ...result, rawText: undefined },
   };
-  sourceDocument.importCompleteness = completenessOf(sourceDocument);
+  sourceDocument.importCompleteness = completenessOf(sourceDocument, review);
+  const summary = reviewSummary(result, review, opts.fileName, at, opts.reportingCurrency);
+  if (summary) sourceDocument.notes = summary;
 
   const accounts: Account[] = [];
   const holdings: Holding[] = [];
+  const completeness: Record<string, ImportCompleteness | undefined> = {};
   for (const ea of result.accounts) {
+    const reconciled = reconciledFor(ea);
     const isLiabilityAccount = ea.holdings.every((h) => h.isLiability);
     const account: Account = {
       id: safeId("acc"),
@@ -54,6 +77,7 @@ export function extractionToWorkspace(
       // a brokerage account; a plan's balance-sheet line could be anything.
       type: ea.accountType ?? (opts.sourceType === "csv" || opts.sourceType === "excel" ? "brokerage" : "custom"),
       institution: result.detectedInstitution,
+      accountNumberMasked: ea.accountNumberMasked,
       baseCurrency: ea.currency ?? opts.reportingCurrency,
       country: opts.country,
       asOf: ea.statementDate ?? result.asOfDate,
@@ -63,18 +87,21 @@ export function extractionToWorkspace(
       updatedAt: now,
     };
     if (!opts.targetAccountId) accounts.push(account);
+    completeness[account.id] = accountCompleteness(result, ea, review);
     const accountId = opts.targetAccountId ?? account.id;
     for (const eh of ea.holdings) {
       if (eh.status === "excluded") continue;
       // A row whose value couldn't be read is left for the advisor to add by
       // hand, never loaded as a zero or a guessed value.
-      if (eh.status === "needs_review" && eh.marketValue == null) continue;
+      // Import review: unless the advisor entered its value from the statement ("not a holding" is left out too).
+      const entered = enteredValue(eh, review);
+      if (eh.status === "needs_review" && eh.marketValue == null && entered === undefined) continue;
       // #104: unknown stays unknown; the import time is recorded separately (createdAt, uploadedAt).
       const asOf = importedValuationDate(result, ea, eh);
-      const value = eh.marketValue ?? (eh.quantity ?? 0) * (eh.price ?? 0);
+      const value = entered ?? eh.marketValue ?? (eh.quantity ?? 0) * (eh.price ?? 0);
       const assetClass = importedAssetClass(eh);
       const issues = [
-        ...warnings(eh, opts.reportingCurrency),
+        ...(entered !== undefined ? [enteredIssue(eh, opts.fileName)] : warnings(eh, opts.reportingCurrency).filter((w) => !(reconciled && w.code === "DOCUMENT_TOTAL_MISMATCH"))),
         ...(asOf ? [] : [UNDATED]),
         ...(isUnclassifiedPosition(eh) ? [UNCLASSIFIED] : []),
       ];
@@ -93,16 +120,16 @@ export function extractionToWorkspace(
         quantity: eh.quantity,
         price: eh.price,
         nativeMarketValue: eh.isLiability ? -Math.abs(value) : value,
-        costBasis: eh.costBasis,
+        // The statement's cost basis as read; when it gives none, the advisor's entry from the review (an amount or
+        // their explicit Unknown). Nothing is filled in otherwise.
+        ...costBasisOf(eh, review, at),
         liquidity: eh.liquidity,
         valuationDate: asOf,
-        valuationSource: {
-          kind: "statement",
-          asOf,
-          confidence: eh.confidence,
-          note: eh.notes ?? `From ${opts.fileName}`,
-        },
-        quoteType: "manual",
+        valuationSource:
+          entered !== undefined
+            ? { kind: "advisor_entered", asOf, confidence: "high", note: `Entered by you from ${where(eh, opts.fileName)} during import review: the statement's row couldn't be read.` }
+            : { kind: "statement", asOf, confidence: eh.confidence, note: eh.notes ?? `From ${opts.fileName}` },
+        quoteType: entered !== undefined ? "advisor_entered" : "manual",
         priceFreshness: "manual",
         isLiability: eh.isLiability,
         advisorNotes: issues.map((w) => w.message).join(" ") || undefined,
@@ -114,7 +141,7 @@ export function extractionToWorkspace(
       });
     }
   }
-  return { clientName: result.clientNameDetected, accounts, holdings, sourceDocument };
+  return { clientName: result.clientNameDetected, accounts, holdings, sourceDocument, accountCompleteness: completeness };
 }
 
 /**
@@ -152,6 +179,46 @@ function pricedPer100(eh: ExtractedHolding): boolean {
 /** A security position (identifier or units) whose class the document doesn't state, as opposed to a single balance. */
 export function isUnclassifiedPosition(eh: ExtractedHolding): boolean {
   return !eh.assetClass && importedAssetClass(eh) === "custom" && (!!eh.symbol || !!eh.identifier || eh.quantity != null);
+}
+
+const where = (eh: ExtractedHolding, fileName: string) => (eh.sourceTrace.page ? `page ${eh.sourceTrace.page} of ${fileName}` : fileName);
+
+function enteredIssue(eh: ExtractedHolding, fileName: string): DataQualityIssue {
+  const raw = eh.sourceTrace.rawText?.trim();
+  return {
+    code: "CUSTOM_REQUIRES_REVIEW",
+    severity: "info",
+    message: `Value entered by you from ${where(eh, fileName)}: the statement's row${raw ? ` ("${raw}")` : ""} couldn't be read. Check it against the statement before confirming.`,
+  };
+}
+
+function costBasisOf(eh: ExtractedHolding, review: ImportReview | undefined, at: string): Pick<Holding, "costBasis" | "costBasisUnknown"> {
+  if (eh.costBasis != null) return { costBasis: eh.costBasis };
+  const answer = review?.costBasis?.[eh.id];
+  if (answer === "unknown") return { costBasisUnknown: { recordedAt: at } };
+  if (validCostBasis(answer)) return { costBasis: answer };
+  return { costBasis: eh.costBasis };
+}
+
+/** The review's decisions, kept with the source document as its notes: the audit of what the advisor did. */
+function reviewSummary(result: ExtractionResult, review: ImportReview | undefined, fileName: string, at: string, reportingCurrency: CurrencyCode): string | undefined {
+  if (!review) return undefined;
+  const rows = result.accounts.flatMap((a) => a.holdings);
+  const name = (eh: ExtractedHolding) => eh.assetName ?? eh.symbol ?? "Unnamed row";
+  const parts: string[] = [];
+  for (const eh of rows) {
+    const v = enteredValue(eh, review);
+    // The currency the holding is recorded in (the same fallback as the holding itself), with its code: a symbol alone
+    // can't tell CAD from USD (PDF_WORDING_AND_IMPORT_NOTE.md).
+    if (v !== undefined) parts.push(`entered ${formatCurrencyCode(v, eh.currency ?? reportingCurrency)} for "${name(eh)}" (${where(eh, fileName)})`);
+    else if (leftOut(eh, review)) parts.push(`left out "${name(eh)}" (${where(eh, fileName)}) as not a holding`);
+  }
+  const basis = rows.filter((eh) => eh.costBasis == null && eh.status !== "excluded" && (enteredValue(eh, review) !== undefined || eh.marketValue != null));
+  const amounts = basis.filter((eh) => validCostBasis(review.costBasis?.[eh.id])).length;
+  const unknown = basis.filter((eh) => review.costBasis?.[eh.id] === "unknown").length;
+  if (amounts) parts.push(`recorded a cost basis for ${amounts} position${amounts === 1 ? "" : "s"}`);
+  if (unknown) parts.push(`recorded the cost basis as unknown for ${unknown} position${unknown === 1 ? "" : "s"}`);
+  return parts.length ? `Import review by the advisor (${at.slice(0, 10)}): ${parts.join("; ")}.` : undefined;
 }
 
 const UNDATED: DataQualityIssue = {

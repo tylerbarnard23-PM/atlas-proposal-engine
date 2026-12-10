@@ -9,12 +9,28 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
-import type { ExtractionResult, Reconciliation } from "@/domain/types";
+import type { ExtractedAccount, ExtractedHolding, ExtractionResult, Reconciliation, SourceDocument } from "@/domain/types";
 import { formatCalendarDate, formatCurrency } from "@/utils/formatting";
 import { PdfReadError, readPdfInBrowser } from "@/ingestion/pdf/readPdfBrowser";
 import { parseStatementPdf } from "@/ingestion/documents/parseStatementPdf";
 import { extractionToWorkspace, importedAssetClass, importedValuationDate, isUnclassifiedPosition } from "@/ingestion/documents/toWorkspace";
 import { useImportTarget } from "./importTarget";
+import {
+  accountView,
+  codeAmount,
+  completenessOf,
+  currencyProblemReason,
+  describeImportIssue,
+  enteredValue,
+  importIssues,
+  isUnmatchedRow,
+  leftOut,
+  reviewedReconciliation,
+  rowsAgainstTotal,
+  uncomparedEntries,
+  type ImportReview,
+} from "@/engines/importCompleteness";
+import { COST_BASIS_INPUT_HELP, hasCostBasisQuestion, parseCostBasisInput } from "@/engines/taxFacts";
 
 type State =
   | { step: "idle" }
@@ -40,17 +56,19 @@ export function PdfImport() {
   const removeHolding = useAtlasStore((s) => s.removeHolding);
   const target = useImportTarget();
   const [state, setState] = React.useState<State>({ step: "idle" });
+  // The advisor's import review of the document on screen; a new file starts a new review.
+  const [review, setReview] = React.useState<ImportReview>({});
   const fileRef = React.useRef<HTMLInputElement>(null);
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setState({ step: "reading", page: 0, total: 0, fileName: file.name });
+    setReview({});
     try {
-      const pdf = await readPdfInBrowser(file, (page, total) => setState({ step: "reading", page, total, fileName: file.name }));
-      const result = parseStatementPdf(pdf, file.name.replace(/\.pdf$/i, ""));
+      const result = await readStatementPdf(file, (page, total) => setState({ step: "reading", page, total, fileName: file.name }));
       setState({ step: "done", result, file });
     } catch (e) {
-      setState({ step: "error", message: e instanceof PdfReadError ? e.message : `Couldn't read that PDF: ${(e as Error).message}` });
+      setState({ step: "error", message: pdfErrorMessage(e) });
     } finally {
       if (fileRef.current) fileRef.current.value = "";
     }
@@ -65,6 +83,7 @@ export function PdfImport() {
       reportingCurrency: client.proposalOutputCurrency || "USD",
       country: client.reportingCountry,
       targetAccountId: mode === "target" ? target.account?.id : undefined,
+      review,
     });
     if (mode === "target") {
       // A statement's positions replace the account's single imported balance.
@@ -121,27 +140,113 @@ export function PdfImport() {
         )}
 
         {state.step === "done" && (
-          <ImportResult result={state.result} fileName={state.file.name} onLoad={load} targetName={target.account?.name} />
+          <ImportResult result={state.result} fileName={state.file.name} onLoad={load} targetName={target.account?.name} review={review} onReview={setReview} />
         )}
       </CardBody>
     </Card>
   );
 }
 
+/** Reads a PDF in the browser and recognizes it (statement-first onboarding reads statements the same way). */
+export async function readStatementPdf(file: File, onPage?: (page: number, total: number) => void): Promise<ExtractionResult> {
+  const pdf = await readPdfInBrowser(file, onPage);
+  return parseStatementPdf(pdf, file.name.replace(/\.pdf$/i, ""));
+}
+
+export const pdfErrorMessage = (e: unknown) => (e instanceof PdfReadError ? e.message : `Couldn't read that PDF: ${(e as Error).message}`);
+
+// Statement warnings the import review shows in its own words, live: the rows that couldn't be read (listed in the
+// table with what to do about them) and the total mismatch (the reconciliation above, recalculated with the
+// advisor's entries). Every other warning is shown as read.
+const CURRENCY_PROBLEM_WARNING = /^The statement prints this account's total in different currencies|^The statement's account total doesn't state a currency/;
+const SHOWN_BY_REVIEW = [/couldn't be read reliably and won't be imported/, /^The imported rows add up to /, /^The statement's household total \(/];
+
+/** A printed total in its own currency, by code (the review of 46fa4f4): never converted, never a bare symbol. */
+const printedMoney = (t: { amount: number; currency?: string }) =>
+  t.currency ? codeMoney(t.amount, t.currency) : `${t.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (currency not stated)`;
+
+const PREVIEW_DOC = "import-preview";
+
+/**
+ * Import review (7 December 2026): the statement as read, by account, with its totals, each row's source, the rows
+ * whose value couldn't be read and the positions with no cost basis, fixed in place before loading. What stays
+ * unresolved is listed with what it blocks. Entries are the advisor's and are labelled so; nothing becomes a zero.
+ */
 export function ImportResult({
   result,
   fileName,
   onLoad,
   targetName,
+  review = {},
+  onReview,
+  actions,
 }: {
   result: ExtractionResult;
   fileName: string;
-  onLoad: (mode: "new" | "add" | "target") => void;
+  onLoad?: (mode: "new" | "add" | "target") => void;
   targetName?: string;
+  review?: ImportReview;
+  onReview?: (next: ImportReview) => void;
+  /** Statement-first onboarding: its own commit panel in place of the load buttons. */
+  actions?: React.ReactNode;
 }) {
   const rows = result.accounts.flatMap((a) => a.holdings.map((h) => ({ a, h })));
   const isPlan = result.documentKind === "financial_plan_lifeview";
+  const isStatement = result.documentKind === "statement_table" || result.documentKind === "holdings_report";
   const balanceOnly = rows.filter(({ h }) => h.warnings.some((w) => /only this account's balance/.test(w.message))).length;
+  const rec = reviewedReconciliation(result, review);
+  const currency = rec?.currency ?? result.accounts.find((a) => a.currency)?.currency ?? "USD";
+  const valueOf = (h: ExtractedHolding) => h.marketValue ?? enteredValue(h, review);
+  // A document with more than one currency shows every amount with its code: "$25.00" for CAD would read as USD.
+  const mixed = new Set(rows.map(({ a, h }) => h.currency ?? a.currency ?? currency)).size > 1;
+  const money = (v: number, cur: string) => (mixed ? codeMoney(v, cur) : formatCurrency(v, cur));
+  const imported = rows.filter(({ h }) => h.status !== "excluded" && valueOf(h) != null);
+  const unresolved = rows.filter(({ h }) => isUnmatchedRow(h) && enteredValue(h, review) === undefined && !leftOut(h, review));
+  // Only a position the statement gives no cost basis for (a stated zero is a stated basis) and the advisor hasn't answered.
+  const basisOpen = imported.filter(({ h }) => h.costBasis == null && needsBasis(h) && review.costBasis?.[h.id] === undefined);
+  // Entered values the statement's total can't include (another currency, or totals that can't be rechecked).
+  const uncompared = uncomparedEntries(result, review);
+  const undated = imported.filter(({ a, h }) => !importedValuationDate(result, a, h)).length;
+  const unclassified = imported.filter(({ h }) => isUnclassifiedPosition(h)).length;
+  // The same issues readiness will report for this document once it's loaded, from the same functions.
+  const completeness = completenessOf({ extraction: result }, review);
+  const issues = importIssues(
+    [{ id: PREVIEW_DOC, fileName, sourceType: "pdf_text", uploadedAt: "", extractionStatus: "extracted", importCompleteness: completeness } as SourceDocument],
+    [{ sourceTrace: { sourceDocumentId: PREVIEW_DOC, sourceType: "pdf_text" } }]
+  );
+
+  const set = (patch: (r: ImportReview) => ImportReview) => onReview?.(patch(review));
+  const enter = (id: string, v: number) =>
+    set((r) => ({ ...r, entered: { ...r.entered, [id]: v }, notHoldings: (r.notHoldings ?? []).filter((x) => x !== id) }));
+  const markNotHolding = (id: string) =>
+    set((r) => ({ ...r, notHoldings: [...new Set([...(r.notHoldings ?? []), id])], entered: omit(r.entered, id) }));
+  const undoRow = (id: string) =>
+    set((r) => ({ ...r, entered: omit(r.entered, id), notHoldings: (r.notHoldings ?? []).filter((x) => x !== id), costBasis: omit(r.costBasis, id) }));
+  const setBasis = (id: string, v: number | "unknown" | undefined) =>
+    set((r) => ({ ...r, costBasis: v === undefined ? omit(r.costBasis, id) : { ...r.costBasis, [id]: v } }));
+
+  // The review of 95a80e2: a document whose rows can't be attributed to its accounts stops here, before any value
+  // can be reviewed or loaded: one account statement at a time. Onboarding's commit panel says so with its own action.
+  if (result.accountAttribution?.status === "unreliable") {
+    return (
+      <div className="space-y-3" data-testid="import-review">
+        <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-700">
+          <Badge tone="navy">{KIND_LABEL[result.documentKind ?? ""] ?? "PDF"}</Badge>
+          {result.clientNameDetected && <span>Client: <span className="font-medium text-ink-900">{result.clientNameDetected}</span></span>}
+          {result.pageCount && <span>· {result.pageCount} pages</span>}
+        </div>
+        {actions ?? (
+          <div role="alert" className="flex items-start gap-2 rounded-md bg-negative-50 ring-1 ring-inset ring-negative-600/30 px-3 py-2.5 text-[13px] text-ink-900" data-testid="import-unattributed">
+            <XCircle className="h-4 w-4 mt-0.5 shrink-0 text-negative-600" />
+            <span>
+              This document appears to hold more than one account, but its rows can&apos;t be attributed to them reliably
+              {result.accountAttribution.problem ? ` (${result.accountAttribution.problem})` : ""}. Nothing can be loaded from it: supply one account statement at a time.
+            </span>
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (rows.length === 0) {
     return (
@@ -155,8 +260,23 @@ export function ImportResult({
     );
   }
 
+  // An account's recognized value per currency: amounts in different currencies are never added together.
+  const accountTotals = (a: ExtractedAccount) => {
+    const by = new Map<string, number>();
+    for (const h of a.holdings) {
+      const v = h.status === "excluded" ? undefined : valueOf(h);
+      if (v == null) continue;
+      const cur = h.currency ?? a.currency ?? currency;
+      by.set(cur, Math.round(((by.get(cur) ?? 0) + (h.isLiability && v > 0 ? -v : v)) * 100) / 100);
+    }
+    if (by.size === 0) return money(0, a.currency ?? currency);
+    // The statement total's currency first.
+    return [...by.entries()].sort(([x], [y]) => (x === currency ? -1 : y === currency ? 1 : x.localeCompare(y))).map(([cur, v]) => money(v, cur)).join(" + ");
+  };
+  const statedTotal = rec?.netWorthStated ?? rec?.assetsStated;
+
   return (
-    <div className="space-y-3">
+    <div className="space-y-3" data-testid="import-review">
       <div className="flex flex-wrap items-center gap-2 text-[13px] text-ink-700">
         <Badge tone="navy">{KIND_LABEL[result.documentKind ?? ""] ?? "PDF"}</Badge>
         {result.clientNameDetected && <span>Client: <span className="font-medium text-ink-900">{result.clientNameDetected}</span></span>}
@@ -164,17 +284,21 @@ export function ImportResult({
         {result.pageCount && <span>· {result.pageCount} pages</span>}
       </div>
 
-      <ReconciliationBadge
-        rec={result.reconciliation}
-        lines={rows.filter(({ h }) => h.marketValue != null).length}
-        statement={result.documentKind === "statement_table" || result.documentKind === "holdings_report"}
-      />
+      {uncompared.length > 0 && rec?.status !== "mismatch" ? (
+        <UnverifiedTotal rec={rec!} currency={currency} entries={uncompared.map(({ h, v, currency: c }) => ({ name: h.assetName ?? h.symbol ?? "Unnamed row", value: v, currency: c ?? currency }))} />
+      ) : (
+        <ReconciliationBadge rec={rec} lines={imported.length} statement={isStatement} />
+      )}
 
-      {result.warnings.map((w, i) => (
-        <div key={i} className="flex items-start gap-2 text-[12px] text-ink-600">
-          <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-ink-400" /> {w.message}
-        </div>
-      ))}
+      {result.warnings
+        .filter((w) => !SHOWN_BY_REVIEW.some((re) => re.test(w.message)))
+        // #140: the badge already explains an account total whose currency couldn't be established; said once.
+        .filter((w) => !(rec?.status === "unavailable" && rec.currencyProblem && CURRENCY_PROBLEM_WARNING.test(w.message)))
+        .map((w, i) => (
+          <div key={i} className="flex items-start gap-2 text-[12px] text-ink-600">
+            <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-ink-400" /> {w.message}
+          </div>
+        ))}
       {balanceOnly > 0 && (
         <div className="flex items-start gap-2 text-[12px] text-ink-600">
           <Info className="h-3.5 w-3.5 mt-0.5 shrink-0 text-ink-400" />
@@ -193,65 +317,517 @@ export function ImportResult({
               <th className="text-left px-3 py-1.5 font-medium">Asset class</th>
               <th className="text-left px-3 py-1.5 font-medium">As of</th>
               <th className="text-right px-3 py-1.5 font-medium">Value</th>
+              <th className="text-left px-3 py-1.5 font-medium">Cost basis</th>
+              <th className="text-left px-3 py-1.5 font-medium">Source</th>
             </tr>
           </thead>
-          <tbody>
-            {rows.map(({ a, h }) => (
-              <tr key={h.id} className="border-t border-ink-100">
-                <td className="px-3 py-1.5 text-ink-900">{h.assetName}</td>
-                <td className="px-3 py-1.5 text-ink-600">{h.notes?.replace(/ \(from.*\)$/, "") ?? "—"}</td>
-                <td className="px-3 py-1.5 text-ink-600">{a.accountType ? ACCOUNT_TYPE_LABELS[a.accountType] : "—"}</td>
-                {/* The class and date the workspace will receive (#104, #105). */}
-                <td className="px-3 py-1.5 text-ink-600">
-                  {isUnclassifiedPosition(h) ? (
-                    <span className="text-warning-600">Unclassified: needs review</span>
-                  ) : importedAssetClass(h) === "custom" ? (
-                    "Other / unclassified (balance only)"
-                  ) : (
-                    ASSET_CLASS_LABELS[importedAssetClass(h)]
-                  )}
-                </td>
-                <td className="px-3 py-1.5 text-ink-600 tabular">
-                  {importedValuationDate(result, a, h) ? formatCalendarDate(importedValuationDate(result, a, h)) : <span className="text-warning-600">Not stated</span>}
-                </td>
-                <td className={`px-3 py-1.5 text-right tabular font-medium ${(h.marketValue ?? 0) < 0 ? "text-negative-600" : "text-ink-900"}`}>
-                  {h.marketValue == null ? (
-                    <span className="text-[12px] text-warning-600" title={h.sourceTrace.rawText}>
-                      Needs review: not imported
-                    </span>
-                  ) : (
-                    formatCurrency(h.marketValue, h.currency ?? "USD")
-                  )}
+          {result.accounts.map((a) => (
+            <tbody key={a.id}>
+              <tr className="bg-slatey-50/60" data-testid="import-review-account">
+                <td colSpan={8} className="px-3 py-1.5 text-ink-700">
+                  <span className="font-medium text-ink-900">{a.accountName ?? "Imported account"}</span>
+                  {" · "}recognized {accountTotals(a)}
+                  {(() => {
+                    // One account: the document's total. Several, each under its own total: that account's own.
+                    const own = result.accounts.length > 1 && a.reconciliation;
+                    if (result.accounts.length > 1 && !own) return null;
+                    const r = own ? reviewedReconciliation(accountView(result, a), review) : rec;
+                    const stated = own ? (r?.netWorthStated ?? r?.assetsStated) : statedTotal;
+                    const open = own ? uncomparedEntries(accountView(result, a), review) : uncompared;
+                    if (stated === undefined) return null;
+                    return (
+                      <>
+                        {" · "}statement total {money(stated, r?.currency ?? currency)}
+                        {" · "}
+                        <span
+                          className={
+                            r?.status === "matched" && open.length === 0
+                              ? Math.round((stated - r.netWorthExtracted) * 100) === 0
+                                ? "text-positive-600"
+                                : "text-ink-700"
+                              : "text-negative-600 font-medium"
+                          }
+                          data-testid="account-total-status"
+                        >
+                          {r?.status !== "matched"
+                            ? `difference ${money(stated - (r?.netWorthExtracted ?? 0), r?.currency ?? currency)}`
+                            : open.length > 0
+                              ? "total can't be verified"
+                              : Math.round((stated - r.netWorthExtracted) * 100) !== 0
+                                ? // #140: accepted by the reader's tolerance but not exact, in the badge's words (the review of bad7482:
+                                  // an update can't replace saved holdings with it when the total is printed in cents).
+                                  rowsGap(stated, r.netWorthExtracted, r.currency ?? currency)
+                                : "accounted for"}
+                        </span>
+                      </>
+                    );
+                  })()}
                 </td>
               </tr>
-            ))}
-          </tbody>
+              {a.holdings.map((h) => (
+                <tr key={h.id} className="border-t border-ink-100 align-top" data-testid={isUnmatchedRow(h) ? "unmatched-row" : undefined}>
+                  <td className="px-3 py-1.5 text-ink-900">{h.assetName ?? h.symbol ?? "Unnamed row"}</td>
+                  <td className="px-3 py-1.5 text-ink-600">{h.notes?.replace(/ \(from.*\)$/, "") ?? "—"}</td>
+                  <td className="px-3 py-1.5 text-ink-600">{a.accountType ? ACCOUNT_TYPE_LABELS[a.accountType] : "—"}</td>
+                  {/* The class and date the workspace will receive (#104, #105). */}
+                  <td className="px-3 py-1.5 text-ink-600">
+                    {isUnclassifiedPosition(h) ? (
+                      <span className="text-warning-600">Unclassified: needs review</span>
+                    ) : importedAssetClass(h) === "custom" ? (
+                      "Other / unclassified (balance only)"
+                    ) : (
+                      ASSET_CLASS_LABELS[importedAssetClass(h)]
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-ink-600 tabular">
+                    {importedValuationDate(result, a, h) ? formatCalendarDate(importedValuationDate(result, a, h)) : <span className="text-warning-600">Not stated</span>}
+                  </td>
+                  <td className={`px-3 py-1.5 text-right tabular font-medium ${(h.marketValue ?? 0) < 0 ? "text-negative-600" : "text-ink-900"}`}>
+                    {isUnmatchedRow(h) ? (
+                      <UnmatchedValue
+                        h={h}
+                        currency={h.currency ?? currency}
+                        entered={enteredValue(h, review)}
+                        isLeftOut={leftOut(h, review)}
+                        editable={!!onReview}
+                        money={money}
+                        onEnter={(v) => enter(h.id, v)}
+                        onNotHolding={() => markNotHolding(h.id)}
+                        onUndo={() => undoRow(h.id)}
+                      />
+                    ) : h.marketValue == null ? (
+                      <span className="text-[12px] text-warning-600">Not imported</span>
+                    ) : (
+                      money(h.marketValue, h.currency ?? currency)
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-ink-600">
+                    {h.costBasis != null ? (
+                      <span className="tabular" title="As stated on the statement">{money(h.costBasis, h.currency ?? currency)}</span>
+                    ) : valueOf(h) == null || !needsBasis(h) ? (
+                      "—"
+                    ) : (
+                      <CostBasisCell
+                        currency={h.currency ?? currency}
+                        answer={review.costBasis?.[h.id]}
+                        editable={!!onReview}
+                        money={money}
+                        onAnswer={(v) => setBasis(h.id, v)}
+                      />
+                    )}
+                  </td>
+                  <td className="px-3 py-1.5 text-ink-600">
+                    <SourceCell h={h} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          ))}
         </table>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        {targetName && !isPlan && <Button onClick={() => onLoad("target")}>Add to {targetName}</Button>}
-        <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad(isPlan ? "new" : "add")}>
-          {isPlan ? "Load as new client" : "Add to current client"}
-        </Button>
-        <Button variant="secondary" onClick={() => onLoad(isPlan ? "add" : "new")}>
-          {isPlan ? "Add to current client instead" : "Load as new client instead"}
-        </Button>
-        <span className="text-2xs text-ink-500">
-          Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
-        </span>
+      <StillOpen
+        issues={issues.map(describeImportIssue)}
+        unresolved={unresolved.map(({ h }) => `${h.assetName ?? h.symbol ?? "Unnamed row"}${h.sourceTrace.page ? ` (page ${h.sourceTrace.page})` : ""}`)}
+        basisOpen={basisOpen.map(({ h }) => h.assetName ?? h.symbol ?? "Unnamed row")}
+        toConfirm={imported.length}
+        accounted={issues.length === 0 && rec?.status === "matched"}
+        undated={undated}
+        unclassified={unclassified}
+      />
+
+      {actions ?? (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {targetName && !isPlan && <Button onClick={() => onLoad?.("target")}>Add to {targetName}</Button>}
+          <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad?.(isPlan ? "new" : "add")}>
+            {isPlan ? "Load as new client" : "Add to current client"}
+          </Button>
+          <Button variant="secondary" onClick={() => onLoad?.(isPlan ? "add" : "new")}>
+            {isPlan ? "Add to current client instead" : "Load as new client instead"}
+          </Button>
+          <span className="text-2xs text-ink-500">
+            Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const omit = <V,>(m: Record<string, V> | undefined, id: string): Record<string, V> | undefined => {
+  if (!m || !(id in m)) return m;
+  const { [id]: _drop, ...rest } = m;
+  void _drop;
+  return rest;
+};
+
+/** An amount with its currency code ("CAD 25.00"), for a document with more than one currency. */
+const codeMoney = (v: number, cur: string) => codeAmount(v, cur);
+
+/** #140: "USD 2.00 short of the statement total" or "USD 2.00 over the statement total", with the currency. */
+const rowsGap = (stated: number, extracted: number, cur?: string) => {
+  const cents = Math.round((extracted - stated) * 100);
+  return `${codeAmount(Math.abs(cents) / 100, cur)} ${cents < 0 ? "short of" : "over"} the statement total`;
+};
+
+/**
+ * The review of c2de17a: an entered value the statement's total can't include. The total can't be verified, so the
+ * import stays unresolved; nothing is converted or added across currencies to make it look checked.
+ */
+function UnverifiedTotal({ rec, currency, entries }: { rec: Reconciliation; currency: string; entries: { name: string; value: number; currency: string }[] }) {
+  const stated = rec.netWorthStated ?? rec.assetsStated;
+  const other = entries.filter((e) => e.currency !== currency);
+  return (
+    <div role="alert" data-testid="import-total-unverified" className="flex items-start gap-2 rounded-md bg-negative-50 ring-1 ring-inset ring-negative-500/30 px-3 py-2 text-[13px] text-ink-800">
+      <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />
+      <div>
+        <span className="font-semibold text-negative-600">The statement&apos;s total can&apos;t be verified.</span>{" "}
+        {other.length > 0 ? (
+          <>
+            The statement&apos;s total is {stated === undefined ? `in ${currency}` : codeMoney(stated, currency)}, and its {currency} rows add up to{" "}
+            {codeMoney(rec.netWorthExtracted, currency)}. {other.map((e) => `${e.name} (${codeMoney(e.value, e.currency)}, as you entered it)`).join(", ")}{" "}
+            {other.length === 1 ? "is" : "are"} in another currency, and amounts in different currencies aren&apos;t added together, so the total can&apos;t
+            show whether the import covers the whole statement.
+          </>
+        ) : (
+          <>The values you entered ({entries.map((e) => `${e.name}, ${codeMoney(e.value, e.currency)}`).join("; ")}) can&apos;t be checked against this document&apos;s totals.</>
+        )}{" "}
+        The import stays unresolved, which blocks the final PDF; check {entries.length === 1 ? "this value" : "these values"} against the statement.
       </div>
+    </div>
+  );
+}
+
+/**
+ * A position with a cost basis to ask about: a security row (an identifier or units, not a plan's single balance),
+ * other than cash or a liability, as the workspace will class it.
+ */
+const needsBasis = (h: ExtractedHolding) =>
+  (!!h.symbol || !!h.identifier || h.quantity != null) && hasCostBasisQuestion({ assetClass: importedAssetClass(h), isLiability: h.isLiability });
+
+/** Where a figure came from: the page, and the statement's own text for the row. */
+function SourceCell({ h }: { h: ExtractedHolding }) {
+  const raw = h.sourceTrace.rawText?.trim();
+  const page = h.sourceTrace.page ? `Page ${h.sourceTrace.page}` : "Statement";
+  if (!raw) return <span>{page}</span>;
+  return (
+    <details data-testid="row-source">
+      <summary className="cursor-pointer text-navy-700 hover:underline">{page}</summary>
+      <div className="mt-1 max-w-[18rem] whitespace-pre-wrap break-words rounded bg-slatey-50 px-2 py-1 font-mono text-[11px] text-ink-700">{raw}</div>
+    </details>
+  );
+}
+
+/** A row the statement lists whose value couldn't be read: enter it from the statement, or say it isn't a holding. */
+function UnmatchedValue({
+  h,
+  currency,
+  entered,
+  isLeftOut,
+  editable,
+  money,
+  onEnter,
+  onNotHolding,
+  onUndo,
+}: {
+  money: (v: number, cur: string) => string;
+  h: ExtractedHolding;
+  currency: string;
+  entered?: number;
+  isLeftOut: boolean;
+  editable: boolean;
+  onEnter: (v: number) => void;
+  onNotHolding: () => void;
+  onUndo: () => void;
+}) {
+  const [text, setText] = React.useState("");
+  const [error, setError] = React.useState<string | null>(null);
+  const label = h.assetName ?? h.symbol ?? "this row";
+  if (entered !== undefined || isLeftOut) {
+    return (
+      <div className="flex flex-col items-end gap-0.5 text-right">
+        {entered !== undefined ? (
+          <span data-testid="unmatched-entered">
+            {money(entered, currency)} <span className="font-normal text-2xs text-ink-500">entered by you</span>
+          </span>
+        ) : (
+          <span className="font-normal text-ink-600" data-testid="unmatched-left-out">Not a holding: left out</span>
+        )}
+        {editable && (
+          <button type="button" className="text-2xs font-normal text-navy-700 hover:underline" onClick={onUndo}>
+            Undo
+          </button>
+        )}
+      </div>
+    );
+  }
+  if (!editable) return <span className="text-[12px] text-warning-600">Needs review: not imported</span>;
+  function submit() {
+    const v = parseCostBasisInput(text);
+    if (v === null || v <= 0) {
+      setError("Enter the value shown on the statement, like 25,000 or 25000.50 (more than zero, at most two decimal places).");
+      return;
+    }
+    setError(null);
+    onEnter(v);
+  }
+  return (
+    <div className="flex flex-col items-end gap-1 font-normal">
+      <span className="text-warning-600">Value not read: not imported</span>
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          submit();
+        }}
+      >
+        <span className="text-2xs text-ink-500">{currency}</span>
+        <input
+          aria-label={`Value of ${label} on the statement (${currency})`}
+          data-testid="unmatched-value-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          inputMode="decimal"
+          aria-invalid={error ? true : undefined}
+          className="w-28 rounded border border-ink-200 px-1.5 py-0.5 text-right tabular text-[12px]"
+        />
+        <Button size="sm" type="submit">Use value</Button>
+      </form>
+      <button type="button" className="text-2xs text-navy-700 hover:underline" onClick={onNotHolding} data-testid="unmatched-not-holding">
+        Not a holding (heading, subtotal or note)
+      </button>
+      {error && (
+        <span role="alert" className="max-w-[16rem] text-2xs text-negative-600">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** A position the statement gives no cost basis for: an amount, or the advisor's explicit Unknown. */
+function CostBasisCell({
+  currency,
+  answer,
+  editable,
+  money,
+  onAnswer,
+}: {
+  money: (v: number, cur: string) => string;
+  currency: string;
+  answer?: number | "unknown";
+  editable: boolean;
+  onAnswer: (v: number | "unknown" | undefined) => void;
+}) {
+  const [text, setText] = React.useState("");
+  const [error, setError] = React.useState(false);
+  if (answer !== undefined) {
+    return (
+      <span className="inline-flex flex-wrap items-center gap-1" data-testid="cost-basis-answer">
+        {answer === "unknown" ? "Unknown (recorded by you)" : <span className="tabular">{money(answer, currency)} <span className="text-2xs text-ink-500">entered by you</span></span>}
+        {editable && (
+          <button type="button" className="text-2xs text-navy-700 hover:underline" onClick={() => onAnswer(undefined)}>
+            Undo
+          </button>
+        )}
+      </span>
+    );
+  }
+  if (!editable) return <span className="text-warning-600">Not stated</span>;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-warning-600">Not stated</span>
+      <form
+        className="flex items-center gap-1"
+        onSubmit={(e) => {
+          e.preventDefault();
+          const v = parseCostBasisInput(text);
+          if (v === null) return setError(true);
+          setError(false);
+          onAnswer(v);
+        }}
+      >
+        <input
+          aria-label={`Cost basis (${currency})`}
+          data-testid="cost-basis-input"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          inputMode="decimal"
+          aria-invalid={error ? true : undefined}
+          className="w-24 rounded border border-ink-200 px-1.5 py-0.5 text-right tabular text-[12px]"
+        />
+        <Button size="sm" variant="secondary" type="submit">Save</Button>
+        <Button size="sm" variant="secondary" type="button" onClick={() => onAnswer("unknown")} data-testid="cost-basis-unknown">
+          Unknown
+        </Button>
+      </form>
+      {error && (
+        <span role="alert" className="max-w-[16rem] text-2xs text-negative-600">
+          {COST_BASIS_INPUT_HELP}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** What is still open after the review, and what each item blocks. */
+function StillOpen({
+  issues,
+  unresolved,
+  basisOpen,
+  toConfirm,
+  accounted,
+  undated,
+  unclassified,
+}: {
+  accounted: boolean;
+  issues: string[];
+  unresolved: string[];
+  basisOpen: string[];
+  toConfirm: number;
+  undated: number;
+  unclassified: number;
+}) {
+  const blocking = issues.length > 0;
+  return (
+    <div
+      role="region"
+      aria-label="Still open after this review"
+      data-testid="import-review-open"
+      className={`rounded-md px-3 py-2.5 text-[12px] ring-1 ring-inset ${blocking ? "bg-negative-50 ring-negative-500/30" : "bg-slatey-50 ring-ink-200"}`}
+    >
+      <div className="mb-1 font-semibold text-ink-900">Still open after this review</div>
+      <ul className="list-disc space-y-1 pl-4 text-ink-700">
+        {issues.map((t) => (
+          <li key={t} data-testid="open-blocker">
+            <span className="font-medium text-negative-600">Blocks the final PDF</span> (&ldquo;Imported documents fully accounted for&rdquo;): {t}.
+            {unresolved.length > 0 && /couldn't be read/.test(t) && <> Not imported: {unresolved.join(", ")}. Enter each value from the statement or mark it not a holding.</>}
+          </li>
+        ))}
+        {basisOpen.length > 0 && (
+          <li data-testid="open-cost-basis">
+            Cost basis not recorded for {basisOpen.join(", ")}. This doesn&apos;t block the final PDF; Stratovell AI and Claude see it as not
+            recorded and may ask you for it. Enter it or mark it Unknown above, or later on Accounts &amp; Assets.
+          </li>
+        )}
+        {undated > 0 && (
+          <li>
+            {undated} value{undated === 1 ? " has" : "s have"} no date on the document and will be imported without one; check each date against
+            the document.
+          </li>
+        )}
+        {unclassified > 0 && (
+          <li>
+            {unclassified} position{unclassified === 1 ? " is" : "s are"} unclassified: the document doesn&apos;t say what kind of investment{" "}
+            {unclassified === 1 ? "it is" : "they are"}, so {unclassified === 1 ? "it's" : "they're"} left unclassified rather than guessed.
+          </li>
+        )}
+        <li data-testid="open-confirm">
+          {toConfirm} value{toConfirm === 1 ? "" : "s"} will arrive not confirmed. The final PDF needs every value confirmed (&ldquo;All holding
+          values confirmed&rdquo;): you&apos;ll confirm them on Accounts &amp; Assets after loading.
+        </li>
+      </ul>
+      {accounted && (
+        <div className="mt-1.5 inline-flex items-center gap-1.5 text-positive-600" data-testid="open-accounted">
+          <CheckCircle2 className="h-3.5 w-3.5" /> The import accounts for the whole document.
+        </div>
+      )}
     </div>
   );
 }
 
 export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconciliation; lines: number; statement?: boolean }) {
   const fmt = (n?: number) => (n === undefined ? "n/a" : formatCurrency(n, rec?.currency ?? "USD"));
+  // The review of c692215: an account total whose currency couldn't be established was stated, but can't be checked.
+  if (rec?.status === "unavailable" && rec.currencyProblem) {
+    return (
+      <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700" data-testid="import-total-currency-problem">
+        <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
+        {lines} line{lines === 1 ? "" : "s"} found. The statement&apos;s {currencyProblemReason(rec.currencyProblem)}, so the rows can&apos;t be checked against it.
+        Review each value carefully.
+      </div>
+    );
+  }
   if (!rec || rec.status === "unavailable") {
     return (
       <div className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-700">
         <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
         {lines} line{lines === 1 ? "" : "s"} found. The document doesn&apos;t state totals to check against, so review each value carefully.
+      </div>
+    );
+  }
+  // The review of bad7482: accounts in different currencies are verified by currency, never as one sum.
+  if (rec.byCurrency && rec.byCurrency.length > 0) {
+    const matched = rec.status === "matched";
+    // Currency codes, never symbols: "$" alone can't tell CAD from USD.
+    const parts = rec.byCurrency.map((t) => `${codeMoney(t.extracted, t.currency)}${t.stated !== undefined && Math.abs(t.stated - t.extracted) >= 0.005 ? ` (statement ${codeMoney(t.stated, t.currency)})` : ""}`);
+    return (
+      <div
+        role={matched ? "status" : "alert"}
+        data-testid="import-currency-subtotals"
+        className={`flex items-start gap-2 rounded-md ring-1 ring-inset px-3 py-2 text-[13px] text-ink-800 ${matched ? "bg-positive-50 ring-positive-500/40" : "bg-negative-50 ring-negative-500/30"}`}
+      >
+        {matched ? <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" /> : <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />}
+        <div>
+          <span className={`font-semibold ${matched ? "text-positive-600" : "text-negative-600"}`}>
+            {matched ? "Each account matches its own total." : "An account doesn't match its own total."}
+          </span>{" "}
+          Verified by currency: {parts.join(" and ")}. The accounts are in different currencies
+          {rec.uncomparedHouseholdTotal ? (
+            <>
+              {" "}and the statement&apos;s household total, <span data-testid="uncompared-household-total">{printedMoney(rec.uncomparedHouseholdTotal)}</span>, can&apos;t be compared
+              with them without the statement&apos;s exchange rate
+            </>
+          ) : (
+            <> and the statement gives no total they can be compared with</>
+          )}
+          , so they aren&apos;t added together here.
+        </div>
+      </div>
+    );
+  }
+  // The review of 46fa4f4: accounts in one currency and a household total printed in another. Both figures, each in its own
+  // currency; the household total isn't used as a check.
+  if (rec.uncomparedHouseholdTotal) {
+    const matched = rec.status === "matched";
+    const cur = rec.currency ?? "USD";
+    return (
+      <div
+        role={matched ? "status" : "alert"}
+        data-testid="import-household-uncompared"
+        className={`flex items-start gap-2 rounded-md ring-1 ring-inset px-3 py-2 text-[13px] text-ink-800 ${matched ? "bg-positive-50 ring-positive-500/40" : "bg-negative-50 ring-negative-500/30"}`}
+      >
+        {matched ? <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" /> : <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-negative-500" />}
+        <div>
+          <span className={`font-semibold ${matched ? "text-positive-600" : "text-negative-600"}`}>
+            {matched ? "Each account matches its own total." : "An account doesn't match its own total."}
+          </span>{" "}
+          {matched ? (
+            <>Verified account total: {codeMoney(rec.netWorthExtracted, cur)} ({lines} rows).</>
+          ) : (
+            <>
+              The rows add up to {codeMoney(rec.netWorthExtracted, cur)}; the account totals add up to{" "}
+              {rec.netWorthStated === undefined ? "n/a" : codeMoney(rec.netWorthStated, cur)}.
+            </>
+          )}{" "}
+          The statement&apos;s household total, <span data-testid="uncompared-household-total">{printedMoney(rec.uncomparedHouseholdTotal)}</span>, is in{" "}
+          {rec.uncomparedHouseholdTotal.currency ? "another currency" : "a currency it doesn't state"}: the two can&apos;t be compared without the
+          statement&apos;s exchange rate, so the household total isn&apos;t used as a check.
+        </div>
+      </div>
+    );
+  }
+  // #140: "Matches the statement's total" only for an exact match. Accepted by the reader's tolerance but not exact (a
+  // missing cash sweep can hide there), the badge is neutral and says what was observed: the currency and the amount
+  // short or over. #141 review: no cause is attributed (an account total's tolerance is relative, not per-row rounding).
+  if (rec.status === "matched" && statement && rec.netWorthStated !== undefined && Math.round((rec.netWorthStated - rec.netWorthExtracted) * 100) !== 0) {
+    return (
+      <div role="status" className="flex items-start gap-2 rounded-md bg-slatey-50 ring-1 ring-inset ring-ink-200 px-3 py-2 text-[13px] text-ink-800" data-testid="import-total-not-exact">
+        <Info className="h-4 w-4 mt-0.5 shrink-0 text-ink-400" />
+        <div>
+          <span className="font-semibold text-ink-900">Not an exact match.</span> {lines} row{lines === 1 ? "" : "s"}{" "}
+          {rowsAgainstTotal(rec.netWorthStated, rec.netWorthExtracted, rec.currency ?? "USD")}.
+        </div>
       </div>
     );
   }
@@ -261,15 +837,8 @@ export function ReconciliationBadge({ rec, lines, statement }: { rec?: Reconcili
         <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-500" />
         {statement ? (
           <div>
-            <span className="font-semibold text-positive-600">Matches the statement&apos;s total.</span> {lines} rows add up to{" "}
-            {rec.netWorthStated === undefined || Math.abs(rec.netWorthStated - rec.netWorthExtracted) < 0.005 ? (
-              <>{fmt(rec.netWorthExtracted)}, the total the statement states.</>
-            ) : (
-              <>
-                {fmt(rec.netWorthExtracted)}; the statement states {fmt(rec.netWorthStated)}. The difference is within per-row rounding (
-                {fmt(rec.tolerance)} for {lines} rows rounded to the cent).
-              </>
-            )}
+            <span className="font-semibold text-positive-600">Matches the statement&apos;s total.</span> {lines} rows add up to {fmt(rec.netWorthExtracted)}
+            {rec.netWorthStated === undefined ? "." : ", the total the statement states."}
           </div>
         ) : (
           <div>

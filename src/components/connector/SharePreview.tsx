@@ -52,6 +52,11 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         <li>
           {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them, as &ldquo;Holding 1&rdquo;, &ldquo;Holding 2&rdquo;…: classes, types, values in their currencies, dates and the kind of source. Names and identifiers stay here. Reporting currency {preview.reportingCurrency}.
         </li>
+        {preview.taxFacts.length > 0 && (
+          <li data-testid="connector-preview-tax-facts">
+            The tax facts you recorded: {preview.taxFacts.map((f) => `${f.label} ${f.fact.toLowerCase()}: ${f.value}`).join("; ")}. Only the value and its date; never the account&apos;s registration or institution.
+          </li>
+        )}
         <li>
           This proposal&apos;s targets and its {preview.actions} action{preview.actions === 1 ? "" : "s"} (amounts only), and exchange rates. Other alternatives aren&apos;t shared.
         </li>

@@ -11,8 +11,12 @@ import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import type { Account, Holding, SourceDocument } from "@/domain/types";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
 import { formatTotal, valuationTotal } from "@/engines/valuationTotals";
-import { formatCalendarDate, formatCurrency, todayIso } from "@/utils/formatting";
+import { CONFIRM_FIELDS, CORRECTION_FIELDS, rememberBefore, undoReview, valueCorrection, type ReviewField, type UndoRecord } from "@/engines/valueReview";
+import { formatCalendarDate, todayIso } from "@/utils/formatting";
+import { holdingAmountLabels, moneyIn, reportingLine } from "@/engines/holdingCurrencyLabels";
 import { cn } from "@/utils/cn";
+import { describeImportIssue, recordedCompleteness } from "@/engines/importCompleteness";
+import { useOtherTabAdoptions } from "@/components/layout/useTabSync";
 
 // Line-by-line value check. Every holding is shown with what's needed to
 // compare it against its source (quantity × price, value, as-of date, the
@@ -86,15 +90,23 @@ export function ValueReviewTable({
   highlight?: boolean;
 }) {
   const rawHoldings = useAtlasStore((s) => s.holdings);
-  const upsertHolding = useAtlasStore((s) => s.upsertHolding);
+  const patchHolding = useAtlasStore((s) => s.patchHolding);
   const setVerification = useAtlasStore((s) => s.setHoldingsVerification);
   const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
   const docs = React.useMemo(() => new Map(sourceDocuments.map((d) => [d.id, d])), [sourceDocuments]);
   const rawById = React.useMemo(() => new Map(rawHoldings.map((h) => [h.id, h])), [rawHoldings]);
 
-  // Snapshots taken before each change made here, for Undo.
-  const [snapshots, setSnapshots] = React.useState<Map<string, Holding>>(new Map());
+  // For Undo: the fields each change here touched, as they were before it (src/engines/valueReview.ts). Undo restores
+  // those fields only, so a later answer on another field (a cost basis recorded on Stratovell AI) is kept.
+  const [snapshots, setSnapshots] = React.useState<Map<string, UndoRecord>>(new Map());
   const [lastBulk, setLastBulk] = React.useState<string[] | null>(null);
+  // #127: Undo restores this visit's earlier copies of holdings. Once this tab adopts another tab's save, those copies
+  // could write over that tab's change, so Undo is dropped (the notice says this tab was updated).
+  const adoptions = useOtherTabAdoptions();
+  React.useEffect(() => {
+    setSnapshots(new Map());
+    setLastBulk(null);
+  }, [adoptions]);
   const [selected, setSelected] = React.useState<Set<string>>(new Set());
   const [hideConfirmed, setHideConfirmed] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState<Set<string>>(new Set());
@@ -103,19 +115,19 @@ export function ValueReviewTable({
   const confirmedCount = holdings.length - pending.length;
   const cleanPending = pending.filter(isClean);
 
-  function remember(ids: string[]) {
+  function remember(ids: string[], fields: readonly ReviewField[]) {
     setSnapshots((prev) => {
       const next = new Map(prev);
       for (const id of ids) {
         const raw = rawById.get(id);
-        if (raw && !next.has(id)) next.set(id, raw);
+        if (raw) next.set(id, rememberBefore(next.get(id), raw, fields));
       }
       return next;
     });
   }
 
   function confirm(ids: string[]) {
-    remember(ids);
+    remember(ids, CONFIRM_FIELDS);
     setVerification(ids, "advisor_approved");
     setSelected((prev) => {
       const next = new Set(prev);
@@ -125,39 +137,21 @@ export function ValueReviewTable({
   }
 
   function undo(ids: string[]) {
-    for (const id of ids) {
-      const snap = snapshots.get(id);
-      if (snap) upsertHolding(snap);
-    }
-    setSnapshots((prev) => {
-      const next = new Map(prev);
-      ids.forEach((id) => next.delete(id));
-      return next;
-    });
-    if (lastBulk && ids.length === lastBulk.length) setLastBulk(null);
+    // A restore that fails keeps its Undo, so it can be tried again.
+    const { restored } = undoReview(snapshots, ids, patchHolding);
+    setSnapshots((prev) => undoReview(prev, restored, () => true).remaining);
+    if (lastBulk && ids.length === lastBulk.length && restored.length === ids.length) setLastBulk(null);
   }
 
   function correct(h: Holding, value: number) {
     const raw = rawById.get(h.id);
     if (!raw) return;
-    remember([h.id]);
-    const was = formatCurrency(h.nativeMarketValue, h.currency);
+    remember([h.id], CORRECTION_FIELDS);
+    // #137: the code when the value isn't in the reporting currency ("CAD 25.00", never "$25.00").
+    const was = moneyIn(h.nativeMarketValue, h.currency, reportingCurrency);
     const from = raw.valuationSource.note ?? (raw.sourceTrace?.sourceDocumentId ? docs.get(raw.sourceTrace.sourceDocumentId)?.fileName : undefined);
-    upsertHolding({
-      ...raw,
-      nativeMarketValue: value,
-      proposalApprovedValue: undefined,
-      valuationSource: {
-        kind: "advisor_override",
-        asOf: todayIso(),
-        confidence: "high",
-        note: `Corrected by advisor from ${was}${from ? ` (${from})` : ""}`,
-      },
-      quoteType: "advisor_entered",
-      priceFreshness: "manual",
-      advisorVerification: "advisor_reviewed",
-      updatedAt: todayIso(),
-    });
+    // Only the fields a correction changes: the rest of the holding (its cost basis included) is left as it is now.
+    patchHolding(h.id, valueCorrection(value, `Corrected by advisor from ${was}${from ? ` (${from})` : ""}`, todayIso()));
   }
 
   function bulkConfirm(ids: string[], label: string) {
@@ -197,6 +191,7 @@ export function ValueReviewTable({
       <ReviewRow
         key={h.id}
         holding={h}
+        reportingCurrency={reportingCurrency}
         flags={flagsFor(h)}
         source={sourceLine(h, docs)}
         subtitle={subtitle}
@@ -244,21 +239,44 @@ export function ValueReviewTable({
         </p>
 
         {reconciled.map((d) => {
+          // What the import accounted for, as stored with the document (with the advisor's import review), so this
+          // agrees with readiness; the extraction's own result is the fallback for documents imported before it.
           const r = d.extraction!.reconciliation!;
+          const c = recordedCompleteness(d);
+          // Not verified (the review of c2de17a) reads as a problem too: the total no longer covers every row.
+          const mismatch = c ? c.reason === "total_mismatch" || c.reason === "total_unverified" : r.status !== "matched";
+          const cur = c?.currency ?? r.currency ?? "USD";
+          const stated = c?.stated ?? r.netWorthStated ?? r.assetsStated;
+          const extracted = c?.extracted ?? r.netWorthExtracted;
+          // The review of bad7482: accounts in different currencies are verified by currency, never as one sum.
+          const byCurrency = c?.byCurrency ?? r.byCurrency;
+          const subtotals = byCurrency?.map((t) => moneyIn(t.extracted, t.currency, reportingCurrency)).join(" and ");
+          // The review of 46fa4f4: a household total printed in another currency, kept in its own (never converted).
+          const household = c?.uncomparedHouseholdTotal ?? r.uncomparedHouseholdTotal;
+          const householdNote = household
+            ? ` The statement's household total, ${household.currency ? `${household.currency} ${household.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : `${household.amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (currency not stated)`}, couldn't be compared with ${subtotals ? "them" : "it"} without the statement's exchange rate, so it isn't used as a check.`
+            : "";
           return (
             <div
               key={d.id}
               className={cn(
                 "flex items-start gap-2 rounded-md px-3 py-2 text-[12px]",
-                r.status === "matched" ? "bg-positive-50 text-ink-800" : "bg-negative-50 text-ink-800"
+                !mismatch ? "bg-positive-50 text-ink-800" : "bg-negative-50 text-ink-800"
               )}
             >
-              {r.status === "matched" ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
+              {!mismatch ? <CheckCircle2 className="h-4 w-4 mt-px text-positive-500 shrink-0" /> : <ShieldAlert className="h-4 w-4 mt-px text-negative-500 shrink-0" />}
               <span>
                 <span className="font-medium">{d.fileName}</span>:{" "}
-                {r.status === "matched"
-                  ? `the imported lines add up to the document's own totals (assets ${formatCurrency(r.assetsStated ?? r.assetsExtracted, "USD")}).`
-                  : `the imported lines don't add up to the document's totals (assets ${formatCurrency(r.assetsExtracted, "USD")} vs ${formatCurrency(r.assetsStated ?? 0, "USD")} stated). Check for missing lines.`}
+                {!mismatch && subtotals
+                  ? `each account's lines add up to its own total: ${subtotals}, by currency (not added together, as the statement gives no comparable total).${householdNote}`
+                  : !mismatch && household
+                  ? `each account's lines add up to its own total; verified account total ${moneyIn(stated ?? extracted, cur, reportingCurrency)}.${householdNote}`
+                  : !mismatch
+                  ? `the imported lines add up to the document's own totals (${moneyIn(stated ?? extracted, cur, reportingCurrency)}).`
+                  : c?.reason === "total_unverified"
+                    ? `${describeImportIssue({ kind: "total_unverified", documentId: d.id, fileName: d.fileName, currency: c.currency, rows: c.unverifiedRows, otherCurrencies: c.otherCurrencies }).replace(`${d.fileName}: `, "")}.`
+                    : `the imported lines don't add up to the document's totals (${moneyIn(extracted, cur, reportingCurrency)} vs ${stated === undefined ? "n/a" : moneyIn(stated, cur, reportingCurrency)} stated). Check for missing lines.`}
+                {d.notes?.startsWith("Import review") && <span className="block text-ink-600">{d.notes}</span>}
               </span>
             </div>
           );
@@ -385,6 +403,7 @@ export function ValueReviewTable({
 
 function ReviewRow({
   holding: h,
+  reportingCurrency,
   flags,
   source,
   subtitle,
@@ -397,6 +416,7 @@ function ReviewRow({
   onDetails,
 }: {
   holding: NormalizedHolding;
+  reportingCurrency: string;
   flags: Flag[];
   source: string;
   subtitle?: string;
@@ -412,6 +432,9 @@ function ReviewRow({
   const corrected = h.valuationSource.kind === "advisor_override";
   const blocking = flags.some((f) => f.blocksBulk);
   const rawLine = h.sourceTrace?.rawText?.trim();
+  // #137: each amount with its own currency: the value in original currency, the approved value, and the converted reporting value.
+  const amounts = holdingAmountLabels(h, reportingCurrency);
+  const showReporting = amounts.convertedFrom != null || amounts.missingRate != null;
   return (
     <div
       className={cn(
@@ -455,7 +478,7 @@ function ReviewRow({
       <div className="col-start-2 md:col-start-auto text-[12px] text-ink-600 tabular md:text-right">
         {h.quantity != null && h.price != null ? (
           <>
-            {h.quantity.toLocaleString()} × {formatCurrency(h.price, h.currency)}
+            {h.quantity.toLocaleString()} × {moneyIn(h.price, h.currency, reportingCurrency)}
           </>
         ) : h.quantity != null ? (
           `${h.quantity.toLocaleString()} units`
@@ -465,7 +488,11 @@ function ReviewRow({
       </div>
 
       <div className="col-start-2 md:col-start-auto md:text-right">
-        <InlineValue value={h.nativeMarketValue} currency={h.currency} corrected={corrected} onSave={onCorrect} />
+        <InlineValue value={h.nativeMarketValue} currency={h.currency} reportingCurrency={reportingCurrency} corrected={corrected} onSave={onCorrect} />
+        {amounts.approved && <div className="text-[11px] text-ink-600 tabular">Approved {amounts.approved}</div>}
+        {showReporting && (
+          <div className={cn("text-[11px] tabular", amounts.reporting == null ? "text-warning-600" : "text-ink-500")}>{reportingLine(amounts, reportingCurrency)}</div>
+        )}
       </div>
 
       <div className="col-start-2 md:col-start-auto text-[12px] text-ink-600">
@@ -496,7 +523,7 @@ function ReviewRow({
 
 // The value reads as text with a pencil; clicking turns it into a field.
 // Enter or ✓ saves the correction, Esc cancels.
-function InlineValue({ value, currency, corrected, onSave }: { value: number; currency: string; corrected: boolean; onSave: (v: number) => void }) {
+function InlineValue({ value, currency, reportingCurrency, corrected, onSave }: { value: number; currency: string; reportingCurrency: string; corrected: boolean; onSave: (v: number) => void }) {
   const [editing, setEditing] = React.useState(false);
   const [draft, setDraft] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
@@ -523,7 +550,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
         title="Click to correct this value"
         className="group inline-flex items-center gap-1.5 rounded px-1.5 py-0.5 -mx-1.5 text-[13px] font-semibold tabular text-ink-900 hover:bg-navy-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-navy-500"
       >
-        {formatCurrency(value, currency)}
+        {moneyIn(value, currency, reportingCurrency)}
         <Pencil className={cn("h-3 w-3 text-ink-400 group-hover:text-navy-700", !corrected && "opacity-60")} />
       </button>
     );
@@ -535,7 +562,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
           autoFocus
           onFocus={(e) => e.target.select()}
           inputMode="decimal"
-          aria-label="Corrected value"
+          aria-label={`Corrected value in ${currency}`}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -547,7 +574,7 @@ function InlineValue({ value, currency, corrected, onSave }: { value: number; cu
         <button onClick={save} className="rounded bg-navy-800 px-2 py-1 text-[12px] font-medium text-white" aria-label="Save corrected value">✓</button>
         <button onClick={() => setEditing(false)} className="rounded px-1.5 py-1 text-[12px] text-ink-500 hover:text-ink-800" aria-label="Cancel">✕</button>
       </span>
-      <span className={cn("text-[11px]", error ? "text-negative-600" : "text-ink-500")}>{error ?? "Enter to save · Esc to cancel"}</span>
+      <span className={cn("text-[11px]", error ? "text-negative-600" : "text-ink-500")}>{error ?? `In ${currency} · Enter to save · Esc to cancel`}</span>
     </span>
   );
 }

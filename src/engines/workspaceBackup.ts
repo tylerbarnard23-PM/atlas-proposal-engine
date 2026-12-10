@@ -1,6 +1,9 @@
 import { z } from "zod";
 import type { AdvisorProfile, AllocationStrategy, ApprovedSnapshot, Disclosure, Holding, ModelRevision, Recommendation, SnapshotInputs, SourceDocument, StrategyRevision, WorkingDraft } from "@/domain/types";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
+import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
+import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -187,6 +190,12 @@ function schemas(strict: boolean) {
     createdAt: date,
     updatedAt: date,
   });
+  // Advisor UX phase 1 (additive, optional, still v11): the advisor's reviewed tax treatment of an account, never
+  // inferred from its type, and a holding's explicit unknown cost basis. Older envelopes stay strict without them.
+  const accountV11 = account.extend({
+    taxTreatment: obj({ value: z.enum(["taxable", "tax_deferred", "tax_exempt", "unknown"]), reviewedAt: date }).optional(),
+  });
+  const holdingV11 = holding.extend({ costBasisUnknown: obj({ recordedAt: date }).optional() });
   const clientV10 = obj({
     id,
     fullName: text(),
@@ -329,7 +338,7 @@ function schemas(strict: boolean) {
   // its judgment beside the weights when proposed; what approved actions achieve is always recalculated.
   const classWeight = obj({ assetClass, pct: finite.min(0).max(100) });
   const strategyQuestion = z.enum(["objectives", "timeHorizon", "liquidity", "income", "lossWillingness", "lossAbility", "taxSensitivity", "securitiesToRetain", "restrictedInvestments", "otherConstraints"]);
-  const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional() });
+  const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional(), tax: text().optional() });
   // #119 review (finding 6): the same whole-record rules as creation (allowed and unique classes, coverage,
   // totals, a hold consistent with its weights, the alternative's mix); refused with the reason, before restore.
   const allocationStrategy = obj({
@@ -389,6 +398,15 @@ function schemas(strict: boolean) {
   });
   // Metadata and an extraction summary only: never the extracted rows, raw
   // text or the file itself.
+  const importCompletenessShape = {
+    status: z.enum(["complete", "incomplete", "unknown"]),
+    reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total"]).optional(),
+    stated: finite.optional(),
+    extracted: finite.optional(),
+    currency: currency.optional(),
+    unreadableRows: z.number().int().nonnegative(),
+  };
+  const importCompleteness = obj(importCompletenessShape);
   const sourceDocument = obj({
     id,
     fileName: text(),
@@ -416,16 +434,40 @@ function schemas(strict: boolean) {
       detectedInstitution: text().optional(),
       reconciliation: reconciliation.optional(),
     }).optional(),
-    importCompleteness: obj({
-      status: z.enum(["complete", "incomplete", "unknown"]),
-      reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total"]).optional(),
-      stated: finite.optional(),
-      extracted: finite.optional(),
-      currency: currency.optional(),
-      unreadableRows: z.number().int().nonnegative(),
-    }).optional(),
+    importCompleteness: importCompleteness.optional(),
     marketDataEnriched: z.boolean().optional(),
     advisorVerified: z.boolean().optional(),
+  });
+  // Import review (the review of c2de17a; additive, optional, still v11): an import whose entered values the stated
+  // total can't include stays unresolved, with that reason. Older envelopes stay strict without it.
+  // The review of bad7482 (additive, optional, still v11): an import whose accounts are in different currencies keeps
+  // its totals by currency, never one sum; a reconciliation records that its total was printed in cents. The review of
+  // 46fa4f4 (additive, optional, still v11): a household total that could not be compared, kept in its own currency.
+  const currencySubtotal = obj({ currency, stated: finite.optional(), extracted: finite });
+  const printedTotal = obj({ amount: finite, currency: currency.optional() });
+  // The review of c692215 (additive, optional, still v11): why an account total's currency couldn't be established.
+  const currencyProblem = z.union([obj({ kind: z.literal("conflict"), currencies: z.array(currency) }), obj({ kind: z.literal("unknown"), holdingCurrencies: z.array(currency) })]);
+  const sourceDocumentV11 = sourceDocument.extend({
+    extraction: obj({
+      ok: z.boolean(),
+      extractionMethod: text(),
+      extractionMs: finite,
+      documentKind: z.enum(["financial_plan_lifeview", "statement_table", "holdings_report", "generated_proposal"]).optional(),
+      asOfDate: dateText.optional(),
+      pageCount: z.number().int().nonnegative().optional(),
+      detectedInstitution: text().optional(),
+      reconciliation: reconciliation.extend({ statedInCents: z.boolean().optional(), byCurrency: z.array(currencySubtotal).optional(), uncomparedHouseholdTotal: printedTotal.optional(), currencyProblem: currencyProblem.optional() }).optional(),
+    }).optional(),
+    importCompleteness: obj({
+      ...importCompletenessShape,
+      reason: z.enum(["total_mismatch", "unreadable_rows", "no_stated_total", "total_unverified"]).optional(),
+      unverifiedRows: z.number().int().positive().optional(),
+      otherCurrencies: z.array(currency).optional(),
+      byCurrency: z.array(currencySubtotal).optional(),
+      uncomparedHouseholdTotal: printedTotal.optional(),
+      // #140 (additive, optional, still v11): why an unknown completeness's total couldn't be checked (its currency).
+      currencyProblem: currencyProblem.optional(),
+    }).optional(),
   });
   const section = obj({ key: text(), label: text(), enabled: z.boolean(), required: z.boolean().optional() });
   const proposal = obj({
@@ -578,18 +620,28 @@ function schemas(strict: boolean) {
     inputs: obj({
       client: clientSchema,
       advisor,
-      accounts: z.array(account),
-      holdings: z.array(holding),
+      accounts: z.array(withBrief ? accountV11 : account),
+      holdings: z.array(withBrief ? holdingV11 : holding),
       recommendations: z.array(withBrief ? recommendationV11 : recommendation),
       proposal,
       sections: z.array(section),
       disclosures: z.array(disclosure),
       fxRates: z.array(fxRate),
       fxConfirmation: fxConfirmation.nullable(),
-      sourceDocuments: z.array(sourceDocument),
+      sourceDocuments: z.array(withBrief ? sourceDocumentV11 : sourceDocument),
       models: z.array(modelRevision),
       strategies: z.array(strategyRevision),
-      ...(withBrief ? { clientBrief: presentedBrief.optional() } : {}),
+      // Codex's review of 54743d3 (finding 3): a version approved from then on names the accounts table's wording.
+      // Proposal delivery: a version approved from then on names its client document's layout.
+      // #137: and its holdings appendix's currency labels.
+      ...(withBrief
+        ? {
+            clientBrief: presentedBrief.optional(),
+            accountWording: z.literal(ACCOUNT_WORDING).optional(),
+            deliveryLayout: z.literal(DELIVERY_LAYOUT).optional(),
+            holdingCurrencyLabels: z.literal(HOLDING_CURRENCY_LABELS).optional(),
+          }
+        : {}),
     }),
     results: obj({ reportingCurrency: currency, current: classTotals, proposed: classTotals, blocked: z.number().int().min(0), unresolved: z.number().int().min(0) }),
     fingerprint: text(),
@@ -600,7 +652,7 @@ function schemas(strict: boolean) {
   const engagementV10 = engagementV9.extend({ pdfHistory: z.array(pdfJobV10), snapshots: z.array(snapshotV10) });
   // v11 (#109): the client's discovery, also frozen in versions approved from now on.
   const snapshot = snapshotOf(client, true);
-  const engagementV11 = engagementV10.extend({ client, recommendations: z.array(recommendationV11), snapshots: z.array(snapshot) });
+  const engagementV11 = engagementV10.extend({ client, accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot), sourceDocuments: z.array(sourceDocumentV11) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),

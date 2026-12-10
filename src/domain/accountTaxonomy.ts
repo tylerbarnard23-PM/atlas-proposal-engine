@@ -1,5 +1,20 @@
 import type { AccountType } from "./types";
 
+/**
+ * Advisor UX phase 1: the type's name on the live screens where the advisor records the tax treatment. "Brokerage"
+ * alone says nothing about tax, so it isn't called "Taxable Brokerage" there. ACCOUNT_TYPE_LABELS itself is unchanged,
+ * because approved versions and their PDFs must render exactly as they did.
+ */
+export const accountTypeName = (t: AccountType): string => (t === "brokerage" ? "Brokerage" : ACCOUNT_TYPE_LABELS[t]);
+
+/**
+ * Codex's review of 54743d3 (finding 3): the proposal's accounts table wording. A version approved from then on, and
+ * every workspace draft, carries this marker and names an account by its type with the tax treatment the advisor
+ * recorded ("Brokerage · Tax-exempt"); a version without it reprints the wording it was approved with.
+ */
+export const ACCOUNT_WORDING = "type-and-tax-v1" as const;
+export type AccountWording = typeof ACCOUNT_WORDING;
+
 export const ACCOUNT_TYPE_LABELS: Record<AccountType, string> = {
   brokerage: "Taxable Brokerage",
   ira_traditional: "IRA — Traditional",

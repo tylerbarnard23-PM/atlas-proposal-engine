@@ -1,0 +1,74 @@
+[
+  {
+    "run": "prev",
+    "name": "opening other Stratovell pages (consent page, dashboard) leaves the advisor's tab as it was",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "prev",
+    "name": "tab A shows that it now has tab B's change",
+    "pass": false,
+    "detail": "no notice"
+  },
+  {
+    "run": "prev",
+    "name": "after tab A's edit, tab B's answer is still saved",
+    "pass": false,
+    "detail": "{\"notes\":null,\"verification\":\"advisor_reviewed\"}"
+  },
+  {
+    "run": "prev",
+    "name": "tab A's own edit is saved too",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "prev",
+    "name": "the store version is unchanged",
+    "pass": true,
+    "detail": "{\"version\":11}"
+  },
+  {
+    "run": "prev",
+    "name": "tab B shows tab A's new account without a reload",
+    "pass": false,
+    "detail": ""
+  },
+  {
+    "run": "prev",
+    "name": "a drawer opened before tab B's note keeps it when tab A locks the value",
+    "pass": false,
+    "detail": "{\"notes\":null,\"verification\":\"locked_for_proposal\"}"
+  },
+  {
+    "run": "prev",
+    "name": "tab A offers Undo for its own confirmation",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "run": "prev",
+    "name": "tab A's Undo can't write its earlier copy over tab B's note",
+    "pass": false,
+    "detail": "{\"undoOffered\":true,\"notes\":null}"
+  },
+  {
+    "run": "prev",
+    "name": "tab A writes nothing back after adopting tab B's save (no echo between tabs)",
+    "pass": true,
+    "detail": "{\"savesA\":0,\"savesB\":1}"
+  },
+  {
+    "run": "prev",
+    "name": "after a reload, every change from both tabs is there",
+    "pass": false,
+    "detail": ""
+  },
+  {
+    "run": "prev",
+    "name": "a save from a newer version is never written over; tab A says to reload",
+    "pass": false,
+    "detail": "{\"newerShown\":false,\"unchanged\":false,\"version\":11}"
+  }
+]

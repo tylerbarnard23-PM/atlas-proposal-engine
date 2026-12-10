@@ -1,0 +1,11 @@
+PASS  saved as entered: CAD 40,000, advisor_entered, no source document or trace: {"currency":"CAD","value":40000,"kind":"advisor_entered","docs":0}
+PASS  the form's preview names the currency (Will save as CAD 40,000.00): Will save as CAD 40,000.00 in Fictional Taxable Account.
+PASS  detail: Value in original currency CAD 40,000.00; Reporting value (USD) $29,200.00 converted from CAD: VALUE IN ORIGINAL CURRENCY CAD 40,000.00 REPORTING VALUE (USD) $29,200.00 converted from CAD COST BASIS
+PASS  detail: no Approved value (none recorded) and no Statement amount wording
+PASS  detail: the override names the currency it is entered in
+PASS  version freezes the marker original-approved-reporting-v1: original-approved-reporting-v1
+PASS  issued appendix headers: Value in original currency, Approved value, Reporting value (USD): Holdings FICTIONAL ALLOCATION CLIENT VALUE IN ORIGINAL APPROVED REPORTING HOLDING ACCOUNT ASSET CLASS CURRENCY VALUE VALUE (USD) Fictional Equity Fictional Taxable Equi
+PASS  issued appendix row: CAD 40.0K — USD 29.2K converted from CAD: Fictional Lakeshore Fictional Taxable Fixed Income CAD 40.0K — USD 29.2K Private Note Account converted from CAD — Value in original currency: the holding's value in its own curre
+PASS  issued appendix legend: as on its statement, as entered or as corrected by the advisor
+PASS  issued PDF carries the version's fingerprint: 4a84312e2fd283c8
+10/10 checks passed (https://atlas-proposal-engine-git-fi-d6c276-tylerbarnard23-pms-projects.vercel.app)

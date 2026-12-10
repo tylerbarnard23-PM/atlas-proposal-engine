@@ -594,6 +594,11 @@ export interface MaterialBasis {
   fx: string;
   /** The in-scope accounts' funding rules (eligible cash line, reserve). Recipe 2 and later. */
   funding?: string;
+  /**
+   * Codex's review of 54743d3 (finding 2): the in-scope accounts' recorded tax treatment and the in-scope investments'
+   * cost basis. Absent on a basis recorded before it, which is then not compared on it.
+   */
+  tax?: string;
 }
 
 /**
@@ -806,6 +811,18 @@ export interface ExtractedAccount {
   fields: Record<string, ExtractedField>;
   warnings: DataQualityIssue[];
   confidence: ConfidenceLevel;
+  /** A consolidated statement's account, reconciled with its own stated total (the review of 95a80e2). */
+  reconciliation?: Reconciliation;
+}
+
+/**
+ * Whether a statement holding several accounts could attribute every row to one of them (the review of 95a80e2):
+ * "separate" — read as separate accounts; "unreliable" — read as one account, and the guided flow stops before commit.
+ */
+export interface AccountAttribution {
+  status: "separate" | "unreliable";
+  accounts: number;
+  problem?: string;
 }
 
 export interface ExtractionResult {
@@ -823,6 +840,7 @@ export interface ExtractionResult {
   asOfDate?: string;
   pageCount?: number;
   reconciliation?: Reconciliation;
+  accountAttribution?: AccountAttribution;
 }
 
 export type DocumentKind = "financial_plan_lifeview" | "statement_table" | "holdings_report" | "generated_proposal";
@@ -840,6 +858,40 @@ export interface Reconciliation {
   tolerance: number;
   /** The currency the stated and extracted totals are in. */
   currency?: CurrencyCode;
+  /** The review of bad7482: the stated total was printed in cents, so its rows should match it to the cent. */
+  statedInCents?: boolean;
+  /**
+   * The review of bad7482: a document whose accounts are in different currencies has no single total. Each currency's
+   * accounts are reconciled on their own; the document's stated and extracted amounts are then not a sum (0).
+   */
+  byCurrency?: CurrencySubtotal[];
+  /**
+   * The review of 46fa4f4: a printed household total that couldn't be compared with the accounts' totals (another
+   * currency, or accounts in several), kept in its own currency. The stated total is then the accounts' verified sum.
+   */
+  uncomparedHouseholdTotal?: PrintedTotal;
+  /**
+   * The review of c692215: why the account total's currency couldn't be established, so its rows weren't checked
+   * against it and it can't replace saved holdings: its totals name different currencies, or they name none and the
+   * holdings don't establish exactly one.
+   */
+  currencyProblem?: CurrencyProblem;
+}
+
+/** Why an account total's currency couldn't be established (the review of c692215). */
+export type CurrencyProblem = { kind: "conflict"; currencies: CurrencyCode[] } | { kind: "unknown"; holdingCurrencies: CurrencyCode[] };
+
+/** A total as printed on a statement, in its own currency (none when the statement doesn't state one). */
+export interface PrintedTotal {
+  amount: number;
+  currency?: CurrencyCode;
+}
+
+/** Verified accounts' stated and extracted totals in one currency (never summed across currencies). */
+export interface CurrencySubtotal {
+  currency: CurrencyCode;
+  stated?: number;
+  extracted: number;
 }
 
 export interface SourceDocument {
@@ -880,11 +932,20 @@ export interface SourceDocument {
 // against (no stated total).
 export interface ImportCompleteness {
   status: "complete" | "incomplete" | "unknown";
-  reason?: "total_mismatch" | "unreadable_rows" | "no_stated_total";
+  reason?: "total_mismatch" | "unreadable_rows" | "no_stated_total" | "total_unverified";
   stated?: number;
   extracted?: number;
   currency?: CurrencyCode;
   unreadableRows: number;
+  /** total_unverified (import review): entered values the stated total can't include, and their other currencies. */
+  unverifiedRows?: number;
+  otherCurrencies?: CurrencyCode[];
+  /** The review of bad7482: an import whose accounts are in different currencies: its totals by currency, never one sum. */
+  byCurrency?: CurrencySubtotal[];
+  /** The review of 46fa4f4: the statement's household total that couldn't be compared, in its own currency. */
+  uncomparedHouseholdTotal?: PrintedTotal;
+  /** #140: an unknown completeness because the account total's currency couldn't be established (no_stated_total). */
+  currencyProblem?: CurrencyProblem;
 }
 
 export interface Holding {
@@ -908,7 +969,10 @@ export interface Holding {
    * holding couldn't be valued (no usable FX rate); see NormalizedHolding.valuation.
    */
   reportingMarketValue?: number | null;
+  /** The total cost basis, in the holding's own currency. */
   costBasis?: number;
+  /** Advisor UX phase 1: the advisor's explicit answer that the cost basis isn't known (cleared when one is recorded). */
+  costBasisUnknown?: { recordedAt: string };
   unrealizedGainLoss?: number;
   incomeYieldPct?: number;
   expenseRatioPct?: number;
@@ -940,6 +1004,19 @@ export interface Holding {
   updatedAt: string;
 }
 
+/**
+ * The advisor's reviewed record of how an account is taxed (advisor UX phase 1). Never derived from the account's type:
+ * "brokerage" alone says nothing about tax treatment. "unknown" is the advisor's explicit answer that it isn't known;
+ * an account without a record is simply not recorded yet.
+ */
+export type AccountTaxTreatment = "taxable" | "tax_deferred" | "tax_exempt";
+export type AccountTaxTreatmentAnswer = AccountTaxTreatment | "unknown";
+export interface AccountTaxTreatmentRecord {
+  value: AccountTaxTreatmentAnswer;
+  /** When the advisor recorded and reviewed it: entering the value is the review. */
+  reviewedAt: string;
+}
+
 export interface Account {
   id: string;
   name: string;
@@ -964,6 +1041,8 @@ export interface Account {
     /** The currency the reserve was stated in (its cash line's). Absent on a rule saved before reserves carried one: unknown, so it must be restated. */
     reserveCurrency?: CurrencyCode;
   };
+  /** Advisor UX phase 1: the advisor's reviewed tax treatment. Absent: not recorded. */
+  taxTreatment?: AccountTaxTreatmentRecord;
   createdAt: string;
   updatedAt: string;
 }
@@ -1201,6 +1280,24 @@ export interface SnapshotInputs {
    * before it has none and renders exactly as it always did. Covered by the fingerprint.
    */
   clientBrief?: PresentedClientBrief;
+  /**
+   * Codex's review of 54743d3 (finding 3): the accounts table's wording, as for the brief: present on a version approved
+   * from then on (type plus the recorded tax treatment), absent on an older one, which reprints as approved.
+   */
+  accountWording?: "type-and-tax-v1";
+  /**
+   * Proposal delivery: the client document's layout marker, frozen at approval (domain/deliveryLayout). Present: the
+   * client PDF leads with Your Proposal and the version's working record is in the advisor record. Absent (a version
+   * approved before it): the client PDF reprints exactly as approved. Covered by the fingerprint.
+   */
+  deliveryLayout?: "client-story-v1";
+  /**
+   * Holding currency labels (#137): the client PDF's holdings appendix marker, frozen at approval
+   * (domain/holdingCurrencyLabels). Present: the appendix prints the value in original currency, the approved value and the
+   * reporting value, each with its currency code. Absent (a version approved before it): it reprints exactly as approved.
+   * Covered by the fingerprint.
+   */
+  holdingCurrencyLabels?: "original-approved-reporting-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

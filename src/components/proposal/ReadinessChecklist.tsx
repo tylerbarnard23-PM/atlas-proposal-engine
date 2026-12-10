@@ -18,6 +18,7 @@ export const READINESS_FIX: Record<string, { href: string; label: string; hint: 
   stale_valuations: { href: "/accounts-assets?review=1", label: "Accounts & Assets", hint: "Review each out-of-date value: update it from a newer statement or your own figure, or confirm it on the holding. Confirming doesn't change its date." },
   market_data: { href: "/accounts-assets?review=1", label: "Accounts & Assets", hint: "Review holdings carrying placeholder values, then confirm or correct each value." },
   approved_recs: { href: "/recommendations", label: "Recommendations", hint: "Approve at least one recommendation and include it in the PDF." },
+  keep_current: { href: "/recommendations", label: "Recommendations", hint: "Give the reason for keeping the current holdings, and don't approve changes beside it." },
   trades_funded: { href: "/recommendations", label: "Recommendations", hint: "A proposed purchase is larger than the cash in its account. Reduce it or add a sale in the same account to fund it." },
   holdings_valued: { href: "/market-data", label: "Exchange rates", hint: "Some holdings are in a currency with no exchange rate to the reporting currency, so they're left out of every total. Add or refresh the rate in Exchange rates." },
   fx_current: {
@@ -29,7 +30,7 @@ export const READINESS_FIX: Record<string, { href: string; label: string; hint: 
   imports_complete: {
     href: "/accounts-assets?review=1",
     label: "Accounts & Assets",
-    hint: "An imported document wasn't fully accounted for (its rows don't reach its stated total, or some rows couldn't be read). Confirming the imported rows doesn't fix that: import a complete copy of the document, or remove that import's holdings and enter the positions from the document by hand.",
+    hint: "An imported document couldn't be checked against its own total: its rows don't reach that total, some rows couldn't be read, entered values can't be added to it, or the total itself can't be used (none was found, or its currency is conflicting or not stated). Confirming the imported rows doesn't fix that: import a copy of the document whose total can be checked, or remove that import's holdings and enter the positions from the document by hand.",
   },
   recommendation_currency: {
     href: "/recommendations",
@@ -53,6 +54,7 @@ export function readinessTodo(c: ComplianceCheck): string {
     case "stale_valuations": return n ? `Review ${n} out-of-date value${n === "1" ? "" : "s"}` : "Review out-of-date values";
     case "market_data": return n ? `Review ${n} placeholder value${n === "1" ? "" : "s"}` : "Review placeholder values";
     case "approved_recs": return "Approve a recommendation and include it in the PDF";
+    case "keep_current": return c.detail ? `Keep current holdings: ${c.detail}` : "Keep current holdings: add the reason";
     case "trades_funded": return c.detail ? `Fund proposed purchases (${c.detail})` : "Fund proposed purchases";
     case "holdings_valued": return c.detail ? `Value all holdings (${c.detail})` : "Value all holdings in the reporting currency";
     case "fx_current": return "Refresh or confirm exchange rates in use";

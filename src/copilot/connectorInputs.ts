@@ -2,7 +2,10 @@ import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Reco
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
 import { contentHash } from "@/engines/snapshotRecord";
+import { recordedCompleteness } from "@/engines/importCompleteness";
+import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot } from "./snapshot";
+import { accountFact, holdingFact } from "./questionFacts";
 
 // #123: what "Use in Claude" may share. The advisor previews exactly this on the consent page and approves it before
 // anything leaves the browser; the server applies the same rules again to what it receives (without the salt), so an
@@ -24,6 +27,9 @@ import type { CopilotSnapshot } from "./snapshot";
 //     (src/copilot/connectorMask.ts); the real IDs never leave it.
 //   - Import completeness (c4a4964, finding 3): each statement with holdings in scope travels as "Statement N" with its
 //     recorded completeness, and holdings keep only their link to it.
+// Advisor UX phase 1: an account's reviewed tax treatment travels as its structured value and review date only (never
+// the registration, institution or name), and a holding's explicit unknown cost basis as its date. A value outside
+// the known set isn't shared.
 
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
@@ -59,7 +65,16 @@ const REC_KEYS = [
   "type", "currentValue", "proposedValue", "actionAmount", "actionAmountUnit", "currency", "currencyReview", "priority",
   "status", "includeInPdf", "approvedByAdvisor", "origin", "createdAt", "updatedAt",
 ] as const;
-const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows"] as const;
+// #140: currencyProblem holds currency codes only, like otherCurrencies; the file name is still replaced.
+const DOC_COMPLETENESS_KEYS = ["status", "reason", "stated", "extracted", "currency", "unreadableRows", "unverifiedRows", "otherCurrencies", "currencyProblem"] as const;
+/**
+ * A document's completeness as readiness reads it (#141 review: with the currency reason a #139 record's saved extraction
+ * keeps), allow-listed: status, reasons, totals and currency codes only. Never the extraction or the file name.
+ */
+const completenessFor = (doc: SourceDocument) => {
+  const c = doc.importCompleteness ? recordedCompleteness(doc) : undefined;
+  return c ? { importCompleteness: pick(c, DOC_COMPLETENESS_KEYS) } : {};
+};
 /** The active alternative's shared name: the advisor's own name for it stays in the browser. */
 export const SHARED_ALTERNATIVE_NAME = "Active proposal";
 /** The prefixes of share-scoped identifiers (src/copilot/connectorMask.ts recognises them). */
@@ -91,6 +106,8 @@ export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 export interface ShareMap {
   /** Share-scoped ID → real ID. */
   ids: Record<string, string>;
+  /** "Account 2" / "Holding 3" → the real account or holding ID (advisor UX phase 1: what a question names). */
+  refs: Record<string, string>;
   /** Label → real name ("Holding 3" → its asset name), longest label first. */
   labels: [string, string][];
   /** The active alternative's real name. */
@@ -109,6 +126,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     return masked;
   };
   const labels: [string, string][] = [];
+  const refs: Record<string, string> = {};
   // Labels apply with or without the salt (so the server's re-check never keeps a name); only the map needs the salt.
   const label = (text: string, real: string | undefined) => {
     if (salt && real && real !== text) labels.push([text, real]);
@@ -136,6 +154,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
   // Labels, in the scope's order.
   const accountLabel = new Map(accounts.map((a, i) => [a.id, label(`Account ${i + 1}`, a.name)]));
   const holdingLabel = new Map(holdings.map((h, i) => [h.id, label(`Holding ${i + 1}`, h.assetName)]));
+  for (const [id, l] of [...accountLabel, ...holdingLabel]) refs[l] = id;
   // A named security to retain, or a restricted one, that is a holding in scope: relabelled, so the engines still match it.
   const relabel = (list: string[] | undefined) => {
     if (!list) return list;
@@ -194,6 +213,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
           id: m("acc", a.id),
           name: accountLabel.get(a.id),
           ...(a.funding ? { funding: { ...pick(a.funding, ["reserve", "reserveCurrency"]), cashHoldingId: m("h", a.funding.cashHoldingId) } } : {}),
+          ...(a.taxTreatment && a.taxTreatment.value in TAX_TREATMENT_LABEL ? { taxTreatment: pick(a.taxTreatment, ["value", "reviewedAt"]) } : {}),
         }) as unknown as Account
     ),
     holdings: holdings.map((h) => {
@@ -208,6 +228,10 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
         valuationSource: valuationSource(h.valuationSource),
         ...(approved ? { proposalApprovedValue: { ...pick(approved, ["amount", "currency", "lockedAt"]), source: valuationSource(approved.source) } } : {}),
         ...(doc ? { sourceTrace: { sourceDocumentId: doc, sourceType: h.sourceTrace!.sourceType } } : {}),
+        // The one cents value (the re-review of 06b9e91): Claude's tools, the consent preview and the share's index read
+        // what is shared, so it is the value the answer card shows and the re-review check compares, never more decimals.
+        ...(h.costBasis != null && Number.isFinite(h.costBasis) ? { costBasis: costBasisAmount(h.costBasis) } : {}),
+        ...(h.costBasisUnknown && h.costBasis == null ? { costBasisUnknown: pick(h.costBasisUnknown, ["recordedAt"]) } : {}),
         dataQuality: [],
       } as unknown as Holding;
     }),
@@ -258,7 +282,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
       } as unknown as Recommendation;
     }),
     disclosures: [],
-    sourceDocuments: docs.map((doc, i) => ({ id: docLabel.get(doc.id)!, fileName: `Statement ${i + 1}`, sourceType: doc.sourceType, extractionStatus: doc.extractionStatus, ...(doc.importCompleteness ? { importCompleteness: pick(doc.importCompleteness, DOC_COMPLETENESS_KEYS) } : {}) }) as unknown as SourceDocument),
+    sourceDocuments: docs.map((doc, i) => ({ id: docLabel.get(doc.id)!, fileName: `Statement ${i + 1}`, sourceType: doc.sourceType, extractionStatus: doc.extractionStatus, ...completenessFor(doc) }) as unknown as SourceDocument),
     fxConfirmation: ws.fxConfirmation ?? null,
     workingDraft: {
       ...pick(ws.workingDraft, ["targets", "createdAt", "updatedAt"]),
@@ -271,7 +295,36 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     } as unknown as WorkingDraft,
     alternatives: [],
   };
-  return { inputs, map: salt ? { ids, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
+  return { inputs, map: salt ? { ids, refs, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
+}
+
+/**
+ * Codex's review of 54743d3 (finding 1): a share's own labels, read from the inputs stored with it, so a returned draft
+ * and its question are read in the share's terms even after the workspace's order changes. Share-scoped IDs and labels
+ * only, and the tax facts as shared (the same comparable values the answer card uses); returned to the owner only.
+ */
+export interface ShareIndex {
+  accounts: { label: string; id: string; fact: string | null }[];
+  /** Each holding as shared; `account` is the share-scoped ID of the account it was shared in. */
+  holdings: { label: string; id: string; fact: string | null; account?: string }[];
+  /** The proposed-investment, manager and strategy labels, by the shared action they belong to. */
+  destinations: { label: string; rec: string; part: "name" | "manager" | "strategy" }[];
+}
+
+export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings" | "recommendations">): ShareIndex {
+  const destinations: ShareIndex["destinations"] = [];
+  for (const r of inputs.recommendations ?? []) {
+    const d = r.destination;
+    if (!d) continue;
+    if (d.name) destinations.push({ label: d.name, rec: r.id, part: "name" });
+    if (d.strategy?.manager) destinations.push({ label: d.strategy.manager, rec: r.id, part: "manager" });
+    if (d.strategy?.name) destinations.push({ label: d.strategy.name, rec: r.id, part: "strategy" });
+  }
+  return {
+    accounts: (inputs.accounts ?? []).map((a) => ({ label: a.name, id: a.id, fact: accountFact(a) })),
+    holdings: (inputs.holdings ?? []).map((h) => ({ label: h.assetName, id: h.id, fact: holdingFact(h), account: h.accountId })),
+    destinations,
+  };
 }
 
 /** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */
@@ -289,6 +342,23 @@ export interface ConnectorPreview {
   emptyScope: boolean;
   /** Every piece of free text that is shared, word for word. */
   freeText: { what: string; text: string }[];
+  /** Advisor UX phase 1: the tax facts the advisor recorded that are shared, by label (not recorded ones aren't listed). */
+  taxFacts: { label: string; fact: "Tax treatment" | "Cost basis"; value: string }[];
+}
+
+/** How a shared tax fact reads on the consent and update previews. */
+function taxFactsOf(inputs: ConnectorInputs): ConnectorPreview["taxFacts"] {
+  const out: ConnectorPreview["taxFacts"] = [];
+  for (const a of inputs.accounts) {
+    const t = taxTreatmentStatus(a);
+    if (t.status !== "not_recorded") out.push({ label: a.name, fact: "Tax treatment", value: t.value ? TAX_TREATMENT_LABEL[t.value] : "Unknown (you recorded that it isn't known)" });
+  }
+  for (const h of inputs.holdings) {
+    const c = costBasisStatus(h);
+    if (c.status === "recorded") out.push({ label: h.assetName, fact: "Cost basis", value: `${c.currency} ${c.amount!.toLocaleString("en-US", { maximumFractionDigits: 2 })}` });
+    else if (c.status === "unknown") out.push({ label: h.assetName, fact: "Cost basis", value: "Unknown (you recorded that it isn't known)" });
+  }
+  return out;
 }
 
 export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
@@ -314,5 +384,6 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
     reportingCurrency: inputs.client.proposalOutputCurrency || "USD",
     emptyScope: inputs.accounts.length === 0,
     freeText,
+    taxFacts: taxFactsOf(inputs),
   };
 }

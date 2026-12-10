@@ -204,7 +204,7 @@ describe("with the real store: tabs, edits and reloads", () => {
     const sample = await tab();
     sample.useAtlasStore.getState().startNewClient(); // even if it ran in the sample (the app leads out of the sample first)
     expect(ls.getItem(STORAGE_KEY)).toBe(saved);
-    const restored = sample.useAtlasStore.getState().restoreWorkspace({ client: { ...sample.useAtlasStore.getState().client, fullName: "Fictional Backup" } } as never);
+    const restored = await sample.useAtlasStore.getState().restoreWorkspace({ client: { ...sample.useAtlasStore.getState().client, fullName: "Fictional Backup" } } as never);
     expect(restored).toMatchObject({ ok: false, error: expect.stringMatching(/Leave the sample first/) });
     expect(ls.getItem(STORAGE_KEY)).toBe(saved);
     // The UI leads out of the sample before either action runs.
@@ -253,14 +253,19 @@ describe("with the real store: tabs, edits and reloads", () => {
     // A returning advisor: their saved work exists when the tab loads.
     ls.clear();
     await ownEngagement("Fictional Returning Client");
-    expect((await tab()).WORKSPACE_SAVED_AT_LOAD).toBe(true);
+    const returning = await tab();
+    expect(returning.WORKSPACE_SAVED_AT_LOAD).toBe(true);
+    // Start your own engagement keeps it (#127: the check moved into startOwnEngagement, which the page awaits).
+    expect(await returning.startOwnEngagement()).toEqual({ ok: false, why: "saved" });
+    expect(JSON.parse(ls.getItem(STORAGE_KEY)!).state.client.fullName).toBe("Fictional Returning Client");
     // In the sample, it describes the sample's own key, never the advisor's.
     ls.clear();
     await ownEngagement("Fictional Returning Client");
     openSample(ls);
     expect((await tab()).WORKSPACE_SAVED_AT_LOAD).toBe(false);
     const page = (await import("node:fs")).readFileSync("src/app/sample/start-own/page.tsx", "utf8");
-    expect(page).toMatch(/if \(WORKSPACE_SAVED_AT_LOAD\) return setState\("saved"\);/);
+    expect(page).toMatch(/startOwnEngagement\(\)\.then/);
+    expect(page).not.toMatch(/startNewClient/);
     expect(page).not.toMatch(/getItem\(/);
   });
 

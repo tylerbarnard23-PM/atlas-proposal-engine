@@ -23,6 +23,7 @@ import { formatCurrency, localCalendarDay, safeId, todayIso } from "@/utils/form
 import { PdfImport } from "@/components/import/PdfImport";
 import { extractionToWorkspace, importedAssetClass, isUnclassifiedPosition } from "@/ingestion/documents/toWorkspace";
 import { useImportTarget } from "@/components/import/importTarget";
+import { COST_BASIS_INPUT_HELP, parseCostBasisInput } from "@/engines/taxFacts";
 import type {
   Account,
   AccountType,
@@ -384,6 +385,8 @@ function ManualEntry() {
   const [assetClass, setAssetClass] = React.useState("equity");
   const [marketValue, setMarketValue] = React.useState("");
   const [costBasis, setCostBasis] = React.useState("");
+  // The one cost-basis precision rule (src/engines/taxFacts.ts): a mistyped or sub-cent entry is refused, never saved.
+  const basis = costBasis.trim() ? parseCostBasisInput(costBasis) : undefined;
   const [valuationDate, setValuationDate] = React.useState(() => localCalendarDay());
   const [advisorNotes, setAdvisorNotes] = React.useState("");
 
@@ -414,7 +417,7 @@ function ManualEntry() {
   }
 
   function save() {
-    if (!accountId || !name) return;
+    if (!accountId || !name || basis === null) return;
     const qty = quantity ? Number(quantity) : undefined;
     const px = price ? Number(price) : undefined;
     const mv = marketValue ? Number(marketValue) : qty != null && px != null ? qty * px : 0;
@@ -429,7 +432,7 @@ function ManualEntry() {
       quantity: qty,
       price: px,
       nativeMarketValue: mv,
-      costBasis: costBasis ? Number(costBasis) : undefined,
+      costBasis: basis ?? undefined,
       valuationDate,
       valuationSource: { kind: "advisor_entered", asOf: valuationDate, confidence: "high" },
       quoteType: "advisor_entered",
@@ -524,14 +527,15 @@ function ManualEntry() {
             </div>
             <div>
               <Label>Cost basis</Label>
-              <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
+              <Input value={costBasis} onChange={(e) => setCostBasis(e.target.value)} inputMode="decimal" aria-invalid={basis === null ? true : undefined} />
+              {basis === null && <p className="mt-1 text-[12px] text-negative-600" role="alert">{COST_BASIS_INPUT_HELP}</p>}
             </div>
           </div>
           <Label>Valuation date</Label>
           <Input type="date" value={valuationDate} onChange={(e) => setValuationDate(e.target.value)} />
           <Label>Advisor notes</Label>
           <Textarea rows={2} value={advisorNotes} onChange={(e) => setAdvisorNotes(e.target.value)} />
-          <Button onClick={save} disabled={!accountId || !name}>Add holding</Button>
+          <Button onClick={save} disabled={!accountId || !name || basis === null}>Add holding</Button>
         </CardBody>
       </Card>
 
@@ -598,8 +602,11 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
     ? "image_screenshot"
     : "pdf_text") as SourceType;
 
+  // The review of 95a80e2: rows that can't be attributed to the document's accounts are never loaded.
+  const unattributed = result.accountAttribution?.status === "unreliable";
+
   function commit() {
-    if (saved) return;
+    if (saved || unattributed) return;
     const imported = extractionToWorkspace(result, {
       fileName: fileName || result.accounts[0]?.accountName || "Imported",
       sizeBytes,
@@ -648,9 +655,15 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
               <option key={a.id} value={a.id}>Add to: {a.name}</option>
             ))}
           </Select>
-          <Button onClick={commit} disabled={!!saved}>{saved ? "Saved" : "Save to proposal"}</Button>
+          <Button onClick={commit} disabled={!!saved || unattributed}>{saved ? "Saved" : "Save to proposal"}</Button>
         </div>
       </div>
+      {unattributed && (
+        <div role="alert" className="px-4 py-2.5 bg-negative-50 border-b border-ink-100 text-[13px] text-ink-900" data-testid="import-unattributed">
+          This document appears to hold more than one account, but its rows can&apos;t be attributed to them reliably
+          {result.accountAttribution?.problem ? ` (${result.accountAttribution.problem})` : ""}. Nothing can be saved from it: supply one account statement at a time.
+        </div>
+      )}
       {saved && (
         <div role="status" className="px-4 py-2.5 bg-positive-50 border-b border-positive-500/30 flex flex-wrap items-center justify-between gap-2 text-[13px] text-ink-800">
           <span>

@@ -57,14 +57,14 @@ function outcomes(m: Mods, s: State) {
 }
 
 /** Export through the shared contract, restore it into a fresh workspace, and return both sides. */
-function roundTrip(m: Mods) {
+async function roundTrip(m: Mods) {
   const before = m.useAtlasStore.getState();
   const exported = m.exportBackup(before, NOW, ids(m));
   if (!exported.ok) throw new Error(`export failed: ${exported.errors.join("; ")}`);
   const parsed = m.parseBackup(exported.text, ids(m));
   if (!parsed.ok) throw new Error(`restore rejected the export: ${parsed.errors.join("; ")}`);
   m.useAtlasStore.getState().startNewClient();
-  const r = m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
+  const r = await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
   expect(r).toEqual({ ok: true });
   return { before, after: m.useAtlasStore.getState(), exported };
 }
@@ -113,7 +113,7 @@ describe("a removed holding or account leaves its recommendations for review", (
     expect(check[1]).toBe(false);
     expect(check[2]).toContain(rec.title);
 
-    const { before, after } = roundTrip(m);
+    const { before, after } = await roundTrip(m);
     expect(after.recommendations).toEqual(before.recommendations);
     expect(outcomes(m, after)).toEqual(outcomes(m, before));
   });
@@ -137,7 +137,7 @@ describe("a removed holding or account leaves its recommendations for review", (
       expect(k.approvedByAdvisor).toBe(false);
     }
     expect(m.unresolvedRecommendationLinks(after)).toContainEqual({ recommendationId: "rec_account", accountId: nestle.accountId });
-    const { before, after: restored } = roundTrip(m);
+    const { before, after: restored } = await roundTrip(m);
     expect(restored.recommendations).toEqual(before.recommendations);
     expect(outcomes(m, restored)).toEqual(outcomes(m, before));
   });
@@ -150,7 +150,7 @@ describe("a removed holding or account leaves its recommendations for review", (
     const k = m.useAtlasStore.getState().recommendations.find((r) => r.id === rec.id)!;
     expect(k).toMatchObject({ status: "excluded", rejectionReason: "Client declined", relatedHoldingId: "h_aapl" });
     expect(outcomes(m, m.useAtlasStore.getState()).readiness.find(([c]) => c === "recommendation_links")![1]).toBe(true);
-    roundTrip(m);
+    await roundTrip(m);
   });
 
   it("deleting a recommendation leaves no proposal reference behind", async () => {
@@ -158,7 +158,7 @@ describe("a removed holding or account leaves its recommendations for review", (
     const rec = m.useAtlasStore.getState().recommendations[0];
     m.useAtlasStore.getState().removeRecommendation(rec.id);
     expect(m.useAtlasStore.getState().proposal.recommendationIds).not.toContain(rec.id);
-    roundTrip(m);
+    await roundTrip(m);
   });
 
   it("a backup records its unresolved links; any other broken reference is still rejected", async () => {
@@ -214,7 +214,7 @@ describe("export validates exactly what it writes", () => {
     m.useAtlasStore.getState().setClient({ advisorDiscoveryNotes: notes });
     const rec = m.useAtlasStore.getState().recommendations[0];
     m.useAtlasStore.getState().upsertRecommendation({ ...rec, rationale: "Because ".repeat(5_000) });
-    const { after } = roundTrip(m);
+    const { after } = await roundTrip(m);
     expect(after.client.advisorDiscoveryNotes).toBe(notes);
     expect(after.recommendations[0].rationale).toBe("Because ".repeat(5_000));
   });
@@ -343,7 +343,7 @@ describe("every export from the supported workflows restores with the same resul
     it(name, async () => {
       const m = await load();
       await setup(m);
-      const { before, after } = roundTrip(m);
+      const { before, after } = await roundTrip(m);
       expect(outcomes(m, after)).toEqual(outcomes(m, before));
       expect(after.recommendations).toEqual(before.recommendations);
       expect(after.accounts).toEqual(before.accounts);
@@ -367,7 +367,7 @@ describe("D2 references the app can leave unresolved", () => {
     const parsed = m.parseBackup(exported.text, ids(m));
     if (!parsed.ok) throw new Error(`restore rejected the export: ${parsed.errors.join("; ")}`);
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: before.advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }))).toEqual({ ok: true });
     vi.resetModules();
     const m2 = await load();
     await m2.useAtlasStore.persist.rehydrate();

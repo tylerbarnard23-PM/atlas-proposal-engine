@@ -92,7 +92,7 @@ describe("the acceptance story", () => {
     m.useAtlasStore.getState().setDraftScope(["acc_story_invest"]);
     const d = desk(m);
     expect(d.householdAssets).toBe(500_000);
-    expect(d.context).toEqual({ accounts: [{ id: "acc_story_home", name: "Story — Primary Residence", value: 400_000 }], total: 400_000 });
+    expect(d.context).toEqual({ accounts: [{ id: "acc_story_home", name: "Story — Primary Residence", value: 400_000, proposed: 400_000 }], total: 400_000 });
     expect(d.totals).toEqual({ current: 100_000, proposed: 100_000 });
     expect(d.rows.map((r) => [r.assetClass, r.current, r.currentPct])).toEqual([["equity", 60_000, 60], ["fixed_income", 30_000, 30], ["cash", 10_000, 10]]);
     expect(d.cash).toEqual([{ accountId: "acc_story_invest", accountName: "Story — Investment Account", current: 10_000, proposed: 10_000 }]);
@@ -538,7 +538,7 @@ describe("backup and restore", () => {
     expect(restored.workingDraft).toEqual(before.workingDraft);
     const rowsBefore = desk(m).rows;
     m.useAtlasStore.getState().startNewClient();
-    expect(m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
+    expect(await m.useAtlasStore.getState().restoreWorkspace(restored)).toEqual({ ok: true });
     expect(desk(m).rows).toEqual(rowsBefore);
   });
 

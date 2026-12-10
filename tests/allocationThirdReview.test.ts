@@ -167,7 +167,7 @@ describe("finding 2: the evaluator's per-action amounts and order", () => {
     const m = await load();
     const parsed = m.parseBackup(exported.text, { disclosureIds: ids(m) });
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
+    expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
     expect(approved(m).map((r) => r.id)).toEqual(order.map((k) => actions[k].id));
     return m;
   }

@@ -1,0 +1,13 @@
+PASS  Okafor engagement restored; Apple's imported cost basis is stored as 100.004: {"apple0":100.004}
+PASS  Consent preview: Holding 1 cost basis reads USD 100: The tax facts you recorded: Holding 1 cost basis: USD 100; Holding 3 cost basis: USD 402,000. Only the value and its date; never the account's registration or institution.
+PASS  What is shared carries costBasis 100, never 100.004
+PASS  Claude's get_scope_overview: Holding 1 cost_basis 100 USD: {"holding_id":"h_64d0531ad6c7f594","name":"Holding 1","account":"Account 1","asset_class":"equity","current":879320,"proposed":879320,"proposed_only":false,"cost_basis":100,"cost_basis_currency":"USD","cost_basis_status":"recorded"}
+PASS  Claude's get_holding: cost_basis 100, recorded: {"cost_basis":100,"status":"recorded"}
+PASS  The test client's Holding#2 question returns a review link
+PASS  “Holding#2”: the card shows NVIDIA Corporation only, by name: {"names1":["NVIDIA Corporation"]}
+PASS  “Holding#2 and Holding#9”: no editable rows; the card asks about Holding 9 first: {"names2":[],"unclear":"Claude's question names “Holding#9”, and Holding 9 wasn't in what you shared, so nothing is offered to edit here until it's clear."}
+PASS  Answer card: Apple's cost basis on file reads $100.00: On file: $100.00 Change
+PASS  Change is prefilled with 100 (the cents value): {"prefill":"100"}
+PASS  Saving 100 records 100 and is no answer (no Share answer with Claude): {"apple1":100,"shareBtn":0}
+PASS  Add holding: 10.005 disables Add holding with the format shown; 10.05 enables it: {"disabledBad":true,"alert":1,"enabledGood":true}
+12 of 12 passed

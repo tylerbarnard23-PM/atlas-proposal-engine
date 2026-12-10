@@ -6,6 +6,9 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { presentedClientBrief } from "@/engines/clientDiscovery";
+import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
+import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { ProposalPdfTemplate } from "@/pdf/templates/ProposalPdfTemplate";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { reviewedAlternative } from "@/engines/approvedSnapshot";
@@ -59,6 +62,9 @@ function Inner() {
       models={models}
       modelPin={modelPin}
       clientBrief={presentedClientBrief(client)}
+      accountWording={ACCOUNT_WORDING}
+      deliveryLayout={DELIVERY_LAYOUT}
+      holdingCurrencyLabels={HOLDING_CURRENCY_LABELS}
       now={now.toISOString()}
       variant={variant}
     />

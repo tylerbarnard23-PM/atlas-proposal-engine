@@ -13,7 +13,13 @@ import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 // will be sent; nothing is sent until "Share the update with Claude". The share's link, tokens and expiry stay; its
 // earlier draft is cleared, and Claude reads the update on its next tool call.
 
-export function ShareUpdate({ shareId, grantHours, onCancel }: { shareId: string; grantHours: number; onCancel: () => void }) {
+/** Advisor UX phase 1: the answer card's wording for the same update (what was answered, then the same preview). */
+export interface ShareUpdateAnswer {
+  /** The answers as the advisor reads them, in this workspace's names. */
+  summary: { subject: string; fact: string; value: string }[];
+}
+
+export function ShareUpdate({ shareId, grantHours, onCancel, answer }: { shareId: string; grantHours: number; onCancel: () => void; answer?: ShareUpdateAnswer }) {
   const [share, setShare] = React.useState<OpenedShare | null | "loading">("loading");
   React.useEffect(() => {
     rememberActiveShare(shareId);
@@ -24,7 +30,7 @@ export function ShareUpdate({ shareId, grantHours, onCancel }: { shareId: string
   return (
     <section className="rounded-md ring-1 ring-inset ring-gold-200 bg-white px-3 py-3 space-y-3" aria-labelledby="share-update-h" data-testid="share-update-panel">
       <h3 id="share-update-h" className="text-[15px] font-semibold text-ink-900">
-        Share the update with Claude
+        {answer ? "Share answer with Claude" : "Share the update with Claude"}
       </h3>
       {share === "loading" ? (
         <p className="text-[13px] text-ink-600">Opening the share…</p>
@@ -33,13 +39,13 @@ export function ShareUpdate({ shareId, grantHours, onCancel }: { shareId: string
           This share was stopped, has expired, or wasn&apos;t made from this browser. Connect Claude again (below) to share this engagement.
         </p>
       ) : (
-        <Update shareId={shareId} share={share} grantHours={grantHours} onCancel={onCancel} />
+        <Update shareId={shareId} share={share} grantHours={grantHours} onCancel={onCancel} answer={answer} />
       )}
     </section>
   );
 }
 
-function Update({ shareId, share, grantHours, onCancel }: { shareId: string; share: OpenedShare; grantHours: number; onCancel: () => void }) {
+function Update({ shareId, share, grantHours, onCancel, answer }: { shareId: string; share: OpenedShare; grantHours: number; onCancel: () => void; answer?: ShareUpdateAnswer }) {
   const clientId = useAtlasStore((s) => s.client.id);
   const alternativeId = useAtlasStore((s) => s.workingDraft.id);
   const build = useShareBuild(share.engagement.shareSalt ?? null);
@@ -70,7 +76,21 @@ function Update({ shareId, share, grantHours, onCancel }: { shareId: string; sha
 
   return (
     <div className="space-y-4" data-testid="share-update">
-      <p className="text-[13px] text-ink-700">Send the updated engagement to the Claude conversation you already connected. Check what will be shared first; nothing is sent until you choose.</p>
+      {answer ? (
+        <div className="space-y-1" data-testid="share-answer-summary">
+          <p className="text-[13px] text-ink-700">Your answer, as it is now recorded in this engagement:</p>
+          <ul className="list-disc pl-5 text-[13px] text-ink-800">
+            {answer.summary.map((x) => (
+              <li key={`${x.subject}-${x.fact}`}>
+                {x.subject}, {x.fact.toLowerCase()}: <strong>{x.value}</strong>
+              </li>
+            ))}
+          </ul>
+          <p className="text-[13px] text-ink-700">It goes to the Claude conversation you already connected, inside the updated engagement below (Claude sees the share&apos;s labels, not these names). Nothing is sent until you choose.</p>
+        </div>
+      ) : (
+        <p className="text-[13px] text-ink-700">Send the updated engagement to the Claude conversation you already connected. Check what will be shared first; nothing is sent until you choose.</p>
+      )}
       <SharePreview build={build} recipient="Claude" grantHours={grantHours} />
       {build.preview.emptyScope && (
         <p className="text-[13px] text-negative-600" data-testid="connector-empty-scope">
@@ -79,7 +99,7 @@ function Update({ shareId, share, grantHours, onCancel }: { shareId: string; sha
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button size="lg" onClick={send} loading={busy} disabled={busy || build.preview.emptyScope} data-testid="share-update-send">
-          Share the update with Claude
+          {answer ? "Share answer with Claude" : "Share the update with Claude"}
         </Button>
         <button type="button" onClick={onCancel} className="text-[14px] text-navy-700 underline underline-offset-2" data-testid="share-update-cancel">
           Not now

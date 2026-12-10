@@ -426,7 +426,7 @@ describe("finding 6: records and versions saved at d004791", () => {
     const strategy = parsed.backup.engagement.recommendations.find((r: Recommendation) => r.allocationStrategy)!.allocationStrategy!;
     expect(strategy.proposedWeights.map((w) => w.pct)).toEqual([33.3, 33.3, 33.3]);
     expect(strategy.basis.material).toBeUndefined();
-    expect(store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
+    expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
   });
 
   it("a frozen 70/25/5 version that passed issuance at approval still passes under the same conditions, fingerprint intact", async () => {

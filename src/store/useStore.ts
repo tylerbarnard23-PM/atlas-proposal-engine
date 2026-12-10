@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
   Account,
+  AccountTaxTreatmentAnswer,
   AdvisorProfile,
   ApprovedSnapshot,
   AssetClass,
@@ -49,12 +50,15 @@ import { allocationLegGroups } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
+import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
 import type { RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
+import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
+import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
@@ -88,6 +92,114 @@ export const WORKSPACE_SAVED_AT_LOAD: boolean = (() => {
     return false;
   }
 })();
+
+/**
+ * #127: two tabs, one saved workspace. This tab never writes over a save it hasn't seen: it adopts another tab's save
+ * before each action, refuses a write when the saved copy changed under it, and never writes over a newer version.
+ */
+export const tabSync = createTabSync<AtlasState>({
+  key: ACTIVE_STORAGE_KEY,
+  version: STORE_VERSION,
+  area: () => window.localStorage,
+  // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
+  locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
+});
+/** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
+export const syncWithOtherTabs = (): boolean => tabSync.freshen();
+/**
+ * #127, the review of 38920cc: the workspace this tab shows, exactly as persist would save it. A restore preview records
+ * it, and the restore is refused if it changed before the restore runs.
+ */
+export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getState());
+
+/** Why Start your own engagement didn't start a blank client, or why it wasn't saved (the review of d18b736). */
+export type StartOwnOutcome =
+  | { ok: true }
+  | { ok: false; why: "saved" }
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+
+/**
+ * #123 / #127: Start your own engagement. Starts a blank client only when no engagement is saved (none at load, and
+ * none another tab saved since), and resolves once the blank client is actually saved, so the caller may then leave
+ * the page. A competing save wins over it, and a failed write leaves the saved engagement as it was.
+ */
+export async function startOwnEngagement(): Promise<StartOwnOutcome> {
+  // An engagement saved in another tab after this page loaded is followed first, and kept like one found at load.
+  if (WORKSPACE_SAVED_AT_LOAD || syncWithOtherTabs() || tabSync.adoptions() > 0) return { ok: false, why: "saved" };
+  const mark = tabSync.mark();
+  const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+  // A blank client the browser wouldn't save is discarded: the tab shows the saved engagement again, so a later save
+  // from this tab can't write the blank client over it.
+  const reported = (r: StartOwnOutcome): StartOwnOutcome => {
+    if (!r.ok && r.why === "failed") tabSync.revert();
+    return r;
+  };
+  try {
+    try {
+      useAtlasStore.getState().startNewClient();
+    } catch (err) {
+      // Codex's review of 5f31828: without Web Locks the save runs, and can fail, inside startNewClient (a quota error
+      // is thrown synchronously). Report the outcome the save recorded, never leave the page waiting.
+      const recorded = await tabSync.settled(mark);
+      return reported(recorded.ok ? { ok: false, why: "failed", error: message(err) } : recorded);
+    }
+    return reported(await tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION })));
+  } catch (err) {
+    return reported({ ok: false, why: "failed", error: message(err) });
+  } finally {
+    tabSync.release(mark);
+  }
+}
+
+/** How adding a statement ended (the review of 95a80e2): success only once the save has landed. */
+export type StatementSaveOutcome =
+  | { ok: true; added: number; updated: number }
+  | { ok: false; why: "invalid"; error: string }
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error: string };
+
+/**
+ * The review of 95a80e2: adds a reviewed statement to the engagement and resolves once it is actually saved, with the
+ * workspace's existing save-result handling (as Start your own engagement). A statement the browser wouldn't save is
+ * discarded from this tab, which shows the saved household again; if another tab saved first, this tab shows that
+ * save. Either way the caller keeps the statement for review, so the advisor can add it again against the household
+ * as now saved.
+ */
+export async function saveStatementImport(imported: ImportedWorkspace, decisions: Record<string, StatementDecision | undefined>): Promise<StatementSaveOutcome> {
+  const mark = tabSync.mark();
+  const message = (err: unknown) => (err instanceof Error ? err.message : String(err)).replace(/\.$/, "");
+  const failed = (error: unknown): StatementSaveOutcome => {
+    tabSync.revert();
+    return { ok: false, why: "failed", error: `The browser couldn't save the statement (${message(error)}). Nothing was added: the household is as it was. Free some browser storage or close other Stratovell tabs, then add the statement again.` };
+  };
+  try {
+    let applied: { ok: true; added: number; updated: number } | { ok: false; error: string };
+    try {
+      applied = useAtlasStore.getState().applyStatementImport(imported, decisions);
+    } catch (err) {
+      // Without Web Locks the save runs, and can fail, inside the action (a quota error is thrown synchronously).
+      const recorded = await tabSync.settled(mark);
+      return recorded.ok || recorded.why === "failed" ? failed(recorded.ok ? err : (recorded.error ?? err)) : outcome(recorded);
+    }
+    if (!applied.ok) return { ok: false, why: "invalid", error: applied.error };
+    const saved = await tabSync.settled(mark, () => JSON.stringify({ state: useAtlasStore.getState(), version: STORE_VERSION }));
+    if (saved.ok) return applied;
+    return saved.why === "failed" ? failed(saved.error ?? "unknown error") : outcome(saved);
+  } catch (err) {
+    return failed(err);
+  } finally {
+    tabSync.release(mark);
+  }
+
+  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" }): StatementSaveOutcome {
+    if (r.why === "newer")
+      return { ok: false, why: "newer", error: "A newer version of Stratovell saved this workspace in another tab, so the statement wasn't added. Reload this tab, then add the statement again." };
+    return {
+      ok: false,
+      why: r.why === "dropped" ? "dropped" : "refused",
+      error: "Another Stratovell tab saved changes to this engagement first, so the statement wasn't added. This page now shows the household as saved there: check where the statement goes, then add it again.",
+    };
+  }
+}
 
 export interface AtlasState {
   client: ClientProfile;
@@ -134,15 +246,27 @@ export interface AtlasActions {
   setAdvisor: (patch: Partial<AdvisorProfile>) => void;
   upsertAccount: (account: Account) => void;
   removeAccount: (id: string) => void;
-  upsertHolding: (holding: Holding) => void;
+  /**
+   * Adds or replaces a holding. Returns false (nothing changes) when it would write a new or changed cost basis that
+   * can't be recorded (costBasisWriteAllowed), the same rule as the forms; an import's raw amount, unchanged, passes.
+   */
+  upsertHolding: (holding: Holding) => boolean;
   removeHolding: (id: string) => void;
-  setHoldings: (holdings: Holding[]) => void;
+  /** Replaces the holdings. Returns false (nothing changes) when any would add or change a cost basis the rule refuses. */
+  setHoldings: (holdings: Holding[]) => boolean;
   upsertRecommendation: (rec: Recommendation) => void;
   removeRecommendation: (id: string) => void;
   /** Sets the value-check state of several holdings at once (Confirm all, and its Undo). */
   setHoldingsVerification: (ids: string[], verification: Holding["advisorVerification"]) => void;
   /** Merges fields into one holding (used by the in-place "Data to complete" fixes). */
-  patchHolding: (id: string, patch: Partial<Holding>) => void;
+  patchHolding: (id: string, patch: Partial<Holding>) => boolean;
+  /** Advisor UX phase 1: the advisor's reviewed tax treatment for an account (or Unknown), dated now. Never inferred. */
+  recordAccountTaxTreatment: (accountId: string, value: AccountTaxTreatmentAnswer) => void;
+  /**
+   * Advisor UX phase 1: the advisor's answer about a holding's cost basis: an amount in the holding's own currency, or
+   * "unknown". Returns false (nothing changes) for an amount that can't be recorded or a holding that isn't here.
+   */
+  recordHoldingCostBasis: (holdingId: string, basis: number | "unknown") => boolean;
   /** Puts a deleted recommendation back at its old position (Undo). */
   restoreRecommendation: (rec: Recommendation, index: number) => void;
   setInsights: (insights: Insight[]) => void;
@@ -183,10 +307,18 @@ export interface AtlasActions {
   // Clears the client, accounts, holdings and recommendations but keeps the
   // firm & branding, which are set once and reused for every client.
   startNewClient: () => void;
-  // Loads an imported document as a new engagement (keeps firm & branding).
+  // Loads an imported document as a new engagement (keeps firm & branding). Ignored for a document whose rows can't be
+  // attributed to its accounts (attributionProblem), as onboarding's applyStatementImport refuses it.
   loadImportedEngagement: (imported: ImportedWorkspace) => void;
-  // Adds an imported document's accounts and holdings to the current client.
+  // Adds an imported document's accounts and holdings to the current client. Ignored for an unattributable document.
   addImportedToEngagement: (imported: ImportedWorkspace) => void;
+  /**
+   * Statement-first onboarding: commits one statement, all or nothing. Each statement account is added, or, by the
+   * advisor's explicit choice, updates an account it overlaps (planStatementImport): that account's holdings are replaced
+   * by the statement's and the account record is kept. Refused, with nothing written, when an overlapping account has no
+   * decision. Holdings an update removes are handled as a deleted holding is (references kept, marked unresolved).
+   */
+  applyStatementImport: (imported: ImportedWorkspace, decisions: Record<string, StatementDecision | undefined>) => { ok: true; added: number; updated: number } | { ok: false; error: string };
   clearAll: () => void;
   setHasHydrated: (b: boolean) => void;
   /**
@@ -194,7 +326,13 @@ export interface AtlasActions {
    * all or nothing: the browser save is checked before anything changes, and
    * if it fails the current workspace stays exactly as it was (R23a).
    */
-  restoreWorkspace: (next: RestoredWorkspace) => { ok: true } | { ok: false; error: string };
+  /**
+   * Replaces the workspace with a backup, as one coordinated write (#127): refused over a newer version's save or a save
+   * another tab made since this tab last read it; a failed restore rolls back only over its own write. With `shown`
+   * (`shownWorkspace()` when the advisor's preview was made), it is also refused when this tab no longer shows that
+   * workspace, so a confirmation never applies to a workspace the advisor didn't see.
+   */
+  restoreWorkspace: (next: RestoredWorkspace, opts?: { shown?: string }) => Promise<{ ok: true } | { ok: false; error: string; changed?: true }>;
   /**
    * #119: the advisor's explicit re-review of an allocation strategy after a material change (scope, brief,
    * holdings or rates). Records the note and the facts as they are now; the strategy keeps its own scope and
@@ -447,6 +585,16 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   return state;
 }
 
+/** The same checks, apart from the random id and the derivation time each one is given when it is derived. */
+function sameInsights(a: Insight[], b: Insight[]): boolean {
+  const content = (list: Insight[]) =>
+    JSON.stringify(
+      list.map(({ id: _id, ...rest }) => rest),
+      (key, value) => (key === "generatedAt" ? undefined : value)
+    );
+  return a.length === b.length && content(a) === content(b);
+}
+
 // The draft after a change, with the inputs it is now edited against.
 function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraft: WorkingDraft } {
   const now = new Date().toISOString();
@@ -465,7 +613,9 @@ function guardApproval(prev: Recommendation | undefined, next: Recommendation): 
 
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
   persist(
-    (set, get) => ({
+    (set, get) =>
+      // #127: every action first adopts a save another tab made since this tab last read or wrote (src/store/tabSync.ts).
+      freshBeforeActions({
       ...seedState(),
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
@@ -492,18 +642,27 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             todayIso()
           ),
         })),
-      upsertHolding: (h) =>
+      upsertHolding: (h) => {
+        const was = get().holdings.find((x) => x.id === h.id);
+        if (!costBasisWriteAllowed(was, was ? { ...was, ...h } : h)) return false;
         set((s) => ({
           holdings: s.holdings.some((x) => x.id === h.id)
             ? s.holdings.map((x) => (x.id === h.id ? { ...x, ...h } : x))
             : [...s.holdings, h],
-        })),
+        }));
+        return true;
+      },
       removeHolding: (id) =>
         set((s) => ({
           holdings: s.holdings.filter((h) => h.id !== id),
           recommendations: markRemovedLinks(s.recommendations, { holdingIds: new Set([id]), accountIds: new Set() }, todayIso()),
         })),
-      setHoldings: (holdings) => set({ holdings }),
+      setHoldings: (holdings) => {
+        const was = new Map(get().holdings.map((h) => [h.id, h]));
+        if (!holdings.every((h) => costBasisWriteAllowed(was.get(h.id), h))) return false;
+        set({ holdings });
+        return true;
+      },
       // Every save goes through the edit rules: a material change to an
       // approved recommendation clears its approval (see withApprovalRule).
       upsertRecommendation: (rec) =>
@@ -514,10 +673,26 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         })),
       removeRecommendation: (id) =>
         set((s) => ({ recommendations: s.recommendations.filter((r) => r.id !== id) })),
-      patchHolding: (id, patch) =>
+      patchHolding: (id, patch) => {
+        const was = get().holdings.find((h) => h.id === id);
+        if (!was || !costBasisWriteAllowed(was, { ...was, ...patch })) return false;
         set((s) => ({
           holdings: s.holdings.map((h) => (h.id === id ? { ...h, ...patch, updatedAt: todayIso() } : h)),
-        })),
+        }));
+        return true;
+      },
+      recordAccountTaxTreatment: (accountId, value) =>
+        set((s) => {
+          const at = new Date().toISOString();
+          return { accounts: s.accounts.map((a) => (a.id === accountId ? withTaxTreatment(a, value, at) : a)) };
+        }),
+      recordHoldingCostBasis: (holdingId, basis) => {
+        const h = get().holdings.find((x) => x.id === holdingId);
+        const next = h ? withCostBasis(h, basis, new Date().toISOString()) : null;
+        if (!next) return false;
+        set((s) => ({ holdings: s.holdings.map((x) => (x.id === holdingId ? next : x)) }));
+        return true;
+      },
       setHoldingsVerification: (ids, verification) =>
         set((s) => {
           const target = new Set(ids);
@@ -533,7 +708,13 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           next.splice(Math.max(0, Math.min(index, next.length)), 0, rec);
           return { recommendations: next };
         }),
-      setInsights: (insights) => set({ insights }),
+      // #127: the checks are re-derived whenever holdings change, each time with new random ids and a new derivation time.
+      // Saving only when a check itself changed keeps two open tabs from re-saving each other's identical checks back
+      // and forth. An unchanged check keeps the id and time it was first saved with.
+      setInsights: (insights) => {
+        if (sameInsights(get().insights, insights)) return;
+        tabSync.inBackground(() => set({ insights }));
+      },
       dismissInsight: (d) =>
         set((s) => ({ dismissedInsights: [d, ...s.dismissedInsights.filter((x) => x.key !== d.key)] })),
       restoreInsight: (key) => set((s) => ({ dismissedInsights: s.dismissedInsights.filter((x) => x.key !== key) })),
@@ -646,6 +827,9 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
+          // The review of bad7482: a document whose rows can't be attributed to its accounts is never saved (the Import
+          // Center disables its Save too); one account statement at a time.
+          if (attributionProblem(imported)) return {};
           const fresh = blankState();
           const name = imported.clientName?.trim() || "Imported client";
           return {
@@ -661,11 +845,44 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           };
         }),
       addImportedToEngagement: (imported) =>
-        set((s) => ({
-          accounts: [...s.accounts, ...imported.accounts],
-          holdings: [...s.holdings, ...imported.holdings],
+        set((s) =>
+          attributionProblem(imported)
+            ? {}
+            : {
+                accounts: [...s.accounts, ...imported.accounts],
+                holdings: [...s.holdings, ...imported.holdings],
+                sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
+              }
+        ),
+      applyStatementImport: (imported, decisions) => {
+        const s = get();
+        const plan = planStatementImport(imported, s);
+        const problem = attributionProblem(imported) ?? decisionProblem(plan, decisions);
+        if (problem) return { ok: false, error: problem };
+        const now = todayIso();
+        const added: Account[] = [];
+        const holdings: Holding[] = [];
+        const updated = new Map<string, Account>();
+        for (const p of plan) {
+          const d = decisions[p.incoming.id];
+          if (d?.kind === "update") {
+            const target = s.accounts.find((a) => a.id === d.accountId)!;
+            updated.set(target.id, { ...target, asOf: p.incoming.asOf ?? target.asOf, accountNumberMasked: target.accountNumberMasked ?? p.incoming.accountNumberMasked, updatedAt: now });
+            holdings.push(...p.holdings.map((h) => ({ ...h, accountId: target.id })));
+          } else {
+            added.push(p.incoming);
+            holdings.push(...p.holdings);
+          }
+        }
+        const removed = new Set(s.holdings.filter((h) => updated.has(h.accountId)).map((h) => h.id));
+        set({
+          accounts: [...s.accounts.map((a) => updated.get(a.id) ?? a), ...added],
+          holdings: [...s.holdings.filter((h) => !removed.has(h.id)), ...holdings],
           sourceDocuments: [imported.sourceDocument, ...s.sourceDocuments],
-        })),
+          recommendations: removed.size ? markRemovedLinks(s.recommendations, { holdingIds: removed, accountIds: new Set() }, now) : s.recommendations,
+        });
+        return { ok: true, added: added.length, updated: updated.size };
+      },
       clearAll: () => set(blankState()),
       setHasHydrated: (b) => set({ hasHydrated: b }),
       setDraftScope: (accountIds) => set((s) => draftChange(s, { scopeAccountIds: accountIds == null ? null : [...new Set(accountIds)] })),
@@ -862,44 +1079,47 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         };
         set({ recommendations: s.recommendations.map((r) => (r.id === id ? { ...r, allocationStrategy: reviewed, updatedAt: now } : r)) });
       },
-      restoreWorkspace: (next) => {
+      restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
-        const storage = typeof window !== "undefined" ? window.localStorage : undefined;
-        const before = get();
-        const savedBefore = storage?.getItem(STORAGE_KEY) ?? null;
-        const after = { ...before, ...next, hasHydrated: true };
-        // Check the save first, with exactly what persist will write: if the
-        // browser refuses it (e.g. storage full), nothing has changed yet.
-        try {
-          storage?.setItem(STORAGE_KEY, JSON.stringify({ state: after, version: STORE_VERSION }));
-        } catch (err) {
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
-        }
-        try {
-          set({ ...next, hasHydrated: true });
-          return { ok: true };
-        } catch (err) {
-          // Undo both: the in-memory workspace and the saved copy.
-          try {
-            set(before);
-          } catch {
-            // the saved copy is put back below
-          }
-          try {
-            if (savedBefore === null) storage?.removeItem(STORAGE_KEY);
-            else storage?.setItem(STORAGE_KEY, savedBefore);
-          } catch {
-            // nothing more can be done; the in-memory workspace is intact
-          }
-          return { ok: false, error: `The browser couldn't save the restored workspace (${(err as Error).message}). Nothing was changed.` };
+        // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
+        // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
+        // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
+        // exactly the workspace this tab then shows.
+        let before = get();
+        const r = await tabSync.replace(
+          () => {
+            before = get();
+            return JSON.stringify({ state: { ...before, ...next, hasHydrated: true }, version: STORE_VERSION });
+          },
+          () => set({ ...next, hasHydrated: true }),
+          () => set(before),
+          opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
+        );
+        if (r.ok) return { ok: true };
+        switch (r.why) {
+          case "newer":
+            return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
+          case "refused":
+            return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "changed":
+            return { ok: false, changed: true, error: "This workspace changed after the restore preview was made, so the backup wasn't restored. The preview now shows the workspace it would replace; confirm again if you still want to." };
+          case "kept":
+            return { ok: false, error: `The restored workspace couldn't be applied (${r.error}), and another Stratovell tab saved changes meanwhile, so that save was kept. This tab now shows it.` };
+          default:
+            return { ok: false, error: `The browser couldn't save the restored workspace (${r.error ?? "unknown error"}). Nothing was changed.` };
         }
       },
-    }),
+      // A restore replaces the whole workspace, so it must not first adopt a save the advisor hasn't seen and then write
+      // over it: tabSync.replace refuses instead, and this tab shows that save.
+    }, tabSync.freshen, ["restoreWorkspace"]),
     {
       name: ACTIVE_STORAGE_KEY,
+      // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.
+      storage: typeof window === "undefined" ? undefined : tabSync.storage,
       onRehydrateStorage: () => (state) => {
-        state?.setHasHydrated(true);
+        // Adopting another tab's save writes nothing back, so two tabs never echo each other.
+        if (!tabSync.refreshing()) state?.setHasHydrated(true);
       },
       version: STORE_VERSION,
       // v2: the seeded fictional advisor no longer carries real credential
@@ -909,6 +1129,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
     }
   )
 );
+
+if (typeof window !== "undefined") {
+  tabSync.connect(() => void useAtlasStore.persist?.rehydrate());
+  if (typeof window.addEventListener === "function") tabSync.listen(window);
+}
 
 // Server-safe snapshot used by API routes that don't have access to localStorage.
 export function serverSnapshot(): AtlasState {

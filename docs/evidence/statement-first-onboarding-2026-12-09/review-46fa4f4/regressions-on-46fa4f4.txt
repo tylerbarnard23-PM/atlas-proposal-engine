@@ -1,0 +1,186 @@
+
+ RUN  v5.0.5 <scratch>/wt-46f
+
+
+
+
+
+
+
+
+
+ ❯ tests/statementImportReplacementAttribution.test.ts (21 tests | 6 failed) 1606ms
+   ❯ 4. a total's printed precision comes from the number itself (5)
+     × "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload 28ms
+     × control: the full statement printed as "3,454,137.00 USD" updates the account, sweep included 21ms
+   ❯ 5. USD accounts with a household total printed in CAD keep each figure in its own currency (3)
+     × the review: the verified USD account sum is the stated total; the CAD household total is kept apart and explained 24ms
+     × the saved record keeps both through a reload and a backup restore; the household value is the existing USD valuation 28ms
+     × accounts in several currencies record the uncompared household total beside their subtotals 29ms
+   ❯ 6. only an explicit statement-level declaration declares accounts (3)
+     × a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center 43ms
+
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 6 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > "3,454,137.00 USD" with the rows USD 2.00 short: Update is refused and the saved sweep survives the refusal and a reload
+AssertionError: expected { status: 'matched', …(7) } to match object { status: 'matched', …(4) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "currency": "USD",
+    "netWorthExtracted": 3454135,
+    "netWorthStated": 3454137,
+-   "statedInCents": true,
+    "status": "matched",
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:290:60
+    288|       const { t, account, sweep } = await savedSweep();
+    289|       const ws = await t.statement([sweepShortLines(printed)], "sweep-…
+    290|       expect(ws.sourceDocument.extraction!.reconciliation).toMatchObje…
+       |                                                            ^
+    291|       const [p] = t.planStatementImport(ws, t.st());
+    292|       expect(p.overlaps.map((o) => o.account.id)).toEqual([account.id]…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 4. a total's printed precision comes from the number itself > control: the full statement printed as "3,454,137.00 USD" updates the account, sweep included
+AssertionError: expected { status: 'matched', …(7) } to match object { statedInCents: true, …(2) }
+(6 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+    "netWorthExtracted": 3454137,
+    "netWorthStated": 3454137,
+-   "statedInCents": true,
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:320:58
+    318|     const { t, account } = await savedSweep();
+    319|     const ws = await t.statement([SWEEP_FULL_SUFFIX_LINES], "sweep-dec…
+    320|     expect(ws.sourceDocument.extraction!.reconciliation).toMatchObject…
+       |                                                          ^
+    321|     expect(await t.saveStatementImport(ws, { [ws.accounts[0].id]: { ki…
+    322|     const reloaded = await tab();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the review: the verified USD account sum is the stated total; the CAD household total is kept apart and explained
+AssertionError: expected { status: 'matched', …(8) } to match object { status: 'matched', …(5) }
+(4 matching properties omitted from actual)
+
+- Expected
++ Received
+
+  {
+-   "assetsStated": 4019135,
++   "assetsStated": 5490621.58,
+    "currency": "USD",
+    "netWorthExtracted": 4019135,
+-   "netWorthStated": 4019135,
++   "netWorthStated": 5490621.58,
+    "status": "matched",
+-   "uncomparedHouseholdTotal": {
+-     "amount": 5490621.58,
+-     "currency": "CAD",
+-   },
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:339:30
+
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > the saved record keeps both through a reload and a backup restore; the household value is the existing USD valuation
+AssertionError: expected { status: 'complete', …(4) } to deeply equal { status: 'complete', …(5) }
+
+- Expected
++ Received
+
+  {
+    "currency": "USD",
+    "extracted": 4019135,
+-   "stated": 4019135,
++   "stated": 5490621.58,
+    "status": "complete",
+-   "uncomparedHouseholdTotal": {
+-     "amount": 5490621.58,
+-     "currency": "CAD",
+-   },
+    "unreadableRows": 0,
+  }
+
+ ❯ check tests/statementImportReplacementAttribution.test.ts:354:36
+    352|     const check = (s: Tab) => {
+    353|       const [d] = s.st().sourceDocuments;
+    354|       expect(d.importCompleteness).toEqual(SAVED);
+       |                                    ^
+    355|       expect(d.extraction?.reconciliation).toMatchObject({ netWorthSta…
+    356|       expect(s.total()).toBe(4_019_135);
+ ❯ tests/statementImportReplacementAttribution.test.ts:358:5
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 5. USD accounts with a household total printed in CAD keep each figure in its own currency > accounts in several currencies record the uncompared household total beside their subtotals
+AssertionError: expected { status: 'matched', …(5) } to match object { …(2) }
+(5 matching properties omitted from actual)
+
+- Expected
++ Received
+
+@@ -5,10 +5,6 @@
+      },
+      {
+        "currency": "USD",
+      },
+    ],
+-   "uncomparedHouseholdTotal": {
+-     "amount": 3564000,
+-     "currency": "USD",
+-   },
+  }
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:366:30
+    364|     const t = await tab();
+    365|     const r = await t.read(USD_CAD_USD_HOUSEHOLD_PAGES, "okafor-usd-ca…
+    366|     expect(r.reconciliation).toMatchObject({ byCurrency: [{ currency: …
+       |                              ^
+    367|     expect(t.completenessOf({ extraction: r })).toMatchObject({ status…
+    368|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/6]⎯
+
+ FAIL  tests/statementImportReplacementAttribution.test.ts > 6. only an explicit statement-level declaration declares accounts > a single-account statement whose footer mentions consolidating two accounts saves, in onboarding and the Import Center
+AssertionError: expected { status: 'unreliable', …(2) } to be undefined
+
+- Expected:
+undefined
+
++ Received:
+{
+  "accounts": 2,
+  "problem": "it says it holds 2 accounts but names only one account",
+  "status": "unreliable",
+}
+
+ ❯ tests/statementImportReplacementAttribution.test.ts:375:34
+    373|     const t = await tab();
+    374|     const r = await t.read([OKAFOR_BROKERAGE_FOOTER_GUIDE_LINES], "oka…
+    375|     expect(r.accountAttribution).toBeUndefined();
+       |                                  ^
+    376|     expect(r.accounts).toHaveLength(1);
+    377|     expect(r.reconciliation).toMatchObject({ status: "matched", netWor…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/6]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  6 failed | 15 passed (21)
+   Start at  15:08:02
+   Duration  1.85s (tests 93%, transform 5%, import 1%)
+

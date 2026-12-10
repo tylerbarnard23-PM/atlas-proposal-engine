@@ -15,6 +15,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatCurrency } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
+import { questionFactKinds } from "@/copilot/questionFacts";
+import { QuestionAnswers, type QuestionAnswersProps } from "./QuestionAnswers";
 
 // #119 — Prepare allocation proposal, as the advisor reviews it: the reviewed
 // inputs, the decision (a proposed mix, a justified hold or a question), the
@@ -35,6 +37,8 @@ export function AllocationProposal(props: {
   onAdd: (ids: string[]) => void;
   onDiscard: () => void;
   note: { tone: "info" | "error"; text: string } | null;
+  /** Advisor UX phase 1: how a question's answer is shared back or run again (the card itself reads the workspace). */
+  answers?: Pick<QuestionAnswersProps, "share" | "shareOpen" | "onShareOpen" | "onPrepareAgain">;
 }) {
   const { result, stale, existing, addedHere } = props;
   const a = result.allocation;
@@ -87,7 +91,8 @@ export function AllocationProposal(props: {
           </p>
         )}
         <FigureFlags figures={result.figures} />
-        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && (
+        {/* A question answered on its card names its rows there, so a share label it uses isn't an action to edit. */}
+        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && !(a.outcome === "ask" && a.question?.about && questionFactKinds(a.question.text).length > 0) && (
           <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-unresolved-refs">
             <span className="font-medium">{referenceWarning(result.unresolvedReferences).lead}</span> {referenceWarning(result.unresolvedReferences).detail}
           </div>
@@ -112,7 +117,22 @@ export function AllocationProposal(props: {
                 ))}
               </ul>
             )}
-            <p className="text-[13px] text-ink-700">No mix is proposed and nothing is ready to approve. Record and review the answer in Client objectives, then prepare the proposal again.</p>
+            {a.question && questionFactKinds(a.question.text).length > 0 ? (
+              <>
+                <p className="text-[13px] text-ink-700">No mix is proposed and nothing is ready to approve until the question is answered.</p>
+                <QuestionAnswers
+                  question={a.question}
+                  scopeAccountIds={result.context.scopeAccountIds}
+                  stale={stale}
+                  share={props.answers?.share ?? null}
+                  shareOpen={props.answers?.shareOpen ?? false}
+                  onShareOpen={props.answers?.onShareOpen ?? (() => {})}
+                  onPrepareAgain={props.answers?.onPrepareAgain}
+                />
+              </>
+            ) : (
+              <p className="text-[13px] text-ink-700">No mix is proposed and nothing is ready to approve. Record and review the answer in Client objectives, then prepare the proposal again.</p>
+            )}
           </div>
         ) : (
           <>

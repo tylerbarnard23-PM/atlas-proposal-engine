@@ -46,9 +46,10 @@ export const workspaceKeyFor = (storage: StorageLike | null): string => (storage
 function clientNameOf(text: string | null): string | null {
   if (text == null) return null;
   try {
-    const client = (JSON.parse(text) as { state?: { client?: { fullName?: unknown; preferredName?: unknown } } })?.state?.client;
-    const name = typeof client?.preferredName === "string" && client.preferredName.trim() ? client.preferredName : typeof client?.fullName === "string" ? client.fullName : null;
-    return name?.trim() || null;
+    const client = (JSON.parse(text) as { state?: { client?: { householdName?: unknown; fullName?: unknown; preferredName?: unknown } } })?.state?.client;
+    // Statement-first onboarding: "Resume [household]": the household's name first, else the client's.
+    const named = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+    return named(client?.householdName) ?? named(client?.preferredName) ?? named(client?.fullName);
   } catch {
     return null;
   }
@@ -131,4 +132,13 @@ export function restoreLegacyParked(storage: StorageLike, opts: { replaceCurrent
 /** Where /sample/open goes afterwards: a path in this app only, never another site. */
 export function safeNext(raw: string | null): string {
   return raw && /^\/(?!\/)[\w\-/?=&%.+~:]*$/.test(raw) && !raw.includes("\\") ? raw : SAMPLE_HOME;
+}
+
+/**
+ * Statement-first onboarding: where Start your own engagement goes once the blank client is saved: the statement upload,
+ * or ?next=, an in-app path (such as /accounts-assets for manual entry).
+ */
+export function startOwnNext(search: string): string {
+  const raw = new URLSearchParams(search).get("next");
+  return raw ? safeNext(raw) : "/onboarding";
 }

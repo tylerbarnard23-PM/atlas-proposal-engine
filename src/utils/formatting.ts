@@ -21,6 +21,21 @@ export function formatCurrency(
   return out;
 }
 
+/**
+ * An amount with its ISO currency code and the currency's own decimal places: "CAD 25.00", "JPY 1,000". For records where a
+ * symbol would be ambiguous ("$" is used by USD, CAD, AUD and others), such as an import's audit note.
+ */
+export function formatCurrencyCode(amount: number, currency = "USD", opts: { compact?: boolean } = {}): string {
+  const cfg = getCurrencyConfig(currency);
+  const sign = amount < 0 ? "−" : "";
+  const n = Math.abs(amount);
+  // Compact as formatCurrency's compact form ("CAD 170.0K"), for tables.
+  const body = opts.compact
+    ? new Intl.NumberFormat("en-US", { notation: n >= 10_000 ? "compact" : "standard", minimumFractionDigits: 1, maximumFractionDigits: 2 }).format(n)
+    : n.toLocaleString("en-US", { minimumFractionDigits: cfg.decimals, maximumFractionDigits: cfg.decimals });
+  return `${cfg.code} ${sign}${body}`;
+}
+
 export function formatNumber(
   n: number | undefined | null,
   opts: { decimals?: number; compact?: boolean; signed?: boolean } = {}
