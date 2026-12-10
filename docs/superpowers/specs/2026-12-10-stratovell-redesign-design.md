@@ -1,6 +1,6 @@
 # Stratovell redesign: advisor engagement in four stages
 
-Date: 10 December 2026. Status: prototype built for review. Production behaviour is unchanged.
+Date: 10 December 2026. Status: prototype revised after the independent review of a5b4615 (sections 5 to 8 and 18 to 20). Production behaviour is unchanged.
 Prototype: `/prototype` on the branch preview of `claude/modest-johnson-1odyqg` (never served in production).
 Evidence: `docs/evidence/redesign-prototype-2026-12-10/`.
 Implementation plan: `docs/superpowers/plans/2026-12-10-stratovell-redesign-plan.md`.
@@ -101,35 +101,60 @@ The proposal always has exactly one of the statuses below. The status is derived
 |---|---|
 | Not started | Nothing shared with Claude yet |
 | Awaiting Claude | Shared; Claude hasn't returned a decision |
-| Additional information required | Claude asked a question that hasn't been answered and re-shared |
+| Additional information required | Claude asked a question and the answer hasn't been shared yet. Once it is, the status is Awaiting Claude |
 | Draft ready for review | Claude's proposal passed the engine checks |
 | Awaiting advisor approval | The advisor changed the draft, or part of it is excluded |
-| Approved | The advisor approved the trade groups |
-| Ready to deliver | The advisor approved the delivery version, which is only possible with 0 open readiness items |
-| Delivered | Documents generated |
+| Approved | The advisor approved the trade groups, and nothing they rest on has changed |
+| Changed since approval | The approved proposal's facts changed (the shared readiness check `allocation_current`); it needs Claude's revision or the advisor's re-review |
+| Ready to deliver | The latest approved version still matches the workspace, which is only possible with 0 open readiness items |
+| Delivered | That version's documents were generated, and it still matches the workspace |
+
+An earlier version stays approved and delivered in the version history, but its status never describes the current proposal once the facts change.
 
 "Recommendations added" from the brief is merged into "Draft ready for review": a draft is never added without review. An empty recommendations view is replaced by the current status and its next action.
 
 ## 6. Finding A: Share the update
 
-### Root cause, with evidence
-- **Reproduction.** The Okafor sequence from the recording was reproduced on a local connector build (`connector.localhost`), with a scripted MCP test client, fictional data and no Claude call. Four variants were run:
-  - the recorded click;
-  - a window `focus` event before the press;
-  - a `focus` event between mouse-down and mouse-up;
-  - a manual-style press.
+### Classification: unreproduced
+The failed "Share the update" at 6:48 in the owner's recording is **unreproduced**. Nothing in this document should be read as its cause.
 
-  In all four:
-  - exactly one `POST /api/connector {"action":"update"}` was sent;
-  - the server replied `200 {"updated":true}`;
-  - the MCP brief changed (`brief changed on MCP: true`);
-  - the test client's next decision was accepted.
+- **What was tried.** The Okafor sequence was replayed on a local connector build (`connector.localhost`) with a scripted MCP test client, fictional data and no Claude call, in four variants: the recorded click; a window `focus` event before the press; a `focus` event between mouse-down and mouse-up; a manual-style press. In every run exactly one `POST /api/connector {"action":"update"}` was sent, the server replied `200 {"updated":true}`, the brief Claude reads changed, and the test client's next decision was accepted (`docs/evidence/redesign-prototype-2026-12-10/share-repro/`).
+- **What the recording shows.** At 7:10 Claude's decision was refused because the request already held one, which is what happens when the update that clears the stored decision didn't run; at 8:05 the old question card is still on screen.
+- **What it doesn't show.** Whether the browser sent the request, whether the server received or committed it, whether the response reached the page, or which control was pressed. None of these is recorded anywhere today, which is itself the defect to fix.
 
-  The server and client code paths work.
-- **The recording.** At 7:10 Claude was refused because Stratovell "already holds a decision for this request". A successful update clears the stored decision, so that refusal means the update didn't run. At 8:05 the old question card is still on screen.
-- **Conclusion.** The 6:48 request never left the browser, either because the click didn't register on the intended button or because a different control was pressed. The recording can't show which. This is a hypothesis consistent with all the evidence, not a reproduced failure.
+### Plausible failure points
+Each is consistent with the recording; none is confirmed.
 
-### Product defects that turned a missed click into a 3-minute dead end
+| Point | What would happen | How the implementation tells it apart |
+|---|---|---|
+| The click didn't reach the button (it moved, was covered, or a second "Share the update" was pressed) | No request | No "submitted" event for that revision |
+| The request was sent but failed before the server (network, sign-in expired, proxy) | No server write | "Submitted", then "Not saved" with the reason |
+| The server refused it (stale share, other engagement, validation) | No write, an error body | "Submitted", then "Not saved" with the server's message |
+| The server saved it but the response was lost (tab closed, timeout) | Write committed, page unaware | "Submitted", "No confirmation"; the retry returns the same revision |
+| The page showed success it hadn't confirmed | Nothing visible | Removed: success is shown only from the server's revision |
+| Claude's connector read before the write committed, or read a cached brief | Claude answers from the old brief | Claude's read marker names the revision it read |
+| Claude returned a decision against an older revision | Refused or confusing | The decision carries the revision it was made from |
+
+### Four tracked stages
+Every update moves through four stages, each recorded with its revision and time and shown in one sharing timeline (prototype: `timeline` in `src/prototype/store.ts`, `Timeline.tsx`):
+
+1. **Submitted**: the browser sent update N (idempotency key and base revision attached).
+2. **Saved**: the server committed revision N and returned it. Only this turns the share to "Update N saved".
+3. **Read**: Claude's connector retrieved revision N (`read_revision`, `read_at` on the grant, set by `get_portfolio_overview`).
+4. **Decision returned**: Claude's `propose_allocation` result names the revision it was decided from (`decided_revision`); a question or a refusal is recorded the same way.
+
+The status, next action, question card and timeline all derive from these records, so they can't disagree (review finding 1).
+
+### Retry and duplicate protection
+- **One submission at a time.** The share control is disabled while sending; a second click sends nothing.
+- **Idempotency key.** Each update carries `idempotency_key = base_revision + content hash`. The server stores the last key per share; a retry with the same key returns the saved revision without writing again (prototype: "Update N confirmed; the retry wasn't saved twice").
+- **Base revision.** An update built on an older revision than the server holds, with a different key, is refused (409) with the current revision, so two tabs can't silently overwrite each other.
+- **Nothing unchanged is resent.** An update identical to the last saved one isn't sent.
+- **Invalid briefs are never sent.** The brief is recalculated on what would be shared, and any required item (a missing detail or a conflict) blocks the share before it leaves the page (section 7).
+- **No doomed resubmission.** Claude retries a smaller decision only after the trade-line limit refusal. Any other refusal is recorded against its revision, and Claude doesn't resubmit until the advisor shares a changed engagement.
+- **Page closed mid-send.** On reload a "sending" share becomes "not confirmed": retrying is safe because of the key.
+
+### Product defects that turned a missed share into a 3-minute dead end
 1. No persistent "sent" or "not sent" state, and no revision number visible to the advisor or Claude.
 2. Two identically labelled "Share the update" buttons, on Client objectives and on Stratovell AI.
 3. The confirm button sits below long consent text, out of view.
@@ -137,21 +162,20 @@ The proposal always has exactly one of the statuses below. The status is derived
 5. Nothing says that stopping a share ends the Claude chat's sign-in.
 
 ### Proposed design
-The prototype's `ShareStatus` and the `share` state in `store.ts` implement it.
-- **States:**
+- **States**, from the server's records only:
 
   | State | Meaning |
   |---|---|
-  | Ready to share | Changes since the last share |
-  | Sending update N | Button disabled, spinner, no duplicate submits |
-  | Update N saved at 4:28 PM and available to Claude | The server confirmed |
-  | Claude read update N at 4:29 PM | Claude's next tool call carried revision N |
-  | Update failed | The reason, "Try again", and the answers kept |
-  | Claude connection expired | "Reconnect", with answers and shared updates kept |
+  | Ready to share | Changes since the last saved update |
+  | Sending update N | Control disabled, no duplicate submits |
+  | Update N saved at 4:28 PM | The server committed revision N |
+  | Claude read update N at 4:29 PM | Claude's connector retrieved revision N |
+  | Not saved | The reason, "Share the update again", answers kept |
+  | No confirmation | "Share the update again"; the retry can't save twice |
+  | Claude connection expired | "Reconnect", answers and saved updates kept |
 
-- **Available versus read.** "Available to Claude" and "Claude read it" are separate lines. Claude's `get_portfolio_overview` returns `share_revision`, so Claude can say "I'm reading update 2".
-- **One button.** One share control per engagement, always in the Proposal stage, with consent as a checkbox next to it rather than a separate page.
-- **Continue in Claude.** After sharing, one copyable message continues the same Claude conversation.
+- **One button.** One share control per engagement, in the Proposal stage, with consent as a checkbox beside it.
+- **Continue in Claude.** Once update N is saved and unread, the one primary action is "Continue in Claude" with a copyable message; when Claude's question has been answered and shared, the question card itself carries it.
 
 ## 7. Finding B: Check before sharing
 
@@ -169,17 +193,16 @@ The prototype's `ShareStatus` and the `share` state in `store.ts` implement it.
 | Can be recorded unknown | Tax treatment, cost basis | "Mark unknown" counts as answered and is shared as unknown |
 | Optional | Positions to keep, investments to avoid | Shown; Claude may ask about them |
 
+**Recalculated on what would be sent (review finding 2).** The list is computed on the workspace as it would be shared, every time an answer changes, and again by the share action itself. A required item disables sharing and is explained where it appears. The engine's "reduce concentration but retain" conflict (`conflictsOf`) is shown in plain English with the engine's valuation of the retained positions, for example "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments", and two inline resolutions under today's rules: keep none of them, or keep them and stop reducing concentration. The advisor's other answers and picks stay as entered. Under today's rule any retained position conflicts with reducing concentration; a future rule letting the advisor confirm that a retained security isn't the concentrated one is a production rule change and needs separate approval.
+
 Each item has an inline "Fix" control: the same field the stage uses, not a link to another page. No new gate is added. Today the withdrawal currency already blocks Claude's decision on the server; the check moves that block to before consent.
 
 ## 8. Finding C: Answer Claude's questions directly
 
-- The question card shows:
-  - Claude's question;
-  - what the answer decides;
-  - what is on record now;
-  - the canonical field itself: `RetainPicker`, `WithdrawalFields`, `CostBasisCell`, the tax `Seg`.
-- "Save answer and share with Claude" writes the canonical record (`recordAnswer` + `recordReview`, `withCostBasis`, `withTaxTreatment`), then sends one update.
-- The answer is never stored as a free-text reply to Claude, so it never needs entering a second time. The card shows status only while sending, after a failure, or when disconnected.
+- The question card shows Claude's question, what the answer decides and the canonical field itself (`RetainPicker`, `WithdrawalFields`, `CostBasisCell`). The field writes the client record as the advisor answers; there is no separate copy of the answer.
+- The card recalculates the brief on every change and shows any conflict or gap inline (section 7). "Share answer with Claude" is enabled only when nothing required is open, and sends one update.
+- **Answered (review finding 1).** Once the answer is saved as a later revision than the one Claude asked about, the card turns into "Answer shared, update N": the question, the answer as recorded, and one primary action, Continue in Claude. "Additional information required" disappears from the card and the status, and the next action, status and timeline say the same.
+- **Withdrawal currency after sharing (review finding 4).** The pre-share check still requires the currency. If Claude asks about the withdrawal after sharing, the card shows the same amount, currency and timing fields as Goals and risk, writes the one client record, and shares it once; confirming the recorded values counts as an answer.
 
 ## 9. Finding D: The four-trade-line limit
 
@@ -321,7 +344,7 @@ Each item goes in its own PR and has no visible behaviour change:
 - A1. One click sends one request. Further clicks while sending are ignored, and the button shows "Sending update N".
 - A2. Success shows "Update N saved at <time> and available to Claude" until the next change.
 - A3. When Claude's next tool call reads revision N, "Claude read update N at <time>" appears.
-- A4. Failure keeps every answer, shows the reason, and offers "Try again". Retry sends the same revision.
+- A4. Failure keeps every answer, shows the reason, and offers "Share the update again" (the same words as the next action). Retry sends the same revision.
 - A5. An expired connection shows "Reconnect" and keeps answers and shared updates.
 - A6. A reload during sending ends in "failed" with retry, never "sending" forever.
 - A7. There is one share control per engagement.
@@ -367,3 +390,34 @@ Each item goes in its own PR and has no visible behaviour change:
 - Exact copy for errors that come from the server rather than the prototype's simulated failures.
 - Whether "Claude read update N" needs a new connector field or can be derived from existing access logs. The plan proposes a field.
 - Visual tuning of the ribbons for more than three asset classes.
+
+## 18. Versions and changed facts (review finding 3)
+
+The case: version 1 is approved and delivered with a $15,000 withdrawal, then the withdrawal becomes $150,000.
+
+- **Version 1 is preserved.** It keeps its frozen copy and reprints exactly as approved. The reprint says so: "Version 1 exactly as approved on 10 Dec at 3:20 PM. It doesn't include later changes; those need a new version." Reprinting is a separate action from generating documents for changed information, under "Earlier versions".
+- **The current proposal is never ready or delivered.** The shared readiness check (`allocation_current`, from `strategiesNeedingReview`) fails, so the status is "Changed since approval", the Deliver stage stops showing version 1's documents as the current delivery, "Approve version 2" stays disabled, and generation refuses a version that no longer matches the workspace.
+- **Re-review and fresh approval.** The Proposal stage lists what changed (Planned withdrawal: 15,000 USD within a year to 150,000 USD within a year) and offers one primary action, Share the change with Claude, which leads to a revised proposal (the prototype's scripted revision keeps part of the trims in cash: 76 / 18 / 6), its review and a fresh approval. The alternative is the advisor's re-review with a note (production's `reviewAllocationStrategy`). Either way version 2 needs its own approval, and version 1 stays in the history.
+- **A revision replaces the earlier proposal in the working workspace.** The earlier approval stays only in version 1, so nothing approved for the old facts reads as approved for the new ones, and Claude's revision is decided without the trades it replaces.
+
+## 19. What the production redesign reuses
+
+The redesign moves screens; it doesn't add a calculation path. The prototype's stand-ins map to production code as follows.
+
+| Concern | Production code to reuse | Prototype stand-in |
+|---|---|---|
+| Figures, mixes, funding, trade checks | `allocationProposal` (`deskWith`, `evaluateSelection`, `legProblem`, `groupLegs`, `checkGroup`), `allocationDesk`, `normalizationEngine` | Calls the same functions through `src/prototype/engine.ts` |
+| Brief completeness and conflicts | `clientDiscovery` (`missingDetailsOf`, `conflictsOf`, `recordAnswer`, `recordReview`), `briefReadiness` | `shareChecks` and `retainConflict` wrap them; move to `src/engines/shareChecks.ts` |
+| Readiness count | `evaluateWorkspaceReadiness` in `complianceEngine`, including `allocation_current` | `readinessOf` groups the same checks by task |
+| Approval of the proposal | The existing recommendation approval in `useStore` | `approveProposal` |
+| Re-review after a change | `useStore.reviewAllocationStrategy(id, note)` and `allocationBasis.materialBasis` | `reReviewStrategy` records the same review shape |
+| Saved versions and reprints | `useStore.approveVersion(note)`, `approvedSnapshot` (`buildSnapshot`, `snapshotStatus`, `snapshotReadiness`, `finalIssuanceBlockers`) and the final-PDF route's frozen reprint | `versions[]` with a frozen workspace and `deliveryKey`; production uses `snapshotStatus` instead of `deliveryKey` |
+| Claude's decisions | `executeTool` with `get_portfolio_overview`, `get_scope_overview`, `propose_allocation`, unchanged limits | `runDecision` calls the real tools; the trade-limit change stays a proposal needing separate approval |
+| Connector protections | Owner key (`owner_hash`), the consent-matching check on update (same client, alternative, sample status and masking salt), the `for update` row lock, sealed inputs, expiry, Stop sharing (`revoke`) | Simulated; the plan adds revision, read marker, decided revision and idempotency key inside the same locked transaction |
+
+## 20. Implementation boundaries
+
+- **The prototype stays isolated.** `/prototype` keeps its own browser key, never imports `useStore`, and returns 404 in production. It is the reference behaviour, not code to ship.
+- **Implementation PRs branch from `main`.** They don't carry this branch's demo-video tooling (`tools/demo-video/`, the Video 2 commits) or the prototype. Each PR contains only its task's production change, tests and evidence.
+- **Separate approvals remain** for the trade-line limit, any rule change such as an advisor acknowledgement of a retained security, live Claude calls, production deployment and Video 2.
+- The prioritized implementation order is in the plan (`docs/superpowers/plans/2026-12-10-stratovell-redesign-plan.md`, "Revision 2").

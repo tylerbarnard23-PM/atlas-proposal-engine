@@ -1,5 +1,5 @@
 // Walks the 18-step Okafor journey in the redesign prototype, counting clicks and screen transitions, with screenshots.
-const { chromium } = require("playwright");
+const { chromium, devices } = require("playwright");
 const fs = require("fs");
 const BASE = process.env.BASE || "http://proto.localhost:3977";
 const OUT = process.argv[2] || "shots";
@@ -7,7 +7,7 @@ const W = Number(process.env.W || 1440), H = Number(process.env.H || 900);
 fs.mkdirSync(OUT, { recursive: true });
 (async () => {
   const b = await chromium.launch();
-  const ctx = await b.newContext({ viewport: { width: W, height: H }, deviceScaleFactor: Number(process.env.DSF || 1) });
+  const ctx = await b.newContext(process.env.PHONE === "1" ? { ...devices["iPhone 13"] } : { viewport: { width: W, height: H }, deviceScaleFactor: Number(process.env.DSF || 1) });
   const p = await ctx.newPage();
   const errors = [];
   p.on("pageerror", (e) => errors.push(String(e)));
@@ -68,7 +68,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await shot("consent");
   await click('[data-testid="consent"]');
   await click('[data-testid="share-send"]');
-  await p.waitForSelector('[data-testid="share-saved"]', { timeout: 10000 });
+  await p.waitForSelector('[data-testid="ask-claude"]', { timeout: 10000 });
   step(9, "Review and authorize");
   await shot("shared");
   await click('[data-testid="ask-claude"]');
@@ -78,7 +78,7 @@ fs.mkdirSync(OUT, { recursive: true });
   await click('[data-testid="retain-none"]');
   step(11, "Answer in Stratovell");
   await click('[data-testid="answer-share"]');
-  await p.waitForSelector('[data-testid="share-saved"]', { timeout: 10000 });
+  await p.waitForSelector('[data-testid="question-answered"]', { timeout: 10000 });
   step(12, "Share update and see confirmation");
   await shot("update-shared");
   await click('[data-testid="ask-claude"]');

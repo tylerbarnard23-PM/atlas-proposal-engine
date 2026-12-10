@@ -3,8 +3,8 @@
 import * as React from "react";
 import Link from "next/link";
 import { FileText, Presentation, RotateCcw, ShieldOff } from "lucide-react";
-import { useProto, type Proto } from "@/prototype/store";
-import { deskOf, mixOf } from "@/prototype/engine";
+import { latestVersion, proposalStale, proposalStatus, useProto, versionCurrent, type Proto, type Version } from "@/prototype/store";
+import { deskOf, mixOf, type ProtoWorkspace } from "@/prototype/engine";
 import { readiness, TASK_LABEL } from "@/prototype/derive";
 import Shell, { StageHead } from "./Shell";
 import { Ribbon } from "./ProposalReview";
@@ -17,6 +17,7 @@ const ADVICE: Record<string, { why: string; action: string; href: string }> = {
   advisor_profile: { why: "Your name and firm appear on every page.", action: "Open firm settings", href: "/prototype/firm" },
   client_profile: { why: "The proposal is addressed to the clients.", action: "Open client details", href: "/prototype/okafor/client" },
   imports_complete: { why: "A statement that doesn't add up can't be presented.", action: "Resolve in Portfolio", href: "/prototype/okafor/portfolio#discrepancy" },
+  allocation_current: { why: "The facts changed after you approved the proposal.", action: "Review what changed", href: "/prototype/okafor/proposal#changed" },
 };
 
 function Readiness({ s }: { s: Proto }) {
@@ -72,9 +73,13 @@ function Summary({ s }: { s: Proto }) {
   const by = (k: "currentPct" | "resultPct") => Object.fromEntries(mix.rows.map((r) => [r.assetClass, r[k]]));
   const trades = s.ws.recommendations.filter((r) => r.relatedHoldingId && r.approvedByAdvisor);
   const sold = trades.filter((r) => r.type === "reduce").reduce((n, r) => n + (r.actionAmount ?? 0), 0);
+  const stale = proposalStale(s);
   return (
     <section className="panel panel-pad" aria-labelledby="sum-h">
-      <div className="text-[13px] muted">Approved proposal</div>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[13px] muted">Current proposal</span>
+        {stale ? <Pill tone="warn">Changed since approval</Pill> : proposalStatus(s) === "Delivered" ? <Pill tone="ok">Delivered</Pill> : <Pill tone="ok">Approved</Pill>}
+      </div>
       <h2 id="sum-h" className="display mt-1 text-[24px] leading-tight">
         {strategy.title}
       </h2>
@@ -100,17 +105,38 @@ function Summary({ s }: { s: Proto }) {
   );
 }
 
-function DocPreview({ s, kind, onClose }: { s: Proto; kind: "client" | "record"; onClose: () => void }) {
-  const desk = deskOf(s.ws);
-  const strategy = s.ws.recommendations.find((r) => r.allocationStrategy);
-  const mix = strategy ? mixOf(s.ws, [], strategy.allocationStrategy!.proposedWeights) : null;
+function DocPreview({ s, ws, version, reprint, onClose }: { s: Proto; ws: ProtoWorkspace; version: Version; reprint?: boolean; onClose: () => void } & { kind: "client" | "record" }) {
+  return <DocBody s={s} ws={ws} version={version} reprint={reprint} onClose={onClose} />;
+}
+
+/** A version's documents, from its frozen copy: a reprint shows exactly what was approved, never later changes. */
+function DocBody({ s, ws, version, reprint, onClose, kind = "client" }: { s: Proto; ws: ProtoWorkspace; version: Version; reprint?: boolean; onClose: () => void; kind?: "client" | "record" }) {
+  const [tab, setTab] = React.useState<"client" | "record">(kind);
+  const desk = deskOf(ws);
+  const strategy = ws.recommendations.find((r) => r.allocationStrategy && r.approvedByAdvisor);
+  const mix = strategy ? mixOf(ws, [], strategy.allocationStrategy!.proposedWeights) : null;
   return (
-    <Dialog title={kind === "client" ? "Client proposal" : "Advisor record"} onClose={onClose}>
+    <Dialog title={`${reprint ? "Reprint of version" : "Version"} ${version.n}`} onClose={onClose}>
+      {reprint && (
+        <div className="mb-4 rounded-lg p-3 text-[13.5px]" style={{ background: "var(--gold-soft)" }} data-testid="reprint-note">
+          Version {version.n} exactly as approved on {day(version.approvedAt)} at {clock(version.approvedAt)}. It doesn&rsquo;t include later changes; those need a new version.
+        </div>
+      )}
+      <div className="mb-3 flex gap-2">
+        <button className={`pill ${tab === "client" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "client"} onClick={() => setTab("client")}>
+          Client proposal
+        </button>
+        <button className={`pill ${tab === "record" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "record"} onClick={() => setTab("record")}>
+          Advisor record
+        </button>
+      </div>
       <div className="rounded-lg border p-6" style={{ borderColor: "var(--rule)", background: "#fdfdfb" }}>
         <div className="text-[12px] muted">Northfield Wealth Partners (fictional)</div>
-        <div className="display mt-6 text-[26px] leading-tight">{kind === "client" ? "Investment proposal for the Okafor Household" : "Advisor record: Okafor Household"}</div>
-        <div className="mt-1 text-[13px] muted">Prepared by Elena Reyes, {day(s.delivery.generatedAt)}</div>
-        {kind === "client" && mix ? (
+        <div className="display mt-6 text-[26px] leading-tight">{tab === "client" ? "Investment proposal for the Okafor Household" : "Advisor record: Okafor Household"}</div>
+        <div className="mt-1 text-[13px] muted">
+          Version {version.n}, prepared by Elena Reyes, {day(version.generatedAt ?? version.approvedAt)}
+        </div>
+        {tab === "client" && mix ? (
           <div className="mt-6 flex flex-col gap-2 text-[13px]">
             {mix.rows.map((r) => (
               <div key={r.assetClass} className="flex items-center gap-3">
@@ -123,18 +149,69 @@ function DocPreview({ s, kind, onClose }: { s: Proto; kind: "client" | "record";
                 </span>
               </div>
             ))}
+            <div className="mt-3 muted">Planned withdrawal: {version.withdrawal}</div>
           </div>
         ) : (
           <ul className="mt-6 flex flex-col gap-1 text-[13px]">
             <li>Inputs: 2 statements dated 30 Nov 2026, {usd(desk.totals.current)} in 2 accounts</li>
-            <li>Claude shares: update {s.share.revision}, read by Claude at {clock(s.share.readAt)}</li>
-            <li>Approved: strategy and {s.ws.recommendations.filter((r) => r.relatedHoldingId && r.approvedByAdvisor).length} trades, {day(s.proposal.approvedAt)}</li>
-            <li>Readiness: all checks passed at approval</li>
+            <li>Planned withdrawal: {version.withdrawal}</li>
+            <li>Approved: strategy and {version.trades} trades; version {version.n} approved {day(version.approvedAt)}, {clock(version.approvedAt)}</li>
+            <li>Readiness: all checks passed when version {version.n} was approved</li>
+            <li>Claude: {s.timeline.filter((e) => e.kind === "saved" || e.kind === "deduplicated").length} updates shared</li>
           </ul>
         )}
         <div className="mt-6 text-[11px] faint">Prototype preview. Fictional clients and figures.</div>
       </div>
     </Dialog>
+  );
+}
+
+/** Approved versions that no longer describe the workspace (or all of them, once a later one exists): each reprints as approved. */
+function Versions({ s, onReprint }: { s: Proto; onReprint: (v: Version) => void }) {
+  const current = versionCurrent(s);
+  const earlier = s.versions.filter((v, i) => !(i === s.versions.length - 1 && current));
+  if (!earlier.length) return null;
+  return (
+    <section className="panel" aria-labelledby="versions-h" data-testid="versions">
+      <div className="px-6 pt-5">
+        <h2 id="versions-h" className="font-semibold">
+          Earlier versions
+        </h2>
+        <p className="text-[14px] muted">Kept exactly as approved. A reprint never includes later changes.</p>
+      </div>
+      <div className="overflow-x-auto px-6 pb-4 pt-2">
+        <table className="w-full text-[14px]">
+          <thead>
+            <tr className="text-left text-[12.5px] muted">
+              <th className="py-2 pr-3 font-normal">Version</th>
+              <th className="py-2 pr-3 font-normal">Approved</th>
+              <th className="hidden py-2 pr-3 font-normal sm:table-cell">Withdrawal</th>
+              <th className="hidden py-2 pr-3 font-normal sm:table-cell">Mix</th>
+              <th className="py-2 font-normal" />
+            </tr>
+          </thead>
+          <tbody>
+            {earlier.map((v) => (
+              <tr key={v.n} className="rule-t" data-testid={`version-${v.n}`}>
+                <td className="py-2.5 pr-3 font-semibold">{v.n}</td>
+                <td className="py-2.5 pr-3 num">
+                  {day(v.approvedAt)}, {clock(v.approvedAt)}
+                  {v.generatedAt && <span className="block text-[12.5px] muted">Delivered</span>}
+                </td>
+                <td className="hidden py-2.5 pr-3 num sm:table-cell">{v.withdrawal}</td>
+                <td className="hidden py-2.5 pr-3 num sm:table-cell">{v.mix}</td>
+                <td className="py-2.5 text-right">
+                  <Btn variant="secondary" size="sm" onClick={() => onReprint(v)} data-testid={`reprint-${v.n}`}>
+                    <RotateCcw size={14} aria-hidden />
+                    Reprint version {v.n}
+                  </Btn>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 
@@ -239,89 +316,117 @@ function StopSharing({ s }: { s: Proto }) {
   );
 }
 
+/** The current proposal's documents: approve a version of exactly these facts, generate, deliver. */
+function Current({ s, onOpen, onPresent }: { s: Proto; onOpen: (v: Version) => void; onPresent: () => void }) {
+  const r = readiness(s);
+  const v = latestVersion(s);
+  const current = versionCurrent(s);
+  const gen = s.delivery.status;
+  const n = (v?.n ?? 0) + 1;
+  if (!current)
+    return (
+      <section className="panel panel-pad" aria-labelledby="gen-h">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <h2 id="gen-h" className="font-semibold">
+              Approve version {n}
+            </h2>
+            <p className="max-w-[56ch] text-[14px] muted">
+              {!s.proposal.approvedAt
+                ? "Available once you approve the proposal."
+                : r.ready
+                  ? `Freezes the figures, brief and approvals the documents will show.${v ? ` Version ${v.n} stays as it was.` : ""}`
+                  : "Available when every requirement above passes."}
+            </p>
+          </div>
+          <Btn disabled={!r.ready || !s.proposal.approvedAt} onClick={s.approveVersion} data-testid="approve-version">
+            Approve version {n}
+          </Btn>
+        </div>
+      </section>
+    );
+  if (v!.generatedAt && gen !== "generating")
+    return (
+      <section className="panel panel-pad" aria-labelledby="gen-h">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="gen-h" className="font-semibold">
+            Documents for version {v!.n}
+          </h2>
+          <Pill tone="ok">Delivered {day(v!.generatedAt)}</Pill>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          {[
+            { k: "client", t: "Client proposal", d: "14 pages" },
+            { k: "record", t: "Advisor record", d: "6 pages" },
+          ].map((doc) => (
+            <button key={doc.k} className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={() => onOpen(v!)} data-testid={`doc-${doc.k}`}>
+              <FileText size={22} style={{ color: "var(--navy)" }} aria-hidden />
+              <span>
+                <span className="block font-semibold text-[14.5px]">{doc.t}</span>
+                <span className="block text-[13px] muted">PDF, {doc.d}</span>
+              </span>
+            </button>
+          ))}
+          <button id="present" className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={onPresent}>
+            <Presentation size={22} style={{ color: "var(--navy)" }} aria-hidden />
+            <span>
+              <span className="block font-semibold text-[14.5px]">Present</span>
+              <span className="block text-[13px] muted">Full screen, for the meeting</span>
+            </span>
+          </button>
+        </div>
+      </section>
+    );
+  return (
+    <section className="panel panel-pad" aria-labelledby="gen-h">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 id="gen-h" className="font-semibold">
+            Generate version {v!.n} documents
+          </h2>
+          <div className="mt-1">
+            {gen === "generating" ? (
+              <StatusLine tone="busy">Generating the client proposal and advisor record</StatusLine>
+            ) : gen === "failed" ? (
+              <StatusLine tone="err">
+                <span data-testid="generate-failed">Documents not generated. {s.delivery.error}</span>
+              </StatusLine>
+            ) : (
+              <p className="text-[14px] muted">Version {v!.n} approved at {clock(v!.approvedAt)}.</p>
+            )}
+          </div>
+        </div>
+        <Btn size="lg" loading={gen === "generating"} onClick={() => void s.generate()} data-testid="generate">
+          {gen === "failed" && <RotateCcw size={17} aria-hidden />}
+          {gen === "failed" ? "Generate documents again" : "Generate documents"}
+        </Btn>
+      </div>
+    </section>
+  );
+}
+
 export default function DeliverStage() {
   const s = useProto();
-  const r = readiness(s);
-  const [preview, setPreview] = React.useState<"client" | "record" | null>(null);
+  const [open, setOpen] = React.useState<{ v: Version; reprint: boolean } | null>(null);
   const [presenting, setPresenting] = React.useState(false);
-  const gen = s.delivery.status;
+  const status = proposalStatus(s);
   return (
     <Shell stage="deliver">
-      <StageHead title="Deliver" sub="Check the proposal is complete, approve this version, then generate the documents." />
+      <StageHead title="Deliver" sub="Check the proposal is complete, approve a version, then generate its documents." />
       <div id="deliver" className="flex flex-col gap-5 scroll-mt-6">
         <Summary s={s} />
-        <Readiness s={s} />
-        <section className="panel panel-pad" aria-labelledby="gen-h">
-          {!s.delivery.versionApprovedAt ? (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 id="gen-h" className="font-semibold">
-                  Approve version 1
-                </h2>
-                <p className="text-[14px] muted">{r.ready ? "Freezes the figures, brief and approvals the documents will show." : "Available when every requirement above passes."}</p>
-              </div>
-              <Btn disabled={!r.ready} onClick={s.approveVersion} data-testid="approve-version">
-                Approve version 1
-              </Btn>
-            </div>
-          ) : gen === "done" ? (
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 id="gen-h" className="font-semibold">
-                  Documents for version 1
-                </h2>
-                <Pill tone="ok">Delivered {day(s.delivery.generatedAt)}</Pill>
-              </div>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                {[
-                  { k: "client" as const, t: "Client proposal", d: "14 pages" },
-                  { k: "record" as const, t: "Advisor record", d: "6 pages" },
-                ].map((doc) => (
-                  <button key={doc.k} className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={() => setPreview(doc.k)} data-testid={`doc-${doc.k}`}>
-                    <FileText size={22} style={{ color: "var(--navy)" }} aria-hidden />
-                    <span>
-                      <span className="block font-semibold text-[14.5px]">{doc.t}</span>
-                      <span className="block text-[13px] muted">PDF, {doc.d}</span>
-                    </span>
-                  </button>
-                ))}
-                <button id="present" className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={() => setPresenting(true)}>
-                  <Presentation size={22} style={{ color: "var(--navy)" }} aria-hidden />
-                  <span>
-                    <span className="block font-semibold text-[14.5px]">Present</span>
-                    <span className="block text-[13px] muted">Full screen, for the meeting</span>
-                  </span>
-                </button>
-              </div>
-            </div>
-          ) : (
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <div>
-                <h2 id="gen-h" className="font-semibold">
-                  Generate the client proposal and advisor record
-                </h2>
-                <div className="mt-1">
-                  {gen === "generating" ? (
-                    <StatusLine tone="busy">Generating 2 documents from version 1</StatusLine>
-                  ) : gen === "failed" ? (
-                    <StatusLine tone="err">
-                      <span data-testid="generate-failed">Documents not generated. {s.delivery.error}</span>
-                    </StatusLine>
-                  ) : (
-                    <p className="text-[14px] muted">Version 1 approved at {clock(s.delivery.versionApprovedAt)}.</p>
-                  )}
-                </div>
-              </div>
-              <Btn size="lg" loading={gen === "generating"} onClick={() => void s.generate()} data-testid="generate">
-                {gen === "failed" && <RotateCcw size={17} aria-hidden />}
-                {gen === "failed" ? "Try again" : "Generate documents"}
-              </Btn>
-            </div>
-          )}
-        </section>
+        {status !== "Delivered" && <Readiness s={s} />}
+        <Current s={s} onOpen={(v) => setOpen({ v, reprint: false })} onPresent={() => setPresenting(true)} />
+        <Versions
+          s={s}
+          onReprint={(v) => {
+            s.reprint(v.n);
+            setOpen({ v, reprint: true });
+          }}
+        />
         <StopSharing s={s} />
       </div>
-      {preview && <DocPreview s={s} kind={preview} onClose={() => setPreview(null)} />}
+      {open && <DocPreview s={s} ws={open.v.snapshot} version={open.v} reprint={open.reprint} kind="client" onClose={() => setOpen(null)} />}
       {presenting && <Present s={s} onClose={() => setPresenting(false)} />}
     </Shell>
   );

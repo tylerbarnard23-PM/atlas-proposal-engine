@@ -5,7 +5,7 @@ import Link from "next/link";
 import { AlertTriangle, CheckCircle2, ChevronDown } from "lucide-react";
 import type { Recommendation } from "@/domain/types";
 import { deskOf, mixOf, PROPOSED_LIMITS, TODAY_RECORD_LIMIT, type GroupDef } from "@/prototype/engine";
-import { useProto, type Proto } from "@/prototype/store";
+import { useProto, type Proto, proposalStale } from "@/prototype/store";
 import { Btn, CLASS_LABEL, classColor, Pill, StatusLine, pct, usd } from "./ui";
 
 const CLASSES = ["equity", "fixed_income", "cash"];
@@ -236,13 +236,14 @@ export default function Review({ s }: { s: Proto }) {
   const legs = included.flatMap((g) => g.legRecs);
   const approved = !!s.proposal.approvedAt;
   const blocked = groups.some((g) => !s.excluded.includes(g.id) && g.problem);
+  const stale = proposalStale(s);
   // Once approved, the legs are in the workspace: the evaluator already applies them.
   const viewLegs = approved ? [] : legs;
   return (
     <div id="review" className="flex flex-col gap-5 scroll-mt-6">
       <section className="panel panel-pad arrive" aria-labelledby="dec-h">
         <div className="flex flex-wrap items-center gap-2">
-          {approved ? <Pill tone="ok">Approved</Pill> : <Pill tone="info">Draft ready for review</Pill>}
+          {approved ? stale ? <Pill>Approved before the change</Pill> : <Pill tone="ok">Approved</Pill> : <Pill tone="info">{s.proposal.editedAt ? "Awaiting advisor approval" : "Draft ready for review"}</Pill>}
           <span className="text-[13px] muted">From Claude, checked by Stratovell</span>
           <span className="prototype-tag">Prototype data</span>
         </div>
@@ -313,7 +314,11 @@ export default function Review({ s }: { s: Proto }) {
       </details>
 
       <section className="panel panel-pad" aria-labelledby="approve-h">
-        {approved ? (
+        {approved && stale ? (
+          <StatusLine tone="warn">
+            <span id="approve-h">Approved before the facts changed. Share the change with Claude or re-review it above.</span>
+          </StatusLine>
+        ) : approved ? (
           <div className="flex flex-wrap items-center justify-between gap-4">
             <StatusLine tone="ok">
               <span id="approve-h">Approved. The strategy and {included.length} trade group{included.length === 1 ? "" : "s"} are in the proposal.</span>

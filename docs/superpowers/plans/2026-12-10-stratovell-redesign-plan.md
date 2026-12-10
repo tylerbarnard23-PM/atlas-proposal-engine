@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> **Status:** for Codex review. Do not execute until the owner approves the design and this plan.
+> **Status:** revision 2, after the independent review of a5b4615. For Codex review. Do not execute until the owner approves the design and this plan. The prioritized order is under "Revision 2: prioritized order".
 
 **Goal:** Move the production app to the four-stage engagement (Client, Portfolio, Proposal, Deliver) with one readiness count and a reliable guided Claude workflow, as prototyped at `/prototype`.
 
@@ -30,9 +30,10 @@
   - Draft ready for review
   - Awaiting advisor approval
   - Approved
+  - Changed since approval
   - Ready to deliver
   - Delivered
-- **Trade limits:** `groups 8`, `legs_per_group 4`, `legs 24`. A decision over any limit is refused whole, never trimmed.
+- **Trade limits:** `groups 8`, `legs_per_group 4`, `legs 24`. A decision over any limit is refused whole, never trimmed. Task 1 is a production rule change and needs the owner's separate approval before it starts; until then the four-trade-line limit stays.
 - **Copy.** Guidance is 25 words or fewer per readiness item. Sentence case. No all-caps labels. No middle-dot separators.
 - **Layout.** No horizontal page scroll at 390 px width.
 - **Required checks per PR:**
@@ -42,14 +43,37 @@
   - `npm run build`
   - browser checks only where the change is visible, on isolated `*.localhost` origins
 - **Prototype isolation.** The prototype stays isolated until Task 9 removes it. Production code never imports `src/prototype/`.
+- **Branching.** Each implementation PR branches from `main`, not from `claude/modest-johnson-1odyqg`, so it carries neither the prototype nor the demo-video tooling (`tools/demo-video/`).
 
 ## Review Focus
 
 1. **Two tabs share the same engagement.** If one tab shares update 3 while the other still shows update 2, the stale tab must show "Update 3 saved" after refresh and must never send a revision lower than the server's. Test in Task 4.
-2. **Reload or network loss mid-share.** The persisted "sending" state must recover to "failed, Try again" with every answer kept, never a spinner forever. Test in Task 5.
+2. **Reload or network loss mid-share.** The persisted "sending" state must recover to "failed, Share the update again" with every answer kept, never a spinner forever. Test in Task 5.
 3. **Answering a question after the share was stopped or expired.** The answer is saved to its canonical field. The share step reports "Reconnect" and doesn't drop the answer. Test in Task 6.
 4. **A Claude decision of exactly 8 groups or 24 legs is accepted, and 9 or 25 is refused whole** with a message naming the limit and the count. Test in Task 1.
 5. **Old bookmarks and in-app links** (`/client-objectives?q=liquidity`, `/copilot?share=…`, `/recommendations`) land on the right stage and anchor with the query preserved. Test in Task 3.
+
+6. **A lost confirmation.** The server saves update N but the page never hears back. The retry, with the same idempotency key, returns revision N and writes nothing. Test in Task 4.
+7. **A conflicting answer.** Keeping Apple, NVIDIA and Microsoft while reducing concentration blocks the share with the plain-English explanation and two inline resolutions; nothing reaches the server. Test in Task 5.
+8. **Facts change after a delivered version.** Version 1 reprints as approved; the current proposal reads "Changed since approval" and can't be approved as a version or generated until it is revised or re-reviewed and approved. Test in Task 7b.
+
+---
+
+## Revision 2: prioritized order (after the independent review of a5b4615)
+
+Ordered by risk to the advisor and by dependency. Each line is one draft PR from `main`, reviewed before the next starts.
+
+| Priority | Task | Why first | Depends on |
+|---|---|---|---|
+| 1 | Task 4: share revision, read marker, decided revision, idempotency key | The unreproduced share failure can only be diagnosed with these records; duplicate protection is a correctness fix | Impact note |
+| 2 | Task 5: share status, timeline, pre-share checks recalculated on what would be sent, conflict explanation | Stops invalid briefs and contradictory states before any layout work | 4 |
+| 3 | Task 6: question card, answered state with Continue in Claude, withdrawal card | Removes the second-entry and stale-question problems from the recording | 5 |
+| 4 | Task 7 and 7b: one proposal status, Changed since approval, versions through `approvedSnapshot` | Prevents an unresolved proposal ever reading as ready or delivered | 2 (readiness), 6 |
+| 5 | Task 2: readiness grouped by task | One readiness count everywhere | none |
+| 6 | Task 3: stage shell and legacy redirects | The four-stage navigation, once the parts it shows are right | 2, 5, 6, 7 |
+| 7 | Task 8: Stop sharing with consequences | Small and independent | 4 |
+| 8 | Task 9: cleanup, prototype removal | After the stages ship | all |
+| Held | Task 1: trade limits | Production rule change: separate owner approval | owner |
 
 ---
 
@@ -213,12 +237,16 @@
   - If the stored revision is not equal to `base_revision`, the response is 409: `{ error: "This engagement was updated from another tab (update N). Refresh to see it.", revision: N }`.
   - `ShareView` gains `revision`, `sharedAt`, `readRevision` and `readAt`.
   - MCP `get_portfolio_overview` includes `share_revision` and sets `read_revision` and `read_at` on the grant.
+  - The `update` body also takes `idempotency_key` (base revision plus a content hash, computed in the browser). The grant stores `last_key`. An update whose key equals `last_key` returns `{ updated: true, revision, sharedAt, duplicate: true }` and writes nothing; a different key on a stale `base_revision` is refused 409 as above.
+  - `propose_allocation` records `decided_revision` with the stored draft or question, and `list` returns it, so the browser can say which update a decision came from (the fourth tracked stage).
 
 - [ ] **Step 1: Write the failing tests** in `tests/connector.test.ts`, using the existing Postgres-backed harness:
   - `update increments revision and returns it`: create a share (revision 1), update with `base_revision: 1`. The response has `revision: 2`, and `list` shows `revision: 2` and `sharedAt` set.
   - `stale base_revision is refused 409 and changes nothing`: update with `base_revision: 1` twice. The second returns 409 with `revision: 2`, and the inputs are unchanged.
   - `MCP read records read_revision`: call `get_portfolio_overview` with the token. Its JSON has `share_revision: 2`, and `list` shows `readRevision: 2` and `readAt` set.
   - `update clears read marker`: after an update, `readRevision` stays at the old value and differs from `revision` until the next read.
+  - `same key is saved once`: send update with key K, then again with key K (a lost confirmation). The second returns the same revision with `duplicate: true`, and the row's `revision` rose once.
+  - `decision names its revision`: after a share at revision 2 and a test-client decision, `list` shows `decidedRevision: 2`.
 
 - [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/connector.test.ts`. Expected: the new tests FAIL. CI runs the Postgres tests; locally they need the Postgres from `docs/evidence` setups.
 
@@ -258,6 +286,9 @@
   - `uses only existing validators`: spy on `missingDetailsOf`, `briefReadiness`, `taxTreatmentStatus` and `costBasisStatus`. Remove each spy's effect in turn and check that the corresponding item disappears.
   - `sending rehydrates to failed`.
   - `a second click while sending sends nothing`: render `ShareUpdate` with a mocked fetch, click twice. `fetch` is called once, and the button reads `Sending update 2`.
+  - `checks run on what would be sent`: with Apple, NVIDIA and Microsoft retained and reducing concentration an objective, the share action refuses before `fetch`, and the item reads "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments."
+  - `both resolutions clear it`: keep none, or drop reducing concentration; the other answers are unchanged.
+  - `timeline order`: submitted, saved, read, decision, from the server's records only.
 
 - [ ] **Step 2: Run** the two test files. Expected: FAIL.
 
@@ -297,6 +328,8 @@
   - `saving writes the canonical record`: after save, `missingDetailsOf(ws)` no longer contains the currency, and the Client stage selector shows USD.
   - `save and share sends one update`.
   - `stopped share keeps the answer and asks to reconnect`.
+  - `answered state`: once the answer is saved as a revision after the one Claude asked about, the card shows "Answer shared", the status is "Awaiting Claude" and the next action is "Continue in Claude" (the prototype's `questionState`).
+  - `withdrawal card writes one record`: changing the currency on the card changes Goals and risk, and sharing sends one update.
 
 - [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/questionCard.test.ts`. Expected: FAIL.
 
@@ -323,11 +356,12 @@
 - Test: `tests/proposalStatus.test.ts`
 
 **Interfaces:**
-- Produces: `export type ProposalStatus` is the union of the eight strings in Global Constraints. `export function proposalStatus(f: { shared: boolean; question: boolean; draft: boolean; edited: boolean; approved: boolean; versionApproved: boolean; delivered: boolean }): ProposalStatus`. Precedence is as in `src/prototype/store.ts:385`.
+- Produces: `export type ProposalStatus` is the union of the nine strings in Global Constraints. `export function proposalStatus(f: { shared: boolean; questionOpen: boolean; draft: boolean; edited: boolean; approved: boolean; approvedStale: boolean; versionMatches: boolean; versionGenerated: boolean }): ProposalStatus`. `questionOpen` is false once the answer is saved in a later revision than the one Claude asked about; `approvedStale` comes from `allocation_current`; `versionMatches` from `snapshotStatus(...).kind === "matches"`. Precedence is as in `proposalStatus` in `src/prototype/store.ts`.
 
 - [ ] **Step 1: Write the failing tests.** Use a table test, one row per status, including:
   - `draft && edited` gives `"Awaiting advisor approval"`;
-  - `question` after a share gives `"Additional information required"`;
+  - an open question gives `"Additional information required"`, and the same question after its answer is shared gives `"Awaiting Claude"`;
+  - an approved proposal whose facts changed gives `"Changed since approval"`, even with an earlier delivered version;
   - nothing shared gives `"Not started"`.
 
   Then `rail, deliver and home show the same status`: render all three with one state and compare their text.
@@ -339,6 +373,27 @@
 - [ ] **Step 4: Run.** Expected: PASS.
 
 - [ ] **Step 5: Commit** with the message `feat(proposal): one proposal status across the app`.
+
+### Task 7b: Versions and changed facts (review finding 3)
+
+**Files:**
+- Modify: the Deliver stage (version history, reprint, approve version N), the Proposal stage (changed-facts card)
+- Reuse, unchanged: `useStore.approveVersion`, `approvedSnapshot` (`snapshotStatus`, `snapshotReadiness`, `finalIssuanceBlockers`), `useStore.reviewAllocationStrategy`, `strategiesNeedingReview`
+- Test: `tests/versionsChanged.test.ts`
+
+- [ ] **Step 1: Write the failing tests** on the Okafor workspace:
+  - approve and generate version 1 with a $15,000 withdrawal, then change it to $150,000;
+  - `proposalStatus` is "Changed since approval"; readiness has `allocation_current`; approving version 2 and generating are refused;
+  - the version 1 reprint uses its snapshot and shows $15,000;
+  - after `reviewAllocationStrategy` with a note, or a revised and approved proposal, version 2 can be approved; version 1 is unchanged.
+
+- [ ] **Step 2: Run.** Expected: FAIL.
+
+- [ ] **Step 3: Implement** with the existing snapshot functions; add no new staleness rule.
+
+- [ ] **Step 4: Run.** Expected: PASS. Then the browser check of the case on desktop and at 390 px.
+
+- [ ] **Step 5: Commit** with the message `feat(deliver): versions stay as approved; changed proposals need fresh approval`.
 
 ### Task 8: Stop sharing with consequences (finding F)
 

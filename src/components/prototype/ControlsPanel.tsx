@@ -4,12 +4,49 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X } from "lucide-react";
 import { STEPS, useProto, type SimSettings } from "@/prototype/store";
+
+/** The review cases, set up in one click (fictional data, simulated Claude). */
+const CASES: { id: string; label: string; path: string; run: () => Promise<void> }[] = [
+  {
+    id: "retain-three",
+    label: "Keep Apple, NVIDIA and Microsoft",
+    path: "/prototype/okafor/proposal#question",
+    run: async () => {
+      const g = useProto.getState;
+      await g().jumpTo(11);
+      g().answer("securitiesToRetain", { securities: ["Apple Inc.", "NVIDIA Corporation", "Microsoft Corporation"] });
+    },
+  },
+  {
+    id: "withdrawal-after-v1",
+    label: "Withdrawal to $150,000 after version 1",
+    path: "/prototype/okafor/deliver",
+    run: async () => {
+      const g = useProto.getState;
+      await g().jumpTo(18);
+      g().answer("liquidity", { need: "planned", amount: 150_000, timing: "within_1_year", currency: "USD" });
+    },
+  },
+  {
+    id: "currency-question",
+    label: "Claude asks for the withdrawal currency",
+    path: "/prototype/okafor/proposal#question",
+    run: async () => {
+      const g = useProto.getState;
+      await g().jumpTo(13);
+      g().setSim({ askCurrency: true });
+      await g().askClaude();
+    },
+  },
+];
 import { useMounted } from "./Shell";
 import { Seg } from "./ui";
 
 const FAILURES: { key: keyof SimSettings; label: string }[] = [
   { key: "failNextExtraction", label: "Statement reading fails" },
   { key: "failNextShare", label: "Next share fails" },
+  { key: "dropAck", label: "Next share saved, confirmation lost" },
+  { key: "askCurrency", label: "Claude asks for the withdrawal currency" },
   { key: "expireConnection", label: "Connection expires before Claude reads" },
   { key: "secondQuestion", label: "Claude asks a second question" },
   { key: "failNextGeneration", label: "Document generation fails" },
@@ -83,6 +120,28 @@ export default function ControlsPanel() {
             >
               {busy ? "Preparing" : "Go"}
             </button>
+          </div>
+        </div>
+        <div>
+          <div className="label">Review cases</div>
+          <div className="mt-1.5 flex flex-col gap-1.5">
+            {CASES.map((c) => (
+              <button
+                key={c.id}
+                className="btn btn-secondary btn-sm justify-start"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  await c.run();
+                  setBusy(false);
+                  setOpen(false);
+                  router.push(c.path);
+                }}
+                data-testid={`case-${c.id}`}
+              >
+                {c.label}
+              </button>
+            ))}
           </div>
         </div>
         <fieldset>

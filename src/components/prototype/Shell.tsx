@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Check, ChevronLeft, Settings2 } from "lucide-react";
 import { useProto, type ProtoState } from "@/prototype/store";
 import { nextAction, path, proposalStatus, readiness, shareChanged, stageDone, STAGES, TASK_LABEL, type Stage } from "@/prototype/derive";
-import { Btn, clock, Pill, Toast } from "./ui";
+import Timeline from "./Timeline";
+import { Btn, Pill, Toast } from "./ui";
 
 export function useMounted() {
   const [m, setM] = React.useState(false);
@@ -91,6 +92,17 @@ function StageRail({ s, current }: { s: ProtoState; current: Stage }) {
   );
 }
 
+const STATUS_TONE: Record<string, "ok" | "warn" | "info" | "neutral"> = {
+  Delivered: "ok",
+  "Ready to deliver": "ok",
+  Approved: "ok",
+  "Changed since approval": "warn",
+  "Additional information required": "warn",
+  "Draft ready for review": "info",
+  "Awaiting advisor approval": "info",
+  "Awaiting Claude": "info",
+};
+
 function NextRail({ s, stage }: { s: ProtoState; stage: Stage }) {
   const router = useRouter();
   const next = nextAction(s);
@@ -104,7 +116,9 @@ function NextRail({ s, stage }: { s: ProtoState; stage: Stage }) {
     <aside className="flex flex-col gap-4" aria-label="Engagement status">
       <section className="panel panel-pad">
         <div className="text-[13px] muted">Next step</div>
-        <div className="display mt-1 text-[20px] leading-snug">{next.label}</div>
+        <div className="display mt-1 text-[20px] leading-snug" data-testid="next-label">
+          {next.label}
+        </div>
         <Btn className="mt-4 w-full" onClick={go} data-testid="rail-next">
           {next.stage === stage ? "Show me" : `Open ${STAGES.find((x) => x.id === next.stage)!.label}`}
         </Btn>
@@ -113,7 +127,9 @@ function NextRail({ s, stage }: { s: ProtoState; stage: Stage }) {
         <div className="panel-pad pb-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[13px] muted">Proposal</span>
-            <Pill tone={status === "Delivered" || status === "Approved" || status === "Ready to deliver" ? "ok" : status === "Additional information required" ? "warn" : status === "Draft ready for review" || status === "Awaiting advisor approval" ? "info" : "neutral"}>{status}</Pill>
+            <Pill tone={STATUS_TONE[status] ?? "neutral"}>
+              <span data-testid="proposal-status">{status}</span>
+            </Pill>
           </div>
         </div>
         <div className="rule-t px-[22px] py-3 text-[13.5px]">
@@ -121,15 +137,10 @@ function NextRail({ s, stage }: { s: ProtoState; stage: Stage }) {
             <span className="muted">Claude</span>
             {claudePill(s)}
           </div>
-          {s.share.revision > 0 && (
-            <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
-              <dt className="muted">Shared</dt>
-              <dd className="text-right num">
-                Update {s.share.revision}, {clock(s.share.sentAt)}
-              </dd>
-              <dt className="muted">Claude read</dt>
-              <dd className="text-right num">{s.share.readRevision ? `Update ${s.share.readRevision}, ${clock(s.share.readAt)}` : "Not yet"}</dd>
-            </dl>
+          {s.timeline.length > 0 && (
+            <div className="mt-3">
+              <Timeline s={s} limit={6} />
+            </div>
           )}
         </div>
       </section>
@@ -171,9 +182,11 @@ function MobileNext({ s, stage }: { s: ProtoState; stage: Stage }) {
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[12px] muted">Next step</div>
-          <div className="truncate text-[14px] font-semibold">{next.label}</div>
+          <div className="truncate text-[14px] font-semibold" data-testid="mobile-next-label">
+            {next.label}
+          </div>
         </div>
-        <Btn size="sm" onClick={() => (next.stage === stage && next.anchor ? document.getElementById(next.anchor)?.scrollIntoView({ behavior: "smooth" }) : router.push(path(next.stage)))}>
+        <Btn size="sm" onClick={() => (next.stage === stage && next.anchor ? document.getElementById(next.anchor)?.scrollIntoView({ behavior: "smooth" }) : router.push(`${path(next.stage)}${next.anchor ? `#${next.anchor}` : ""}`))} data-testid="mobile-next">
           Go
         </Btn>
       </div>

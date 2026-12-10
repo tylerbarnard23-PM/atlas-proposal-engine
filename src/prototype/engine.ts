@@ -2,8 +2,10 @@ import type { Account, AdvisorProfile, ClientProfile, ComplianceCheck, Holding, 
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
+import { materialBasis } from "@/engines/allocationBasis";
+import { scopeAccountIds } from "@/engines/allocationDesk";
 import { briefReadiness, deskWith, evaluateSelection, groupLegs, legIdOf, legProblem, checkGroup, type GroupInput, type ProposalInputs, type SelectionResult } from "@/engines/allocationProposal";
-import { answerValue, missingDetailsOf, recordReview, questionStatus } from "@/engines/clientDiscovery";
+import { answerValue, conflictsOf, describeAnswer, missingDetailsOf, QUESTIONS, recordReview, questionStatus } from "@/engines/clientDiscovery";
 import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
 import { contentHash } from "@/engines/snapshotRecord";
 import { CopilotContext, executeTool, MAX_DRAFTS_PER_RUN } from "@/copilot/tools";
@@ -94,7 +96,7 @@ export interface ShareCheck {
   /** What to do, in a few words. */
   action: string;
   /** Where it is resolved inline. */
-  fix: { kind: "withdrawal_currency" | "withdrawal_timing" | "withdrawal_amount" | "tax_treatment" | "cost_basis" | "discrepancy" | "discovery"; id?: string };
+  fix: { kind: "withdrawal_currency" | "withdrawal_timing" | "withdrawal_amount" | "tax_treatment" | "cost_basis" | "discrepancy" | "discovery" | "retain_conflict"; id?: string };
 }
 
 export function shareChecks(ws: ProtoWorkspace, opts: { discrepancyOpen: boolean }): ShareCheck[] {
@@ -111,8 +113,13 @@ export function shareChecks(ws: ProtoWorkspace, opts: { discrepancyOpen: boolean
     else if (d.startsWith("Planned withdrawal: timing")) out.push({ id: "w_time", level: "required", title: "Withdrawal timing not recorded", action: "Choose when it is needed", fix: { kind: "withdrawal_timing" } });
     else if (d.startsWith("Planned withdrawal: amount")) out.push({ id: "w_amt", level: "required", title: "Withdrawal amount not recorded", action: "Enter the amount", fix: { kind: "withdrawal_amount" } });
   }
+  const retain = retainConflict(ws);
   for (const issue of brief.issues) {
     if (issue.startsWith("Missing detail")) continue;
+    if (retain && issue === `Possible conflict: ${retain.engineText}`) {
+      out.push({ id: "retain_conflict", level: "required", title: retain.plain, action: "Choose one", fix: { kind: "retain_conflict" } });
+      continue;
+    }
     out.push({ id: `brief_${out.length}`, level: "required", title: issue.replace(/\.$/, ""), action: "Answer in discovery", fix: { kind: "discovery" } });
   }
   for (const a of ws.accounts) {
@@ -128,6 +135,89 @@ export function shareChecks(ws: ProtoWorkspace, opts: { discrepancyOpen: boolean
       out.push({ id: `opt_${q}`, level: "optional", title: `${q === "securitiesToRetain" ? "Positions to keep" : "Investments to avoid"}: not discussed`, action: "Optional", fix: { kind: "discovery", id: q } });
   }
   return out;
+}
+
+/**
+ * The engine's "reduce concentration but retain" conflict (clientDiscovery.conflictsOf), explained in plain English with
+ * the engine's own valuation of the retained positions. Null when the brief has no such conflict.
+ */
+export function retainConflict(ws: ProtoWorkspace): { engineText: string; plain: string; names: string[]; share: number | null } | null {
+  const engineText = conflictsOf(ws.client).find((c) => c.startsWith("Reducing concentration is a priority, but the client wants to retain"));
+  if (!engineText) return null;
+  const retained = answerValue(ws.client, "securitiesToRetain")?.securities ?? [];
+  const assets = proposalInputs(ws).holdings.filter((h) => !h.isLiability);
+  // The share is shown only when every position has a reporting value; an unvalued one makes it unavailable, never zero.
+  const values = assets.map((h) => h.reportingMarketValue);
+  const allValued = values.every((v): v is number => v != null);
+  const sum = (hs: typeof assets) => hs.reduce((n, h) => n + (h.reportingMarketValue as number), 0);
+  const total = allValued ? sum(assets) : 0;
+  const share = allValued && total > 0 ? Math.round((sum(assets.filter((h) => retained.includes(h.assetName))) / total) * 100) : null;
+  const names = retained.map(shortName);
+  const list = names.length <= 1 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+  const plain = `Reducing concentration is one of the goals, but the clients want to keep ${list}${share != null && share > 0 ? `, ${share}% of their investments` : ""}.`;
+  return { engineText, plain, names, share };
+}
+
+/** "Apple Inc." reads as "Apple" in sentences. */
+export const shortName = (name: string) => name.replace(/,?\s+(Inc\.?|Corporation|Corp\.?|plc|Ltd\.?)$/i, "");
+
+// ---------------------------------------------------------------------------
+// Versions and staleness (production: approvedSnapshot, strategiesNeedingReview, reviewAllocationStrategy)
+// ---------------------------------------------------------------------------
+
+/**
+ * What an approved version freezes, as a fingerprint: the brief's answers as the advisor reads them, the holdings and
+ * tax facts, and the approved records. A version is current only while this is unchanged.
+ */
+export function deliveryKey(ws: ProtoWorkspace): string {
+  return contentHash({
+    brief: QUESTIONS.map((q) => [q.id, describeAnswer(ws.client, q.id) ?? null]),
+    holdings: ws.holdings.map((h) => [h.id, h.nativeMarketValue, h.costBasis ?? null, !!h.costBasisUnknown, h.advisorVerification ?? null]),
+    tax: ws.accounts.map((a) => [a.id, a.taxTreatment?.value ?? null]),
+    approved: ws.recommendations.filter((r) => r.approvedByAdvisor).map((r) => [r.id, r.actionAmount ?? null, r.allocationStrategy?.reviews?.length ?? 0]),
+  });
+}
+
+/** The brief as the advisor reads it, question by question (to say what changed since an approval). */
+export const briefText = (ws: ProtoWorkspace): Record<string, string | null> => Object.fromEntries(QUESTIONS.map((q) => [q.id, describeAnswer(ws.client, q.id) ?? null]));
+
+/** The approved allocation strategies whose facts changed since they were decided, from the shared readiness check. */
+export function staleChanges(ws: ProtoWorkspace, now: Date): string | null {
+  return readinessOf(ws, now).open.find((c) => c.code === "allocation_current")?.detail ?? null;
+}
+
+/**
+ * The advisor's re-review of an approved strategy against the current facts, recorded as production's
+ * reviewAllocationStrategy records it: a note and the material basis it was reviewed against.
+ */
+export function reReviewStrategy(ws: ProtoWorkspace, note: string, now: Date): ProtoWorkspace {
+  const text = note.trim();
+  if (!text) throw new Error("A re-review needs a note saying what was reviewed.");
+  const alternativeScope = scopeAccountIds(ws.accounts, ws.draft);
+  return {
+    ...ws,
+    recommendations: ws.recommendations.map((r) => {
+      const st = r.allocationStrategy;
+      if (!r.approvedByAdvisor || !st) return r;
+      const material = materialBasis({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: [], reportingCurrency: ws.client.proposalOutputCurrency || "USD" }, st.basis.scopeAccountIds ?? alternativeScope, alternativeScope);
+      return { ...r, allocationStrategy: { ...st, reviews: [...(st.reviews ?? []), { at: now.toISOString(), note: text, alternativeScope, material }] } };
+    }),
+  };
+}
+
+/**
+ * A revised proposal replaces the current one: the earlier approval is withdrawn from the working proposal (an approved
+ * version keeps its own frozen copy), so nothing earlier reads as approved for the changed facts.
+ */
+export function supersede(ws: ProtoWorkspace, now: Date): ProtoWorkspace {
+  const old = new Set(ws.recommendations.filter((r) => r.approvedByAdvisor && (r.allocationStrategy || r.allocationLeg)).map((r) => r.id));
+  if (!old.size) return ws;
+  const at = now.toISOString();
+  return {
+    ...ws,
+    recommendations: ws.recommendations.filter((r) => !old.has(r.id)),
+    draft: { ...ws.draft, memberIds: ws.draft.memberIds.filter((id) => !old.has(id)), updatedAt: at },
+  };
 }
 
 // ---------------------------------------------------------------------------

@@ -52,9 +52,9 @@ fs.mkdirSync(OUT, { recursive: true });
   await p.locator('[data-testid="share-failed"]').scrollIntoViewIfNeeded();
   await shot("03-share-failed");
   await p.click('[data-testid="share-send"]');
-  await p.waitForSelector('[data-testid="share-saved"]', { timeout: 10000 });
+  await p.waitForSelector('[data-testid="ask-claude"]', { timeout: 10000 });
   await shot("04-share-retried");
-  ok("share retry saves update 1", await p.isVisible("text=Update 1 saved"));
+  ok("share retry saves update 1", await p.isVisible("text=Update 1 is saved"));
 
   // Connection expires before Claude reads
   await sim("expireConnection");
