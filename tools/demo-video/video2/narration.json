@@ -1,0 +1,98 @@
+[
+ {
+  "id": "b01",
+  "text": "In this demonstration, a fictional advisor turns a household's brokerage statements into an approved proposal. The clients, the statements and every figure are fictional."
+ },
+ {
+  "id": "b02",
+  "text": "A new advisor starts from the client's statements. Upload client statements opens a blank engagement."
+ },
+ {
+  "id": "b03",
+  "text": "The advisor names the household, Daniel and Priya Okafor, and chooses their joint brokerage statement, a PDF."
+ },
+ {
+  "id": "b04",
+  "text": "Stratovell reads the PDF in the browser. It finds eight holdings, classifies each one, and checks them against the total printed on the statement. Here, they match to the cent."
+ },
+ {
+  "id": "b05",
+  "text": "What the statement doesn't show isn't guessed. Cost basis isn't printed, so it is listed as not recorded, for the advisor to enter later."
+ },
+ {
+  "id": "b06",
+  "text": "Nothing is saved until the advisor adds it. The account joins the Okafor household."
+ },
+ {
+  "id": "b07",
+  "text": "Daniel's rollover IRA statement is added the same way. The household now holds two accounts, worth just over four million dollars."
+ },
+ {
+  "id": "b08",
+  "text": "Next, the client's goals. The reviewed accounts carry forward, and every question starts as not discussed yet."
+ },
+ {
+  "id": "b09",
+  "text": "The Okafors want to reduce concentration over fifteen years. They plan to withdraw one hundred and fifty thousand dollars within a year, and need no income from the portfolio."
+ },
+ {
+  "id": "b10",
+  "text": "For risk tolerance, the advisor records both sides: how large a loss the clients are willing to accept, and how large a loss their finances could absorb. Both are moderate. Taxes matter a lot to them."
+ },
+ {
+  "id": "b11",
+  "text": "There's nothing they must keep or avoid. The advisor reviews every answer, because only reviewed answers can be shared with Claude."
+ },
+ {
+  "id": "b12",
+  "text": "Prepare proposal with Claude opens Stratovell AI, with both accounts and ten of ten objectives reviewed. Nothing has been shared yet."
+ },
+ {
+  "id": "b13",
+  "text": "The advisor adds Stratovell to Claude as a connector. When Claude connects, Stratovell asks for consent in the advisor's browser, and lists exactly what will be shared."
+ },
+ {
+  "id": "b14",
+  "text": "Claude receives the reviewed brief and the holdings by asset class and value. Client names, account numbers and the statements themselves stay in the browser."
+ },
+ {
+  "id": "b15",
+  "text": "In this recording, a labelled test client stands in for Claude, and returns a fixed example draft. With a real connection, the advisor asks for the proposal in their own Claude conversation."
+ },
+ {
+  "id": "b16",
+  "text": "The draft comes back to Stratovell for review. It proposes setting aside the planned withdrawal as cash, and moving part of one single stock into the index fund the clients already hold."
+ },
+ {
+  "id": "b17",
+  "text": "It quotes the client answers it relies on. Stratovell's own engines calculate what each group of trades produces, and flag any figure they can't support."
+ },
+ {
+  "id": "b18",
+  "text": "A preview is not an order. The advisor adds the strategy and both groups to the working proposal, still unapproved."
+ },
+ {
+  "id": "b19",
+  "text": "On Recommendations, each action shows the position's current and proposed value. The advisor approves them one by one. They stay labelled as a test example, not Claude's analysis."
+ },
+ {
+  "id": "b20",
+  "text": "Before a final PDF, every readiness check must pass. The imported values arrive unconfirmed, so the advisor confirms them against the statements."
+ },
+ {
+  "id": "b21",
+  "text": "All twenty-three checks pass. The advisor approves version one, which freezes the values, the approved actions and the disclosures."
+ },
+ {
+  "id": "b22",
+  "text": "The final PDF is issued from that approved version. It opens with the client's goal, what changes and why."
+ },
+ {
+  "id": "b23",
+  "text": "Then the client brief as reviewed, and the allocation before and after the approved actions."
+ },
+ {
+  "id": "b24",
+  "text": "From statement to approved proposal: the advisor decides what Claude sees, and nothing reaches the client until the advisor approves it."
+ }
+]
