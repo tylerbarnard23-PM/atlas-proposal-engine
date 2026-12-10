@@ -19,5 +19,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   // #123: the public introduction and the page that leaves the sample have their own layout.
   // #123 part 2: so does Use in Claude's consent page.
   if (pathname === "/" || pathname?.startsWith("/sample/") || pathname?.startsWith("/oauth/")) return <>{children}</>;
+  // The redesign prototype has its own shell and its own fictional state; it never loads the workspace store.
+  if (pathname === "/prototype" || pathname?.startsWith("/prototype/")) return <>{children}</>;
   return <Workstation>{children}</Workstation>;
 }

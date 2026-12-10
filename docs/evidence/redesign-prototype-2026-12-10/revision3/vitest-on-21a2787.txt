@@ -1,0 +1,226 @@
+
+ RUN  v5.0.5 /tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-before
+
+ ❯ tests/prototype-revision3.test.ts (11 tests | 10 failed) 170ms
+   ❯ 1: sharing sends exactly what the advisor authorized (3)
+     × answers changed while the update is sending are never included; they stay unshared 46ms
+     × the retry key and the confirmed revision come from the authorized copy, not the later edits 9ms
+     × Claude reads only the authorized answer 11ms
+   ❯ 2: confirming an answer that is already recorded (3)
+     × confirming USD 15,000 advances the conversation without an artificial change 12ms
+     × a confirmation whose acknowledgment is lost is saved once when retried 8ms
+   ❯ 3: what Claude received versus what the advisor changed since (1)
+     × EUR shared, then changed to USD: never shown as shared; one action shares the change 12ms
+   ❯ 4: no duplicate actions or dead ends after a change since approval (3)
+     × once the change is shared, Continue in Claude has one place: the change card 20ms
+     × a question Claude asks about the change is answered on the proposal stage, then the proposal is revised 16ms
+     × an incomplete changed brief names what is missing and points to its field 13ms
+   ❯ 5: an approved version's advisor record keeps its own sharing history (1)
+     × later updates don't change version 1's record 11ms
+
+⎯⎯⎯⎯⎯⎯ Failed Tests 10 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 1: sharing sends exactly what the advisor authorized > answers changed while the update is sending are never included; they stay unshared
+AssertionError: expected [ 'Apple Inc.', …(2) ] to deeply equal []
+
+- Expected
++ Received
+
+- []
++ [
++   "Apple Inc.",
++   "NVIDIA Corporation",
++   "Microsoft Corporation",
++ ]
+
+ ❯ tests/prototype-revision3.test.ts:62:80
+     60|     expect(await settle(sending)).toBe(true);
+     61|     const s = g();
+     62|     expect(answerValue(s.server.ws!.client, "securitiesToRetain")?.sec…
+       |                                                                                ^
+     63|     expect(answerValue(s.ws.client, "securitiesToRetain")?.securities)…
+     64|     expect(shareChanged(s)).toBe(true);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 1: sharing sends exactly what the advisor authorized > the retry key and the confirmed revision come from the authorized copy, not the later edits
+AssertionError: expected '39c5c4e86876640a' to be 'eedf3ba67c2f696c' // Object.is equality
+
+Expected: "eedf3ba67c2f696c"
+Received: "39c5c4e86876640a"
+
+ ❯ tests/prototype-revision3.test.ts:81:26
+     79|     await settle(sending);
+     80|     const s = g();
+     81|     expect(s.share.hash).toBe(authorized);
+       |                          ^
+     82|     expect(s.server.key!.split(":")[1]).toBe(authorized);
+     83|     expect(shareHash({ ws: s.server.ws!, discrepancy: s.discrepancy })…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[2/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 1: sharing sends exactly what the advisor authorized > Claude reads only the authorized answer
+AssertionError: expected 'blocked' to be 'proposal' // Object.is equality
+
+Expected: "proposal"
+Received: "blocked"
+
+ ❯ tests/prototype-revision3.test.ts:95:30
+     93|     await settle(sending);
+     94|     await ask();
+     95|     expect(g().claude.phase).toBe("proposal");
+       |                              ^
+     96|     expect(g().proposal.weights).toBe("76 / 21 / 3");
+     97|   });
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[3/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 2: confirming an answer that is already recorded > confirming USD 15,000 advances the conversation without an artificial change
+AssertionError: expected false to be true // Object.is equality
+
+- Expected
++ Received
+
+- true
++ false
+
+ ❯ tests/prototype-revision3.test.ts:105:82
+    103|     expect(liquidity(g().ws)).toMatchObject({ amount: 15_000, currency…
+    104|     const before = g().server.revision;
+    105|     expect(await share("your answer to Claude's question", { answering…
+       |                                                                                  ^
+    106|     const s = g();
+    107|     expect(s.server.revision).toBe(before + 1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[4/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 2: confirming an answer that is already recorded > a confirmation whose acknowledgment is lost is saved once when retried
+AssertionError: expected 2 to be 3 // Object.is equality
+
+- Expected
++ Received
+
+- 3
++ 2
+
+ ❯ tests/prototype-revision3.test.ts:128:33
+    126|     g().setSim({ dropAck: true });
+    127|     expect(await share("your answer to Claude's question", { answering…
+    128|     expect(g().server.revision).toBe(before + 1);
+       |                                 ^
+    129|     expect(await share("your answer to Claude's question", { answering…
+    130|     expect(g().server.revision).toBe(before + 1);
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[5/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 3: what Claude received versus what the advisor changed since > EUR shared, then changed to USD: never shown as shared; one action shares the change
+AssertionError: expected { Object (need, amount, ...) } to deeply equal { Object (need, amount, ...) }
+
+- Expected
++ Received
+
+  {
+    "amount": 15000,
+-   "currency": "EUR",
++   "currency": "USD",
+    "need": "planned",
+    "timing": "within_1_year",
+  }
+
+ ❯ tests/prototype-revision3.test.ts:144:71
+    142|     let s = g();
+    143|     // "Answer shared" is shown only while the current answer is the o…
+    144|     if (questionState(s) === "answer_shared") expect(liquidity(s.ws)).…
+       |                                                                       ^
+    145|     expect(questionState(s)).toBe("answer_changed");
+    146|     expect(liquidity(s.server.ws!)?.currency).toBe("EUR");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[6/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 4: no duplicate actions or dead ends after a change since approval > once the change is shared, Continue in Claude has one place: the change card
+TypeError: continueAt is not a function
+ ❯ tests/prototype-revision3.test.ts:161:84
+    159|     g().answer("liquidity", { need: "planned", amount: 150_000, curren…
+    160|     expect(await share("the changed facts")).toBe(true);
+    161|     expect((derive as unknown as { continueAt: (s: ProtoState) => stri…
+       |                                                                                    ^
+    162|   });
+    163|
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[7/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 4: no duplicate actions or dead ends after a change since approval > a question Claude asks about the change is answered on the proposal stage, then the proposal is revised
+AssertionError: expected { label: 'Review what changed', …(2) } to deeply equal { …(3) }
+
+- Expected
++ Received
+
+  {
+-   "anchor": "question",
+-   "label": "Answer Claude's question",
++   "anchor": "changed",
++   "label": "Review what changed",
+    "stage": "proposal",
+  }
+
+ ❯ tests/prototype-revision3.test.ts:172:27
+    170|     let s = g();
+    171|     expect(s.claude.phase).toBe("question");
+    172|     expect(nextAction(s)).toEqual({ label: "Answer Claude's question",…
+       |                           ^
+    173|     expect(await share("your answer to Claude's question", { answering…
+    174|     s = g();
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[8/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 4: no duplicate actions or dead ends after a change since approval > an incomplete changed brief names what is missing and points to its field
+AssertionError: expected { label: 'Review what changed', …(2) } to deeply equal { …(3) }
+
+- Expected
++ Received
+
+  {
+    "anchor": "changed",
+-   "label": "Resolve 1 item before sharing the change",
++   "label": "Review what changed",
+    "stage": "proposal",
+  }
+
+ ❯ tests/prototype-revision3.test.ts:189:27
+    187|     const s = g();
+    188|     expect(proposalStale(s)).toBe(true);
+    189|     expect(nextAction(s)).toEqual({ label: "Resolve 1 item before shar…
+       |                           ^
+    190|     expect(await share("the changed facts")).toBe(false);
+    191|     g().setWithdrawalCurrency("USD");
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[9/10]⎯
+
+ FAIL  tests/prototype-revision3.test.ts > 5: an approved version's advisor record keeps its own sharing history > later updates don't change version 1's record
+AssertionError: expected undefined to match object { updates: 2, decidedFrom: 2 }
+
+- Expected:
+{
+  "decidedFrom": 2,
+  "updates": 2,
+}
+
++ Received:
+undefined
+
+ ❯ tests/prototype-revision3.test.ts:200:24
+    198|     await jump(18);
+    199|     const v1 = latestVersion(g()) as ReturnType<typeof latestVersion> …
+    200|     expect(v1.sharing).toMatchObject({ updates: 2, decidedFrom: 2 });
+       |                        ^
+    201|     const captured = JSON.stringify(v1.sharing);
+    202|     g().answer("liquidity", { need: "planned", amount: 150_000, curren…
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[10/10]⎯
+
+
+ Test Files  1 failed (1)
+      Tests  10 failed | 1 passed (11)
+   Start at  20:08:22
+   Duration  1000ms (transform 62%, tests 20%, import 17%, worker 1%)
+

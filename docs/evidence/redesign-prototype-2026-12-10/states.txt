@@ -1,0 +1,15 @@
+PASS extraction failure shown
+PASS extraction retry succeeds
+PASS share retry saves update 1
+PASS expired state in rail
+PASS after reconnect Claude asks its question
+PASS resume names the question
+PASS resume returns to the question
+PASS limit refusal labelled
+PASS approve disabled when unfunded
+PASS documents after retry
+PASS walkthrough hides controls
+PASS Shift+P shows controls
+PASS only prototype keys in storage (stratovell-prototype-v1)
+PASS no horizontal page scroll on phone
+page errors: 0

@@ -1,0 +1,20 @@
+1. Start a new engagement: clicks so far 2, screens 1
+2. Upload statements: clicks so far 3, screens 2
+3. Review extracted portfolio: clicks so far 3, screens 2
+4. Resolve discrepancy: clicks so far 4, screens 2
+5. Complete discovery: clicks so far 16, screens 3
+6. Withdrawal without a currency: clicks so far 16, screens 3
+7. Resolve before sharing: clicks so far 19, screens 4
+8. Connect Claude: clicks so far 21, screens 4
+9. Review and authorize: clicks so far 23, screens 4
+10. Receive question: clicks so far 24, screens 4
+11. Answer in Stratovell: clicks so far 25, screens 4
+12. Share update and see confirmation: clicks so far 26, screens 4
+13. Receive recommendations: clicks so far 27, screens 4
+14. Compare current and proposed: clicks so far 27, screens 4
+15. Modify and approve: clicks so far 30, screens 4
+16. Resolve delivery requirements: clicks so far 32, screens 5
+17. Generate documents: clicks so far 33, screens 5
+18. Stop sharing: clicks so far 35, screens 5
+TOTAL clicks/inputs 35, screens 7
+errors: 0

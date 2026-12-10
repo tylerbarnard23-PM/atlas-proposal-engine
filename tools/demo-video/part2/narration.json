@@ -1,0 +1,67 @@
+[
+ {
+  "id": "a01",
+  "part": "intro",
+  "text": "In this demonstration, a fictional advisor turns a client's brokerage statement into a reviewed proposal with Claude. The client, the statement and every figure are fictional."
+ },
+ {
+  "id": "a02",
+  "part": "live",
+  "text": "The advisor starts a new engagement for a fictional couple, Daniel and Priya Okafor, and records who the proposal is for. Their country and currency default to the United States and US dollars."
+ },
+ {
+  "id": "a03",
+  "part": "live",
+  "text": "Next, the account the statement covers. The advisor adds a taxable brokerage account, held at a fictional custodian, for the statement's holdings to go into."
+ },
+ {
+  "id": "a04",
+  "part": "pdf",
+  "text": "This is the client's statement: a one-page PDF listing eight positions, from individual stocks to a municipal bond and cash."
+ },
+ {
+  "id": "a05",
+  "part": "live",
+  "text": "In the Import Center, the advisor chooses the PDF. Stratovell reads it in the browser. The file isn't uploaded, and no AI model reads it."
+ },
+ {
+  "id": "a06",
+  "part": "live",
+  "text": "It finds all eight holdings, classifies each one by asset class, dates them from the statement, and checks that they add up to the statement's own total."
+ },
+ {
+  "id": "a07",
+  "part": "live",
+  "text": "The holdings go into the account as unconfirmed values. The advisor compares them with the source, and confirms them."
+ },
+ {
+  "id": "a08",
+  "part": "live",
+  "text": "Then, the client's objectives and risk profile. Every question starts as not discussed; nothing is filled in for the advisor."
+ },
+ {
+  "id": "a09",
+  "part": "live",
+  "text": "The Okafors want to reduce concentration over a fifteen-year horizon. They plan to withdraw two hundred and fifty thousand dollars in one to three years, so the amount, currency and timing are recorded."
+ },
+ {
+  "id": "a10",
+  "part": "live",
+  "text": "They need no income from the portfolio. Their willingness and ability to accept losses are both moderate, and they're highly sensitive to taxes."
+ },
+ {
+  "id": "a11",
+  "part": "live",
+  "text": "There are no securities they must keep or avoid, and they prefer low-cost index funds for new money. Together, these answers form the client brief."
+ },
+ {
+  "id": "a12",
+  "part": "live",
+  "text": "The advisor records a review of every answer. Only reviewed answers can be shared with Claude."
+ },
+ {
+  "id": "a13",
+  "part": "live",
+  "text": "Stratovell AI now shows the Okafors' engagement: one account, and ten of ten objectives reviewed. Next, the advisor connects Claude to draft the proposal."
+ }
+]

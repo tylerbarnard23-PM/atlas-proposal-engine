@@ -1,0 +1,28 @@
+FAIL 1 never labelled Answer shared with the unshared picks (Answer shared Update 2, 8:20 PM Do Daniel and Priya want to keep any position regardless of the plan, for example Microsoft? Your answer: Apple Inc., NVIDIA Cor)
+FAIL 1 Claude received None
+FAIL 1 the picks shown as changed, not shared
+FAIL 1 conflict explained with its choices
+FAIL 1 no share or continue action while it conflicts
+PASS 1 next action resolves the conflict (Resolve 1 item before sharing)
+PASS 2 USD 15,000 already recorded
+FAIL 2 confirming advances to Answer shared
+FAIL 2 next is Continue in Claude (Answer Claude's question)
+FAIL 2 Claude continues to a proposal (no Continue in Claude)
+FAIL 3 not labelled Answer shared (Answer shared Update 3, 8:21 PM Which currency will the planned withdrawal be spent in, and is the amount still right? Your answer: Planned withdrawal: USD 15,0)
+FAIL 3 Claude received EUR
+FAIL 3 the USD change shown as not shared
+FAIL 3 exactly one share action
+FAIL 3 next is Share the change with Claude (Share the update with Claude)
+FAIL 3 shared change shows USD as shared (no share action)
+FAIL 4 one Continue in Claude after sharing the change (2 shown)
+FAIL 4 incomplete change explained with its field (no review case for it)
+FAIL 5 Advisor record opens the advisor record
+FAIL 5 version 1 record: 2 updates shared
+PASS 5 Client proposal opens the client proposal
+FAIL 5 version 1 reprint keeps its own sharing history (Claude: 3 updates shared Prototype preview)
+FAIL 6 Claude's question shown on the proposal stage
+FAIL 6 next is Answer Claude's question (Review what changed)
+FAIL 6 the change card waits for the answer
+FAIL 6 question about the change answered on the proposal stage (page.click: Timeout 30000ms exceeded.)
+PASS no sideways page scroll at any screenshot
+PASS no page errors
