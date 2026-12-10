@@ -1,0 +1,45 @@
+16:00:11.195  URL  http://connector.localhost:3976/
+16:00:11.587  URL  http://connector.localhost:3976/
+16:00:12.203  URL  http://connector.localhost:3976/sample/start-own?next=/onboarding
+16:00:12.434  URL  http://connector.localhost:3976/sample/start-own?next=/onboarding
+16:00:12.465  URL  http://connector.localhost:3976/onboarding
+16:00:12.753  URL  http://connector.localhost:3976/onboarding
+16:00:14.165  URL  http://connector.localhost:3976/onboarding/goals
+16:00:14.812  goals recorded  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+16:00:14.986  URL  http://connector.localhost:3976/oauth/authorize?response_type=code&client_id=mcp_E2GTaSaL34-n5-c6sdoY1eJg&redirect_uri=http%3A%2F%2F127.0.0.1%3A47999%2Fcallback&state=fictional-state&code_challenge=REDACTED&code_challenge_method=S256&resource=http%3A%2F%2Fconnector.localhost%3A3976%2Fapi%2Fmcp
+16:00:15.061  URL  http://connector.localhost:3976/oauth/authorize?response_type=code&client_id=mcp_E2GTaSaL34-n5-c6sdoY1eJg&redirect_uri=http%3A%2F%2F127.0.0.1%3A47999%2Fcallback&state=fictional-state&code_challenge=REDACTED&code_challenge_method=S256&resource=http%3A%2F%2Fconnector.localhost%3A3976%2Fapi%2Fmcp
+16:00:15.275  URL  http://127.0.0.1:47999/callback?state=fictional-state&code=REDACTED
+16:00:15.302  token issued  true
+16:00:15.378  MCP brief before  {"liquidity":"(see file)"}
+16:00:15.409  MCP ask_question  {"isError":false,"text":"{\"outcome\":\"ask_question\",\"brief_ready\":false,\"brief_issues\":[\"Missing detail: Planned withdrawal: currency not recorded.\"],\"note\":\"No mix is proposed and nothing is drafted; the advisor answers the q"}
+16:00:15.436  URL  http://connector.localhost:3976/client-objectives
+16:00:15.612  URL  http://connector.localhost:3976/client-objectives
+16:00:16.648  URL  http://connector.localhost:3976/copilot
+16:00:16.758  URL  http://connector.localhost:3976/copilot
+16:00:16.834  → POST /api/connector  {"action":"list"}
+16:00:16.869  ← 200 /api/connector  {"shares":[{"id":"grant_2D-DuQkuG3YslBTOmec3lEtv","clientName":"Fictional MCP test client","claude":false,"engagement":{"clientId":"client_53898e5a827b55f0","al
+16:00:17.565  Stratovell AI step  update_share
+16:00:17.669  → POST /api/connector  {"action":"draft"}
+16:00:17.698  ← 200 /api/connector  {"result":{"mode":"test","status":"completed","answer":"**Test client example (not Claude).** Returned through the connector by a scripted test client, not Clau
+16:00:17.705  panel state  {"send":1,"other":0,"gone":0}
+16:00:17.796  → POST /api/connector  {"action":"update"}
+16:00:17.801  clicked Share the update
+16:00:17.828  URL  http://connector.localhost:3976/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv
+16:00:17.834  ← 200 /api/connector
+16:00:17.921  URL  http://connector.localhost:3976/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv
+16:00:17.973  → POST /api/connector  {"action":"draft"}
+16:00:17.993  → POST /api/connector  {"action":"list"}
+16:00:18.022  ← 200 /api/connector  {"result":null,"engagement":{"clientId":"client_53898e5a827b55f0","alternativeId":"alt_25bcc7695725955f","alternativeName":"Active proposal","scopeAccountIds":n
+16:00:18.071  ← 200 /api/connector  {"shares":[{"id":"grant_2D-DuQkuG3YslBTOmec3lEtv","clientName":"Fictional MCP test client","claude":false,"engagement":{"clientId":"client_53898e5a827b55f0","al
+16:00:18.092    +300ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:18.347    +591ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:18.602    +847ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:18.858    +1102ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:19.113    +1357ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:19.369    +1613ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:19.625    +1869ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:19.881    +2125ms  {"url":"/copilot?share=grant_2D-DuQkuG3YslBTOmec3lEtv","busy":"gone","error":null}
+16:00:19.949  brief changed on MCP  true
+16:00:19.978  MCP second decision  {"isError":false,"text":"{\"outcome\":\"maintain_current_mix\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":84.1050375267315,\"result_pct\":84.1,\"result_amount\":3380295,\""}

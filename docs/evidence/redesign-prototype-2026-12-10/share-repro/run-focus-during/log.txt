@@ -1,0 +1,43 @@
+16:02:03.205  URL  http://connector.localhost:3976/
+16:02:03.313  URL  http://connector.localhost:3976/
+16:02:03.404  URL  http://connector.localhost:3976/sample/start-own?next=/onboarding
+16:02:03.504  URL  http://connector.localhost:3976/sample/start-own?next=/onboarding
+16:02:03.521  URL  http://connector.localhost:3976/onboarding
+16:02:03.659  URL  http://connector.localhost:3976/onboarding
+16:02:04.460  URL  http://connector.localhost:3976/onboarding/goals
+16:02:05.065  goals recorded  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+16:02:05.159  URL  http://connector.localhost:3976/oauth/authorize?response_type=code&client_id=mcp_bHHgL1rH38cnD14P9qLXQv4U&redirect_uri=http%3A%2F%2F127.0.0.1%3A47999%2Fcallback&state=fictional-state&code_challenge=REDACTED&code_challenge_method=S256&resource=http%3A%2F%2Fconnector.localhost%3A3976%2Fapi%2Fmcp
+16:02:05.243  URL  http://connector.localhost:3976/oauth/authorize?response_type=code&client_id=mcp_bHHgL1rH38cnD14P9qLXQv4U&redirect_uri=http%3A%2F%2F127.0.0.1%3A47999%2Fcallback&state=fictional-state&code_challenge=REDACTED&code_challenge_method=S256&resource=http%3A%2F%2Fconnector.localhost%3A3976%2Fapi%2Fmcp
+16:02:05.425  URL  http://127.0.0.1:47999/callback?state=fictional-state&code=REDACTED
+16:02:05.440  token issued  true
+16:02:05.453  MCP brief before  {"liquidity":"(see file)"}
+16:02:05.479  MCP ask_question  {"isError":false,"text":"{\"outcome\":\"ask_question\",\"brief_ready\":false,\"brief_issues\":[\"Missing detail: Planned withdrawal: currency not recorded.\"],\"note\":\"No mix is proposed and nothing is drafted; the advisor answers the q"}
+16:02:05.506  URL  http://connector.localhost:3976/client-objectives
+16:02:05.675  URL  http://connector.localhost:3976/client-objectives
+16:02:06.716  URL  http://connector.localhost:3976/copilot
+16:02:06.812  URL  http://connector.localhost:3976/copilot
+16:02:06.873  → POST /api/connector  {"action":"list"}
+16:02:06.908  ← 200 /api/connector  {"shares":[{"id":"grant_ReGeojcUYDtne6ffWk5Fdiop","clientName":"Fictional MCP test client","claude":false,"engagement":{"clientId":"client_2d119e57d610ab15","al
+16:02:07.669  Stratovell AI step  update_share
+16:02:07.762  → POST /api/connector  {"action":"draft"}
+16:02:07.784  ← 200 /api/connector  {"result":{"mode":"test","status":"completed","answer":"**Test client example (not Claude).** Returned through the connector by a scripted test client, not Clau
+16:02:07.791  panel state  {"send":1,"other":0,"gone":0}
+16:02:08.214  button box before  {"y":428,"h":44}
+16:02:08.235  → POST /api/connector  {"action":"list"}
+16:02:08.247  ← 200 /api/connector  {"shares":[{"id":"grant_ReGeojcUYDtne6ffWk5Fdiop","clientName":"Fictional MCP test client","claude":false,"engagement":{"clientId":"client_2d119e57d610ab15","al
+16:02:08.362  → POST /api/connector  {"action":"update"}
+16:02:08.363  same button node after press  true
+16:02:08.386  URL  http://connector.localhost:3976/copilot?share=grant_ReGeojcUYDtne6ffWk5Fdiop
+16:02:08.401  ← 200 /api/connector
+16:02:08.522  URL  http://connector.localhost:3976/copilot?share=grant_ReGeojcUYDtne6ffWk5Fdiop
+16:02:08.570  → POST /api/connector  {"action":"draft"}
+16:02:08.585  → POST /api/connector  {"action":"list"}
+16:02:08.597  ← 200 /api/connector  {"result":null,"engagement":{"clientId":"client_2d119e57d610ab15","alternativeId":"alt_140fb2c191eefc53","alternativeName":"Active proposal","scopeAccountIds":n
+16:02:08.611  ← 200 /api/connector  {"shares":[{"id":"grant_ReGeojcUYDtne6ffWk5Fdiop","clientName":"Fictional MCP test client","claude":false,"engagement":{"clientId":"client_2d119e57d610ab15","al
+16:02:38.365  button box now
+16:02:38.370  FAILED  page.evaluate: TypeError: Failed to execute 'elementFromPoint' on 'Document': The provided double value is non-finite.
+    at eval (eval at evaluate (:311:30), <anonymous>:1:28)
+    at UtilityScript.evaluate (<anonymous>:313:16)
+    at UtilityScript.<anonymous> (<anonymous>:1:44)

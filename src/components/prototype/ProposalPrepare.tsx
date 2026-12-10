@@ -1,0 +1,467 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { CheckCircle2, Copy, Link2, Lock, MessageSquare, RotateCcw, Send } from "lucide-react";
+import { answerValue, describeAnswer, QUESTIONS } from "@/engines/clientDiscovery";
+import { shareChecks, type ShareCheck } from "@/prototype/engine";
+import { shareChanged, useProto, type Proto } from "@/prototype/store";
+import { RetainPicker, WithdrawalFields } from "./ClientStage";
+import { CostBasisCell } from "./PortfolioStage";
+import { Btn, clock, Dialog, Pill, Seg, StatusLine, usd } from "./ui";
+
+const LEVEL_TEXT: Record<ShareCheck["level"], { title: string; note: string }> = {
+  required: { title: "Needed before sharing", note: "Claude can't prepare a sound proposal without these." },
+  unknown_ok: { title: "Record now or mark unknown", note: "Unknown is a valid answer; Claude will treat it as unknown." },
+  optional: { title: "Optional", note: "Answering now saves a round trip with Claude." },
+};
+
+function Fix({ c }: { c: ShareCheck }) {
+  const s = useProto();
+  switch (c.fix.kind) {
+    case "withdrawal_currency":
+      return (
+        <select className="select input-warn w-[130px]" value="" onChange={(e) => e.target.value && s.setWithdrawalCurrency(e.target.value)} aria-label="Withdrawal currency" data-testid="check-currency">
+          <option value="">Currency</option>
+          <option value="USD">USD</option>
+          <option value="EUR">EUR</option>
+          <option value="GBP">GBP</option>
+        </select>
+      );
+    case "withdrawal_timing":
+    case "withdrawal_amount":
+      return <WithdrawalFields compact />;
+    case "tax_treatment": {
+      const a = s.ws.accounts.find((x) => x.id === c.fix.id)!;
+      return (
+        <Seg
+          label={`Tax treatment for ${a.name}`}
+          value={null}
+          options={[
+            { value: a.type === "brokerage" ? "taxable" : "tax_deferred", label: a.type === "brokerage" ? "Taxable" : "Tax-deferred" },
+            { value: "unknown", label: "Unknown" },
+          ]}
+          onChange={(v) => s.setTax(a.id, v as "taxable")}
+        />
+      );
+    }
+    case "cost_basis": {
+      const missing = s.ws.holdings.filter((h) => h.accountId === "acc_p_okafor_joint" && h.assetClass !== "cash" && h.costBasis == null && !h.costBasisUnknown);
+      return (
+        <div className="flex w-full flex-col gap-2">
+          {missing.map((h) => (
+            <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 text-[14px]">
+              <span>{h.assetName}</span>
+              <CostBasisCell h={h} taxable />
+            </div>
+          ))}
+          <button className="btn btn-quiet btn-sm self-start" onClick={() => missing.forEach((h) => s.setCostBasis(h.id, "unknown"))}>
+            Mark all {missing.length} unknown
+          </button>
+        </div>
+      );
+    }
+    case "discrepancy":
+      return (
+        <Link href="/prototype/okafor/portfolio#discrepancy" className="btn btn-secondary btn-sm no-underline">
+          Resolve in Portfolio
+        </Link>
+      );
+    case "discovery":
+      if (c.fix.id === "securitiesToRetain") {
+        const names = [...new Set(s.ws.holdings.filter((h) => h.assetClass !== "cash").map((h) => h.assetName))];
+        return <RetainPicker names={names} value={null} onChange={(v) => s.answer("securitiesToRetain", { securities: v })} />;
+      }
+      return (
+        <Link href="/prototype/okafor/client#discovery" className="btn btn-secondary btn-sm no-underline">
+          Answer in Goals and risk
+        </Link>
+      );
+  }
+}
+
+export function Checks({ s }: { s: Proto }) {
+  const checks = shareChecks(s.ws, { discrepancyOpen: s.discrepancy === "open" });
+  const levels: ShareCheck["level"][] = ["required", "unknown_ok", "optional"];
+  const required = checks.filter((c) => c.level === "required").length;
+  return (
+    <section id="checks" className="panel scroll-mt-6" aria-labelledby="checks-h">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
+        <h2 id="checks-h" className="display text-[22px]">
+          Before you share
+        </h2>
+        {required === 0 ? <Pill tone="ok">Ready to share</Pill> : <Pill tone="warn">{`${required} needed`}</Pill>}
+      </div>
+      {checks.length === 0 ? (
+        <div className="px-6 pb-5 pt-2">
+          <StatusLine tone="ok">The brief and portfolio are complete.</StatusLine>
+        </div>
+      ) : (
+        <div className="px-6 pb-3">
+          {levels.map((lvl) => {
+            const items = checks.filter((c) => c.level === lvl);
+            if (!items.length) return null;
+            return (
+              <div key={lvl} className="pt-3">
+                <div className="flex items-baseline gap-2">
+                  <h3 className="text-[13.5px] font-semibold" style={{ color: lvl === "required" ? "var(--amber)" : "var(--slate)" }}>
+                    {LEVEL_TEXT[lvl].title}
+                  </h3>
+                  <span className="text-[12.5px] faint">{LEVEL_TEXT[lvl].note}</span>
+                </div>
+                <ul className="mt-1">
+                  {items.map((c) => (
+                    <li key={c.id} className="rule-b flex flex-wrap items-center justify-between gap-3 py-3 last:border-b-0" data-testid={`check-${c.id}`}>
+                      <span className="text-[14.5px]">{c.title}</span>
+                      <Fix c={c} />
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const CONNECTOR_URL = "https://stratovell.example/mcp";
+
+function ConnectDialog({ onClose }: { onClose: () => void }) {
+  const s = useProto();
+  const [copied, setCopied] = React.useState(false);
+  const busy = s.connection.status === "connecting";
+  return (
+    <Dialog title="Connect Claude" onClose={onClose}>
+      <ol className="flex flex-col gap-4 text-[14.5px]">
+        <li className="flex gap-3">
+          <span className="stage-num shrink-0">1</span>
+          <div className="min-w-0 flex-1">
+            In Claude, open Settings, then Connectors, and add Stratovell with this address.
+            <div className="mt-2 flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate rounded-md border px-3 py-2 text-[13px]" style={{ borderColor: "var(--rule)", background: "var(--mist)" }}>
+                {CONNECTOR_URL}
+              </code>
+              <Btn variant="secondary" size="sm" onClick={() => setCopied(true)}>
+                <Copy size={14} aria-hidden />
+                {copied ? "Copied" : "Copy"}
+              </Btn>
+            </div>
+          </div>
+        </li>
+        <li className="flex gap-3">
+          <span className="stage-num shrink-0">2</span>
+          <div>Sign in to Stratovell when Claude asks. This page updates when the connection is made.</div>
+        </li>
+      </ol>
+      <div className="mt-5 rounded-lg p-3 text-[13.5px]" style={{ background: "var(--gold-soft)" }}>
+        Prototype: Claude is simulated. The button below stands in for signing in from Claude.
+      </div>
+      <div className="mt-5 flex items-center justify-between gap-3">
+        {busy ? <StatusLine tone="busy">Waiting for Claude to sign in</StatusLine> : <span />}
+        <Btn
+          onClick={async () => {
+            await s.connect();
+            onClose();
+          }}
+          loading={busy}
+          data-testid="simulate-signin"
+        >
+          Sign in from Claude
+        </Btn>
+      </div>
+    </Dialog>
+  );
+}
+
+export function Connection({ s }: { s: Proto }) {
+  const [open, setOpen] = React.useState(false);
+  const c = s.connection.status;
+  return (
+    <section id="claude" className="panel panel-pad scroll-mt-6" aria-labelledby="conn-h">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3">
+          <Link2 size={20} className="mt-1 shrink-0" style={{ color: "var(--navy)" }} aria-hidden />
+          <div>
+            <h2 id="conn-h" className="font-semibold">
+              {c === "connected" ? "Claude is connected" : c === "expired" ? "The Claude connection expired" : c === "stopped" ? "Sharing is stopped" : "Connect Claude"}
+            </h2>
+            <p className="text-[14px] muted">
+              {c === "connected"
+                ? `Since ${clock(s.connection.at)}. Claude reads only what you share.`
+                : c === "expired"
+                  ? "Your answers and shared updates are kept. Reconnect to continue the same conversation."
+                  : c === "stopped"
+                    ? "Claude can't read this engagement. Reconnect to share again."
+                    : "Claude prepares the proposal from what you share. Names and account numbers are never shared."}
+            </p>
+          </div>
+        </div>
+        {c !== "connected" && (
+          <Btn variant={c === "not_connected" ? "primary" : "secondary"} onClick={() => setOpen(true)} loading={c === "connecting"} data-testid="connect-claude">
+            {c === "not_connected" ? "Connect Claude" : "Reconnect"}
+          </Btn>
+        )}
+      </div>
+      {open && <ConnectDialog onClose={() => setOpen(false)} />}
+    </section>
+  );
+}
+
+function SharedSummary({ s }: { s: Proto }) {
+  const answered = QUESTIONS.filter((q) => describeAnswer(s.ws.client, q.id) != null);
+  return (
+    <div className="grid gap-5 md:grid-cols-2">
+      <div>
+        <h3 className="text-[13.5px] font-semibold">Claude will see</h3>
+        <ul className="mt-2 flex flex-col gap-1.5 text-[14px]">
+          <li>2 accounts as Account 1 and Account 2, with tax treatment</li>
+          <li>{s.ws.holdings.length} holdings: class, value and cost basis</li>
+          <li>
+            {answered.length} answers about goals and risk
+            <details className="mt-1">
+              <summary className="cursor-pointer text-[13px]" style={{ color: "var(--navy)" }}>
+                Show answers
+              </summary>
+              <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[13px]">
+                {answered.map((q) => (
+                  <React.Fragment key={q.id}>
+                    <dt className="muted">{q.label}</dt>
+                    <dd>{describeAnswer(s.ws.client, q.id)}</dd>
+                  </React.Fragment>
+                ))}
+              </dl>
+            </details>
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h3 className="flex items-center gap-1.5 text-[13.5px] font-semibold">
+          <Lock size={14} aria-hidden />
+          Never shared
+        </h3>
+        <p className="mt-2 text-[14px] muted">Client names, account numbers, custodian, addresses and your private notes.</p>
+      </div>
+    </div>
+  );
+}
+
+/** Finding A: every state of a share is visible, and there is one action at a time. */
+export function ShareStatus({ s }: { s: Proto }) {
+  const st = s.share.status;
+  const changed = shareChanged(s);
+  if (st === "sending") return <StatusLine tone="busy">Sending update {s.share.revision + 1} to Stratovell</StatusLine>;
+  if (st === "failed")
+    return (
+      <StatusLine tone="err">
+        <span data-testid="share-failed">Update not shared. {s.share.error}</span>
+      </StatusLine>
+    );
+  if (st === "saved" && changed) return <StatusLine tone="warn">You changed the engagement after update {s.share.revision}. Claude still has the earlier version.</StatusLine>;
+  if (st === "saved")
+    return (
+      <div className="flex flex-col gap-1.5" data-testid="share-saved">
+        <StatusLine tone="ok">
+          Update {s.share.revision} saved at {clock(s.share.sentAt)} and available to Claude.
+        </StatusLine>
+        {s.share.readRevision === s.share.revision ? (
+          <StatusLine tone="ok">Claude read update {s.share.revision} at {clock(s.share.readAt)}.</StatusLine>
+        ) : (
+          <StatusLine tone="info">Claude hasn&rsquo;t read it yet. Continue in Claude.</StatusLine>
+        )}
+      </div>
+    );
+  return null;
+}
+
+export function Share({ s }: { s: Proto }) {
+  const [reviewed, setReviewed] = React.useState(false);
+  const required = shareChecks(s.ws, { discrepancyOpen: s.discrepancy === "open" }).filter((c) => c.level === "required").length;
+  const first = s.share.revision === 0;
+  const changed = shareChanged(s);
+  const canSend = s.connection.status === "connected" && required === 0 && s.share.status !== "sending" && (first || changed || s.share.status === "failed") && (!first || reviewed);
+  if (!first && !changed && s.share.status === "saved")
+    return (
+      <section id="share" className="panel panel-pad scroll-mt-6" aria-label="Shared with Claude">
+        <ShareStatus s={s} />
+      </section>
+    );
+  return (
+    <section id="share" className="panel scroll-mt-6" aria-labelledby="share-h">
+      <div className="px-6 pt-5">
+        <h2 id="share-h" className="display text-[22px]">
+          {first ? "Review and share with Claude" : "Share the update with Claude"}
+        </h2>
+      </div>
+      <div className="px-6 pb-5 pt-3">
+        {first ? <SharedSummary s={s} /> : <p className="text-[14.5px]">Claude gets the changed answers and keeps the same conversation.</p>}
+        {first && (
+          <label className="mt-5 flex items-start gap-2.5 text-[14.5px]">
+            <input type="checkbox" className="mt-1" checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} data-testid="consent" />
+            <span>I reviewed these answers with Daniel and Priya and authorize sharing them with Claude.</span>
+          </label>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-4">
+          <Btn size="lg" disabled={!canSend} loading={s.share.status === "sending"} onClick={() => void s.sendShare()} data-testid="share-send">
+            {s.share.status === "failed" ? <RotateCcw size={17} aria-hidden /> : <Send size={17} aria-hidden />}
+            {s.share.status === "failed" ? "Try again" : first ? "Share with Claude" : "Share update"}
+          </Btn>
+          {s.connection.status !== "connected" && <span className="text-[14px] muted">Connect Claude first.</span>}
+          {s.connection.status === "connected" && required > 0 && <span className="text-[14px] muted">Resolve the items above first.</span>}
+        </div>
+        <div className="mt-3">
+          <ShareStatus s={s} />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+const PROMPT_FIRST = "Please prepare the allocation proposal for the engagement I shared from Stratovell.";
+const PROMPT_UPDATE = "I shared an update in Stratovell. Please continue the proposal.";
+
+/** The simulated Claude conversation, labelled as prototype data. */
+export function ClaudePanel({ s }: { s: Proto }) {
+  const [copied, setCopied] = React.useState(false);
+  const reading = s.claude.phase === "reading";
+  const prompt = s.share.revision > 1 ? PROMPT_UPDATE : PROMPT_FIRST;
+  const waiting = s.share.status === "saved" && s.share.readRevision !== s.share.revision && !reading;
+  if (s.share.revision === 0 && s.messages.length === 0) return null;
+  return (
+    <section className="panel" aria-labelledby="claude-h">
+      <div className="flex flex-wrap items-center justify-between gap-3 px-6 pt-5">
+        <h2 id="claude-h" className="flex items-center gap-2 font-semibold">
+          <MessageSquare size={18} aria-hidden />
+          Your conversation in Claude
+        </h2>
+        <span className="prototype-tag">Simulated Claude, prototype data</span>
+      </div>
+      {s.messages.length > 0 && (
+        <ol className="flex flex-col gap-3 px-6 pt-4" aria-live="polite">
+          {s.messages.map((m) => (
+            <li key={m.id} className={`flex ${m.from === "advisor" ? "justify-end" : "justify-start"}`}>
+              {m.from === "tool" ? (
+                <span className="text-[13px]" style={{ color: m.tone === "error" ? "var(--brick)" : "var(--slate)" }}>
+                  {m.text}
+                </span>
+              ) : (
+                <div
+                  className="max-w-[78%] rounded-xl px-4 py-2.5 text-[14.5px]"
+                  style={m.from === "advisor" ? { background: "var(--ink)", color: "#fff" } : { background: m.tone === "error" ? "var(--brick-soft)" : "var(--mist)", color: m.tone === "error" ? "var(--brick)" : "var(--ink)" }}
+                >
+                  {m.text}
+                </div>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+      <div className="px-6 pb-5 pt-4">
+        {reading ? (
+          <StatusLine tone="busy">Claude is reading update {s.share.revision}</StatusLine>
+        ) : waiting || s.claude.phase === "blocked" ? (
+          <div className="rounded-lg border p-4" style={{ borderColor: "var(--rule)" }}>
+            <div className="text-[13px] muted">Continue in the same Claude conversation with</div>
+            <p className="mt-1 text-[14.5px]">&ldquo;{prompt}&rdquo;</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Btn variant="secondary" size="sm" onClick={() => setCopied(true)}>
+                <Copy size={14} aria-hidden />
+                {copied ? "Copied" : "Copy message"}
+              </Btn>
+              <Btn size="sm" onClick={() => void s.askClaude(prompt)} data-testid="ask-claude">
+                Send it in Claude
+              </Btn>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+/** Finding C: Claude's question answered here, saved to its record, shared in one action. */
+export function QuestionCard({ s }: { s: Proto }) {
+  const q = s.claude.question!;
+  const names = [...new Set(s.ws.holdings.filter((h) => h.assetClass !== "cash").map((h) => h.assetName))];
+  const current = q.field === "securitiesToRetain" ? answerValue(s.ws.client, "securitiesToRetain")?.securities ?? null : null;
+  const [value, setValue] = React.useState<string[] | null>(current);
+  const [busy, setBusy] = React.useState(false);
+  const known = q.field === "securitiesToRetain" ? describeAnswer(s.ws.client, "securitiesToRetain") ?? "Not discussed yet" : "Apple and NVIDIA: cost basis not recorded";
+  const basisMissing = s.ws.holdings.filter((h) => ["h_p_aapl", "h_p_nvda"].includes(h.id));
+  const ready = q.field === "securitiesToRetain" ? value != null : basisMissing.every((h) => h.costBasis != null || h.costBasisUnknown);
+  const answeredAndShared = s.share.status === "saved" && !shareChanged(s) && s.share.revision > 1 && s.share.readRevision !== s.share.revision;
+  return (
+    <section id="question" className="panel scroll-mt-6 arrive" style={{ borderColor: "#c9d7e8" }} aria-labelledby="q-h">
+      <div className="px-6 pt-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <Pill tone="warn">Additional information required</Pill>
+          <span className="text-[13px] muted">Claude asked at {clock(s.messages.filter((m) => m.from === "claude").slice(-1)[0]?.at)}</span>
+        </div>
+        <h2 id="q-h" className="display mt-3 text-[24px] leading-snug">
+          {q.text}
+        </h2>
+        <p className="mt-2 text-[14.5px] muted">It decides {q.decides.charAt(0).toLowerCase() + q.decides.slice(1)}</p>
+      </div>
+      <div className="mt-4 rule-t px-6 py-4">
+        <div className="text-[13px] muted">On record now</div>
+        <div className="mt-0.5 text-[14.5px]">{known}</div>
+      </div>
+      <div className="rule-t px-6 py-5">
+        {answeredAndShared ? (
+          <ShareStatus s={s} />
+        ) : (
+          <>
+            <div className="text-[13.5px] font-semibold">{q.field === "securitiesToRetain" ? "Positions the clients want to keep" : "Cost basis"}</div>
+            <div className="mt-2">
+              {q.field === "securitiesToRetain" ? (
+                <RetainPicker names={names} value={value} onChange={setValue} />
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {basisMissing.map((h) => (
+                    <div key={h.id} className="flex flex-wrap items-center justify-between gap-2 text-[14px]">
+                      <span>{h.assetName}</span>
+                      <CostBasisCell h={h} taxable />
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-5 flex flex-wrap items-center gap-4">
+              <Btn
+                size="lg"
+                disabled={!ready || s.connection.status !== "connected"}
+                loading={busy || s.share.status === "sending"}
+                onClick={async () => {
+                  setBusy(true);
+                  if (q.field === "securitiesToRetain" && value) s.answer("securitiesToRetain", { securities: value });
+                  await s.sendShare();
+                  setBusy(false);
+                }}
+                data-testid="answer-share"
+              >
+                <Send size={17} aria-hidden />
+                {s.share.status === "failed" ? "Try again" : "Save answer and share with Claude"}
+              </Btn>
+              <span className="text-[13.5px] muted">Saved to {q.field === "securitiesToRetain" ? "Goals and risk" : "the holdings"} as well.</span>
+            </div>
+            {(s.share.status === "sending" || s.share.status === "failed" || s.connection.status !== "connected") && (
+              <div className="mt-3">{s.connection.status !== "connected" ? <StatusLine tone="err">The Claude connection expired. Reconnect below; your answer is kept.</StatusLine> : <ShareStatus s={s} />}</div>
+            )}
+          </>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function AnsweredNote() {
+  return (
+    <div className="flex items-center gap-2 text-[14px]" style={{ color: "var(--pine)" }}>
+      <CheckCircle2 size={16} aria-hidden />
+      Answer saved and shared.
+    </div>
+  );
+}
+
+export { usd };

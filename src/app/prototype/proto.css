@@ -1,0 +1,110 @@
+/* Redesign prototype only. Scoped under .proto so nothing here reaches the production pages. */
+.proto {
+  --ink: #10233f;
+  --navy: #1d3d66;
+  --navy-2: #2c5688;
+  --sky: #7ea6cc;
+  --gold: #b8973a;
+  --gold-soft: #f3ead3;
+  --mist: #eef2f6;
+  --paper: #ffffff;
+  --slate: #5a6a7f;
+  --slate-2: #8592a3;
+  --rule: #dde3ea;
+  --rule-2: #e9edf2;
+  --pine: #1f7550;
+  --pine-soft: #e4f1ea;
+  --amber: #8f5c00;
+  --amber-soft: #fbf0d9;
+  --brick: #ae3a2f;
+  --brick-soft: #f9e5e2;
+  --c-equity: #1d3d66;
+  --c-fixed_income: #6f9cc4;
+  --c-cash: #c9ad62;
+  --c-other: #a3aebb;
+  background: var(--mist);
+  color: var(--ink);
+  font-family: var(--font-ui), system-ui, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+.proto .display { font-family: var(--font-display), Georgia, serif; font-weight: 500; letter-spacing: -0.01em; }
+.proto .num { font-variant-numeric: tabular-nums; }
+.proto .muted { color: var(--slate); }
+.proto .faint { color: var(--slate-2); }
+.proto a { color: inherit; }
+.proto :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px; }
+
+/* Surfaces: one panel style, flat, separated by rules inside. */
+.proto .panel { background: var(--paper); border: 1px solid var(--rule); border-radius: 10px; }
+.proto .panel-pad { padding: 20px 22px; }
+.proto .rule-t { border-top: 1px solid var(--rule-2); }
+.proto .rule-b { border-bottom: 1px solid var(--rule-2); }
+
+/* Buttons */
+.proto .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 7px; font-weight: 600; font-size: 14px; border: 1px solid transparent; cursor: pointer; transition: background 120ms, border-color 120ms, color 120ms; white-space: nowrap; }
+.proto .btn:disabled { cursor: not-allowed; opacity: 0.5; }
+.proto .btn-primary { background: var(--ink); color: #fff; }
+.proto .btn-primary:hover:not(:disabled) { background: var(--navy); }
+.proto .btn-secondary { background: var(--paper); color: var(--ink); border-color: var(--rule); }
+.proto .btn-secondary:hover:not(:disabled) { border-color: var(--slate-2); }
+.proto .btn-quiet { background: transparent; color: var(--navy); padding: 0 8px; height: 32px; }
+.proto .btn-quiet:hover:not(:disabled) { background: var(--mist); }
+.proto .btn-danger { background: var(--brick); color: #fff; }
+.proto .btn-lg { height: 46px; padding: 0 22px; font-size: 15px; }
+.proto .btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+
+/* Status pill: the one status vocabulary */
+.proto .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--mist); color: var(--slate); white-space: nowrap; }
+.proto .pill-dot::before { content: ""; width: 7px; height: 7px; border-radius: 999px; background: currentColor; }
+.proto .pill-ok { background: var(--pine-soft); color: var(--pine); }
+.proto .pill-warn { background: var(--amber-soft); color: var(--amber); }
+.proto .pill-err { background: var(--brick-soft); color: var(--brick); }
+.proto .pill-info { background: #e3ecf6; color: var(--navy); }
+.proto .pill-gold { background: var(--gold-soft); color: #6f5714; }
+
+/* Inputs */
+.proto .field { display: flex; flex-direction: column; gap: 6px; }
+.proto .label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.proto .input, .proto .select { height: 40px; border: 1px solid var(--rule); border-radius: 7px; padding: 0 12px; background: var(--paper); font: inherit; color: var(--ink); }
+.proto .input:focus, .proto .select:focus { outline: none; border-color: var(--navy-2); box-shadow: 0 0 0 3px rgba(44, 86, 136, 0.15); }
+.proto .input-warn { border-color: var(--amber); background: #fffaf0; }
+.proto .seg { display: inline-flex; border: 1px solid var(--rule); border-radius: 8px; padding: 3px; background: var(--paper); gap: 2px; flex-wrap: wrap; }
+.proto .seg button { height: 32px; padding: 0 12px; border-radius: 6px; font-size: 13.5px; font-weight: 500; color: var(--slate); }
+.proto .seg button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+.proto .seg button:hover[aria-pressed="false"] { background: var(--mist); color: var(--ink); }
+
+/* Tables */
+.proto table.fin { width: 100%; border-collapse: collapse; font-size: 14px; }
+.proto table.fin th { text-align: left; font-weight: 600; font-size: 12.5px; color: var(--slate); padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+.proto table.fin td { padding: 10px 12px; border-bottom: 1px solid var(--rule-2); vertical-align: middle; }
+.proto table.fin tr:last-child td { border-bottom: 0; }
+.proto table.fin .r { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* The stage rail */
+.proto .stage-link { position: relative; display: flex; align-items: center; gap: 10px; padding: 12px 4px 14px; color: var(--slate); font-weight: 600; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.proto .stage-link[aria-current="page"] { color: var(--ink); }
+.proto .stage-link[aria-current="page"]::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--gold); border-radius: 3px 3px 0 0; }
+.proto .stage-num { width: 24px; height: 24px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; border: 1.5px solid var(--rule); background: var(--paper); color: var(--slate); }
+.proto .stage-done .stage-num { background: var(--ink); border-color: var(--ink); color: #fff; }
+.proto [aria-current="page"] .stage-num { border-color: var(--gold); color: var(--ink); }
+
+/* Dialog */
+.proto .scrim { position: fixed; inset: 0; background: rgba(16, 35, 63, 0.42); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 60; }
+.proto .dialog { background: var(--paper); border-radius: 12px; width: 100%; max-width: 520px; max-height: calc(100vh - 32px); overflow: auto; box-shadow: 0 24px 60px rgba(16, 35, 63, 0.25); }
+
+/* Motion that answers an action */
+@keyframes proto-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.proto .arrive { animation: proto-in 260ms ease-out both; }
+@keyframes proto-spin { to { transform: rotate(360deg); } }
+.proto .spin { animation: proto-spin 0.9s linear infinite; }
+@keyframes proto-bar { from { width: 0; } }
+.proto .grow { animation: proto-bar 600ms ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .proto .arrive, .proto .grow { animation: none; }
+  .proto .spin { animation-duration: 3s; }
+}
+
+.proto .prototype-tag { font-size: 12px; font-weight: 600; color: #6f5714; background: var(--gold-soft); border: 1px solid #e6d6a8; border-radius: 6px; padding: 2px 8px; }
