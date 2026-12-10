@@ -1,6 +1,6 @@
 # Stratovell redesign: advisor engagement in four stages
 
-Date: 10 December 2026. Status: prototype revised after the independent review of a5b4615 (sections 5 to 8 and 18 to 20). Production behaviour is unchanged.
+Date: 10 December 2026. Status: prototype revised after the independent reviews of a5b4615 and 21a2787 (sections 5 to 8 and 18 to 20). Production behaviour is unchanged.
 Prototype: `/prototype` on the branch preview of `claude/modest-johnson-1odyqg` (never served in production).
 Evidence: `docs/evidence/redesign-prototype-2026-12-10/`.
 Implementation plan: `docs/superpowers/plans/2026-12-10-stratovell-redesign-plan.md`.
@@ -149,7 +149,9 @@ The status, next action, question card and timeline all derive from these record
 - **One submission at a time.** The share control is disabled while sending; a second click sends nothing.
 - **Idempotency key.** Each update carries `idempotency_key = base_revision + content hash`. The server stores the last key per share; a retry with the same key returns the saved revision without writing again (prototype: "Update N confirmed; the retry wasn't saved twice").
 - **Base revision.** An update built on an older revision than the server holds, with a different key, is refused (409) with the current revision, so two tabs can't silently overwrite each other.
-- **Nothing unchanged is resent.** An update identical to the last saved one isn't sent.
+- **The authorized copy is what is sent (review of 21a2787).** Pressing Share captures an immutable copy of the workspace. The checks, content hash, idempotency key, request and saved revision all come from that copy. Edits made while it is sending stay in the workspace as unshared changes and are shown as "Changed since sharing"; they are never included silently.
+- **Conflicting reuse of a key.** The same key with different content is refused (409) and nothing is written; the server computes the content hash itself.
+- **Nothing unchanged is resent, except an explicit confirmation.** An update identical to the last saved one isn't sent, unless it confirms an answer to Claude's open question: that update names the question it answers, so it has its own key and is saved once. A second click of the same confirmation is a duplicate and saves nothing.
 - **Invalid briefs are never sent.** The brief is recalculated on what would be shared, and any required item (a missing detail or a conflict) blocks the share before it leaves the page (section 7).
 - **No doomed resubmission.** Claude retries a smaller decision only after the trade-line limit refusal. Any other refusal is recorded against its revision, and Claude doesn't resubmit until the advisor shares a changed engagement.
 - **Page closed mid-send.** On reload a "sending" share becomes "not confirmed": retrying is safe because of the key.
@@ -202,6 +204,8 @@ Each item has an inline "Fix" control: the same field the stage uses, not a link
 - The question card shows Claude's question, what the answer decides and the canonical field itself (`RetainPicker`, `WithdrawalFields`, `CostBasisCell`). The field writes the client record as the advisor answers; there is no separate copy of the answer.
 - The card recalculates the brief on every change and shows any conflict or gap inline (section 7). "Share answer with Claude" is enabled only when nothing required is open, and sends one update.
 - **Answered (review finding 1).** Once the answer is saved as a later revision than the one Claude asked about, the card turns into "Answer shared, update N": the question, the answer as recorded, and one primary action, Continue in Claude. "Additional information required" disappears from the card and the status, and the next action, status and timeline say the same.
+- **What Claude received versus what changed since (review of 21a2787).** The card reads "Answer shared" only when the current answer equals the one in the last saved update. Otherwise it reads "Changed since sharing" and shows both, "Claude received: …" from the saved copy and "Changed since, not shared: …" from the client record, with one action, "Share the change with Claude", or the inline fix when the change is incomplete.
+- **A question about a change after approval** appears on the Proposal stage above the changed-facts card, which waits for the answer; Claude then revises the proposal.
 - **Withdrawal currency after sharing (review finding 4).** The pre-share check still requires the currency. If Claude asks about the withdrawal after sharing, the card shows the same amount, currency and timing fields as Goals and risk, writes the one client record, and shares it once; confirming the recorded values counts as an answer.
 
 ## 9. Finding D: The four-trade-line limit
@@ -398,6 +402,8 @@ The case: version 1 is approved and delivered with a $15,000 withdrawal, then th
 - **Version 1 is preserved.** It keeps its frozen copy and reprints exactly as approved. The reprint says so: "Version 1 exactly as approved on 10 Dec at 3:20 PM. It doesn't include later changes; those need a new version." Reprinting is a separate action from generating documents for changed information, under "Earlier versions".
 - **The current proposal is never ready or delivered.** The shared readiness check (`allocation_current`, from `strategiesNeedingReview`) fails, so the status is "Changed since approval", the Deliver stage stops showing version 1's documents as the current delivery, "Approve version 2" stays disabled, and generation refuses a version that no longer matches the workspace.
 - **Re-review and fresh approval.** The Proposal stage lists what changed (Planned withdrawal: 15,000 USD within a year to 150,000 USD within a year) and offers one primary action, Share the change with Claude, which leads to a revised proposal (the prototype's scripted revision keeps part of the trims in cash: 76 / 18 / 6), its review and a fresh approval. The alternative is the advisor's re-review with a note (production's `reviewAllocationStrategy`). Either way version 2 needs its own approval, and version 1 stays in the history.
+- **One action at a time (review of 21a2787).** Once the change is shared, Continue in Claude appears once, on the changed-facts card. If the change is incomplete, the card names what is missing and shows its field; no button is offered that can't act.
+- **Records are frozen with their version.** Each approved version stores the sharing history at approval (updates shared, the update its proposal was decided from, the events). An earlier version's advisor record never changes after later updates. On Deliver, Client proposal and Advisor record each open their own document directly.
 - **A revision replaces the earlier proposal in the working workspace.** The earlier approval stays only in version 1, so nothing approved for the old facts reads as approved for the new ones, and Claude's revision is decided without the trades it replaces.
 
 ## 19. What the production redesign reuses

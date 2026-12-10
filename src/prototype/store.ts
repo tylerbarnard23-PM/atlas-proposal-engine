@@ -3,7 +3,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { CurrencyCode, DiscoveryQuestionId, Holding, Recommendation } from "@/domain/types";
-import { answerValue, recordAnswer, recordReview, questionStatus, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { answerHash, answerValue, QUESTIONS, recordAnswer, recordReview, questionStatus, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { contentHash } from "@/engines/snapshotRecord";
 import { approveProposal, briefText, deliveryKey, readinessOf, rebuildGroup, reReviewStrategy, runDecision, shareChecks, staleChanges, supersede, type GroupDef, type LimitMode, type ProtoWorkspace, type SimDecision, type ToolTraceEntry } from "./engine";
@@ -14,7 +14,7 @@ import { IRA, pendingDividendHolding, PENDING_LINE_ID } from "./okafor";
 // nothing here reads, writes or replaces an advisor's saved work. Claude, the connector and the server are simulated.
 
 export const PROTO_KEY = "stratovell-prototype-v1";
-const PROTO_VERSION = 2;
+const PROTO_VERSION = 3;
 
 export type ImportStatus = "none" | "reading" | "failed" | "done";
 export type ConnStatus = "not_connected" | "connecting" | "connected" | "expired" | "stopped";
@@ -76,7 +76,20 @@ export interface Version {
   mix: string;
   trades: number;
   snapshot: ProtoWorkspace;
+  /** The sharing history as it stood when the version was approved: its advisor record never shows later updates. */
+  sharing: VersionSharing;
 }
+
+export interface VersionSharing {
+  /** Updates saved by Stratovell at approval. */
+  updates: number;
+  /** The update Claude's proposal was decided from. */
+  decidedFrom: number | null;
+  readRevision: number | null;
+  events: TimelineEvent[];
+}
+
+const SHARING_KINDS: TimelineKind[] = ["saved", "deduplicated", "read", "question", "decision", "refused", "stopped"];
 
 export interface ProtoState {
   started: boolean;
@@ -91,10 +104,25 @@ export interface ProtoState {
   holdingsConfirmed: boolean;
   discoveryTouched: boolean;
   connection: { status: ConnStatus; at: string | null };
-  /** What the browser knows was saved. pendingKey: the idempotency key of the update being sent or retried. */
-  share: { revision: number; status: ShareStatus; sentAt: string | null; hash: string | null; error: string | null; readRevision: number | null; readAt: string | null; pendingKey: string | null };
-  /** The simulated Stratovell server's share record: its revision, the key of the update it last saved, and that update. */
-  server: { revision: number; key: string | null; ws: ProtoWorkspace | null };
+  /**
+   * What the browser knows was saved. hash and snapshot: the copy the advisor authorized for the confirmed update (what
+   * Claude last received). answered: Claude's questions whose answers a confirmed update carried. pendingKey: the
+   * idempotency key of the update being sent or retried.
+   */
+  share: {
+    revision: number;
+    status: ShareStatus;
+    sentAt: string | null;
+    hash: string | null;
+    snapshot: ProtoWorkspace | null;
+    answered: string[];
+    error: string | null;
+    readRevision: number | null;
+    readAt: string | null;
+    pendingKey: string | null;
+  };
+  /** The simulated Stratovell server's share record: its revision, the key of the update it last saved, that update, and the questions it answered. */
+  server: { revision: number; key: string | null; ws: ProtoWorkspace | null; answered: string[] };
   claude: {
     phase: ClaudePhase;
     question: ClaudeQuestion | null;
@@ -145,8 +173,8 @@ function fresh(): Omit<ProtoState, "sim" | "panelHidden"> {
     holdingsConfirmed: false,
     discoveryTouched: false,
     connection: { status: "not_connected", at: null },
-    share: { revision: 0, status: "none", sentAt: null, hash: null, error: null, readRevision: null, readAt: null, pendingKey: null },
-    server: { revision: 0, key: null, ws: null },
+    share: { revision: 0, status: "none", sentAt: null, hash: null, snapshot: null, answered: [], error: null, readRevision: null, readAt: null, pendingKey: null },
+    server: { revision: 0, key: null, ws: null, answered: [] },
     claude: { phase: "idle", question: null, asked: [], trace: [], limitNote: null, refused: null },
     messages: [],
     timeline: [],
@@ -185,7 +213,8 @@ interface Actions {
   answer: <Q extends DiscoveryQuestionId>(q: Q, value: DiscoveryValues[Q]) => void;
   setWithdrawalCurrency: (c: CurrencyCode) => void;
   connect: () => Promise<void>;
-  sendShare: (what?: string) => Promise<boolean>;
+  /** Shares the engagement as it stands now. answering: the id of Claude's open question this update answers or confirms. */
+  sendShare: (what?: string, opts?: { answering?: string }) => Promise<boolean>;
   askClaude: (text?: string) => Promise<void>;
   editLeg: (groupId: string, legIndex: number, amount: number) => void;
   setGroupIncluded: (groupId: string, included: boolean) => void;
@@ -282,24 +311,31 @@ export const useProto = create<Proto>()(
           get().notify("Claude is connected");
         },
 
-        sendShare: async (what) => {
+        sendShare: async (what, opts) => {
           const s = get();
           if (s.share.status === "sending") return false; // one submission at a time
           if (s.connection.status !== "connected") {
             set({ share: { ...s.share, status: "failed", error: s.connection.status === "expired" ? "The Claude connection expired. Reconnect, then share again. Your answers are saved." : "Connect Claude first." } });
             return false;
           }
-          // The brief is checked again here, on what would be sent: an invalid brief is never sent (finding 2).
-          const required = shareChecks(s.ws, { discrepancyOpen: s.discrepancy === "open" }).filter((c) => c.level === "required");
+          // The advisor authorizes this copy. It is validated, keyed, sent and confirmed exactly as it stands now; anything
+          // edited while it is in flight stays an unshared change.
+          const authorized: ProtoWorkspace = structuredClone(s.ws);
+          const discrepancy = s.discrepancy;
+          // The brief is checked on what would be sent: an invalid brief is never sent.
+          const required = shareChecks(authorized, { discrepancyOpen: discrepancy === "open" }).filter((c) => c.level === "required");
           if (required.length) {
             log("blocked", `Not sent: ${required.length} item${required.length === 1 ? "" : "s"} to resolve first`);
             return false;
           }
-          const hash = shareHash(s);
-          if (s.share.status === "saved" && s.share.hash === hash) return false; // nothing new to share
-          // Idempotency key: the revision this update builds on and its content. A retry of the same update carries the
-          // same key, so the server saves it once however many times it is sent.
-          const key = `${s.share.revision}:${hash}`;
+          const hash = shareHash({ ws: authorized, discrepancy });
+          // Answering Claude's open question counts even when the answer was already recorded: confirming it is the answer.
+          const answering = opts?.answering && s.claude.question?.id === opts.answering ? opts.answering : null;
+          const confirms = answering != null && !s.share.answered.includes(answering);
+          if (s.share.status === "saved" && s.share.hash === hash && !confirms) return false; // nothing new: an accidental repeat
+          // Idempotency key: the revision this update builds on, its content and the question it answers. A retry of the
+          // same update carries the same key, so the server saves it once however many times it is sent.
+          const key = `${s.share.revision}:${hash}${answering ? `:${answering}` : ""}`;
           set({ share: { ...s.share, status: "sending", error: null, pendingKey: key } });
           log("submitted", `Update ${s.share.revision + 1} sent${what ? `: ${what}` : ""}`);
           await wait(900, s.sim.slow);
@@ -310,16 +346,33 @@ export const useProto = create<Proto>()(
             return false;
           }
           const duplicate = after.server.key === key;
-          // Sharing records the advisor's review of the brief they just authorised; the server keeps what was shared.
-          const reviewed = { ...after.ws, client: recordReview(after.ws.client, nowIso()) };
-          const server = duplicate ? after.server : { revision: after.server.revision + 1, key, ws: reviewed };
+          const reviewedAt = nowIso();
+          // Sharing records the advisor's review of the brief they authorized; the server keeps that copy.
+          const sent: ProtoWorkspace = { ...authorized, client: recordReview(authorized.client, reviewedAt) };
+          const server = duplicate ? after.server : { revision: after.server.revision + 1, key, ws: sent, answered: answering ? [...new Set([...after.server.answered, answering])] : after.server.answered };
           if (after.sim.dropAck) {
             set({ server, share: { ...after.share, status: "failed", error: "Stratovell didn't confirm it. Sharing again is safe: an update is never saved twice." }, sim: { ...after.sim, dropAck: false } });
             log("unconfirmed", "No confirmation received from Stratovell");
             return false;
           }
-          touch({ ws: duplicate && after.server.ws ? { ...after.ws, client: after.server.ws.client } : reviewed, server });
-          set((x) => ({ share: { revision: server.revision, status: "saved", sentAt: nowIso(), hash: shareHash(x), error: null, readRevision: x.share.readRevision, readAt: x.share.readAt, pendingKey: null } }));
+          // The advisor's copy keeps every edit made while sending. Only answers still as authorized count as reviewed;
+          // a changed one stays unshared until the next update.
+          const unchanged = QUESTIONS.map((q) => q.id).filter((q) => answerHash(after.ws.client, q) === answerHash(authorized.client, q));
+          touch({ ws: { ...after.ws, client: recordReview(after.ws.client, reviewedAt, unchanged) }, server });
+          set((x) => ({
+            share: {
+              revision: server.revision,
+              status: "saved",
+              sentAt: nowIso(),
+              hash,
+              snapshot: server.ws,
+              answered: answering ? [...new Set([...x.share.answered, answering])] : x.share.answered,
+              error: null,
+              readRevision: x.share.readRevision,
+              readAt: x.share.readAt,
+              pendingKey: null,
+            },
+          }));
           log(duplicate ? "deduplicated" : "saved", duplicate ? `Update ${server.revision} confirmed; the retry wasn't saved twice` : `Update ${server.revision} saved by Stratovell`);
           return true;
         },
@@ -445,6 +498,12 @@ export const useProto = create<Proto>()(
             mix: s.proposal.weights ?? "",
             trades: s.ws.recommendations.filter((r) => r.relatedHoldingId && r.approvedByAdvisor).length,
             snapshot: s.ws,
+            sharing: {
+              updates: s.share.revision,
+              decidedFrom: s.proposal.fromRevision ?? null,
+              readRevision: s.share.readRevision,
+              events: s.timeline.filter((e) => SHARING_KINDS.includes(e.kind)).map((e) => ({ ...e })),
+            },
           };
           touch({ versions: [...s.versions, v], delivery: { status: "none", error: null } });
           log("version", `Version ${n} approved`);
@@ -511,7 +570,7 @@ export const useProto = create<Proto>()(
           if (step >= 10) await g().sendShare();
           if (step >= 11) await g().askClaude();
           if (step >= 12) g().answer("securitiesToRetain", { securities: [] });
-          if (step >= 13) await g().sendShare("your answer to Claude's question");
+          if (step >= 13) await g().sendShare("your answer to Claude's question", { answering: g().claude.question?.id });
           if (step >= 14) await g().askClaude();
           if (step >= 16) g().approve();
           if (step >= 17) g().approveVersion();
@@ -545,10 +604,15 @@ export const useProto = create<Proto>()(
 );
 
 /** Whether Claude's question is still open, or the advisor's answer has been shared (finding 1). */
-export function questionState(s: ProtoState): "open" | "answer_shared" | null {
+/**
+ * Claude's question as the advisor sees it: open until an update after it is saved; then "answer_shared" only while
+ * the engagement is still what Claude received, and "answer_changed" once the advisor edits it again without sharing.
+ */
+export function questionState(s: ProtoState): "open" | "answer_shared" | "answer_changed" | null {
   const q = s.claude.question;
   if (s.claude.phase !== "question" || !q) return null;
-  return s.share.status === "saved" && s.share.revision > q.askedRevision ? "answer_shared" : "open";
+  if (s.share.revision <= q.askedRevision) return "open";
+  return s.share.status === "saved" && !shareChanged(s) ? "answer_shared" : "answer_changed";
 }
 
 export const latestVersion = (s: ProtoState): Version | null => s.versions[s.versions.length - 1] ?? null;

@@ -1,0 +1,36 @@
+PASS 1 question open
+PASS 1 next is Answer Claude's question (Answer Claude's question)
+PASS 1 card says Answer shared
+PASS 1 no outdated question status
+PASS 1 next is Continue in Claude (Continue in Claude)
+PASS 1 status Awaiting Claude (Awaiting Claude)
+PASS 1 timeline shows update 2 saved
+PASS 1 one Continue in Claude button
+PASS 1 proposal returned (Review and approve the proposal)
+PASS 2 conflict explained
+PASS 2 share disabled while it conflicts
+PASS 2 picks preserved
+PASS 2 picks still preserved after resolving
+PASS 2 share enabled once resolved
+PASS 2 proposal keeps the three
+PASS 3 version 1 delivered
+PASS 3 not shown as delivered
+PASS 3 approve version 2 disabled
+PASS 3 readiness names the change
+PASS 3 status Changed since approval (Changed since approval)
+PASS 3 next is Review what changed (Review what changed)
+PASS 3 reprint is version 1 as approved
+PASS 3 change listed
+PASS 3 next is Continue in Claude (Continue in Claude)
+PASS 3 revised proposal
+PASS 3 version 2 offered
+PASS 3 version 1 still listed
+PASS 3 status Delivered (Delivered)
+PASS 4 currency question open
+PASS 4 answer shown from the client record
+PASS 4 next is Continue in Claude (Continue in Claude)
+PASS 4 same value on Goals and risk
+PASS 5 unconfirmed explained
+PASS 5 retry confirmed as update 1
+PASS 5 timeline says not saved twice
+PASS no page errors

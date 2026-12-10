@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 >
-> **Status:** revision 2, after the independent review of a5b4615. For Codex review. Do not execute until the owner approves the design and this plan. The prioritized order is under "Revision 2: prioritized order".
+> **Status:** revision 3, after the independent reviews of a5b4615 and 21a2787. For Codex review. Do not execute until the owner approves the design and this plan. The order is under "Prioritized order (revision 3)". Production work starts from a clean branch off `main` after visual approval; PR #142 stays the design reference and is never merged.
 
 **Goal:** Move the production app to the four-stage engagement (Client, Portfolio, Proposal, Deliver) with one readiness count and a reliable guided Claude workflow, as prototyped at `/prototype`.
 
@@ -33,7 +33,8 @@
   - Changed since approval
   - Ready to deliver
   - Delivered
-- **Trade limits:** `groups 8`, `legs_per_group 4`, `legs 24`. A decision over any limit is refused whole, never trimmed. Task 1 is a production rule change and needs the owner's separate approval before it starts; until then the four-trade-line limit stays.
+- **Trade limits:** `groups 8`, `legs_per_group 4`, `legs 24`. A decision over any limit is refused whole, never trimmed. Task 1 is a production rule change and needs the owner's separate approval before it starts; until then the four-trade-line limit stays. It ships as its own PR and is never bundled with the sharing, readiness or stage work.
+- **Server before client, compatible both ways.** A server change ships first and keeps the current production frontend working unchanged: every new request field is optional, every response change is additive, and migrations only add columns with defaults. A server rule that depends on the new frontend (for example requiring `base_revision`) is enabled only in a later PR, after that frontend is in production.
 - **Copy.** Guidance is 25 words or fewer per readiness item. Sentence case. No all-caps labels. No middle-dot separators.
 - **Layout.** No horizontal page scroll at 390 px width.
 - **Required checks per PR:**
@@ -56,24 +57,30 @@
 6. **A lost confirmation.** The server saves update N but the page never hears back. The retry, with the same idempotency key, returns revision N and writes nothing. Test in Task 4.
 7. **A conflicting answer.** Keeping Apple, NVIDIA and Microsoft while reducing concentration blocks the share with the plain-English explanation and two inline resolutions; nothing reaches the server. Test in Task 5.
 8. **Facts change after a delivered version.** Version 1 reprints as approved; the current proposal reads "Changed since approval" and can't be approved as a version or generated until it is revised or re-reviewed and approved. Test in Task 7b.
+9. **Edits while an update is sending.** The page sends the copy the advisor authorized when they pressed Share. An answer changed while it is in flight (for example Apple, NVIDIA and Microsoft picked after "None" was shared) is never included; it stays as an unshared change. Test in Tasks 4 and 5.
+10. **Confirming an unchanged answer.** Confirming USD 15,000 when Claude asks about the withdrawal advances the conversation once; a second click of the same confirmation saves nothing. Test in Tasks 5 and 6.
+11. **What Claude received versus what changed since.** An answer shared in EUR and then changed to USD is never labelled "Answer shared"; the card shows both and one action shares the change. Test in Task 6.
+12. **An earlier version's advisor record.** It keeps the sharing history captured when it was approved; later updates don't change it. Test in Task 7b.
 
 ---
 
-## Revision 2: prioritized order (after the independent review of a5b4615)
+## Prioritized order (revision 3)
 
-Ordered by risk to the advisor and by dependency. Each line is one draft PR from `main`, reviewed before the next starts.
+Ordered by risk to the advisor and by dependency. Each line is one draft PR from `main`, reviewed before the next starts. Revision 3 changes, after the independent review of 21a2787: Task 4 now guarantees revision-bound sharing, retrieval and decisions with the failure tests listed there, and stays compatible with the current frontend; readiness (Task 2) moves ahead of every task that consumes it (Tasks 7, 7b and 3); the trade-limit change stays held and separate.
 
 | Priority | Task | Why first | Depends on |
 |---|---|---|---|
-| 1 | Task 4: share revision, read marker, decided revision, idempotency key | The unreproduced share failure can only be diagnosed with these records; duplicate protection is a correctness fix | Impact note |
-| 2 | Task 5: share status, timeline, pre-share checks recalculated on what would be sent, conflict explanation | Stops invalid briefs and contradictory states before any layout work | 4 |
-| 3 | Task 6: question card, answered state with Continue in Claude, withdrawal card | Removes the second-entry and stale-question problems from the recording | 5 |
-| 4 | Task 7 and 7b: one proposal status, Changed since approval, versions through `approvedSnapshot` | Prevents an unresolved proposal ever reading as ready or delivered | 2 (readiness), 6 |
-| 5 | Task 2: readiness grouped by task | One readiness count everywhere | none |
+| 1 | Task 4: share, retrieval and decision tied to a revision (revision, read marker, decided revision, idempotency key), compatible with today's frontend | The unreproduced share failure can only be diagnosed with these records; duplicate and stale-tab protection are correctness fixes | Impact note |
+| 2 | Task 5: share status and timeline, authorized copy, pre-share checks on what would be sent, conflict explanation | Stops invalid or altered briefs and contradictory states before any layout work | 4 |
+| 3 | Task 6: question card, explicit confirmation, shared versus changed answers, withdrawal card | Removes the second-entry, stale-question and mislabelled-answer problems | 5 |
+| 4 | Task 2: readiness grouped by task | Consumed by Tasks 7, 7b and 3, so it lands before them | none |
+| 5 | Task 7 and 7b: one proposal status, Changed since approval, versions with frozen records | Prevents an unresolved proposal ever reading as ready or delivered | 2, 6 |
 | 6 | Task 3: stage shell and legacy redirects | The four-stage navigation, once the parts it shows are right | 2, 5, 6, 7 |
-| 7 | Task 8: Stop sharing with consequences | Small and independent | 4 |
+| 7 | Task 8: Stop sharing with consequences | Small; reuses Task 4's revocation tests | 4 |
 | 8 | Task 9: cleanup, prototype removal | After the stages ship | all |
-| Held | Task 1: trade limits | Production rule change: separate owner approval | owner |
+| Held | Task 1: trade limits | Production rule change: separate owner approval and its own PR | owner |
+
+After Task 5 is in production, a small follow-up PR makes `base_revision` and `idempotency_key` required on the server (Task 4, step 6). Until then the server accepts the current frontend's requests unchanged.
 
 ---
 
@@ -223,40 +230,56 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
 
 - [ ] **Step 5: Commit** with the message `feat(nav): four-stage engagement with next-step rail and legacy redirects`.
 
-### Task 4: Share revision and read marker on the server (finding A, server side)
+### Task 4: Share, retrieval and decisions tied to a revision (finding A, server side)
+
+The first implementation PR. It guarantees that what Claude reads and what it decides are tied to the exact revision the advisor shared, and it keeps today's frontend working until Task 5 ships.
 
 **Files:**
 - Modify: `src/server/hosted/migrations.ts`: add `0003_share_revision` and add it to `CONNECTOR_MIGRATIONS`
-- Modify: `src/server/connector/connector.ts:341-425`, the update and list actions, plus the MCP `get_portfolio_overview` path
-- Test: `tests/connector.test.ts`
+- Modify: `src/server/connector/connector.ts:341-425`, the update and list actions, the MCP `get_portfolio_overview` path and the `propose_allocation` result path
+- Test: `tests/connector.test.ts`, `tests/connectorRevision.test.ts` (create)
 
-**Interfaces:**
-- Produces:
-  - Grant columns: `revision integer not null default 1`, `shared_at timestamptz`, `read_revision integer`, `read_at timestamptz`.
-  - The `update` body takes `base_revision: number`. The response is `{ updated: true, revision: number, sharedAt: string }`.
-  - If the stored revision is not equal to `base_revision`, the response is 409: `{ error: "This engagement was updated from another tab (update N). Refresh to see it.", revision: N }`.
-  - `ShareView` gains `revision`, `sharedAt`, `readRevision` and `readAt`.
-  - MCP `get_portfolio_overview` includes `share_revision` and sets `read_revision` and `read_at` on the grant.
-  - The `update` body also takes `idempotency_key` (base revision plus a content hash, computed in the browser). The grant stores `last_key`. An update whose key equals `last_key` returns `{ updated: true, revision, sharedAt, duplicate: true }` and writes nothing; a different key on a stale `base_revision` is refused 409 as above.
-  - `propose_allocation` records `decided_revision` with the stored draft or question, and `list` returns it, so the browser can say which update a decision came from (the fourth tracked stage).
+**Interfaces (all additive):**
+- Grant columns, each with a default so existing rows and code keep working: `revision integer not null default 1`, `shared_at timestamptz`, `read_revision integer`, `read_at timestamptz`, `last_key text`, `last_key_hash text`.
+- Decision records gain `decided_revision integer` (nullable for decisions stored before the migration). Access tokens (`stratovell_connector_tokens`) gain `served_revision integer`: the revision last served to the caller holding that token. The connector has no separate conversation record; the token that made the read is the narrowest existing identity.
+- The `update` body takes optional `base_revision: number` and `idempotency_key: string`. The server computes `content_hash` from the inputs it receives; it never trusts a hash from the browser.
+- The response keeps today's fields and adds `revision`, `sharedAt` and, for a replay, `duplicate: true`.
+- `ShareView` (the `list` result) gains optional `revision`, `sharedAt`, `readRevision`, `readAt` and `decidedRevision`.
+- MCP `get_portfolio_overview` adds `share_revision` to its JSON and records the revision it actually served.
+- `propose_allocation` records `decided_revision` from the calling token's `served_revision`, never the grant's current revision. A decision from a token that never read is stored as today with `decided_revision` null, and the browser labels it "Decided before Stratovell recorded which update Claude read"; nothing is refused that is accepted today.
 
-- [ ] **Step 1: Write the failing tests** in `tests/connector.test.ts`, using the existing Postgres-backed harness:
-  - `update increments revision and returns it`: create a share (revision 1), update with `base_revision: 1`. The response has `revision: 2`, and `list` shows `revision: 2` and `sharedAt` set.
-  - `stale base_revision is refused 409 and changes nothing`: update with `base_revision: 1` twice. The second returns 409 with `revision: 2`, and the inputs are unchanged.
-  - `MCP read records read_revision`: call `get_portfolio_overview` with the token. Its JSON has `share_revision: 2`, and `list` shows `readRevision: 2` and `readAt` set.
-  - `update clears read marker`: after an update, `readRevision` stays at the old value and differs from `revision` until the next read.
-  - `same key is saved once`: send update with key K, then again with key K (a lost confirmation). The second returns the same revision with `duplicate: true`, and the row's `revision` rose once.
-  - `decision names its revision`: after a share at revision 2 and a test-client decision, `list` shows `decidedRevision: 2`.
+**Rules, in the existing `for update` transaction:**
+1. Expired or revoked grant: update, read and decision are refused with today's status codes; nothing is written and no read marker moves.
+2. `idempotency_key` equal to `last_key` and `content_hash` equal to `last_key_hash`: return the stored revision with `duplicate: true`; write nothing.
+3. `idempotency_key` equal to `last_key` with a different `content_hash`: 409 `{ error: "This update key was already used for different information. Nothing was saved.", revision }`; write nothing.
+4. `base_revision` present and not equal to the stored revision: 409 `{ error: "This engagement was updated from another tab (update N). Refresh to see it.", revision: N }`; write nothing.
+5. Otherwise save the inputs, `revision = revision + 1`, `shared_at = now()`, store the key and hash, and return the new revision.
+6. Without `base_revision` and `idempotency_key` (today's frontend) rules 2 to 4 are skipped and the update behaves as today, plus the revision increment. A follow-up PR, after Task 5 is in production, makes both fields required.
 
-- [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/connector.test.ts`. Expected: the new tests FAIL. CI runs the Postgres tests; locally they need the Postgres from `docs/evidence` setups.
+- [ ] **Step 1: Write the failing tests** with the existing Postgres-backed harness and the connector test client, fictional data only:
+  - **Revision on update:** create a share (revision 1), update with `base_revision: 1`; the response and `list` show `revision: 2` and `sharedAt`.
+  - **Stale tab:** two clients hold revision 1; the first updates (revision 2); the second, with `base_revision: 1` and a different key, gets 409 with `revision: 2`, and the stored inputs are the first tab's.
+  - **Lost acknowledgment:** update with key K, discard the response, send the identical request again; the second returns the same revision with `duplicate: true` and the row's revision rose once.
+  - **Duplicate submissions:** send the same request twice concurrently; exactly one write, both responses name the same revision.
+  - **Edits during sending:** the test client builds payload A and starts the request, then changes its local copy to B before the response; the stored inputs equal A, and the next update with B (base revision 2) saves revision 3.
+  - **Conflicting reuse of a key:** key K with payload A saves; key K with payload B returns 409 and nothing changes.
+  - **Expired share:** after the grant's expiry, update, `get_portfolio_overview` and `propose_allocation` are refused; revision, read marker and decisions are unchanged.
+  - **Revocation:** after `revoke`, the same three calls are refused and nothing is written; a decision submitted by a conversation that had read revision 2 before the revoke is not stored.
+  - **Retrieval names its revision:** `get_portfolio_overview` returns `share_revision: 2`, and `list` shows `readRevision: 2`. An update to revision 3 leaves `readRevision: 2` until the next read.
+  - **Decision names the revision it read:** a token reads revision 2, the advisor shares revision 3, then that token's `propose_allocation` is stored with `decidedRevision: 2`, so the browser shows it as decided from an older update. A second token that read revision 3 stores `decidedRevision: 3`.
+  - **Decision without a read:** a token that never called `get_portfolio_overview` still has its decision stored, with `decidedRevision: null`.
+  - **Compatibility:** today's frontend request (no `base_revision`, no key) still updates and gets every response field it reads today; a `list` consumer that ignores the new fields still parses.
+  - **Migration:** `0003_share_revision` applies to a database holding grants, tokens and decisions created before it; existing rows read as revision 1 with no read, served or decided revision. A token issued before the migration that decides without a new read is stored with `decidedRevision: null`.
 
-- [ ] **Step 3: Implement.** In the existing `for update` transaction:
-  - compare the revision, then `set revision = revision + 1, shared_at = now()`;
-  - set the read marker with one `update … set read_revision = revision, read_at = now()` inside the MCP handler, after a successful `get_portfolio_overview`.
+- [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/connector.test.ts tests/connectorRevision.test.ts`. Expected: the new tests FAIL. CI runs the Postgres tests; locally they need the Postgres from the `docs/evidence` setups.
 
-- [ ] **Step 4: Run** the focused tests. Expected: PASS.
+- [ ] **Step 3: Implement** rules 1 to 6. Set the read marker with one `update … set read_revision = $served, read_at = now()` after a successful `get_portfolio_overview`, using the revision that response served. Write the same value to the calling token's `served_revision` so `propose_allocation` can store it.
 
-- [ ] **Step 5: Commit** with the message `feat(connector): share revisions and Claude read marker`.
+- [ ] **Step 4: Run** the focused tests, then the existing connector and Copilot suites unchanged. Expected: PASS, with no change to existing assertions.
+
+- [ ] **Step 5: Commit** with the message `feat(connector): tie shares, reads and decisions to a revision`.
+
+- [ ] **Step 6 (separate follow-up PR, after Task 5 is in production):** require `base_revision` and `idempotency_key`; a request without them gets 400 naming the missing field. Test: today's request shape is refused; Task 5's is accepted.
 
 ### Task 5: ShareStatus and pre-share checks in the Proposal stage (findings A and B, client side)
 
@@ -278,6 +301,8 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
   - `export function shareChecks(ws, opts: { discrepancyOpen: boolean }): { id: string; level: ShareLevel; label: string; field: string }[]`.
   - `export type SharePhase = "ready" | "sending" | "saved" | "failed" | "expired"`.
   - `export function sharePhaseAfterRehydrate(p: SharePhase): SharePhase`, which maps `"sending"` to `"failed"`.
+  - `export function authorizeShare(ws): { copy: Workspace; hash: string; key: string } | { blocked: ShareCheck[] }`. It captures an immutable copy (`structuredClone`) when the advisor presses Share; checks, hash, idempotency key, request body and the saved revision all come from that copy (prototype: `sendShare` in `src/prototype/store.ts`).
+  - `shareChanged(state)` compares the current workspace with the last saved copy, so edits made while sending stay unshared changes.
 
 - [ ] **Step 1: Write the failing tests:**
   - `withdrawal without currency is required`: Okafor with a withdrawal and no currency yields an item with `level: "required"` and `id: "w_ccy"`.
@@ -289,6 +314,9 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
   - `checks run on what would be sent`: with Apple, NVIDIA and Microsoft retained and reducing concentration an objective, the share action refuses before `fetch`, and the item reads "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments."
   - `both resolutions clear it`: keep none, or drop reducing concentration; the other answers are unchanged.
   - `timeline order`: submitted, saved, read, decision, from the server's records only.
+  - `edits while sending stay unshared`: share "None" for positions to keep, then pick Apple, NVIDIA and Microsoft before the mocked response; the request body contains `[]`, the saved copy is `[]`, the current answer keeps the three picks, and the share reads as changed with the conflict shown (mirror `tests/prototype-revision3.test.ts`).
+  - `key and revision come from the authorized copy`: the key's hash is the authorized copy's, and the saved revision is the one the server returned for it.
+  - `reload while sending`: the authorized copy and key survive reload, and the retry sends the same key.
 
 - [ ] **Step 2: Run** the two test files. Expected: FAIL.
 
@@ -330,6 +358,9 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
   - `stopped share keeps the answer and asks to reconnect`.
   - `answered state`: once the answer is saved as a revision after the one Claude asked about, the card shows "Answer shared", the status is "Awaiting Claude" and the next action is "Continue in Claude" (the prototype's `questionState`).
   - `withdrawal card writes one record`: changing the currency on the card changes Goals and risk, and sharing sends one update.
+  - `confirming unchanged information`: Claude asks about the withdrawal with USD 15,000 recorded; "Share answer with Claude" sends one update whose key names the question (`answering`), and the card becomes "Answer shared". A second click of the same confirmation sends the same key and saves nothing.
+  - `shared versus changed`: share the withdrawal in EUR, then change it to USD without sharing. The card reads "Changed since sharing" with "Claude received: … EUR 15,000" and "Changed since, not shared: … USD 15,000", never "Answer shared", and offers one action, "Share the change with Claude". After sharing it reads "Answer shared" with USD.
+  - `a question about a change after approval`: after version 1, a shared change that Claude asks about shows the question on the Proposal stage, the changed-facts card waits for it, and the answer leads to a revised proposal.
 
 - [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/questionCard.test.ts`. Expected: FAIL.
 
@@ -386,10 +417,14 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
   - `proposalStatus` is "Changed since approval"; readiness has `allocation_current`; approving version 2 and generating are refused;
   - the version 1 reprint uses its snapshot and shows $15,000;
   - after `reviewAllocationStrategy` with a note, or a revised and approved proposal, version 2 can be approved; version 1 is unchanged.
+  - `one Continue in Claude`: after the change is shared, exactly one Continue in Claude action is rendered (on the changed-facts card).
+  - `incomplete change`: a change with a missing required detail (no currency) names it inline with its field and offers no share action; the next action reads "Resolve 1 item before sharing the change".
+  - `frozen advisor record`: version 1's record keeps the sharing history captured at its approval (updates shared, update decided from, events); sharing and approving version 2 doesn't change it.
+  - `documents open directly`: the Client proposal button opens the client proposal and the Advisor record button opens the advisor record.
 
 - [ ] **Step 2: Run.** Expected: FAIL.
 
-- [ ] **Step 3: Implement** with the existing snapshot functions; add no new staleness rule.
+- [ ] **Step 3: Implement** with the existing snapshot functions; add no new staleness rule. Store the sharing history with the approved snapshot (Task 4's revisions and events at approval), and render each version's advisor record from it.
 
 - [ ] **Step 4: Run.** Expected: PASS. Then the browser check of the case on desktop and at 390 px.
 

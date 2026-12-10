@@ -1,0 +1,34 @@
+PASS 1 never labelled Answer shared with the unshared picks (Changed since sharing Claude received update 2, 8:18 PM Do Daniel and Priya want to keep any position regardless of the plan, for example Microsoft? Claude rece)
+PASS 1 Claude received None
+PASS 1 the picks shown as changed, not shared
+PASS 1 conflict explained with its choices
+PASS 1 no share or continue action while it conflicts
+PASS 1 next action resolves the conflict (Resolve 1 item before sharing)
+PASS 2 USD 15,000 already recorded
+PASS 2 confirming advances to Answer shared
+PASS 2 next is Continue in Claude (Continue in Claude)
+PASS 2 Claude continues to a proposal
+PASS 3 not labelled Answer shared (Changed since sharing Claude received update 3, 8:18 PM Which currency will the planned withdrawal be spent in, and is the amount still right? Claude received: )
+PASS 3 Claude received EUR
+PASS 3 the USD change shown as not shared
+PASS 3 exactly one share action
+PASS 3 next is Share the change with Claude (Share the change with Claude)
+PASS 3 shared change shows USD as shared
+PASS 4 one Continue in Claude after sharing the change (1 shown)
+PASS 4 incomplete change explained with its field
+PASS 4 no share button while incomplete
+PASS 4 next names the missing item (Resolve 1 item before sharing the change)
+PASS 4 share offered once complete
+PASS 5 Advisor record opens the advisor record
+PASS 5 version 1 record: 2 updates shared
+PASS 5 Client proposal opens the client proposal
+PASS 5 version 1 reprint keeps its own sharing history (Claude: 2 updates shared; proposal decided from update 2 Sharing history when version 1 was approved 8:19 PM: Update 1 saved by Stratovell 8:19 PM: Claude read update 1 8:19 PM: Claude asked a question about update 1 8:19 PM: Update 2 saved by Stratovell 8:19 PM: Claude read update 2 8:19 PM: Claude returned a proposal from update 2 Prototype preview)
+PASS 6 Claude's question shown on the proposal stage
+PASS 6 next is Answer Claude's question (Answer Claude's question)
+PASS 6 the change card waits for the answer
+PASS 6 answer shared
+PASS 6 one Continue in Claude (1 shown)
+PASS 6 Claude revises the proposal
+PASS 6 the change is no longer waiting (Review and approve the proposal)
+PASS no sideways page scroll at any screenshot
+PASS no page errors

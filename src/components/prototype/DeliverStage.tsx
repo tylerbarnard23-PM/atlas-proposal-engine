@@ -105,13 +105,17 @@ function Summary({ s }: { s: Proto }) {
   );
 }
 
-function DocPreview({ s, ws, version, reprint, onClose }: { s: Proto; ws: ProtoWorkspace; version: Version; reprint?: boolean; onClose: () => void } & { kind: "client" | "record" }) {
-  return <DocBody s={s} ws={ws} version={version} reprint={reprint} onClose={onClose} />;
+type DocKind = "client" | "record";
+
+/** Opens the document that was clicked; the other is one tab away. */
+function DocPreview({ ws, version, reprint, kind, onClose }: { ws: ProtoWorkspace; version: Version; reprint?: boolean; kind: DocKind; onClose: () => void }) {
+  return <DocBody key={`${version.n}-${kind}`} ws={ws} version={version} reprint={reprint} kind={kind} onClose={onClose} />;
 }
 
 /** A version's documents, from its frozen copy: a reprint shows exactly what was approved, never later changes. */
-function DocBody({ s, ws, version, reprint, onClose, kind = "client" }: { s: Proto; ws: ProtoWorkspace; version: Version; reprint?: boolean; onClose: () => void; kind?: "client" | "record" }) {
-  const [tab, setTab] = React.useState<"client" | "record">(kind);
+function DocBody({ ws, version, reprint, onClose, kind }: { ws: ProtoWorkspace; version: Version; reprint?: boolean; onClose: () => void; kind: DocKind }) {
+  const [tab, setTab] = React.useState<DocKind>(kind);
+  const sharing = version.sharing;
   const desk = deskOf(ws);
   const strategy = ws.recommendations.find((r) => r.allocationStrategy && r.approvedByAdvisor);
   const mix = strategy ? mixOf(ws, [], strategy.allocationStrategy!.proposedWeights) : null;
@@ -123,14 +127,14 @@ function DocBody({ s, ws, version, reprint, onClose, kind = "client" }: { s: Pro
         </div>
       )}
       <div className="mb-3 flex gap-2">
-        <button className={`pill ${tab === "client" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "client"} onClick={() => setTab("client")}>
+        <button className={`pill ${tab === "client" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "client"} onClick={() => setTab("client")} data-testid="tab-client">
           Client proposal
         </button>
-        <button className={`pill ${tab === "record" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "record"} onClick={() => setTab("record")}>
+        <button className={`pill ${tab === "record" ? "pill-info" : ""}`} style={{ height: 30, cursor: "pointer" }} aria-pressed={tab === "record"} onClick={() => setTab("record")} data-testid="tab-record">
           Advisor record
         </button>
       </div>
-      <div className="rounded-lg border p-6" style={{ borderColor: "var(--rule)", background: "#fdfdfb" }}>
+      <div className="rounded-lg border p-6" style={{ borderColor: "var(--rule)", background: "#fdfdfb" }} data-testid={`doc-view-${tab}`}>
         <div className="text-[12px] muted">Northfield Wealth Partners (fictional)</div>
         <div className="display mt-6 text-[26px] leading-tight">{tab === "client" ? "Investment proposal for the Okafor Household" : "Advisor record: Okafor Household"}</div>
         <div className="mt-1 text-[13px] muted">
@@ -157,7 +161,15 @@ function DocBody({ s, ws, version, reprint, onClose, kind = "client" }: { s: Pro
             <li>Planned withdrawal: {version.withdrawal}</li>
             <li>Approved: strategy and {version.trades} trades; version {version.n} approved {day(version.approvedAt)}, {clock(version.approvedAt)}</li>
             <li>Readiness: all checks passed when version {version.n} was approved</li>
-            <li>Claude: {s.timeline.filter((e) => e.kind === "saved" || e.kind === "deduplicated").length} updates shared</li>
+            <li data-testid="record-sharing">
+              Claude: {sharing.updates} update{sharing.updates === 1 ? "" : "s"} shared; proposal decided from update {sharing.decidedFrom ?? "none"}
+            </li>
+            <li className="mt-2 text-[12px] muted">Sharing history when version {version.n} was approved</li>
+            {sharing.events.map((e) => (
+              <li key={e.id} className="text-[12.5px]" data-testid="record-event">
+                {clock(e.at)}: {e.text}
+              </li>
+            ))}
           </ul>
         )}
         <div className="mt-6 text-[11px] faint">Prototype preview. Fictional clients and figures.</div>
@@ -317,7 +329,7 @@ function StopSharing({ s }: { s: Proto }) {
 }
 
 /** The current proposal's documents: approve a version of exactly these facts, generate, deliver. */
-function Current({ s, onOpen, onPresent }: { s: Proto; onOpen: (v: Version) => void; onPresent: () => void }) {
+function Current({ s, onOpen, onPresent }: { s: Proto; onOpen: (v: Version, kind: DocKind) => void; onPresent: () => void }) {
   const r = readiness(s);
   const v = latestVersion(s);
   const current = versionCurrent(s);
@@ -359,7 +371,7 @@ function Current({ s, onOpen, onPresent }: { s: Proto; onOpen: (v: Version) => v
             { k: "client", t: "Client proposal", d: "14 pages" },
             { k: "record", t: "Advisor record", d: "6 pages" },
           ].map((doc) => (
-            <button key={doc.k} className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={() => onOpen(v!)} data-testid={`doc-${doc.k}`}>
+            <button key={doc.k} className="flex items-center gap-3 rounded-lg border p-4 text-left hover:border-[var(--slate-2)]" style={{ borderColor: "var(--rule)" }} onClick={() => onOpen(v!, doc.k as DocKind)} data-testid={`doc-${doc.k}`}>
               <FileText size={22} style={{ color: "var(--navy)" }} aria-hidden />
               <span>
                 <span className="block font-semibold text-[14.5px]">{doc.t}</span>
@@ -407,7 +419,7 @@ function Current({ s, onOpen, onPresent }: { s: Proto; onOpen: (v: Version) => v
 
 export default function DeliverStage() {
   const s = useProto();
-  const [open, setOpen] = React.useState<{ v: Version; reprint: boolean } | null>(null);
+  const [open, setOpen] = React.useState<{ v: Version; reprint: boolean; kind: DocKind } | null>(null);
   const [presenting, setPresenting] = React.useState(false);
   const status = proposalStatus(s);
   return (
@@ -416,17 +428,17 @@ export default function DeliverStage() {
       <div id="deliver" className="flex flex-col gap-5 scroll-mt-6">
         <Summary s={s} />
         {status !== "Delivered" && <Readiness s={s} />}
-        <Current s={s} onOpen={(v) => setOpen({ v, reprint: false })} onPresent={() => setPresenting(true)} />
+        <Current s={s} onOpen={(v, kind) => setOpen({ v, reprint: false, kind })} onPresent={() => setPresenting(true)} />
         <Versions
           s={s}
           onReprint={(v) => {
             s.reprint(v.n);
-            setOpen({ v, reprint: true });
+            setOpen({ v, reprint: true, kind: "client" });
           }}
         />
         <StopSharing s={s} />
       </div>
-      {open && <DocPreview s={s} ws={open.v.snapshot} version={open.v} reprint={open.reprint} kind="client" onClose={() => setOpen(null)} />}
+      {open && <DocPreview ws={open.v.snapshot} version={open.v} reprint={open.reprint} kind={open.kind} onClose={() => setOpen(null)} />}
       {presenting && <Present s={s} onClose={() => setPresenting(false)} />}
     </Shell>
   );

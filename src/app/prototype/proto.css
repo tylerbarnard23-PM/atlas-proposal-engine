@@ -55,6 +55,7 @@
 .proto .btn-danger { background: var(--brick); color: #fff; }
 .proto .btn-lg { height: 46px; padding: 0 22px; font-size: 15px; }
 .proto .btn-sm { height: 32px; padding: 0 12px; font-size: 13px; }
+.proto .btn-wrap { white-space: normal; height: auto; min-height: 32px; max-width: 100%; padding-top: 6px; padding-bottom: 6px; text-align: left; }
 
 /* Status pill: the one status vocabulary */
 .proto .pill { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; background: var(--mist); color: var(--slate); white-space: nowrap; }

@@ -8,6 +8,16 @@ import { STEPS, useProto, type SimSettings } from "@/prototype/store";
 /** The review cases, set up in one click (fictional data, simulated Claude). */
 const CASES: { id: string; label: string; path: string; run: () => Promise<void> }[] = [
   {
+    id: "incomplete-change-after-v1",
+    label: "Version 1, then $150,000 with no currency",
+    path: "/prototype/okafor/proposal#changed",
+    run: async () => {
+      const g = useProto.getState;
+      await g().jumpTo(18);
+      g().answer("liquidity", { need: "planned", amount: 150_000, timing: "within_1_year" });
+    },
+  },
+  {
     id: "retain-three",
     label: "Keep Apple, NVIDIA and Microsoft",
     path: "/prototype/okafor/proposal#question",
