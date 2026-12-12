@@ -1,0 +1,101 @@
+# Advisor sharing experience and pre-sharing checks (redesign Task 5)
+
+Stacked on PR #143 at `711e7d0` (Task 4, accepted by Codex on 12 December 2026). It doesn't change the server contract; it is the first frontend to use it. Owner's request: 12 December 2026. Prototype: revision 3 (`origin/claude/modest-johnson-1odyqg`, `src/prototype/engine.ts:shareChecks`, `src/prototype/store.ts:sendShare`, `src/components/prototype/ProposalPrepare.tsx`). The prototype is a reference only; nothing here imports it.
+
+## Why
+The owner's live test showed a "Share the update" press that left no record anywhere: no sent or unsent state and no revision. There were also two identically labelled buttons, and a consent button below long text. Task 4 gave the server revisions, idempotency keys and an event timeline. This task makes the page use them. The status, next action and timeline then come from the server's records, so they can't disagree.
+
+## What changes
+1. **One share control per engagement.** It lives in the Claude panel on Stratovell AI (`/copilot`, `ProposalStart`), the only place a share is updated. The four-stage Proposal page (Task 3) doesn't exist yet. When it ships it moves this one component, not a copy.
+   - **Removed:**
+     - the separate "Share the update with Claude" step and panel (`update_share`, `ShareUpdate` as its own panel);
+     - the second "Share the engagement with Claude again" link in the notice under it;
+     - Client objectives' "Share the updated brief with Claude" button.
+   - Client objectives keeps one plain "Continue to Stratovell AI" link to the same address. The deep link `/copilot?share=<id>&update=1` still works and opens the share control.
+2. **Eight states, from confirmed server information only.** One pure function, `shareStatus()` in `src/components/connector/shareStatus.ts`, derives them. The page holds no second copy of the status.
+
+   | State | When | Headline (sentence case, 25 words or fewer) | One next action |
+   |---|---|---|---|
+   | Ready to share | No share for this engagement yet | Ready to share | Connect Claude (the existing setup steps) |
+   | Sending update N | This tab is sending the authorized copy | Sending update N | none (control disabled) |
+   | Update saved | The server's latest revision N matches the workspace | Update N saved at 4:28 PM | Continue in Claude (copy the prompt) |
+   | Update retrieved | The server recorded Claude's read of revision N | Claude read update N at 4:29 PM | Continue in Claude |
+   | Proposal returned | The draft is the current revision's decision | Proposal returned for update N | Review the proposal |
+   | Changes not yet shared | The workspace differs from the server's latest revision | Changes not yet shared | Share the update (after the checks) |
+   | Update failed | An authorized copy wasn't confirmed (network, server, reload) | Update failed. Retry | Retry (same copy, same key) |
+   | Sharing expired or stopped | The share was stopped, expired or isn't this browser's | Sharing expired or stopped | Reconnect |
+
+   - **Legacy drafts.** A draft returned before revisions existed (`draftProvenance: "historical"`) reads "Proposal returned before update tracking". It is never called the current update's decision.
+   - **Refused decisions.** When Claude's last decision was refused (stale, missing, invalid, unverified or already decided), a one-line notice states it with the recovery, for example "Claude's proposal was for update 2. Ask Claude to read update 3 and try again." That refusal is the "stale proposal" case, and the status stays on the confirmed revision.
+3. **A compact timeline, details on demand.** The server's `timeline` events, oldest first, in plain words ("Update 2 saved", "Claude read update 2", "Proposal returned for update 2", "Proposal for update 1 refused: an older update"). They sit in a `<details>` below the status. What Claude receives (`SharePreview`) is in its own `<details>`. Consent is one checkbox beside the one button.
+4. **Pre-sharing checks from existing validators.** `shareChecks()` in `src/engines/shareChecks.ts` is a list built only from:
+   - `missingDetailsOf`, `briefReadiness` (issues, after recording the advisor's review as sharing does) and `conflictsOf`, from `clientDiscovery` and `allocationProposal`;
+   - `taxTreatmentStatus`, `costBasisStatus` and `hasCostBasisQuestion` (`taxFacts`);
+   - `questionStatus` for positions to keep and investments to avoid;
+   - `evaluateWorkspaceReadiness` for valuations, run on the share's scope (its accounts and their holdings) so an account outside the proposal never blocks it.
+
+   It adds no rule of its own, only a level and words.
+
+   | Level | Items | Effect |
+   |---|---|---|
+   | Required | Withdrawal currency (`w_ccy`), timing (`w_time`), amount (`w_amt`); the retain-versus-concentration conflict (`retain_conflict`); any other brief issue (`brief_*`); holdings without a reporting value (`holdings_valued`); an import that didn't account for its whole document (`imports_complete`) | Share disabled until fixed |
+   | Can be unknown | Tax treatment per account (`tax_<account>`), cost basis on taxable holdings (`basis`) | "Record unknown" counts as answered and is shared as unknown |
+   | Optional | Positions to keep, investments to avoid (`opt_*`); unconfirmed, out-of-date or placeholder values (`unverified_holdings`, `stale_valuations`, `market_data`); old exchange rates (`fx_current`) | Shown; Claude sees the same facts and may ask |
+
+   - **Conflicting objectives** use the prototype's plain words, with the engine's valuation of the retained positions: "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments." Two inline resolutions write the same discovery answers the questionnaire writes: keep none of them, or stop reducing concentration. Other answers are unchanged.
+   - **The withdrawal currency** is chosen inline with the questionnaire's own field.
+   - **Tax treatment and cost basis** go through the existing tax-fact controls (`recordAccountTaxTreatment`, `recordHoldingCostBasis` with "unknown"). The rest link to the field's own page and anchor.
+   - **Unconfirmed values are optional, not required.** The share already tells Claude each holding's `advisorVerification`, source and date, and the final PDF's readiness gate still requires them. Sharing for analysis isn't delivery.
+5. **Reliable sharing and recovery.** Pressing Share runs the checks on the copy that would be sent. If nothing required is open, it captures an **authorized copy** and records it before sending:
+   - the deep-frozen request body (`inputs`, `engagement` with its `inputRevision`, `from_sample`, `share_salt`);
+   - `base_revision`, the server's latest revision from `list`;
+   - an `idempotency_key` (`upd_` and 24 random characters);
+   - `authorizedAt`.
+
+   The copy is kept in a small per-share outbox in `localStorage` (`stratovell-share-outbox:<grant id>`, beside the existing owner key) until the server answers. The request sends exactly that copy.
+
+   | Event | What happens |
+   |---|---|
+   | Duplicate clicks | One authorized copy per share at a time: while one exists, the control only retries it. A second click while sending does nothing |
+   | Lost acknowledgment | Retry sends the same body and key; the server returns `duplicate` and the revision it saved, and writes nothing |
+   | Browser reload | A copy still "sending" at reload becomes "Update failed. Retry". The retry is safe because of the key |
+   | Multiple tabs | The outbox is shared by tabs of the same browser; a retry from either tab is the same request. An update based on an older revision is refused by the server (`stale_base`): the copy is discarded, the list refreshed, and the page says "Update N was already shared. Check your changes and share again." |
+   | Failed requests | Network failure, 5xx or `unavailable`: the copy is kept and the state is "Update failed. Retry" with the reason. Any other refusal (`invalid`, `other_engagement`, `key_conflict`): the copy is discarded and the server's message shown |
+   | Expired or stopped share | `share_ended`, or the share missing from `list`: "Sharing expired or stopped", Reconnect; the outbox for it is discarded and every answer stays |
+   | Edits during submission | The request carries the authorized copy, so later edits are never sent. After the save, the workspace's `inputRevision` differs from the saved revision's, so the status is "Changes not yet shared" |
+
+   - **A delayed acknowledgment never confirms newer content.** The status always shows the server's latest revision from `list` (refreshed after every response and on focus), never the acknowledgment's revision alone. The page never shows a lower revision than the highest one it has seen. "Saved" means the latest revision's `inputRevision` equals the workspace's, so an acknowledgment for update 2 can't read as confirming an edit made after it. An acknowledgment with `latestRevision` above its own `revision` shows the newer one.
+6. **Old tabs (transition to mandatory revision fields).** The new frontend always sends `base_revision` and `idempotency_key` together; a test pins this. Until the follow-up server PR, the server still accepts the released frontend's updates without them. That is the current production code, and a browser tab opened before this release keeps it until reloaded.
+   - **Today**, such an update is accepted as the next revision, recorded in the timeline, and every tab of the new frontend then shows it as the latest update. It can't confirm an older acknowledgment or attach a decision to the wrong revision, because decisions name `share_revision` (Task 4).
+   - **The follow-up** (one small server PR after this frontend is in production, owner approval required) makes both fields required on `update`. A request without them is refused with `400 invalid` and the message "This page is out of date. Reload Stratovell and share again." Nothing is written. So an old tab can never overwrite a newer shared update. A test in that PR sends the released frontend's request body and expects the refusal.
+   - **Release order.** First, this frontend is in production. Then wait at least one share lifetime (the grant hours), so no old-tab session can still hold a live share. Then the follow-up ships.
+
+## Contract impact (docs/CONTRACT_IMPACT_CHECKLIST.md)
+| Area | Impact |
+|---|---|
+| Engine and ordering | **N/A.** No calculation changes. `shareChecks` calls the existing validators; the retained share uses `normalizeHoldings`' reporting values, the same as the brief. Evidence: a test removes each validator's finding and checks that the item disappears. |
+| Desk and previews | **N/A.** The desk and recommendation previews are untouched. |
+| Store paths | **Affected, no new action.** Inline fixes call existing store actions (`setDiscoveryAnswer`, `recordDiscoveryReview`, `recordAccountTaxTreatment`, `recordHoldingCostBasis`). Holdings are never mutated by a check. Evidence: resolving the conflict changes only the two answers; other answers are unchanged. |
+| Readiness | **Affected (consumer).** `evaluateWorkspaceReadiness` is reused for the valuation items on the share's scope. No readiness code, gate or final-PDF route changes. Evidence: the final-PDF gate tests stay unchanged and pass. |
+| Copilot | **N/A for the snapshot and tools.** Same `copilotRequest`, `connectorShare` and `shareEngagement` body; only `base_revision` and `idempotency_key` are added to the owner `update` request, which Task 4 accepts. Demo mode needs no key. |
+| Backups | **N/A, by design.** The outbox is connector state, like the owner key: it is kept in `localStorage` outside the persisted workspace (`useStore`), so it isn't in backups and needs no store version or migration. This deviates from the plan's "persisted `shareStatus` in useStore"; reason: a backup restored elsewhere must never carry an authorization to send. |
+| Transitions | **N/A.** No holding or account reference changes. |
+| Alternatives | **Affected (consumer).** The share stays tied to its alternative (`currentShare`); the checks run on that alternative's scope. |
+| Money semantics | **Affected (wording only).** The retained-positions percentage is shown only when every in-scope position has a reporting value; otherwise the sentence omits it, never a zero. |
+| Privacy and authority | **Unchanged.** The same masked share and consent preview. The outbox holds the same masked body that is sent, only in this browser. There are no new services, keys or calls, and no live Claude call in tests or acceptance; the scripted MCP test client stands in for Claude. |
+
+## Out of scope
+- **Task 6:** question cards answering in place.
+- **Task 7:** proposal versions.
+- **Task 3:** the four-stage pages.
+- **Task 1:** the trade-limit change (held).
+- No production migration or deploy, no merge, no Video 2.
+
+## Release gate for real PostgreSQL
+The connector's real-PostgreSQL suites (`connectorRevision`, `connectorTransition`, `hostedRealPostgres`) run in CI from this PR. A `postgres-connector` job uses a `postgres:16` service and sets `STRATOVELL_PG_TEST_URL`, so a release no longer relies on a manually reported run. To run the same suites locally against any disposable PostgreSQL 16 database:
+
+```bash
+STRATOVELL_PG_TEST_URL=postgres://USER@127.0.0.1:5432/DB TZ=UTC npx vitest run tests/connectorRevision.test.ts tests/connectorTransition.test.ts tests/hostedRealPostgres.test.ts
+```
+
+Without the variable, the real-PostgreSQL cases skip, and the run reports them as skipped. Report passed and skipped counts separately.

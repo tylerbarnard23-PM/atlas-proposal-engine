@@ -313,61 +313,86 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 | Update failed, retry | An error response with `code` and `retryable` |
 | Sharing stopped | `stopped: true` from revoke, or 404 `share_ended` |
 
-### Task 5: ShareStatus and pre-share checks in the Proposal stage (findings A and B, client side)
+### Task 5: One share control, share status and pre-share checks (findings A and B, client side)
+
+Refined on 12 December 2026, when the owner started Task 5 stacked on #143 (`711e7d0`). Task 2 (unified readiness) hasn't shipped, so the valuation items call `evaluateWorkspaceReadiness` directly on the share's scope. Task 3's stage pages don't exist yet, so the control lives in the Claude panel on Stratovell AI. Impact note: `docs/roadmap/SHARING_EXPERIENCE.md`.
 
 **Files:**
 - Create:
-  - `src/engines/shareChecks.ts`, moved from `src/prototype/engine.ts:shareChecks`
-  - `src/components/connector/ShareStatus.tsx`
+  - `src/engines/shareChecks.ts`: the pre-share list from existing validators.
+  - `src/components/connector/shareStatus.ts`: the pure status function, the authorized copy, the outbox and the response handling.
+  - `src/components/connector/ShareStatus.tsx`: the one control: status, checks with inline fixes, consent, timeline.
 - Modify:
-  - `src/components/connector/ShareUpdate.tsx`
-  - `src/components/connector/shareState.ts`
-  - `src/store/useStore.ts`: persisted `shareStatus` per share id, with a migration
-- Remove: the share button from `src/app/client-objectives/page.tsx`. One share control per engagement (acceptance A7).
-- Test: `tests/shareChecks.test.ts`, `tests/shareStatus.test.ts`
+  - `src/components/connector/useConnector.ts`: `updateShare` sends `base_revision` and `idempotency_key`, and returns the server's `code`, `retryable`, `revision`, `latestRevision`.
+  - `src/components/copilot/ProposalStart.tsx`, `proposalStep.ts`, `CopilotWorkspace.tsx`: replace the `update_share` step, the `ShareUpdate` panel and the notice's second link with `ShareStatus`.
+  - `src/app/client-objectives/page.tsx`: the share button becomes a plain continue link to the same address.
+  - `src/components/copilot/QuestionAnswers.tsx`: point to the one control instead of a second `ShareUpdate`.
+- Remove: `src/components/connector/ShareUpdate.tsx` once nothing renders it.
+- **Not** `src/store/useStore.ts`. The outbox is connector state in `localStorage`, outside backups (impact note).
+- Test: `tests/shareChecks.test.ts`, `tests/shareStatus.test.ts`, plus the updated `tests/firstVisit.test.ts` and `tests/stratovellAiFold.test.ts`.
+- CI: a `postgres-connector` job in `.github/workflows/ci.yml`.
 
 **Interfaces:**
-- Consumes: Task 4's `revision`, `sharedAt`, `contentHash`, `retrieved`, `decision`, `timeline`, and the update error `code` and `retryable`.
+- Consumes:
+  - Task 4's `ShareView` (`revision`, `revisionMode`, `sharedAt`, `retrieved`, `decision`, `draftProvenance`, `timeline`);
+  - the update response `{updated, revision, sharedAt, contentHash, duplicate?, latestRevision?}`;
+  - refusals `{error, code, retryable, revision?}`.
 - Produces:
-  - `export type ShareLevel = "required" | "unknown_ok" | "optional"`.
-  - `export function shareChecks(ws, opts: { discrepancyOpen: boolean }): { id: string; level: ShareLevel; label: string; field: string }[]`.
-  - `export type SharePhase = "ready" | "sending" | "saved" | "failed" | "expired"`.
-  - `export function sharePhaseAfterRehydrate(p: SharePhase): SharePhase`, which maps `"sending"` to `"failed"`.
-  - `export function authorizeShare(ws): { copy: Workspace; hash: string; key: string } | { blocked: ShareCheck[] }`. It captures an immutable copy (`structuredClone`) when the advisor presses Share; checks, hash, idempotency key, request body and the saved revision all come from that copy (prototype: `sendShare` in `src/prototype/store.ts`).
-  - `shareChanged(state)` compares the current workspace with the last saved copy, so edits made while sending stay unshared changes.
+  - **Checks.**
+    - `export type ShareLevel = "required" | "unknown_ok" | "optional"`.
+    - `export interface ShareCheck { id: string; level: ShareLevel; title: string; action: string; fix: ShareFix }`.
+    - `export function shareChecks(ws: ShareCheckInputs, opts?: { now?: Date }): ShareCheck[]`. Here `ShareCheckInputs` holds the store fields `client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, workingDraft`.
+    - `export const shareBlocked = (c: ShareCheck[]) => c.some((x) => x.level === "required")`.
+    - `export function retainConflict(ws): { plain: string; names: string[]; share: number | null } | null`.
+  - **Status.**
+    - `export type ShareState = "ready" | "sending" | "saved" | "retrieved" | "returned" | "changed" | "failed" | "expired"`.
+    - `export function shareStatus(input): { state; revision: number | null; headline: string; notice: string | null; action: ShareAction | null }`.
+  - **Authorized copy and outbox.**
+    - `export function authorizeShare(body, baseRevision): AuthorizedShare`, which is deep-frozen: `{ body, baseRevision, key, inputRevision, authorizedAt }`.
+    - `export function rehydrateOutbox(raw): AuthorizedShare | null`.
+    - `export function outcomeOf(response): "saved" | "retry" | "stale" | "ended" | "refused"`.
+  - **Display rules.**
+    - `export function timelineLines(events): { at; text }[]`.
+    - `export function shownRevision(seen: number, view: ShareView | null): number`, which never goes down.
 
-- [ ] **Step 1: Write the failing tests:**
-  - `withdrawal without currency is required`: Okafor with a withdrawal and no currency yields an item with `level: "required"` and `id: "w_ccy"`.
-  - `tax and cost basis are unknown_ok`.
-  - `positions to keep is optional and never blocks`.
-  - `uses only existing validators`: spy on `missingDetailsOf`, `briefReadiness`, `taxTreatmentStatus` and `costBasisStatus`. Remove each spy's effect in turn and check that the corresponding item disappears.
-  - `sending rehydrates to failed`.
-  - `a second click while sending sends nothing`: render `ShareUpdate` with a mocked fetch, click twice. `fetch` is called once, and the button reads `Sending update 2`.
-  - `checks run on what would be sent`: with Apple, NVIDIA and Microsoft retained and reducing concentration an objective, the share action refuses before `fetch`, and the item reads "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments."
-  - `both resolutions clear it`: keep none, or drop reducing concentration; the other answers are unchanged.
-  - `timeline order`: submitted, saved, read, decision, from the server's records only.
-  - `edits while sending stay unshared`: share "None" for positions to keep, then pick Apple, NVIDIA and Microsoft before the mocked response; the request body contains `[]`, the saved copy is `[]`, the current answer keeps the three picks, and the share reads as changed with the conflict shown (mirror `tests/prototype-revision3.test.ts`).
-  - `key and revision come from the authorized copy`: the key's hash is the authorized copy's, and the saved revision is the one the server returned for it.
-  - `reload while sending`: the authorized copy and key survive reload, and the retry sends the same key.
-
-- [ ] **Step 2: Run** the two test files. Expected: FAIL.
-
-- [ ] **Step 3: Implement.**
-  - Port `ShareStatus` from `src/components/prototype/ProposalPrepare.tsx`, with the exact state lines from spec section 6.
-  - Send `base_revision`.
-  - On a 409, show the server's message and refresh.
-  - Disable Share while any `required` item is open.
-  - Render each item's inline field, reusing the stage's own field components.
-
-- [ ] **Step 4: Run** the focused tests, then the browser check on an isolated origin with the connector test client:
-  - share;
-  - force a failure with the test client's failure switch, if one exists; otherwise block the route in Playwright;
-  - retry;
-  - confirm "Update 2 saved" and then "Claude read update 2".
-
-  Expected: all pass.
-
-- [ ] **Step 5: Commit** with the message `feat(share): visible share revisions and pre-share checks`.
+- [ ] **Step 1: Write the failing tests.**
+  - `tests/shareChecks.test.ts`, on the Okafor fixture (`tests/support/okaforFixture.ts`):
+    - `withdrawal without currency is required`: `id: "w_ccy"`, `level: "required"`, and the title names the amount.
+    - `the retain conflict reads in plain English`: the title is "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 57% of their investments."
+    - `both resolutions clear it`: keep none of them, or stop reducing concentration; the other answers are unchanged.
+    - `tax treatment and cost basis can be unknown`: before, `unknown_ok`; after "unknown" is recorded, the item is gone.
+    - `positions to keep and investments to avoid are optional and never block`.
+    - `a holding without a reporting value is required, and an unconfirmed value is optional`.
+    - `an account outside the proposal never blocks it`.
+    - `follows the validators`: for each item, change only the input that validator reads and check that the item appears or disappears.
+  - `tests/shareStatus.test.ts`:
+    - each of the eight states and its headline;
+    - `sending rehydrates to failed`;
+    - `a second click while sending sends nothing`;
+    - `the request carries base_revision and idempotency_key from the authorized copy`;
+    - `a retry sends the same body and key`;
+    - `edits while sending stay unshared` (the authorized body keeps "None"; the current workspace keeps the three picks; the status is `changed`);
+    - `a lost acknowledgment's duplicate answer saves once`;
+    - `a delayed acknowledgment for update 2 never confirms a later edit`;
+    - `latestRevision above the acknowledgment shows the newer update`;
+    - `stale_base discards the copy and asks to check and share again`;
+    - `share_ended reads as expired or stopped`;
+    - `a historical draft is labelled as such`;
+    - `a refused stale decision gives the recovery`;
+    - `timeline lines follow the server's order`.
+- [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/shareChecks.test.ts tests/shareStatus.test.ts`. Expected: FAIL (modules missing).
+- [ ] **Step 3: Implement** `shareChecks.ts` and `shareStatus.ts`. Run the two files again. Expected: PASS.
+- [ ] **Step 4: UI.** Build `ShareStatus.tsx` following the prototype's visual direction, and wire it in place of the removed controls. Update `firstVisit` and `stratovellAiFold` for the single control. Copy is 25 words or fewer per routine line.
+- [ ] **Step 5: CI job** `postgres-connector` with a `postgres:16` service running the three real-PostgreSQL suites.
+- [ ] **Step 6: Acceptance.** The Okafor household runs on desktop (1440 px) and phone (390 px). The checks before it use the local connector build on an isolated `*.localhost` origin, the scripted MCP test client and a disposable database. They must show:
+  - the missing currency caught;
+  - the conflict resolved inline;
+  - a share and a confirmed read;
+  - a forced failure, then a retry;
+  - an edit during sending that stays unshared;
+  - a stale decision refused with recovery;
+  - a historical draft unchanged.
+- [ ] **Step 7: Run** the typecheck, full tests, eval and build, then commit and push. Open a draft PR stacked on `claude/revision-aware-sharing`.
 
 ### Task 6: Question card writes the canonical field (finding C)
 
