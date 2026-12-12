@@ -51,10 +51,11 @@ describe("Stratovell AI's one primary action with Use in Claude", () => {
   it("follows the proposal from connecting Claude to stopping the share", () => {
     const step = (o: Parameters<typeof proposalStep>[1]) => proposalStep(null, { connector: true, work: none, ...o });
     expect(step({ share: null })).toMatchObject({ key: "claude", label: "Connect Claude", note: CLAUDE_NOTE });
-    expect(step({ share: share() })).toMatchObject({ key: "ask_claude", label: "Copy the prompt for Claude" });
-    expect(step({ share: share({ hasDraft: true }) })).toMatchObject({ key: "open_review", label: "Review Claude's proposal", href: "/copilot?share=grant_a" });
-    // The engagement changed after it was shared (the question was answered): share the update, with fresh consent.
-    expect(step({ share: share({ hasDraft: true, changed: true }) })).toMatchObject({ key: "update_share", label: "Share the update with Claude" });
+    // Task 5: once shared, the one share control carries the next action (continue, review or share the update), from
+    // the server's records; the step only says it is there.
+    expect(step({ share: share() })).toMatchObject({ key: "share", label: null });
+    expect(step({ share: share({ hasDraft: true }) })).toMatchObject({ key: "share", label: null });
+    expect(step({ share: share({ hasDraft: true, changed: true }) })).toMatchObject({ key: "share", label: null });
     // Added actions wait for approval, approved ones for the issued PDF; then the share can be stopped.
     expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 2, toIssue: false, issued: false } })).toMatchObject({ key: "approve", href: "/recommendations" });
     expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 0, toIssue: true, issued: false } })).toMatchObject({ key: "issue", label: "Approve the version and issue the PDF", href: "/review" });

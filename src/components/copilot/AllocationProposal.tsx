@@ -38,7 +38,7 @@ export function AllocationProposal(props: {
   onDiscard: () => void;
   note: { tone: "info" | "error"; text: string } | null;
   /** Advisor UX phase 1: how a question's answer is shared back or run again (the card itself reads the workspace). */
-  answers?: Pick<QuestionAnswersProps, "share" | "shareOpen" | "onShareOpen" | "onPrepareAgain">;
+  answers?: Pick<QuestionAnswersProps, "share" | "onShareOpen" | "onPrepareAgain">;
 }) {
   const { result, stale, existing, addedHere } = props;
   const a = result.allocation;
@@ -125,7 +125,6 @@ export function AllocationProposal(props: {
                   scopeAccountIds={result.context.scopeAccountIds}
                   stale={stale}
                   share={props.answers?.share ?? null}
-                  shareOpen={props.answers?.shareOpen ?? false}
                   onShareOpen={props.answers?.onShareOpen ?? (() => {})}
                   onPrepareAgain={props.answers?.onPrepareAgain}
                 />

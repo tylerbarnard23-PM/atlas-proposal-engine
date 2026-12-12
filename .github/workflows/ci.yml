@@ -31,3 +31,39 @@ jobs:
       - run: npm run build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+
+  postgres-connector:
+    # Task 5: the connector's revision, transition and hosted-store suites against a real, disposable Postgres, so a
+    # release never rests on locally reported results. The service exists only for this job and holds fictional data.
+    name: Connector on real PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: stratovell_test
+          POSTGRES_PASSWORD: stratovell_test
+          POSTGRES_DB: stratovell_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U stratovell_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      STRATOVELL_PG_TEST_URL: postgres://stratovell_test:stratovell_test@localhost:5432/stratovell_test
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Real PostgreSQL suites
+        run: npx vitest run tests/connectorRevision.test.ts tests/connectorTransition.test.ts tests/hostedRealPostgres.test.ts tests/shareStatus.test.ts --reporter=default --reporter=json --outputFile=pg-results.json
+      - name: Fail if any real PostgreSQL case was skipped
+        run: >-
+          node -e "const r=require('./pg-results.json'); const s=r.testResults.flatMap(f=>f.assertionResults.filter(a=>a.status!=='passed')); if(s.length||!r.numPassedTests){console.error('Not run on PostgreSQL:',s.map(a=>a.fullName)); process.exit(1)} console.log(r.numPassedTests+' passed on PostgreSQL, none skipped')"

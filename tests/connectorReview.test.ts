@@ -258,7 +258,13 @@ describe("finding 2: nested text, unreviewed answers and identifying metadata st
     expect(page).toMatch(/<SharePreview build=\{build\}/);
     const preview = fs.readFileSync("src/components/connector/SharePreview.tsx", "utf8");
     expect(preview).toMatch(/JSON\.stringify\(\{ inputs, engagement \}, null, 1\)/); // the exact data shows the metadata too
-    expect(preview).toMatch(/const engagement = shareEngagement\(request\.context, s, SAMPLE_MODE\);/);
+    // Task 5: the build is the pure shareBuild, given this tab's sample status.
+    expect(preview).toMatch(/buildShare\(state, s, SAMPLE_MODE\)/);
+    expect(fs.readFileSync("src/components/connector/shareBuild.ts", "utf8")).toMatch(/const engagement = shareEngagement\(request\.context, salt, sampleMode\);/);
+    // Task 5: the first share runs the same pre-share checks as an update; required items keep Share disabled.
+    expect(page).toMatch(/const checks = React\.useMemo\(\(\) => shareChecks\(state\), \[state\]\);/);
+    expect(page).toMatch(/<ShareChecks checks=\{checks\} \/>/);
+    expect(page).toMatch(/disabled=\{busy \|\| preview\.emptyScope \|\| shareBlocked\(checks\)\}/);
   });
 });
 
@@ -389,6 +395,9 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
     ]);
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
     expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
+    // Task 5: one share control, on Stratovell AI. Client objectives only continues there (the deep link still focuses it).
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).not.toMatch(/Share the updated brief/);
+    expect(fs.existsSync("src/components/connector/ShareUpdate.tsx")).toBe(false);
     const page = fs.readFileSync("src/app/copilot/page.tsx", "utf8");
     expect(page).toMatch(/update=\{params\?\.get\("update"\) === "1"\}/);
     for (const f of ["src/components/copilot/CopilotWorkspace.tsx", "src/components/copilot/ProposalStart.tsx", "src/components/layout/SampleBanner.tsx", "src/components/landing/ConnectorCta.tsx", "src/app/client-objectives/page.tsx"])

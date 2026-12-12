@@ -73,7 +73,7 @@ function Inner() {
             // #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
             // updated brief through that share, with fresh consent, on Stratovell AI.
             <Link href={`/copilot?share=${encodeURIComponent(share)}&update=1`} className={continueLink} data-testid="continue-to-share">
-              Share the updated brief with Claude <ArrowRight className="h-4 w-4" />
+              Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
             <Link href="/copilot" className={continueLink} data-testid="continue-to-ai">

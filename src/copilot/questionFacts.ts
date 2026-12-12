@@ -13,7 +13,7 @@ import { questionReferences } from "./shareReferences";
 //     the card names it and shows nothing to edit. Only a question that names nothing shows everything in scope.
 //   - Finding 4: the card opens for what the question asks: an account's tax treatment in so many words, or a
 //     holding's cost basis. An account type (IRA, Roth, 401(k), pension) or a retirement or withdrawal question is
-//     about the client's objectives, not a fact recorded here. "Share answer with Claude" follows an actual answer:
+//     about the client's objectives, not a fact recorded here. "Go to sharing" follows an actual answer:
 //     a displayed fact that differs from the one Claude had when it asked.
 
 export type QuestionFactKind = "account_tax_treatment" | "cost_basis";
@@ -390,7 +390,7 @@ export function questionRows(
 /**
  * The displayed facts the advisor actually answered: each differs from the fact Claude had when it asked and is now
  * recorded (a value, or Unknown). Without a baseline nothing counts as answered, so an unrelated edit never offers
- * "Share answer with Claude".
+ * "Go to sharing" (the one share control).
  */
 export function answeredRows(rows: Pick<QuestionRows, "accounts" | "holdings">, factsWhenAsked: Record<string, string | null> | undefined): { kind: QuestionFactKind; id: string }[] {
   if (!factsWhenAsked) return [];

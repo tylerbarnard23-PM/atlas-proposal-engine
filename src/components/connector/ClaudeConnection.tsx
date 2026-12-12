@@ -9,6 +9,7 @@ import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
 import { CLAUDE_CONNECTORS_URL, copyText, stopSharing, type ConnectorStatus } from "./useConnector";
+import { shareStatus } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude, folded into Stratovell AI. How to connect Claude (one action copies the connector's address and
 // opens Claude's Connectors page; the steps say what to choose there), and this browser's live shares, each with its
@@ -64,10 +65,15 @@ export function addressCopyText(state: AddressCopy, opened = true): string {
       : "Opens Claude's Connectors page in a new tab and copies Stratovell's address, ready to paste.";
 }
 
+/** A share's status as the server confirmed it (no local edits are known for another share). */
+const serverHeadline = (s: ShareView) => shareStatus({ view: s, known: true, ended: false, unchecked: false, sending: null, pending: null, failure: null, inputRevision: s.engagement.inputRevision, seenRevision: 0 }).headline;
+
 export interface ClaudeConnectionProps {
   status: ConnectorStatus;
   /** This browser's shares (null while loading). */
   shares: ShareView[] | null;
+  /** The latest status request failed (the list shown, if any, is the last confirmed one). */
+  failed?: boolean;
   refresh: () => void;
   here: { clientId: string; alternativeId: string; sampleMode: boolean; drafts: { id: string; name: string }[] };
   /** What to ask Claude. */
@@ -79,6 +85,8 @@ export interface ClaudeConnectionProps {
   viewing?: string | null;
   /** Called once the server confirms a share was stopped. */
   onStopped?: (id: string) => void;
+  /** Task 5: the share the one share control above shows; its row adds no second status or action. */
+  controlled?: string | null;
 }
 
 export function ClaudeConnection(p: ClaudeConnectionProps) {
@@ -89,6 +97,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
   const [tabOpened, setTabOpened] = React.useState(true);
   const [stopping, setStopping] = React.useState<string | null>(null);
   const [stopError, setStopError] = React.useState<string | null>(null);
+  const userToggle = React.useRef(false);
   const address = p.status.mcpUrl ?? "";
 
   async function stop(id: string) {
@@ -108,7 +117,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
           Claude connection
         </h3>
         <span className="text-[12px] text-ink-600" data-testid="claude-connection-state">
-          {p.shares === null ? "Checking…" : active.length ? `${active.length} active share${active.length === 1 ? "" : "s"} from this browser` : "Nothing shared from this browser"}
+          {p.shares === null ? (p.failed ? "Unable to check the shares from this browser" : "Checking…") : active.length ? `${active.length} active share${active.length === 1 ? "" : "s"} from this browser` : "Nothing shared from this browser"}
         </span>
       </div>
 
@@ -132,9 +141,15 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                   {s.engagement.fromSample ? "the fictional sample" : here ? "this engagement" : "another engagement"}
                   {alternative ? ` · “${alternative}”` : ""} · until {new Date(s.expiresAt).toLocaleString()}
                 </span>
-                <span className={s.hasDraft ? "text-positive-600" : "text-ink-500"}>{s.hasDraft ? "Draft returned" : "No draft yet"}</span>
+                {s.id === p.controlled ? (
+                  <span className="text-ink-500">Shown above</span>
+                ) : (
+                  <span className={s.hasDraft ? "text-positive-600" : "text-ink-600"} data-testid="use-in-claude-row-status">
+                    {serverHeadline(s)}
+                  </span>
+                )}
                 <span className="ml-auto flex gap-2">
-                  {s.hasDraft && (
+                  {s.hasDraft && s.id !== p.controlled && (
                     <Link href={`/copilot?share=${encodeURIComponent(s.id)}`} className="inline-flex items-center rounded-md ring-1 ring-inset ring-ink-200 px-3 h-8 text-ink-900 hover:bg-slatey-50" data-testid="use-in-claude-review">
                       Review
                     </Link>
@@ -154,8 +169,19 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         </p>
       )}
 
-      <details className="text-[13px]" open={p.setupOpen} onToggle={(e) => p.onSetupToggle((e.currentTarget as HTMLDetailsElement).open)} data-testid="use-in-claude-steps">
-        <summary className="cursor-pointer font-medium text-ink-800">{active.length ? "How to connect Claude again" : "How to connect Claude"}</summary>
+      <details
+        className="text-[13px]"
+        open={p.setupOpen}
+        onToggle={(e) => {
+          // Only the advisor's own click is remembered: the toggle that follows a change of the open prop (the steps
+          // open while the share list is still empty) must not pin them open once a share is listed.
+          if (!userToggle.current) return;
+          userToggle.current = false;
+          p.onSetupToggle((e.currentTarget as HTMLDetailsElement).open);
+        }}
+        data-testid="use-in-claude-steps"
+      >
+        <summary className="cursor-pointer font-medium text-ink-800" onClick={() => (userToggle.current = true)}>{active.length ? "How to connect Claude again" : "How to connect Claude"}</summary>
         <div className="mt-3 space-y-3">
           <div className="space-y-2">
             <Button
@@ -225,9 +251,15 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         </div>
       </details>
 
-      <p className="rounded-md bg-slatey-50 px-3 py-2 text-[12px] text-ink-700" data-testid="use-in-claude-data">
-        <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
-      </p>
+      {/* Codex's review of 58c81df: the privacy summary is one line; the full list is there on demand. */}
+      <div className="rounded-md bg-slatey-50 px-3 py-2 text-[12px] text-ink-700" data-testid="use-in-claude-data">
+        <details>
+          <summary className="cursor-pointer">Nothing is shared until you approve it, and names stay in Stratovell.</summary>
+          <p className="mt-1.5">
+            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
+          </p>
+        </details>
+      </div>
     </section>
   );
 }

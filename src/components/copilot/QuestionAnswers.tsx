@@ -8,7 +8,6 @@ import type { Account, AccountTaxTreatmentAnswer, Holding } from "@/domain/types
 import { COST_BASIS_DECIMALS, COST_BASIS_INPUT_HELP, TAX_TREATMENTS, TAX_TREATMENT_LABEL, costBasisStatus, parseCostBasisInput, taxTreatmentStatus } from "@/engines/taxFacts";
 import { answeredRows, clarification, questionRows, type QuestionAbout } from "@/copilot/questionFacts";
 import { questionHref } from "./proposalStep";
-import { ShareUpdate } from "@/components/connector/ShareUpdate";
 import { CONTINUE_PROMPT } from "@/components/connector/useConnector";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
@@ -19,7 +18,7 @@ import { formatCurrency, formatTimestampDate } from "@/utils/formatting";
 // is unknown. Each answer is saved to the account or holding itself, so Accounts & Assets, the next share and the
 // proposal all read the same value. Nothing is inferred: an account's tax treatment is only what the advisor confirms.
 // Codex's review of 54743d3: a reference that can't be resolved completely withholds every row and is named (finding
-// 1); "Share answer with Claude" appears only once a displayed fact differs from the one Claude had (finding 4); a
+// 1); "Go to sharing" appears only once a displayed fact differs from the one Claude had (finding 4); a
 // question that also asks about the client's objectives links to them (finding 4); an amount is read strictly (finding 5).
 
 const UNKNOWN_NOTE = "Unknown (recorded by you)";
@@ -31,8 +30,8 @@ export interface QuestionAnswersProps {
   stale: boolean;
   /** The Use in Claude share the question came through, if any: the answer is shared back through it. */
   share: { id: string; grantHours: number } | null;
-  shareOpen: boolean;
-  onShareOpen: (open: boolean) => void;
+  /** Task 5: go to the one share control (Stratovell AI's Claude panel), where the answer is checked and shared. */
+  onShareOpen: () => void;
   /** A run on this page: prepare the proposal again once answered. */
   onPrepareAgain?: () => void;
 }
@@ -119,16 +118,12 @@ export function QuestionAnswers(p: QuestionAnswersProps) {
 
       {p.share ? (
         answered.length > 0 ? (
-          p.shareOpen ? (
-            <ShareUpdate shareId={p.share.id} grantHours={p.share.grantHours} onCancel={() => p.onShareOpen(false)} answer={{ summary: answered }} />
-          ) : (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={() => p.onShareOpen(true)} data-testid="question-share-answer">
-                Share answer with Claude
-              </Button>
-              <span className="text-2xs text-ink-500">You&apos;ll see exactly what will be shared before anything is sent.</span>
-            </div>
-          )
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="secondary" onClick={p.onShareOpen} data-testid="question-share-answer">
+              Go to sharing
+            </Button>
+            <span className="text-2xs text-ink-500">Your answer is checked and shared from the Claude panel above.</span>
+          </div>
         ) : (
           <p className="text-[13px] text-ink-700" data-testid="question-answers-already-shared">
             {missing === 0 ? "These facts were already in what you shared. " : ""}Once you&apos;ve answered, share the answer from here; then return to the same Claude conversation and ask: &ldquo;{CONTINUE_PROMPT}&rdquo;
