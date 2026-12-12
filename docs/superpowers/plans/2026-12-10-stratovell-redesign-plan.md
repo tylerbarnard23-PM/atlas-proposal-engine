@@ -394,45 +394,74 @@ Refined on 12 December 2026, when the owner started Task 5 stacked on #143 (`711
   - a historical draft unchanged.
 - [ ] **Step 7: Run** the typecheck, full tests, eval and build, then commit and push. Open a draft PR stacked on `claude/revision-aware-sharing`.
 
-### Task 6: Question card writes the canonical field (finding C)
+### Task 6: Question card writes the canonical field, one answer-and-share workflow (finding C)
+
+Refined 12 Dec 2026 for the owner's Task 6 requirements. The impact note is [`docs/roadmap/QUESTION_ANSWERS.md`](../../roadmap/QUESTION_ANSWERS.md); it is stacked on #145.
 
 **Files:**
-- Create: `src/components/engagement/QuestionCard.tsx`
-- Modify: `src/components/copilot/CopilotWorkspace.tsx`. The existing answer card is replaced by `QuestionCard`. Keep #126's resolution of question references (`questionHref`, label pairing).
-- Test: `tests/questionCard.test.ts`
+- Create:
+  - `src/components/engagement/QuestionCard.tsx`, replacing `src/components/copilot/QuestionAnswers.tsx`
+  - `src/components/connector/useShareAction.ts`, extracted from `ShareStatus.tsx`
+  - `src/copilot/questionFields.ts`
+- Modify:
+  - `src/components/connector/shareState.ts` (`draftKeyOf`, `shareResultStep`)
+  - `src/components/connector/useConnector.ts` (`openShare` outcome)
+  - `src/components/copilot/CopilotWorkspace.tsx`, `ProposalStart.tsx` and `proposalStep.ts`
+  - `src/copilot/tools.ts` (optional `question.fields`)
+  - `src/store/useStore.ts` (`answerReviewed`)
+  - `src/components/profile/DiscoveryQuestionnaire.tsx` (export the editors)
+  - `.github/workflows/ci.yml`
+- Test:
+  - `tests/questionCard.test.ts`
+  - `tests/draftIdentity.test.ts`
+  - `tests/questionJourney.test.ts` (PGlite, plus PostgreSQL in CI)
 
 **Interfaces:**
-- Consumes:
-  - `recordAnswer` and `recordReview` (clientDiscovery)
-  - `withTaxTreatment`, `withCostBasis` (taxFacts)
-  - the Task 5 share action
-- Produces: `export function fieldForQuestion(q: { refs: DiscoveryQuestionId[]; text: string }): "discovery" | "tax" | "costBasis" | "retain" | "withdrawal"`.
+- `draftKeyOf(shareId: string, s: { decision?: { revision: number } | null; draftProvenance?: "verified" | "historical" | null }): string | null`
+- `shareResultStep(shown: { key: string; revision: number; question: boolean } | "run" | null, incoming: { key: string | null; revision: number | null } | null): "show" | "keep" | "keep_answered" | "ignore" | "clear"`
+- `openShare(id): Promise<{ kind: "ok"; share: OpenedShare } | { kind: "ended" } | { kind: "failed" }>`
+- `questionFields(q: { text: string; fields?: QuestionField[] }): QuestionField[]`, where `QuestionField = DiscoveryQuestionId | "account_tax_treatment" | "cost_basis"`
+- `questionCardState(i: { askedRevision: number; view: ShareView | null; sending: boolean; pending: boolean; changed: boolean }): "open" | "sending" | "failed" | "saved" | "retrieved" | "changed"`
+- `useShareAction(view, opts)`, which returns `{ status, build, checks, consent, setConfirmed, confirmed, reconfirm, share, retry, pending, sending, message }`. ShareStatus and QuestionCard both use it.
 
-- [ ] **Step 1: Write the failing tests:**
-  - `currency question maps to withdrawal`.
-  - `saving writes the canonical record`: after save, `missingDetailsOf(ws)` no longer contains the currency, and the Client stage selector shows USD.
-  - `save and share sends one update`.
-  - `stopped share keeps the answer and asks to reconnect`.
-  - `answered state`: once the answer is saved as a revision after the one Claude asked about, the card shows "Answer shared", the status is "Awaiting Claude" and the next action is "Continue in Claude" (the prototype's `questionState`).
-  - `withdrawal card writes one record`: changing the currency on the card changes Goals and risk, and sharing sends one update.
-  - `confirming unchanged information`: Claude asks about the withdrawal with USD 15,000 recorded; "Share answer with Claude" sends one update whose key names the question (`answering`), and the card becomes "Answer shared". A second click of the same confirmation sends the same key and saves nothing.
-  - `shared versus changed`: share the withdrawal in EUR, then change it to USD without sharing. The card reads "Changed since sharing" with "Claude received: … EUR 15,000" and "Changed since, not shared: … USD 15,000", never "Answer shared", and offers one action, "Share the change with Claude". After sharing it reads "Answer shared" with USD.
-  - `a question about a change after approval`: after version 1, a shared change that Claude asks about shows the question on the Proposal stage, the changed-facts card waits for it, and the answer leads to a revised proposal.
-
-- [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/questionCard.test.ts`. Expected: FAIL.
-
-- [ ] **Step 3: Implement.** The card shows:
-  - the question;
-  - "What this decides";
-  - "On record now";
-  - the field;
-  - a single button labelled `Save answer and share with Claude`.
-
-  Map questions with `fieldForQuestion`. Unmatched questions fall back to the discovery question named in `refs`.
-
-- [ ] **Step 4: Run** the focused tests. Expected: PASS.
-
-- [ ] **Step 5: Commit** with the message `feat(proposal): answer Claude's questions in the canonical field`.
+**Steps:**
+- [ ] **Step 1: Write the failing tests.**
+  - `draftIdentity`:
+    - a newer revision on the same share shows;
+    - the same key keeps;
+    - a lower revision is ignored;
+    - no draft after a question keeps it as answered;
+    - no draft after a proposal clears;
+    - a failed lookup keeps the page and is never `ended`;
+    - added actions and approved versions survive a replacement.
+  - `questionCard`:
+    - fields are mapped from `question.fields` and from the text;
+    - answering writes the canonical record and its review;
+    - confirming a recorded fact reviews it;
+    - Unknown is offered only for tax treatment and cost basis;
+    - an ambiguous reference offers nothing to edit;
+    - the card states: open, sending, failed with Retry sending the exact copy, saved, retrieved, and changed since sharing;
+    - one Continue in Claude per screen;
+    - nothing is sent without the tick.
+  - `questionJourney`, with real handlers:
+    1. question at update 1;
+    2. answer at update 2, with both revision fields;
+    3. proposal at update 2;
+    4. a second question;
+    5. a stale lookup ignored.
+- [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/draftIdentity.test.ts tests/questionCard.test.ts tests/questionJourney.test.ts`. Expected: FAIL.
+- [ ] **Step 3: Implement** as in the impact note.
+- [ ] **Step 4: Run** the focused tests, then the full suite, typecheck, eval and build. Add `shareRecovery` and `questionJourney` to the PostgreSQL job.
+- [ ] **Step 5: Run the acceptance check.** The fictional Okafor journey, on desktop and mobile, against the real connector and an isolated PostgreSQL, using the labelled test client. It covers:
+  - a missing withdrawal currency;
+  - a fact that only needs confirming;
+  - an explicitly unknown tax fact;
+  - an ambiguous holding reference;
+  - a failed share, then a retry;
+  - an edit while sharing;
+  - a second question;
+  - a new proposal replacing the question;
+  - a draft lookup failure, then recovery.
 
 ### Task 7: Proposal status and the merged Proposal stage (finding E)
 
