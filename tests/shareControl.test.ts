@@ -146,4 +146,13 @@ describe("the share control", () => {
     expect(html).toContain('data-testid="share-notice"');
     expect(html).toMatch(/Ask Claude to read update 2 and propose again/);
   });
+
+  it("the first share's consent page lists the same required items (ShareChecks)", async () => {
+    settled(m, (s) => s.setDiscoveryAnswer("liquidity", { need: "planned", amount: 15_000, timing: "within_1_year" }));
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ShareChecks } = await import("@/components/connector/ShareStatus");
+    const html = renderToStaticMarkup(React.createElement(ShareChecks, { checks: await checks(m) }));
+    expect(html).toMatch(/data-testid="check-w_ccy" data-level="required"/);
+    expect(html).toContain('data-testid="fix-withdrawal-currency"');
+  });
 });

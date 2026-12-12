@@ -6,6 +6,8 @@ import { ClientOnly } from "@/components/layout/ClientOnly";
 import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { SharePreview, useShareBuild } from "@/components/connector/SharePreview";
 import { ownerKey } from "@/components/connector/useConnector";
+import { ShareChecks } from "@/components/connector/ShareStatus";
+import { shareBlocked, shareChecks } from "@/engines/shareChecks";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
 // so this is where the advisor sees which app is asking, chooses the engagement (the one held here, or the fictional
@@ -45,6 +47,8 @@ function Consent() {
   // minimum inputs and a reference to the engagement, without names or Stratovell IDs.
   const build = useShareBuild();
   const { preview } = build;
+  // Task 5: the first share runs the same pre-share checks as an update; a required item keeps Share disabled.
+  const checks = React.useMemo(() => shareChecks(state), [state]);
   // Codex review of #124/#125: fictional only when this tab is in the sample, never judged by a client ID.
   const isSample = SAMPLE_MODE;
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/oauth/authorize";
@@ -113,6 +117,8 @@ function Consent() {
               )}
             </section>
 
+            <ShareChecks checks={checks} />
+
             <SharePreview build={build} recipient={check.client.claude ? "Claude" : check.client.name} grantHours={check.grantHours} />
 
             <div className="flex flex-wrap gap-2">
@@ -121,7 +127,12 @@ function Consent() {
                   This proposal&apos;s scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first.
                 </p>
               )}
-              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy || preview.emptyScope} onClick={() => decide("approve")} data-testid="connector-share">
+              {shareBlocked(checks) && (
+                <p className="w-full text-[13px] text-ink-600" data-testid="connector-blocked">
+                  Resolve the required items above first.
+                </p>
+              )}
+              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy || preview.emptyScope || shareBlocked(checks)} onClick={() => decide("approve")} data-testid="connector-share">
                 Share with {check.client.claude ? "Claude" : check.client.name}
               </button>
               <button type="button" className={`${btn} bg-white text-ink-900 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50`} disabled={busy} onClick={() => decide("deny")} data-testid="connector-deny">

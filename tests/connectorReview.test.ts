@@ -261,6 +261,10 @@ describe("finding 2: nested text, unreviewed answers and identifying metadata st
     // Task 5: the build is the pure shareBuild, given this tab's sample status.
     expect(preview).toMatch(/buildShare\(state, s, SAMPLE_MODE\)/);
     expect(fs.readFileSync("src/components/connector/shareBuild.ts", "utf8")).toMatch(/const engagement = shareEngagement\(request\.context, salt, sampleMode\);/);
+    // Task 5: the first share runs the same pre-share checks as an update; required items keep Share disabled.
+    expect(page).toMatch(/const checks = React\.useMemo\(\(\) => shareChecks\(state\), \[state\]\);/);
+    expect(page).toMatch(/<ShareChecks checks=\{checks\} \/>/);
+    expect(page).toMatch(/disabled=\{busy \|\| preview\.emptyScope \|\| shareBlocked\(checks\)\}/);
   });
 });
 

@@ -120,7 +120,7 @@ export function ShareStatus(p: ShareStatusProps) {
 
       {status.state === "changed" && (
         <>
-          <CheckList checks={checks} />
+          <ShareChecks checks={checks} />
           <details className="text-[13px]" data-testid="share-preview-details">
             <summary className="cursor-pointer font-medium text-navy-700">What Claude will receive</summary>
             <div className="mt-3">
@@ -224,11 +224,12 @@ export function Headline({ status }: { status: ShareStatusView }) {
 
 const LEVELS: { level: ShareLevel; title: string; note: string }[] = [
   { level: "required", title: "Required before sharing", note: "Claude can't propose without these." },
-  { level: "unknown_ok", title: "Can be recorded as unknown", note: "Claude is told it's unknown." },
+  { level: "unknown_ok", title: "Can be recorded as unknown", note: "Claude is told what isn't known." },
   { level: "optional", title: "Optional", note: "Claude may ask about these." },
 ];
 
-function CheckList({ checks }: { checks: ShareCheck[] }) {
+/** The pre-share checks by level, each with its inline fix. The consent page shows the same list for the first share. */
+export function ShareChecks({ checks }: { checks: ShareCheck[] }) {
   if (checks.length === 0)
     return (
       <p className="flex items-center gap-2 text-[13px] text-positive-600" data-testid="share-checks-clear">
@@ -247,19 +248,20 @@ function CheckList({ checks }: { checks: ShareCheck[] }) {
             ))}
           </ul>
         );
-        if (level === "optional")
+        // Only required items are open by default; the rest are one line each, with the items on demand.
+        if (level !== "required")
           return (
-            <details key={level} className="text-[13px]" data-testid="share-checks-optional">
+            <details key={level} className={cn("text-[13px] rounded-md px-3 py-2", level === "unknown_ok" ? "bg-slatey-50" : "")} data-testid={`share-checks-${level}`}>
               <summary className="cursor-pointer text-ink-700">
-                {items.length} optional item{items.length === 1 ? "" : "s"}. {note}
+                {level === "unknown_ok" ? `${items.length} item${items.length === 1 ? "" : "s"} can be left unknown.` : `${items.length} optional item${items.length === 1 ? "" : "s"}.`} {note}
               </summary>
               <div className="mt-1">{list}</div>
             </details>
           );
         return (
-          <div key={level} className={cn("rounded-md px-3 py-2", level === "required" ? "bg-warning-50 ring-1 ring-inset ring-warning-500/40" : "bg-slatey-50")} data-testid={`share-checks-${level}`}>
+          <div key={level} className="rounded-md px-3 py-2 bg-warning-50 ring-1 ring-inset ring-warning-500/40" data-testid={`share-checks-${level}`}>
             <div className="flex flex-wrap items-baseline gap-x-2">
-              {level === "required" && <AlertTriangle className="h-4 w-4 self-center text-warning-600" aria-hidden />}
+              <AlertTriangle className="h-4 w-4 self-center text-warning-600" aria-hidden />
               <h4 className="text-[13px] font-semibold text-ink-900">{title}</h4>
               <span className="text-[12px] text-ink-600">{note}</span>
             </div>
