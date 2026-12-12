@@ -1,0 +1,39 @@
+15:04:59 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+15:04:59 PASS 1. missing withdrawal currency is required before the first share  Withdrawal of 15,000 has no currency
+
+Choose the currency
+USD
+EUR
+GBP
+CHF
+JPY
+CAD
+AUD
+SGD
+HKD
+MXN
+15:04:59 PASS 2. the keep-versus-concentration conflict is required  Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 66% of their investments.
+15:05:00 PASS 2. both resolved inline; Share is enabled
+15:05:00 PASS 3. connection steps stay folded while a share is active
+15:05:00 PASS 3. the connection row doesn't repeat the status
+15:05:00 PASS 3. update 1 saved (server-confirmed)  Update 1 saved at 3:05 PM
+15:05:00 PASS 3. Claude's copy has the USD withdrawal and no conflict  {"revision":1}
+15:05:01 PASS 3. retrieval confirmed through the share  Claude read update 1 at 3:05 PM
+15:05:01 PASS 3. proposal for update 1 accepted  {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":3454135,"mix":[{"asset_class":"equity","curre
+15:05:01 PASS 3. Proposal returned for update 1  Proposal returned for update 1
+15:05:04 PASS 4. the continue link lands on the share control
+15:05:04 PASS 4. one control, one Share button, Changes not yet shared  {"shares":1,"shareButtons":1}
+15:05:04 PASS 5. request that never arrived: Update failed. Retry, nothing saved  {"headline":"Update failed. Retry","revision":1}
+15:05:04 lost ack: server answered  {"status":200,"body":"{\"updated\":true,\"revision\":2,\"sharedAt\":\"2026-12-12T15:05:04.942Z\",\"contentHash\":\"e52221104a20a34ee30c4694141b76205be08a"}
+15:05:05 PASS 5. lost acknowledgement shows Update failed. Retry  Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice.
+15:05:05 PASS 5. the failed copy survives a reload
+15:05:06 PASS 5. retry saved update 2 exactly once (no update 3)  {"headline":"Update 2 saved at 3:05 PM","revision":2}
+15:05:06 PASS 6. Sending update 3  Sending update 3
+15:05:08 brief 3 liquidity  "status":"reviewed_by_advisor"},{"question":"Liquidity needs","answer":"Planned withdrawal: USD 120,000, within 1 year","status":"reviewed_by_advisor"},{"question":"Income needs","answer":"No income needed fr
+15:05:08 PASS 6. update 3 holds the authorized 120,000; the 99,000 edit is Changes not yet shared  {"headline":"Changes not yet shared"}
+15:05:08 PASS 7. stale proposal refused with what to do next  This decision is for update 2, but the advisor's latest update is 3. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 3, then call propose_allocation again with share_revision 3.
+15:05:09 PASS 7. the refusal is in the history  ["Claude's proposal for an older update was refused (update 3 is the latest) Dec 12, 3:05 PM","Claude read update 3 Dec 12, 3:05 PM","Update 3 saved Dec 12, 3:05 PM"]
+15:05:09 PASS 8. Proposal returned for update 1 stays in the history  ["Proposal returned for update 1 Dec 12, 3:05 PM"]
+15:05:09 history lines  ["Claude's proposal for an older update was refused (update 3 is the latest) Dec 12, 3:05 PM","Claude read update 3 Dec 12, 3:05 PM","Update 3 saved Dec 12, 3:05 PM","Update 2 saved Dec 12, 3:05 PM","Proposal returned for update 1 Dec 12, 3:05 PM","Claude read update 1 Dec 12, 3:05 PM","Shared with Claude as update 1 Dec 12, 3:05 PM"]
