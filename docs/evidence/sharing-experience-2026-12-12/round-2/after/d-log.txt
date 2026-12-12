@@ -1,0 +1,55 @@
+17:16:38 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+17:16:38 PASS 1. missing withdrawal currency is required before the first share  Withdrawal of 15,000 has no currency
+
+Choose the currency
+USD
+EUR
+GBP
+CHF
+JPY
+CAD
+AUD
+SGD
+HKD
+MXN
+17:16:38 PASS 2. the keep-versus-concentration conflict is required  Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 66% of their investments.
+17:16:38 PASS 2. both resolved inline; Share is enabled
+17:16:38 PASS R2-6. the consent page names the household from the household information
+17:16:39 PASS 3. connection steps stay folded while a share is active
+17:16:39 PASS 3. the connection row doesn't repeat the status
+17:16:39 PASS 3. update 1 saved in Stratovell (server-confirmed)  Update 1 saved in Stratovell at 5:16 PM
+17:16:39 PASS R2-6. Stratovell AI names the household  Okafor Household · 1 account included · 10 of 10 objectives 
+17:16:39 PASS R2-6. the privacy summary is one short line; the full list is on demand  Nothing is shared until you approve it, and names stay in Stratovell.
+17:16:39 PASS 3. Claude's copy has the USD withdrawal and no conflict  {"revision":1}
+17:16:39 PASS 3. retrieval confirmed through the share  Claude retrieved update 1 at 5:16 PM
+17:16:39 PASS 3. proposal for update 1 accepted  {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":3454135,"mix":[{"asset_class":"equity","curre
+17:16:40 PASS 3. Proposal returned for update 1  Proposal returned for update 1
+17:16:43 PASS 4. the continue link lands on the share control
+17:16:43 PASS 4. one control, one Share button, Changes not yet shared  {"shares":1,"shareButtons":1}
+17:16:43 PASS 5. request that never arrived: Update failed. Retry, nothing saved  {"headline":"Update failed. Retry","revision":1}
+17:16:43 lost ack: server answered  {"status":200,"body":"{\"updated\":true,\"revision\":2,\"sharedAt\":\"2026-12-12T17:16:43.749Z\",\"contentHash\":\"c90c849b3515ef528022747057e9f24231ef4c"}
+17:16:44 PASS 5. lost acknowledgement shows Update failed. Retry  Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice.
+17:16:44 PASS 5. the failed copy survives a reload
+17:16:44 PASS 5. retry saved update 2 exactly once (no update 3)  {"headline":"Update 2 saved in Stratovell at 5:16 PM","revision":2}
+17:16:45 PASS 6. Sending update 3  Sending update 3
+17:16:47 brief 3 liquidity  "status":"reviewed_by_advisor"},{"question":"Liquidity needs","answer":"Planned withdrawal: USD 120,000, within 1 year","status":"reviewed_by_advisor"},{"question":"Income needs","answer":"No income needed fr
+17:16:47 PASS 6. update 3 holds the authorized 120,000; the 99,000 edit is Changes not yet shared  {"headline":"Changes not yet shared"}
+17:16:47 PASS 7. stale proposal refused with what to do next  This decision is for update 2, but the advisor's latest update is 3. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 3, then call propose_allocation again with share_revision 3.
+17:16:48 PASS 7. the refusal is in the history  ["Claude's proposal for an older update was refused (update 3 is the latest) Dec 12, 5:16 PM","Claude retrieved update 3 Dec 12, 5:16 PM","Update 3 saved Dec 12, 5:16 PM"]
+17:16:48 PASS 8. Proposal returned for update 1 stays in the history  ["Proposal returned for update 1 Dec 12, 5:16 PM"]
+17:16:48 history lines  ["Claude's proposal for an older update was refused (update 3 is the latest) Dec 12, 5:16 PM","Claude retrieved update 3 Dec 12, 5:16 PM","Update 3 saved Dec 12, 5:16 PM","Update 2 saved Dec 12, 5:16 PM","Proposal returned for update 1 Dec 12, 5:16 PM","Claude retrieved update 1 Dec 12, 5:16 PM","Shared with Claude as update 1 Dec 12, 5:16 PM"]
+17:16:48 PASS R2-1. ticked: Share is enabled
+17:16:49 PASS R2-1. another tab's edit clears the tick and disables Share  What Claude would receive changed after you checked it, here or in another tab. Review it and confirm again.
+17:16:49 PASS R2-1. confirmed again: Claude receives the reviewed 88,000 as update 4  Update 4 saved in Stratovell at 5:16 PM
+17:16:50 PASS R2-3. a failed check: Unable to check sharing status, not stopped  Unable to check sharing status
+17:16:50 PASS R2-3. a failed first check after a reload also reads Unable to check
+17:16:50 PASS R2-3. Check again shows the confirmed status  Claude retrieved update 4 at 5:16 PM
+17:16:50 PASS R2-3. proposal for update 4 accepted  {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":3454135,"mix":[{"asset_class":"equity","curre
+17:16:51 PASS R2-3. the late, older answer is ignored: still Proposal returned for update 4  Proposal returned for update 4
+17:16:51 PASS R2-6. a verified draft names its update  Returned for update 4.
+17:16:52 db after  t||4
+17:16:52 PASS R2-6. a historical draft opens with its historical provenance  Returned before Stratovell tracked updates, so it isn't tied to one. Check it against the current answers.
+17:16:52 PASS R2-6. the share control says the proposal predates update tracking  Proposal returned before update tracking
+17:16:54 PASS R2-4. Stop sharing removes the waiting copy and marks the share ended  {"before":1,"after":0,"marker":"2026-12-12T17:16:53.558Z"}

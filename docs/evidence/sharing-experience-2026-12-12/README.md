@@ -38,3 +38,38 @@ node docs/evidence/sharing-experience-2026-12-12/run.cjs <outDir> desktop
 ```
 
 The `run.cjs` script needs Playwright on `NODE_PATH`. It expects the server on port 3976 and the test client's callback at `127.0.0.1:47999`.
+
+## Round 2: Codex's review of 58c81df
+
+Same setup (local build, isolated origin, disposable database, test client, no real Claude call). Files in `round-2/`.
+
+### Reproduced on 58c81df, before any fix (`round-2/repro-58c81df/`)
+
+Browser run (`repro.cjs`, desktop, build of 58c81df), every check confirming the defect:
+
+| Finding | What happened on 58c81df |
+|---|---|
+| 1. Consent | Tick, then another tab changes the withdrawal to 99,000: the tick stays and Share sends USD 99,000 without fresh confirmation (`d-03-f1-after`). |
+| 3. Status | A held status answer arriving late moved "Update 3 saved…" back to "Changes not yet shared" (`d-04-f3a-backwards`). A status request answered 503 showed "Sharing expired or stopped" (`d-05-f3b-failed-check`). |
+| 4. Revocation | After Stop sharing, the share's pending update stayed in the browser. |
+| 6. Historical draft | A draft with no tracked update opened with no provenance (`d-06-f6-historical-draft`). The privacy summary was 118 words, always open. |
+
+Vitest with two module instances as two tabs (`outboxRepro.test.ts`, `outbox-vitest.txt`): tab B's Share sent tab A's pending copy (A's key) instead of B's, and tab A's late answer deleted B's retry copy. `tests/shareRecovery.test.ts` was committed first and failed 19 of 19 on 58c81df (`shareRecovery-red-on-58c81df.txt`).
+
+### After the fixes (`round-2/after/`)
+
+`run-r2.cjs` runs the Task 5 journey above, then the round-2 scenarios. Desktop 36/36, mobile 36/36, no page errors.
+
+| Screenshot | Check |
+|---|---|
+| `14-r2-consent-cleared-by-other-tab` | Ticked, then another tab changes the withdrawal to 88,000: the tick clears, Share is disabled, and the page says why. Confirmed again, Claude receives USD 88,000 as update 4. |
+| `15-r2-unable-to-check` | The status request fails: "Unable to check sharing status", with Check again. Never "Sharing stopped or expired". |
+| `16-r2-unable-to-check-after-reload` | The same after a reload, when no list was ever confirmed (this run found and fixed that case: the page had read "Nothing shared from this browser"). Check again then shows "Claude retrieved update 4". |
+| (log) | A status answer requested earlier and delivered after a newer one is ignored: the status stays "Proposal returned for update 4". |
+| `17-r2-historical-draft` | The opened draft first reads "Returned for update 4."; after its tracked update is removed in the database (as a pre-tracking row), it opens with "Returned before Stratovell tracked updates, so it isn't tied to one. Check it against the current answers." |
+| `18-r2-historical-status` | The share control: "Proposal returned before update tracking". |
+| `19-r2-stopped-outbox-cleared` | A failed update leaves one waiting copy; Stop sharing removes it and marks the share ended in this browser. |
+
+The consent page and Stratovell AI name "Okafor Household" from the household information, and the privacy summary is one line with the full list on demand (checked in the log).
+
+Rerun: start the build as above, then `node round-2/after/run-r2.cjs <outDir> desktop|mobile` (Playwright on `NODE_PATH`, `psql` on `PATH`, `ACCEPT_DB` pointing at the disposable database).
