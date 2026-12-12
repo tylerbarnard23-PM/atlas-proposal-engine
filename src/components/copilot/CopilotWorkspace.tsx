@@ -347,8 +347,6 @@ export function CopilotWorkspace({
   // once, without waiting for navigation or focus; actions already added stay in the workspace.
   const stoppedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
-  // Advisor UX phase 1: the answer card's "Share answer with Claude" panel is open.
-  const [answerShareOpen, setAnswerShareOpen] = React.useState(false);
   // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
   // grant it names: the share's id, "run" for an analysis the advisor started here afterwards, or null.
   const resultFrom = React.useRef<string | null>(null);
@@ -365,7 +363,6 @@ export function CopilotWorkspace({
     setAddedHere(new Set());
     setNote(null);
     setFromShare(null);
-    setAnswerShareOpen(false);
   }, []);
   React.useEffect(() => {
     if (!hostedPage || !shareId) return;
@@ -465,15 +462,13 @@ export function CopilotWorkspace({
   const answeredHere = !!askingRows && answeredRows(askingRows, asking!.about?.factsWhenAsked).length > 0;
   const answeredForShare = answeredHere && !!fromShare;
   const askNow = asking && (!stale || answeredForShare) ? asking : null;
-  function toAnswerCard(openShare: boolean) {
-    if (openShare) setAnswerShareOpen(true);
+  function toAnswerCard() {
     const go = () => {
       const target = document.getElementById("question-answers");
       if (!target) return;
       target.scrollIntoView({ behavior: "smooth", block: "start" });
       target.focus({ preventScroll: true });
     };
-    // After the share panel renders, so the card's full height is known.
     window.setTimeout(go, 0);
   }
   const after = {
@@ -484,7 +479,7 @@ export function CopilotWorkspace({
             text: askNow.text,
             href: questionHref(askNow.text, result?.allocation?.objectiveRefs),
             viaConnector: !!fromShare,
-            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard(answeredForShare) } : {}),
+            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard() } : {}),
           },
         }
       : {}),
@@ -685,8 +680,8 @@ export function CopilotWorkspace({
               note={note}
               answers={{
                 share: fromShare ? { id: fromShare, grantHours: connector?.grantHours ?? 24 } : null,
-                shareOpen: answerShareOpen,
-                onShareOpen: setAnswerShareOpen,
+                // Task 5: the one share control checks and shares the answer.
+                onShareOpen: () => setUpdating(current?.id ?? fromShare),
                 onPrepareAgain: !fromShare && run && run.runAs !== "scripted_example" ? () => ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal") : undefined,
               }}
             />

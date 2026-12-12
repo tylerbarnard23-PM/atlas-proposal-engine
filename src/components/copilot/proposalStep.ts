@@ -10,9 +10,7 @@ export type ProposalStepKey =
   | "checking"
   | "unavailable"
   | "claude"
-  | "ask_claude"
-  | "update_share"
-  | "open_review"
+  | "share"
   | "issue"
   | "stop_sharing"
   | "connect"
@@ -22,7 +20,6 @@ export type ProposalStepKey =
   | "prepare"
   | "review"
   | "answer"
-  | "share_answer"
   | "approve";
 
 export interface ProposalStep {
@@ -90,8 +87,8 @@ export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): st
 /** The step a result on this page leads to, if any: review a current draft, answer its question, or approve what was added. */
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
-  if (r.question?.answered && r.question.viaConnector)
-    return { key: "share_answer", label: "Share answer with Claude", note: "You answered Claude's question here. Check exactly what will be shared, share it through the same connection, then ask Claude to continue in the same conversation." };
+  // Task 5: the answer is shared from the one share control, which shows it as a change not yet shared.
+  if (r.question?.answered && r.question.viaConnector) return { key: "share", label: null, note: "" };
   if (r.question?.answerHere && r.question.unclear)
     return { key: "answer", label: "See what needs clarifying", note: `${r.question.viaConnector ? "Claude" : "The analysis"} asked: \u201c${r.question.text}\u201d It names an account or holding Stratovell can't match exactly, so nothing is offered to edit; ${r.question.viaConnector ? "return to the same Claude conversation and ask which one it means" : "prepare the proposal again"}.` };
   if (r.question?.answerHere)
@@ -125,10 +122,9 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
     return { key: "stop_sharing", label: "Stop sharing with Claude", note: "The final PDF is issued. Stop sharing so Claude can no longer read this engagement; you can share it again any time." };
   // Use in Claude (#123), for a visitor who hasn't chosen the API-key path: connect, ask, share an update, review.
   if (opts.connector && !h?.user) {
-    if (share?.changed)
-      return { key: "update_share", label: "Share the update with Claude", note: "This engagement changed after you shared it (for example, you answered Claude's question). Check what will be shared, share it, then ask Claude to continue in the same conversation." };
-    if (share?.hasDraft) return { key: "open_review", label: "Review Claude's proposal", note: "Claude's proposal for this engagement is back. Review it, add what you choose and approve it before any proposal is issued.", href: `/copilot?share=${encodeURIComponent(share.id)}` };
-    if (share) return { key: "ask_claude", label: "Copy the prompt for Claude", note: "This engagement is shared with Claude. In your Claude conversation, turn on Stratovell and ask for the proposal. Claude's draft comes back here; this page checks again when you return to it." };
+    // Task 5: once shared, the one share control carries the next action (continue in Claude, share the update, retry,
+    // review the proposal), from the server's records.
+    if (share) return { key: "share", label: null, note: "" };
     return { key: "claude", label: "Connect Claude", note: CLAUDE_NOTE };
   }
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };

@@ -2,33 +2,22 @@
 
 import * as React from "react";
 import { useAtlasStore, SAMPLE_MODE } from "@/store/useStore";
-import { copilotRequest } from "@/copilot/request";
-import { CONNECTOR_NEVER_SHARED, connectorShare, connectorPreview, type ConnectorInputs, type ConnectorPreview } from "@/copilot/connectorInputs";
-import { newShareSalt, shareEngagement, type ShareEngagement } from "@/copilot/connectorMask";
+import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
+import { newShareSalt } from "@/copilot/connectorMask";
+import { buildShare, type ShareBuild } from "@/components/connector/shareBuild";
 
 // #123: what a share uploads, built in the browser from the engagement open here, and the consent preview of exactly
-// that. Used by the first Share (the consent page Claude opens) and by "Share the update with Claude" (Codex's
-// re-review of #125, finding 3), so both show the same thing and send the same thing.
+// that. Used by the first Share (the consent page Claude opens) and by the share control on Stratovell AI, so both
+// show the same thing and send the same thing (Codex's re-review of #125, finding 3). Built by shareBuild.
 
-export interface ShareBuild {
-  inputs: ConnectorInputs;
-  engagement: ShareEngagement;
-  preview: ConnectorPreview;
-  /** The request body fields every share carries. */
-  body: { inputs: ConnectorInputs; engagement: ShareEngagement; from_sample: boolean; share_salt: string };
-}
+export type { ShareBuild } from "@/components/connector/shareBuild";
 
 /** The share of this engagement, with this salt (a new one when none is given). */
 export function useShareBuild(salt?: string | null): ShareBuild {
   const state = useAtlasStore();
   const [fresh] = React.useState(newShareSalt);
   const s = salt ?? fresh;
-  return React.useMemo(() => {
-    const request = copilotRequest(state, "");
-    const { inputs } = connectorShare(request.snapshot, { salt: s });
-    const engagement = shareEngagement(request.context, s, SAMPLE_MODE);
-    return { inputs, engagement, preview: connectorPreview(inputs), body: { inputs, engagement, from_sample: SAMPLE_MODE, share_salt: s } };
-  }, [state, s]);
+  return React.useMemo(() => buildShare(state, s, SAMPLE_MODE), [state, s]);
 }
 
 export function SharePreview({ build, recipient, grantHours }: { build: ShareBuild; recipient: string; grantHours: number }) {

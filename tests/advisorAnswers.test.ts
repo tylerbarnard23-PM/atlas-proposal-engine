@@ -297,7 +297,7 @@ describe("the page around the answer", () => {
     const { afterResultStep } = await import("@/components/copilot/proposalStep");
     expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })).toMatchObject({ key: "answer", label: "Answer the question" });
     expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })!.note).toMatch(/beside the accounts and holdings it names below, or choose Unknown/);
-    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: true } })).toMatchObject({ key: "share_answer", label: "Share answer with Claude" });
+    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: true } })).toMatchObject({ key: "share", label: null });
     // A question about the brief still leads to Client objectives, as before.
     expect(afterResultStep({ question: { text: "How much will they withdraw?", viaConnector: true } })!.note).toMatch(/Record it in Client objectives/);
   });

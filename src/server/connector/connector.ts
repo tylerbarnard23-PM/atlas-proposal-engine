@@ -447,7 +447,8 @@ export interface ShareView {
   id: string;
   clientName: string;
   claude: boolean;
-  engagement: AgentContext & { fromSample?: boolean };
+  /** The engagement as shared (its salt is the owner's own: the share's ids are masked with it). */
+  engagement: AgentContext & { fromSample?: boolean; shareSalt?: string };
   createdAt: string;
   expiresAt: string;
   hasDraft: boolean;

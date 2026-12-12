@@ -305,6 +305,14 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     createdAt: new Date().toISOString(),
     expiresAt: later,
     hasDraft: false,
+    revision: 1,
+    revisionMode: "tracked",
+    sharedAt: new Date().toISOString(),
+    contentHash: "h",
+    retrieved: null,
+    decision: null,
+    draftProvenance: null,
+    timeline: [{ kind: "shared", revision: 1, at: new Date().toISOString() }],
     ...over,
   });
   async function page(over: Record<string, unknown> = {}, h: HostedInfo | null = info({ user: null, connection: null, session: null })) {
@@ -347,7 +355,8 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
 
   it("while a share is active, Stop sharing stays visible, outside any collapsed section", async () => {
     const html = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
-    expect(html).toMatch(/data-step="ask_claude"/);
+    expect(html).toMatch(/data-step="share"/);
+    expect(text(html)).toMatch(/Update 1 saved at/);
     expect(text(html)).toMatch(/1 active share from this browser/);
     const stop = html.indexOf('data-testid="use-in-claude-stop"');
     const steps = html.indexOf('data-testid="use-in-claude-steps"');
@@ -358,14 +367,26 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
   });
 
   it("a returned draft, a changed engagement and an issued proposal each lead to their own step", async () => {
-    const review = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
+    const decided = { hasDraft: true, decision: { revision: 1, at: later, verified: true }, draftProvenance: "verified" };
+    const review = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
+    expect(text(review)).toMatch(/Proposal returned for update 1/);
     expect(review.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/copilot?share=grant_1"');
-    const update = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
-    expect(update).toMatch(/data-step="update_share"/);
-    // Consent is given in place: the share's own preview opens on the page (it loads the share first).
-    const consent = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
-    expect(consent).toContain('data-testid="share-update-panel"');
-    expect(text(consent)).toMatch(/Opening the share…/);
+    // Task 5: a changed engagement is shared from the one share control: checks, consent beside the one button.
+    const update = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
+    expect(update).toMatch(/data-step="share"/);
+    expect(text(update)).toMatch(/Changes not yet shared/);
+    expect(update.match(/data-testid="share-control"/g)).toHaveLength(1);
+    expect(update.match(/>Share the update</g)).toHaveLength(1);
+    expect(update).toContain('data-testid="share-consent"');
+    expect(update).not.toContain("Share the update with Claude");
+    // The ?update=1 deep link focuses the same control; it never opens a second panel.
+    const focused = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
+    expect(focused.match(/data-testid="share-control"/g)).toHaveLength(1);
+    expect(focused).not.toContain("share-update-panel");
+    // A share whose review link names it but that this browser no longer holds reads as ended, with Reconnect.
+    const ended = await page({ claude: { shares: [], current: null, viewing: "grant_gone" } });
+    expect(text(ended)).toMatch(/Sharing expired or stopped/);
+    expect(ended.match(/<button[^>]*data-testid="proposal-primary"[^>]*>[\s\S]*?<\/button>/)?.[0]).toMatch(/Reconnect Claude/);
     const issue = await page({ work: { pendingApproval: 0, toIssue: true, issued: false } });
     expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/review"');
     const stop = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } }, work: { pendingApproval: 0, toIssue: false, issued: true } });

@@ -213,7 +213,7 @@ const REFUSED_NOTICE: Record<string, (n: number) => string> = {
 
 /** The last refusal of a proposal for the share's current revision, if no proposal was returned after it. */
 function refusalNotice(v: ShareView): string | null {
-  const events = v.timeline.filter((e) => e.revision === v.revision && (e.kind === "refused" || e.kind === "decided"));
+  const events = (v.timeline ?? []).filter((e) => e.revision === v.revision && (e.kind === "refused" || e.kind === "decided"));
   const last = events[events.length - 1];
   if (!last || last.kind !== "refused" || !last.detail) return null;
   return REFUSED_NOTICE[last.detail]?.(v.revision) ?? null;
@@ -229,7 +229,7 @@ export function shareStatus(i: ShareStatusInput): ShareStatusView {
   if (v.engagement.inputRevision !== i.inputRevision) return { state: "changed", revision: n, headline: "Changes not yet shared", notice: null, action: { kind: "share", label: "Share the update" } };
   const notice = refusalNotice(v);
   if (v.hasDraft && v.draftProvenance === "historical") return { state: "returned", revision: n, headline: "Proposal returned before update tracking", notice, action: { kind: "review", label: "Review the proposal" } };
-  if (v.hasDraft && v.decision?.revision === v.revision) return { state: "returned", revision: n, headline: `Proposal returned for update ${v.revision}`, notice, action: { kind: "review", label: "Review the proposal" } };
+  if (v.hasDraft) return { state: "returned", revision: n, headline: v.decision?.revision === v.revision ? `Proposal returned for update ${v.revision}` : "Proposal returned", notice, action: { kind: "review", label: "Review the proposal" } };
   if (v.retrieved?.revision === v.revision) return { state: "retrieved", revision: n, headline: `Claude read update ${v.revision} at ${time(v.retrieved.at)}`, notice, action: { kind: "continue", label: "Continue in Claude" } };
   return { state: "saved", revision: n, headline: v.sharedAt ? `Update ${v.revision} saved at ${time(v.sharedAt)}` : `Update ${v.revision} saved`, notice, action: { kind: "continue", label: "Continue in Claude" } };
 }
