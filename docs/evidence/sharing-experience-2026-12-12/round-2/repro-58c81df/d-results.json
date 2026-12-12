@@ -1,0 +1,62 @@
+[
+ {
+  "device": "desktop",
+  "name": "1. missing withdrawal currency is required before the first share",
+  "pass": true,
+  "detail": "Withdrawal of 15,000 has no currency\n\nChoose the currency\nUSD\nEUR\nGBP\nCHF\nJPY\nCAD\nAUD\nSGD\nHKD\nMXN"
+ },
+ {
+  "device": "desktop",
+  "name": "2. the keep-versus-concentration conflict is required",
+  "pass": true,
+  "detail": "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 66% of their investments."
+ },
+ {
+  "device": "desktop",
+  "name": "2. both resolved inline; Share is enabled",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F1 repro: consent still ticked after another tab changed the copy",
+  "pass": true,
+  "detail": "{\"stillTicked\":true,\"canShare\":true}"
+ },
+ {
+  "device": "desktop",
+  "name": "F1 repro: Share sent the other tab's 99,000 without fresh confirmation",
+  "pass": true,
+  "detail": "{\"revision\":2,\"liquidity\":\"Planned withdrawal: USD 99,000, within 1 year\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "F3a repro: a late status response moved the status backwards",
+  "pass": true,
+  "detail": "{\"before\":\"Update 3 saved at 4:40 PM\",\"after\":\"Changes not yet shared\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "F3b repro: a failed status request shows Sharing expired or stopped",
+  "pass": true,
+  "detail": "[\"Sharing expired or stopped\",\"\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "F6 repro: the opened historical draft carries no provenance label",
+  "pass": true,
+  "detail": "{\"step\":\"Review proposal\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "F4 repro: the stopped share's pending update stays in this browser",
+  "pass": true,
+  "detail": "{\"outboxBefore\":[\"stratovell-share-outbox:grant_zjcX7gvHOeQjNBxPG8NX03BZ\"],\"outboxAfter\":[\"stratovell-share-outbox:grant_zjcX7gvHOeQjNBxPG8NX03BZ\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "Display repro: the privacy summary is always shown in full",
+  "pass": true,
+  "detail": "{\"words\":118}"
+ }
+]

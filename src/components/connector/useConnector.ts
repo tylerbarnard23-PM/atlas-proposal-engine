@@ -5,7 +5,7 @@ import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import type { ShareIndex } from "@/copilot/connectorInputs";
-import { endShare, listingAfter, pruneOutbox, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
+import { endShare, listingAfter, listingUnavailable, pruneOutbox, sharesShown, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
@@ -201,7 +201,8 @@ export function useShares(enabled: boolean) {
   const asked = React.useRef(0);
   const refresh = React.useCallback(() => {
     const seq = ++asked.current;
-    if (!enabled) return setListing((l) => listingAfter(l, { seq, shares: [] }));
+    // Not (yet) available: nothing is shown, and nothing counts as confirmed for a later failed check to keep.
+    if (!enabled) return setListing(listingUnavailable(seq));
     const at = new Date();
     listShares()
       .catch(() => null)
@@ -217,5 +218,5 @@ export function useShares(enabled: boolean) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [enabled, refresh]);
-  return { shares: listing.shares, failed: listing.failed, refresh };
+  return { ...sharesShown(listing, enabled), refresh };
 }
