@@ -70,6 +70,42 @@ The owner's live test showed a "Share the update" press that left no record anyw
    - **The follow-up** (one small server PR after this frontend is in production, owner approval required) makes both fields required on `update`. A request without them is refused with `400 invalid` and the message "This page is out of date. Reload Stratovell and share again." Nothing is written. So an old tab can never overwrite a newer shared update. A test in that PR sends the released frontend's request body and expects the refusal.
    - **Release order.** First, this frontend is in production. Then wait at least one share lifetime (the grant hours), so no old-tab session can still hold a live share. Then the follow-up ships.
 
+## Codex review of 58c81df (round 2)
+Task 5 was accepted except for these findings. Each is reproduced with a failing test on `58c81df` before its fix.
+
+1. **Consent covers the exact copy reviewed.** The checkbox records the copy that was on screen: the share, the engagement (client, proposal, sample status) and the full request body as canonical text. Share sends that recorded copy, and only while the copy built now is identical. A change from this tab or another tab (the store adopts the other tab's save) clears the tick and asks for fresh confirmation. Once sending starts, the copy is frozen; later edits show as Changes not yet shared.
+2. **One outbox entry per authorization, never shared between tabs.**
+   - Entries are keyed by share and request key (`stratovell-share-outbox:<share>:<key>`). This tab keeps the keys it authorized in `sessionStorage`, so a reload of the same tab finds them.
+   - An answer removes only its own entry. Retry is bound to the key shown and sends exactly that entry. If the entry has gone (confirmed elsewhere, or the share ended), nothing is sent and the status is checked again.
+   - Share never picks up a waiting entry from another tab.
+   - Writes and removals run under a Web Lock per share, through the `LockManagerLike` used by `src/store/tabSync.ts` (#127). Without Web Locks they run at once, as there.
+   - Another tab's unconfirmed entry isn't retried from this tab. The server's list shows whether it was saved, and the workspace still shows any unshared change.
+3. **Status says only what was confirmed.**
+   - States, in order: Sending update N; Update failed. Retry; Sharing stopped or expired (confirmed: the server said `share_ended`, a successful list doesn't include the share, or its expiry has passed); Unable to check sharing status (the last status request failed: "Check again", and nothing is cleared); Changes not yet shared; Proposal returned for update N; Claude retrieved update N; Update N saved in Stratovell.
+   - A failed status request keeps the last confirmed list and is never read as an ended share.
+   - Status responses are applied only in the order they were requested. A share's view never moves backwards: a lower revision, or fewer events for the same revision, is ignored.
+4. **Pending information is removed when the share ends.**
+   - On a confirmed stop or expiry (Stop sharing, `share_ended`, or a successful list), every outbox entry for that share is removed and a tombstone (`stratovell-share-ended:<share>`) is written under the same lock.
+   - A later write for that share is refused, so a late request or another tab can't recreate it.
+   - A temporary failure (network, 5xx, failed status request) keeps the entry for retry.
+5. **Strict revision contract.**
+   - Every current update path sends `base_revision` and `idempotency_key`: only `updateRequest` builds an update, and a test scans the source for any other.
+   - The first share goes through the consent page (OAuth approval), not `update`.
+   - The unused unversioned helper `updateShare` is removed.
+   - The narrowly scoped server change goes in a separate draft PR stacked on this one, so it can be reviewed and enabled on its own. It refuses an `update` without both fields with `400 invalid`, "This page is out of date. Reload Stratovell and share again.", and writes nothing.
+   - Waiting one share lifetime is no longer assumed to retire old tabs: an old tab can stay open indefinitely. The refusal is the protection, so the server change can ship with or straight after this frontend.
+6. **Also in this round.**
+   - A returned draft shows its provenance where it is reviewed: "Returned for update N", or, for a draft saved before revisions, "Returned before Stratovell tracked updates" (from the server's `draftProvenance`).
+   - The privacy summary under Claude connection is one line with the full list on demand.
+   - The consent page and the Stratovell AI header name the household with `householdNameOf` (household name, then client name). This is display only in the advisor's browser: what is shared stays masked by `shareEngagement`, unchanged.
+
+| Area | Impact |
+|---|---|
+| Engine, desk, readiness, transitions, money | **N/A.** No calculation, readiness or desk change. |
+| Store paths and backups | **N/A.** The outbox, tombstones and this tab's keys stay outside the persisted workspace (`localStorage` and `sessionStorage`), so they are not in backups and need no store migration. |
+| Copilot and privacy | **Unchanged.** The request body is identical; only its storage keys and the consent binding change. Names shown on the consent page were already in the advisor's own workspace and are not shared. |
+| Server contract | **#144: none.** The follow-up PR makes the two update fields required. |
+
 ## Contract impact (docs/CONTRACT_IMPACT_CHECKLIST.md)
 | Area | Impact |
 |---|---|
