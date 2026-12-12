@@ -1,5 +1,11 @@
 # Handoff
 
+## 12 December 2026: Claude sharing redesign (Tasks 4 and 5) in review
+
+- **Task 4 accepted by Codex** at `711e7d0` (#143, draft, not merged): revision-aware share updates (`base_revision`, `idempotency_key`), migration `0003_share_revision`, required `share_revision` on `propose_allocation`.
+- **Task 5 in review**, draft stacked on #143 from `claude/sharing-experience` ([SHARING_EXPERIENCE.md](roadmap/SHARING_EXPERIENCE.md)): one share control on Stratovell AI (`ShareStatus`), pre-share checks from the existing validators (`src/engines/shareChecks.ts`) with inline fixes, the authorized copy and outbox recovery (`shareStatus.ts`, `shareBuild.ts`), the same checks on the first share's consent page, and a CI job `postgres-connector` that runs the connector suites on PostgreSQL 16.
+- **Next (after review):** the follow-up server PR that makes `base_revision` and `idempotency_key` mandatory (plan in SHARING_EXPERIENCE.md), then Task 6 question cards. Nothing here is migrated or deployed to production.
+
 ## 8 December 2026: #128 and #137 released; statement-first onboarding (#139) in review
 
 - **Released (all three #128 slices), each merged pinned to its reviewed head and checked on production:**
