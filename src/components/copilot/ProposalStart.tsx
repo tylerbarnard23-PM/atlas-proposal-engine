@@ -248,7 +248,7 @@ export function ProposalStart(p: ProposalStartProps) {
       </div>
 
       {available && connector && (
-        <ClaudeConnection status={connector} shares={p.claude.shares} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} viewing={p.claude.viewing} onStopped={p.claude.onStopped} controlled={view?.id ?? null} />
+        <ClaudeConnection status={connector} shares={p.claude.shares} failed={failed} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} viewing={p.claude.viewing} onStopped={p.claude.onStopped} controlled={view?.id ?? null} />
       )}
 
       {/* The API-key path: Claude inside Stratovell, with the advisor's own Anthropic key (GitHub sign-in). Where Use in

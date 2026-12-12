@@ -314,6 +314,14 @@ export interface Listing {
   failed: boolean;
 }
 
+/** Use in Claude isn't (yet) known to be available: no shares are shown, and none is confirmed. Older answers are ignored. */
+export const listingUnavailable = (seq: number): Listing => ({ seq, shares: null, failed: false });
+
+/** What the page shows: no shares while Use in Claude isn't available; otherwise the confirmed list (null: not known). */
+export function sharesShown(l: Listing, enabled: boolean): { shares: ShareView[] | null; failed: boolean } {
+  return enabled ? { shares: l.shares, failed: l.failed } : { shares: [], failed: false };
+}
+
 /** Finding 3: a share's view never moves backwards: not to a lower revision, nor to fewer events at the same one. */
 export function newerView(prev: ShareView | undefined, next: ShareView): ShareView {
   if (!prev) return next;

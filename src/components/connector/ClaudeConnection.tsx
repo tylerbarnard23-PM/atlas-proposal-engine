@@ -72,6 +72,8 @@ export interface ClaudeConnectionProps {
   status: ConnectorStatus;
   /** This browser's shares (null while loading). */
   shares: ShareView[] | null;
+  /** The latest status request failed (the list shown, if any, is the last confirmed one). */
+  failed?: boolean;
   refresh: () => void;
   here: { clientId: string; alternativeId: string; sampleMode: boolean; drafts: { id: string; name: string }[] };
   /** What to ask Claude. */
@@ -115,7 +117,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
           Claude connection
         </h3>
         <span className="text-[12px] text-ink-600" data-testid="claude-connection-state">
-          {p.shares === null ? "Checking…" : active.length ? `${active.length} active share${active.length === 1 ? "" : "s"} from this browser` : "Nothing shared from this browser"}
+          {p.shares === null ? (p.failed ? "Unable to check the shares from this browser" : "Checking…") : active.length ? `${active.length} active share${active.length === 1 ? "" : "s"} from this browser` : "Nothing shared from this browser"}
         </span>
       </div>
 

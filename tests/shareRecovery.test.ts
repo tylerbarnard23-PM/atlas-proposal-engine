@@ -414,6 +414,18 @@ describe("the status says only what was confirmed", () => {
     expect(listingAfter(l, { seq: 7, shares: [] }).shares).toEqual([]);
   });
 
+  it("a list shown while Use in Claude was still loading is never taken as confirmed: a failed first check stays unknown", async () => {
+    const { listingAfter, listingUnavailable, sharesShown } = await import("@/components/connector/shareStatus");
+    // Before the connector's status arrives the page shows no shares, but nothing was confirmed.
+    const before = listingUnavailable(1);
+    expect(sharesShown(before, false)).toEqual({ shares: [], failed: false });
+    // Then the first real check fails: unknown (null), marked unchecked; not "nothing shared".
+    const after = listingAfter(before, { seq: 2, shares: null });
+    expect(sharesShown(after, true)).toEqual({ shares: null, failed: true });
+    // An answer to the request asked before the connector was known is ignored.
+    expect(listingAfter(listingUnavailable(3), { seq: 2, shares: [] }).seq).toBe(3);
+  });
+
   it("Stratovell AI shows Unable to check, not Sharing stopped, when the status request failed", async () => {
     const React = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
@@ -440,6 +452,9 @@ describe("the status says only what was confirmed", () => {
     expect(html).toContain("Unable to check sharing status");
     expect(html).not.toMatch(/Sharing (stopped or expired|expired or stopped)/);
     expect(html).toMatch(/data-testid="share-check-again"/);
+    // The connection panel says the same, not "Checking…" forever or "Nothing shared".
+    expect(html).toContain("Unable to check the shares from this browser");
+    expect(html).not.toContain("Nothing shared from this browser");
   });
 });
 
