@@ -68,7 +68,7 @@ The owner's live test showed a "Share the update" press that left no record anyw
 6. **Old tabs (transition to mandatory revision fields).** The new frontend always sends `base_revision` and `idempotency_key` together; a test pins this. Until the follow-up server PR, the server still accepts the released frontend's updates without them. That is the current production code, and a browser tab opened before this release keeps it until reloaded.
    - **Today**, such an update is accepted as the next revision, recorded in the timeline, and every tab of the new frontend then shows it as the latest update. It can't confirm an older acknowledgment or attach a decision to the wrong revision, because decisions name `share_revision` (Task 4).
    - **The follow-up** (one small server PR after this frontend is in production, owner approval required) makes both fields required on `update`. A request without them is refused with `400 invalid` and the message "This page is out of date. Reload Stratovell and share again." Nothing is written. So an old tab can never overwrite a newer shared update. A test in that PR sends the released frontend's request body and expects the refusal.
-   - **Release order.** First, this frontend is in production. Then wait at least one share lifetime (the grant hours), so no old-tab session can still hold a live share. Then the follow-up ships.
+   - **Release order (revised in round 2).** Waiting does not retire old tabs: a tab can stay open indefinitely. The follow-up's refusal is the protection, so it ships with this frontend or straight after it. See round 2, item 5.
 
 ## Codex review of 58c81df (round 2)
 Task 5 was accepted except for these findings. Each is reproduced with a failing test on `58c81df` before its fix.
