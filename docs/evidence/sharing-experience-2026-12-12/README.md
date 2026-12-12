@@ -54,7 +54,7 @@ Browser run (`repro.cjs`, desktop, build of 58c81df), every check confirming the
 | 4. Revocation | After Stop sharing, the share's pending update stayed in the browser. |
 | 6. Historical draft | A draft with no tracked update opened with no provenance (`d-06-f6-historical-draft`). The privacy summary was 118 words, always open. |
 
-Vitest with two module instances as two tabs (`outboxRepro.test.ts`, `outbox-vitest.txt`): tab B's Share sent tab A's pending copy (A's key) instead of B's, and tab A's late answer deleted B's retry copy. `tests/shareRecovery.test.ts` was committed first and failed 19 of 19 on 58c81df (`shareRecovery-red-on-58c81df.txt`).
+Vitest with two module instances as two tabs (`outboxRepro.58c81df.ts.txt`, run as `tests/zzRepro58c81df.test.ts` against 58c81df; output in `outbox-vitest.txt`): tab B's Share sent tab A's pending copy (A's key) instead of B's, and tab A's late answer deleted B's retry copy. `tests/shareRecovery.test.ts` was committed first and failed 19 of 19 on 58c81df (`shareRecovery-red-on-58c81df.txt`).
 
 ### After the fixes (`round-2/after/`)
 
