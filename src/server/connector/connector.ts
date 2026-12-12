@@ -437,8 +437,8 @@ const OwnerBody = z.object({
   engagement: CopilotRequestSchema.shape.context.optional(),
   from_sample: z.boolean().optional(),
   share_salt: z.string().regex(/^[0-9a-f]{32}$/).optional(),
-  // Redesign Task 4: the revision this update was based on and the browser's key for this one request, sent together.
-  // Optional while the existing frontend sends neither; required once the redesigned sharing flow is in production.
+  // Redesign Task 4: the revision this update was based on and the browser's key for this one request. Optional in the
+  // schema because other actions don't send them; an update without both is refused (Codex's review of 58c81df, item 5).
   base_revision: z.number().int().min(1).optional(),
   idempotency_key: z.string().regex(IDEMPOTENCY_KEY).optional(),
 });
@@ -473,6 +473,7 @@ export interface ShareView {
 type OwnerCode = "share_ended" | "other_engagement" | "stale_base" | "key_conflict" | "invalid" | "unavailable";
 const refuse = (status: number, code: OwnerCode, error: string, extra: Record<string, unknown> = {}) => json({ error, code, retryable: code === "unavailable", ...extra }, status);
 const ENDED = "This share was stopped, has expired, or wasn't made from this browser.";
+const OUT_OF_DATE = "This page is out of date. Reload Stratovell and share again.";
 
 /**
  * POST /api/connector {action, owner_key, grant_id}: list this browser's shares, fetch a returned draft, update a share,
@@ -521,7 +522,10 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     // Fresh consent on the advisor's own page: the share's inputs and engagement are replaced, its recorded calls and
     // draft cleared, and the server assigns the next revision. The tokens, review link and expiry stay, so Claude's
     // existing connector keeps working.
-    if ((base_revision === undefined) !== (idempotency_key === undefined)) return refuse(400, "invalid", "Send the revision this update is based on and its request key together.");
+    // Codex's review of 58c81df, item 5: every update names the revision it was based on and its request key. A page from
+    // before revision-aware sharing (an older tab, however long it was left open) sends neither and is refused, so it can
+    // never overwrite a newer update. Nothing is written.
+    if (base_revision === undefined || idempotency_key === undefined) return refuse(400, "invalid", OUT_OF_DATE);
     const v = validatedShare(body.data);
     if (!v.ok) return refuse(v.status, "invalid", v.error);
     const hash = shareHash(v.inputs, v.engagement);
@@ -539,12 +543,10 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
       const next = v.engagement;
       const same = !!was && was.clientId === next.clientId && was.alternativeId === next.alternativeId && !!was.fromSample === !!next.fromSample && (was.shareSalt ?? null) === (next.shareSalt ?? null);
       if (!same) return refuse(409, "other_engagement", "This share is for another engagement or proposal, so the update wasn't sent through it. Nothing was changed.");
-      if (idempotency_key) {
-        const prior = (await tx.query<{ revision: number; at: string | Date; content_hash: string | null }>("select revision, at, content_hash from stratovell_connector_events where grant_id = $1 and idempotency_key = $2", [grant_id, idempotency_key])).rows[0];
-        if (prior && prior.content_hash === hash) return json({ updated: true, duplicate: true, revision: Number(prior.revision), latestRevision: latest, sharedAt: iso(prior.at), contentHash: hash });
-        if (prior) return refuse(409, "key_conflict", "This request key was already used for different content. Nothing was changed. Share the update again as a new request.");
-      }
-      if (base_revision !== undefined && base_revision !== latest)
+      const prior = (await tx.query<{ revision: number; at: string | Date; content_hash: string | null }>("select revision, at, content_hash from stratovell_connector_events where grant_id = $1 and idempotency_key = $2", [grant_id, idempotency_key])).rows[0];
+      if (prior && prior.content_hash === hash) return json({ updated: true, duplicate: true, revision: Number(prior.revision), latestRevision: latest, sharedAt: iso(prior.at), contentHash: hash });
+      if (prior) return refuse(409, "key_conflict", "This request key was already used for different content. Nothing was changed. Share the update again as a new request.");
+      if (base_revision !== latest)
         return refuse(409, "stale_base", `This share already has a newer update (update ${latest}) than the one this page was based on. Nothing was changed. Reload the share's latest state, check your changes and share again.`, { revision: latest });
       const revision = latest + 1;
       await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, draft_revision = null, revision = $4 where id = $5 and owner_hash = $6", [

@@ -7,6 +7,9 @@ import type { ShareEngagement } from "@/copilot/connectorMask";
 import { BONDS, CASH, EQUITY, load, portfolio, store, type M } from "./support/allocationFixture";
 import { shareRevisionIn } from "./support/shareRevision";
 
+// The revision contract: every owner update names the revision it was based on and its request key.
+const newKey = () => `upd_${randomBytes(12).toString("hex")}`;
+
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
 // Regression tests for Codex's December 2 re-review of #125 (fe16490), finding 2 (the share matches the consent) and
@@ -235,9 +238,10 @@ describe("finding 3: the updated brief is shared again through the same share, w
     const update = await build(m, s.salt);
     expect(update.preview.briefWithheld).toEqual([]);
     // Refused from another browser, for another engagement, or with an empty scope.
-    expect((await owner({ action: "update", owner_key: ownerKey(), grant_id: s.grantId, ...update.body })).status).toBe(404);
-    expect((await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, engagement: { ...update.body.engagement, clientId: "client_0000000000000000" } })).status).toBe(400);
-    const ok = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body });
+    const versioned = () => ({ base_revision: 1, idempotency_key: newKey() });
+    expect((await owner({ action: "update", owner_key: ownerKey(), grant_id: s.grantId, ...update.body, ...versioned() })).status).toBe(404);
+    expect((await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, engagement: { ...update.body.engagement, clientId: "client_0000000000000000" }, ...versioned() })).status).toBe(400);
+    const ok = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, ...versioned() });
     expect(ok).toMatchObject({ status: 200, body: { updated: true } });
     expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toBeNull(); // the earlier draft is cleared
 
@@ -312,7 +316,7 @@ describe("Codex's review of ade5f00", () => {
     portfolio(m, "growth"); // a new fictional client, B
     const b = await share(m, key);
     const bBody = await build(m, b.salt);
-    const send = (grant: string, body: Record<string, unknown>) => owner({ action: "update", owner_key: key, grant_id: grant, ...body });
+    const send = (grant: string, body: Record<string, unknown>) => owner({ action: "update", owner_key: key, grant_id: grant, ...body, base_revision: 1, idempotency_key: newKey() });
 
     for (const [why, body] of [
       ["engagement B through A's share", bBody.body],

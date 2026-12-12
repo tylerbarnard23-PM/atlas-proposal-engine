@@ -9,6 +9,9 @@ import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, sto
 import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
 import { shareRevisionIn } from "./support/shareRevision";
 
+// The revision contract: every owner update names the revision it was based on and its request key.
+const newKey = () => `upd_${randomBytes(12).toString("hex")}`;
+
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
@@ -165,7 +168,7 @@ describe("the owner's live question on the Okafor engagement, answered where it 
     expect(update.inputs.accounts[0]).toMatchObject({ name: "Account 1", type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: T0.toISOString() } });
     expect(Object.keys((update.inputs.accounts[0] as { taxTreatment: object }).taxTreatment).sort()).toEqual(["reviewedAt", "value"]);
     expect(JSON.stringify(update.inputs)).not.toMatch(/Okafor|Harborview|4417|Apple|NVIDIA/);
-    const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body });
+    const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, base_revision: 1, idempotency_key: newKey() });
     expect(sent.status, sent.body.error).toBe(200);
 
     // Claude's own tools now read the answers: no second copy, no retyping.

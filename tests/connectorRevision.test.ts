@@ -277,7 +277,7 @@ describe("on PGlite", () => {
     it("the update request names neither or both of base_revision and idempotency_key; a malformed key is refused", async () => {
       const m = await fictional();
       const s = await share(m);
-      for (const extra of [{ base_revision: 1 }, { idempotency_key: newKey() }, { base_revision: 1, idempotency_key: "short" }, { base_revision: 0, idempotency_key: newKey() }]) {
+      for (const extra of [{}, { base_revision: 1 }, { idempotency_key: newKey() }, { base_revision: 1, idempotency_key: "short" }, { base_revision: 0, idempotency_key: newKey() }]) {
         const r = await update(m, s, extra);
         expect(r.status, JSON.stringify(extra)).toBe(400);
         expect(r.body).toMatchObject({ code: "invalid", retryable: false });
@@ -294,17 +294,26 @@ describe("on PGlite", () => {
       expect(r.body).toMatchObject({ code: "other_engagement", retryable: false });
     });
 
-    it("the existing frontend's update (no base revision, no key) still saves, gets a revision, and is recorded", async () => {
+    it("an update without its base revision and request key (an older page) is refused as out of date; nothing is written", async () => {
       const m = await fictional();
       const s = await share(m);
       await edit(m, 60_000);
       const r = await update(m, s);
-      expect(r.status).toBe(200);
+      expect(r.status).toBe(400);
+      expect(r.body).toMatchObject({ code: "invalid", retryable: false, error: "This page is out of date. Reload Stratovell and share again." });
+      expect((await view(s))!).toMatchObject({ revision: 1 });
+      expect((await view(s))!.timeline.map((e) => [e.kind, e.revision])).toEqual([["shared", 1]]);
+    });
+
+    it("the released sharing page's own request (base revision and key together) is accepted", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      await edit(m, 60_000);
+      const { authorizeShare, updateRequest } = await import("@/components/connector/shareStatus");
+      const b = await build(m, s.salt);
+      const r = await owner(updateRequest(authorizeShare(s.grantId, b.body as never, 1), s.key));
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
       expect(r.body).toMatchObject({ updated: true, revision: 2 });
-      expect((await view(s))!.timeline.map((e) => [e.kind, e.revision])).toEqual([
-        ["shared", 1],
-        ["updated", 2],
-      ]);
     });
   });
 
@@ -419,10 +428,9 @@ describe("on PGlite", () => {
       const batch = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }[];
       expect(batch[1].result).toMatchObject({ isError: true });
       expect(batch[1].result.content[0].text).toBe(MISSING(1));
-      // The existing frontend's update (no base revision or key) still gets a server revision, so the old
-      // conversation's revision is stale afterwards.
+      // An update gets a server revision, so the old conversation's revision is stale afterwards.
       await edit(m, 60_000);
-      expect((await update(m, s)).body).toMatchObject({ updated: true, revision: 2 });
+      expect((await update(m, s, { base_revision: 1, idempotency_key: newKey() })).body).toMatchObject({ updated: true, revision: 2 });
       expect((await call(s.token, "propose_allocation", { ...d, share_revision: 1 })).text).toBe(STALE(1, 2));
       expect((await view(s))!).toMatchObject({ hasDraft: false, decision: null });
     });
