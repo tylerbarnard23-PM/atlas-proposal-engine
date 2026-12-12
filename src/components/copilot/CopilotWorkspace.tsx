@@ -408,7 +408,8 @@ export function CopilotWorkspace({
           setSelected(new Set(found.drafts.map((d) => d.id)));
           setAddedHere(new Set());
           setAsked(ALLOCATION_QUESTION);
-          setJumpToDraft(true);
+          // Task 5: a ?update=1 link asked for the share control, so the page stays there rather than jumping to the draft.
+          if (!updateParam) setJumpToDraft(true);
         })
         .catch(() => {
           if (ignored()) return;

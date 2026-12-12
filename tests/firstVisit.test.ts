@@ -379,6 +379,14 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(update.match(/>Share the update</g)).toHaveLength(1);
     expect(update).toContain('data-testid="share-consent"');
     expect(update).not.toContain("Share the update with Claude");
+    // The connection list never repeats the control's status or action for the same share; another share shows its
+    // own server-confirmed status.
+    expect(text(update)).not.toMatch(/Draft returned|No draft yet/);
+    expect(update.match(/<li[^>]*data-share="grant_1"[\s\S]*?<\/li>/)?.[0]).not.toContain("use-in-claude-review");
+    const two = await page({ claude: { shares: [shareView(decided), shareView({ ...decided, id: "grant_2" })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
+    const row2 = two.match(/<li[^>]*data-share="grant_2"[\s\S]*?<\/li>/)?.[0] ?? "";
+    expect(text(row2)).toMatch(/Proposal returned for update 1/);
+    expect(row2).toContain('href="/copilot?share=grant_2"');
     // The ?update=1 deep link focuses the same control; it never opens a second panel.
     const focused = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
     expect(focused.match(/data-testid="share-control"/g)).toHaveLength(1);

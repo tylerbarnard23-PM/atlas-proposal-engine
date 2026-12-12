@@ -9,6 +9,7 @@ import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
 import { CLAUDE_CONNECTORS_URL, copyText, stopSharing, type ConnectorStatus } from "./useConnector";
+import { shareStatus } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude, folded into Stratovell AI. How to connect Claude (one action copies the connector's address and
 // opens Claude's Connectors page; the steps say what to choose there), and this browser's live shares, each with its
@@ -64,6 +65,9 @@ export function addressCopyText(state: AddressCopy, opened = true): string {
       : "Opens Claude's Connectors page in a new tab and copies Stratovell's address, ready to paste.";
 }
 
+/** A share's status as the server confirmed it (no local edits are known for another share). */
+const serverHeadline = (s: ShareView) => shareStatus({ view: s, known: true, ended: false, sending: null, pending: null, failure: null, inputRevision: s.engagement.inputRevision, seenRevision: 0 }).headline;
+
 export interface ClaudeConnectionProps {
   status: ConnectorStatus;
   /** This browser's shares (null while loading). */
@@ -79,6 +83,8 @@ export interface ClaudeConnectionProps {
   viewing?: string | null;
   /** Called once the server confirms a share was stopped. */
   onStopped?: (id: string) => void;
+  /** Task 5: the share the one share control above shows; its row adds no second status or action. */
+  controlled?: string | null;
 }
 
 export function ClaudeConnection(p: ClaudeConnectionProps) {
@@ -89,6 +95,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
   const [tabOpened, setTabOpened] = React.useState(true);
   const [stopping, setStopping] = React.useState<string | null>(null);
   const [stopError, setStopError] = React.useState<string | null>(null);
+  const userToggle = React.useRef(false);
   const address = p.status.mcpUrl ?? "";
 
   async function stop(id: string) {
@@ -132,9 +139,15 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                   {s.engagement.fromSample ? "the fictional sample" : here ? "this engagement" : "another engagement"}
                   {alternative ? ` · “${alternative}”` : ""} · until {new Date(s.expiresAt).toLocaleString()}
                 </span>
-                <span className={s.hasDraft ? "text-positive-600" : "text-ink-500"}>{s.hasDraft ? "Draft returned" : "No draft yet"}</span>
+                {s.id === p.controlled ? (
+                  <span className="text-ink-500">Shown above</span>
+                ) : (
+                  <span className={s.hasDraft ? "text-positive-600" : "text-ink-600"} data-testid="use-in-claude-row-status">
+                    {serverHeadline(s)}
+                  </span>
+                )}
                 <span className="ml-auto flex gap-2">
-                  {s.hasDraft && (
+                  {s.hasDraft && s.id !== p.controlled && (
                     <Link href={`/copilot?share=${encodeURIComponent(s.id)}`} className="inline-flex items-center rounded-md ring-1 ring-inset ring-ink-200 px-3 h-8 text-ink-900 hover:bg-slatey-50" data-testid="use-in-claude-review">
                       Review
                     </Link>
@@ -154,8 +167,19 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         </p>
       )}
 
-      <details className="text-[13px]" open={p.setupOpen} onToggle={(e) => p.onSetupToggle((e.currentTarget as HTMLDetailsElement).open)} data-testid="use-in-claude-steps">
-        <summary className="cursor-pointer font-medium text-ink-800">{active.length ? "How to connect Claude again" : "How to connect Claude"}</summary>
+      <details
+        className="text-[13px]"
+        open={p.setupOpen}
+        onToggle={(e) => {
+          // Only the advisor's own click is remembered: the toggle that follows a change of the open prop (the steps
+          // open while the share list is still empty) must not pin them open once a share is listed.
+          if (!userToggle.current) return;
+          userToggle.current = false;
+          p.onSetupToggle((e.currentTarget as HTMLDetailsElement).open);
+        }}
+        data-testid="use-in-claude-steps"
+      >
+        <summary className="cursor-pointer font-medium text-ink-800" onClick={() => (userToggle.current = true)}>{active.length ? "How to connect Claude again" : "How to connect Claude"}</summary>
         <div className="mt-3 space-y-3">
           <div className="space-y-2">
             <Button
