@@ -92,10 +92,10 @@ The owner's live test showed a "Share the update" press that left no record anyw
 - No production migration or deploy, no merge, no Video 2.
 
 ## Release gate for real PostgreSQL
-The connector's real-PostgreSQL suites (`connectorRevision`, `connectorTransition`, `hostedRealPostgres`) run in CI from this PR. A `postgres-connector` job uses a `postgres:16` service and sets `STRATOVELL_PG_TEST_URL`, so a release no longer relies on a manually reported run. To run the same suites locally against any disposable PostgreSQL 16 database:
+The connector's real-PostgreSQL suites (`connectorRevision`, `connectorTransition`, `hostedRealPostgres`, plus `shareStatus`, which runs the share control's recovery against the real handlers) run in CI from this PR. The `postgres-connector` job ("Connector on real PostgreSQL") uses a `postgres:16` service and sets `STRATOVELL_PG_TEST_URL`, so a release no longer relies on a manually reported run. Its last step fails the job if any case in those files was skipped or none passed, so a missing or misnamed variable can't turn the job green. A release needs both CI jobs green on the head being released. To run the same suites locally against any disposable PostgreSQL 16 database:
 
 ```bash
-STRATOVELL_PG_TEST_URL=postgres://USER@127.0.0.1:5432/DB TZ=UTC npx vitest run tests/connectorRevision.test.ts tests/connectorTransition.test.ts tests/hostedRealPostgres.test.ts
+STRATOVELL_PG_TEST_URL=postgres://USER@127.0.0.1:5432/DB TZ=UTC npx vitest run tests/connectorRevision.test.ts tests/connectorTransition.test.ts tests/hostedRealPostgres.test.ts tests/shareStatus.test.ts
 ```
 
 Without the variable, the real-PostgreSQL cases skip, and the run reports them as skipped. Report passed and skipped counts separately.
