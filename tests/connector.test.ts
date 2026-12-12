@@ -7,6 +7,7 @@ import { CONNECTOR_MIGRATIONS, HOSTED_MIGRATIONS, MIGRATIONS } from "@/server/ho
 import type { ConnectorDeps } from "@/server/connector/connector";
 import { BONDS, EQUITY, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -138,7 +139,8 @@ async function claudeProposes(t: string, decision?: (scope: Record<string, unkno
   expect(scope.body?.result?.isError).toBe(false);
   const scopeData = JSON.parse(textsOf(scope)[0]) as Record<string, unknown>;
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
-  const proposed = await call(t, "propose_allocation", decision ? decision(scopeData) : scriptedAllocationDecision(brief, scopeData));
+  const share_revision = shareRevisionIn(textsOf(scope).join("\n"));
+  const proposed = await call(t, "propose_allocation", { ...(decision ? decision(scopeData) : scriptedAllocationDecision(brief, scopeData)), share_revision });
   return { overview, scope, proposed };
 }
 async function owner(action: "list" | "draft" | "revoke", ownerKey: string, grantId?: string, from = origin) {
@@ -207,7 +209,7 @@ describe("availability fails closed", () => {
 
   it("each feature checks only its own migrations: a database without the connector's keeps the API-key path ready and the connector off", async () => {
     expect(HOSTED_MIGRATIONS).toEqual(["0001_hosted_claude"]);
-    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector"]);
+    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector", "0003_share_revision"]);
     expect(MIGRATIONS.map((m) => m.id)).toEqual(CONNECTOR_MIGRATIONS);
     await db.close();
     db = new PGlite();
@@ -218,7 +220,7 @@ describe("availability fails closed", () => {
     expect(await schemaReady(sql)).toBe(true);
     expect(await schemaReady(sql, CONNECTOR_MIGRATIONS)).toBe(false);
     expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: false });
-    expect(await migrate(sql)).toEqual(["0002_connector"]);
+    expect(await migrate(sql)).toEqual(["0002_connector", "0003_share_revision"]);
     expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: true });
   });
 });
@@ -440,13 +442,13 @@ describe("the MCP endpoint", () => {
   it("the same checks as the web path: no decision before the brief and scope were read on an earlier call, and only one decision", async () => {
     const m = await fictional();
     const { tokens, grantId, owner: key } = await connect(m);
-    const early = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
+    const early = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [], share_revision: 1 });
     expect(early.body?.result?.isError).toBe(true);
     const { proposed } = await claudeProposes(tokens.access_token);
     expect(proposed.body?.result?.isError, textsOf(proposed).join()).toBe(false);
     // Codex review of #125, finding 4: the chat's link opens this share's own proposal.
     expect(textsOf(proposed)[1]).toContain(`Saved for the advisor's review in Stratovell: https://stratovell.test/copilot?share=${grantId} (open it in the browser they shared from)`);
-    const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
+    const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [], share_revision: 1 });
     expect(again.body?.result?.isError).toBe(true);
     // The first decision is the one kept.
     const draft = await localDraft(m, key, grantId);
@@ -552,7 +554,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     // Codex review of #125, finding 5: a registered callback doesn't establish authorship: never "Claude's", never Anthropic's.
     expect(r).toMatchObject({ status: "completed", task: "allocation_proposal", provider: { name: "connector", actualModels: [] } });
     expect(r.answer).toMatch(/^\*\*Returned via connector · model unverified\.\*\*/);
-    expect(r.provider?.promptVersion).toMatch(/\+connector-2026-12-01$/);
+    expect(r.provider?.promptVersion).toMatch(/\+connector-2026-12-12$/);
     const { originLabel, versionOrigins, versionOriginsText } = await import("@/engines/recommendationOrigin");
     expect(r.drafts.every((d) => d.origin?.kind === "connector" && !d.origin.models && !d.origin.source)).toBe(true);
     expect(originLabel(r.drafts[0])).toMatchObject({ label: "Returned via connector · model unverified", detail: expect.stringMatching(/can't verify which model wrote it/) });

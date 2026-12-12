@@ -111,8 +111,69 @@ export const MIGRATIONS: Migration[] = [
       "create index stratovell_connector_tokens_grant on stratovell_connector_tokens (grant_id)",
     ],
   },
+  {
+    // Redesign Task 4: revision-aware sharing. Every consented share and update gets a revision the server assigns,
+    // and each confirmed step (shared, updated, read by Claude, decided, refused) is recorded as an event: kinds,
+    // revisions, times, a server-computed content hash and a short reason, never client data. Events go with their
+    // share (cascade). Additive: an existing share becomes revision 1 with one backfilled "shared" event whose
+    // content hash is unknown (null).
+    id: "0003_share_revision",
+    statements: [
+      "alter table stratovell_connector_grants add column revision integer not null default 1",
+      `create table stratovell_connector_events (
+        id bigserial primary key,
+        grant_id text not null references stratovell_connector_grants (id) on delete cascade,
+        revision integer not null,
+        kind text not null check (kind in ('shared', 'updated', 'retrieved', 'decided', 'refused')),
+        at timestamptz not null,
+        idempotency_key text,
+        content_hash text,
+        verified boolean,
+        detail text
+      )`,
+      "create index stratovell_connector_events_grant on stratovell_connector_events (grant_id, id)",
+      // One save per revision, and one per idempotency key: a backstop beneath the row lock.
+      "create unique index stratovell_connector_events_saved on stratovell_connector_events (grant_id, revision) where kind in ('shared', 'updated')",
+      "create unique index stratovell_connector_events_key on stratovell_connector_events (grant_id, idempotency_key) where idempotency_key is not null",
+      "insert into stratovell_connector_events (grant_id, revision, kind, at) select id, 1, 'shared', created_at from stratovell_connector_grants",
+      // Codex's review of 260fbd0, finding 1: where a share came from (legacy: before this migration, or the released
+      // code during a deploy or after a rollback), and the revision a draft was decided at (null: a historical draft,
+      // with no revision claimed for it).
+      "alter table stratovell_connector_grants add column revision_mode text not null default 'legacy' check (revision_mode in ('legacy', 'tracked'))",
+      "alter table stratovell_connector_grants add column draft_revision integer",
+      // Finding 2: the released code keeps writing while it overlaps the revision-aware code (during the deploy, and
+      // after a rollback). The revision-aware code marks its own transactions; any other write is the released code's.
+      // Its shares and updates are recorded as untracked revisions, so the history stays true and anything based on a
+      // replaced revision is stale; its draft writes are refused, so no proposal skips the revision check.
+      `create function stratovell_connector_untracked_share() returns trigger language plpgsql as $$
+      begin
+        if coalesce(current_setting('stratovell.connector_writer', true), '') = 'revision-aware' then
+          return null;
+        end if;
+        insert into stratovell_connector_events (grant_id, revision, kind, at, detail) values (new.id, new.revision, 'shared', new.created_at, 'untracked');
+        return null;
+      end $$`,
+      `create function stratovell_connector_untracked_update() returns trigger language plpgsql as $$
+      begin
+        if coalesce(current_setting('stratovell.connector_writer', true), '') = 'revision-aware' then
+          return new;
+        end if;
+        if new.draft is not null and new.draft is distinct from old.draft then
+          raise exception 'Stratovell connector: this share is revision-aware; proposals are saved only by the revision-aware connector' using errcode = 'P0001';
+        end if;
+        if new.inputs is distinct from old.inputs or new.engagement is distinct from old.engagement then
+          new.revision := old.revision + 1;
+          new.draft_revision := null;
+          insert into stratovell_connector_events (grant_id, revision, kind, at, detail) values (new.id, new.revision, 'updated', now(), 'untracked');
+        end if;
+        return new;
+      end $$`,
+      "create trigger stratovell_connector_untracked_share after insert on stratovell_connector_grants for each row execute function stratovell_connector_untracked_share()",
+      "create trigger stratovell_connector_untracked_update before update on stratovell_connector_grants for each row execute function stratovell_connector_untracked_update()",
+    ],
+  },
 ];
 
 /** The migrations each feature needs: the API-key path doesn't wait for the connector's, nor the reverse. */
 export const HOSTED_MIGRATIONS = ["0001_hosted_claude"] as const;
-export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector"] as const;
+export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector", "0003_share_revision"] as const;

@@ -5,6 +5,7 @@ import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import { BONDS, CASH, EQUITY, load, portfolio, store, type M } from "./support/allocationFixture";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
@@ -63,7 +64,7 @@ async function propose(token: string, decide?: (brief: object, scope: Record<str
   const brief = (JSON.parse(overview.first) as { client: { client_brief: Record<string, unknown> } }).client.client_brief;
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
   const scopeData = JSON.parse(scope.first) as Record<string, unknown>;
-  return { brief, overview, scope, decision: await call(token, "propose_allocation", decide ? decide(brief, scopeData) : scriptedAllocationDecision(brief, scopeData)) };
+  return { brief, overview, scope, decision: await call(token, "propose_allocation", { ...(decide ? decide(brief, scopeData) : scriptedAllocationDecision(brief, scopeData)), share_revision: shareRevisionIn(scope.text) }) };
 }
 async function owner(body: Record<string, unknown>) {
   const res = await (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), deps());
