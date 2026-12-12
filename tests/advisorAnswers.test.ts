@@ -7,6 +7,7 @@ import type { ShareEngagement } from "@/copilot/connectorMask";
 import * as React from "react";
 import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
 import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -60,7 +61,7 @@ let rpc = 0;
 async function call(token: string, name: string, args: Record<string, unknown> = {}) {
   const res = await (await C()).handleMcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }) }), deps());
   const body = (await res.json()) as { result: { content: { text: string }[]; isError: boolean } };
-  return { text: body.result.content[0].text, isError: body.result.isError };
+  return { text: body.result.content[0].text, all: body.result.content.map((x) => x.text).join("\n"), isError: body.result.isError };
 }
 const json = async (token: string, name: string, args: Record<string, unknown> = {}) => JSON.parse((await call(token, name, args)).text) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function owner(body: Record<string, unknown>) {
@@ -70,8 +71,8 @@ async function owner(body: Record<string, unknown>) {
 /** Claude's ask_question, as in the owner's live test. */
 async function ask(token: string, text = LIVE_QUESTION) {
   await call(token, "get_portfolio_overview");
-  await call(token, "get_scope_overview");
-  const r = await call(token, "propose_allocation", { outcome: "ask_question", headline: "A question before proposing a mix", rationale: "The tax treatment and embedded gains decide how much can be moved without a tax cost.", question: { text, decides: "Whether to rebalance by selling the concentrated positions or by directing new money." } });
+  const scope = await call(token, "get_scope_overview");
+  const r = await call(token, "propose_allocation", { share_revision: shareRevisionIn(scope.all), outcome: "ask_question", headline: "A question before proposing a mix", rationale: "The tax treatment and embedded gains decide how much can be moved without a tax cost.", question: { text, decides: "Whether to rebalance by selling the concentrated positions or by directing new money." } });
   expect(r.isError, r.text).toBe(false);
 }
 /** The returned draft in this workspace's terms, as Stratovell AI maps it back (with the share's own index, as the page does). */

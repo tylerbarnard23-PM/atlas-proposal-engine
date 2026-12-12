@@ -105,8 +105,19 @@ async function addEvent(tx: SqlTx, grantId: string, e: { revision: number; kind:
     e.detail ?? null,
   ]);
 }
-type EventRow = { grant_id: string; revision: number; kind: EventKind; at: string | Date; content_hash: string | null; verified: boolean | null; detail: string | null };
-const EVENT_COLUMNS = "e.grant_id, e.revision, e.kind, e.at, e.content_hash, e.verified, e.detail";
+type EventRow = { revision: number; kind: EventKind; at: string | Date; content_hash: string | null; verified: boolean | null; detail: string | null };
+/**
+ * Codex's review of 260fbd0, finding 3: a share's events, read in the same statement as its row (one statement, one
+ * snapshot), so a status response never pairs a revision with another revision's events, or a decision with no draft.
+ */
+const EVENTS_OF_G =
+  "coalesce((select json_agg(json_build_object('revision', e.revision, 'kind', e.kind, 'at', e.at, 'content_hash', e.content_hash, 'verified', e.verified, 'detail', e.detail) order by e.id) from stratovell_connector_events e where e.grant_id = g.id), '[]'::json) as events";
+/**
+ * Finding 2: marks this transaction's writes as the revision-aware code's. Migration 0003's triggers treat every other
+ * write to a share as the released code's: its shares and updates are recorded as untracked revisions, its drafts
+ * refused. Local to the transaction.
+ */
+const asRevisionAware = (tx: SqlTx) => tx.query("select set_config('stratovell.connector_writer', 'revision-aware', true)");
 const iso = (d: string | Date) => new Date(d).toISOString();
 
 export interface ShareEvent {
@@ -115,21 +126,32 @@ export interface ShareEvent {
   at: string;
   /** Decided events: whether the decision named this revision and its reads were recorded at it. */
   verified?: boolean;
-  /** Refused events: "stale", "unverified" or "invalid". */
+  /**
+   * Refused events: "missing", "invalid", "stale", "already_decided" or "unverified". A share or update the released
+   * code wrote while it overlapped this one (a deploy, a rollback): "untracked".
+   */
   detail?: string;
 }
-/** The share's current revision and what the server has confirmed about it, from its events. */
-function revisionView(revision: number, events: EventRow[]) {
+type GrantRevision = { revision: number; revision_mode: "legacy" | "tracked"; has_draft: boolean; draft_revision: number | null; events: EventRow[] | string };
+/** The share's current revision and what the server has confirmed about it, from its row and its events (one snapshot). */
+function revisionView(g: GrantRevision) {
+  const revision = Number(g.revision);
+  const draftRevision = g.draft_revision == null ? null : Number(g.draft_revision);
+  const events = parsed(g.events).map((e) => ({ ...e, revision: Number(e.revision) }));
   const at = events.filter((e) => e.revision === revision);
   const saved = at.filter((e) => e.kind === "shared" || e.kind === "updated").at(-1);
   const retrieved = at.find((e) => e.kind === "retrieved");
-  const decided = at.filter((e) => e.kind === "decided").at(-1);
+  // Finding 1: a decision is the draft the revision-aware code saved for this revision. A draft with no revision
+  // (saved before the migration) is historical: it is kept and shown, with no revision claimed for it.
+  const decided = g.has_draft && draftRevision === revision ? at.filter((e) => e.kind === "decided").at(-1) : undefined;
   return {
     revision,
+    revisionMode: g.revision_mode,
     sharedAt: saved ? iso(saved.at) : null,
     contentHash: saved?.content_hash ?? null,
     retrieved: retrieved ? { revision, at: iso(retrieved.at) } : null,
     decision: decided ? { revision, at: iso(decided.at), verified: decided.verified === true } : null,
+    draftProvenance: !g.has_draft ? null : draftRevision === null ? ("historical" as const) : ("verified" as const),
     timeline: events.map((e): ShareEvent => ({ kind: e.kind, revision: e.revision, at: iso(e.at), ...(e.kind === "decided" ? { verified: e.verified === true } : {}), ...(e.detail ? { detail: e.detail } : {}) })),
   };
 }
@@ -138,6 +160,10 @@ function revisionView(revision: number, events: EventRow[]) {
 export const staleDecision = (s: number, n: number) =>
   `This decision is for update ${s}, but the advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
 /** What Claude is told when the current revision's brief and scope weren't both read through the share. */
+export const missingRevision = (n: number) =>
+  `propose_allocation needs share_revision: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
+export const alreadyDecided = (n: number) =>
+  `A proposal was already returned for update ${n} and is waiting for the advisor's review. Nothing was saved. If a new proposal is needed, ask the advisor to share an update from Stratovell.`;
 export const unverifiedDecision = (n: number) =>
   `Stratovell has no record that update ${n}'s client brief and investment scope were read through this share. Call get_portfolio_overview and get_scope_overview, read the results, then call propose_allocation again with share_revision ${n}.`;
 const invalidRevision = (n: number) =>
@@ -311,8 +337,9 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
   const code = randomToken();
   const contentHash = shareHash(inputs, engagement);
   await c.sql.transaction(async (tx) => {
+    await asRevisionAware(tx);
     await tx.query(
-      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at, revision) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9, 1)",
+      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at, revision, revision_mode) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9, 1, 'tracked')",
       // The engagement (with the alternative's own name) is sealed like the inputs: nothing identifying is stored in the clear.
       [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(sealJson(c.ring, engagement, grantId, "engagement")), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
     );
@@ -426,13 +453,17 @@ export interface ShareView {
   hasDraft: boolean;
   /** The share's current revision, assigned by the server. */
   revision: number;
+  /** "tracked": made by the revision-aware code. "legacy": made before it (or by the released code beside it). */
+  revisionMode: "legacy" | "tracked";
   /** When the current revision was shared, and the server's hash of its content (null for a share made before revisions). */
   sharedAt: string | null;
   contentHash: string | null;
   /** Claude read the current revision's client brief through the share. */
   retrieved: { revision: number; at: string } | null;
-  /** A decision returned for the current revision; verified when it named the revision and its reads were recorded at it. */
+  /** The draft returned for the current revision: it named the revision, and its reads were recorded at it. */
   decision: { revision: number; at: string; verified: boolean } | null;
+  /** "verified": the draft is the current revision's decision. "historical": saved before revisions, none claimed. */
+  draftProvenance: "verified" | "historical" | null;
   /** Every confirmed event of the share, oldest first. */
   timeline: ShareEvent[];
 }
@@ -467,12 +498,11 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
   const now = deps.now();
   if (action === "list") {
     const rows = (
-      await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date; has_draft: boolean; revision: number }>(
-        "select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft, g.revision from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc",
+      await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date } & GrantRevision>(
+        `select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc`,
         [owner]
       )
     ).rows;
-    const events = (await c.sql.query<EventRow>(`select ${EVENT_COLUMNS} from stratovell_connector_events e join stratovell_connector_grants g on g.id = e.grant_id where g.owner_hash = $1 order by e.id`, [owner])).rows;
     const shares: ShareView[] = rows.map((r) => ({
       id: r.id,
       clientName: r.client_name,
@@ -481,7 +511,7 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
       createdAt: iso(r.created_at),
       expiresAt: iso(r.expires_at),
       hasDraft: !!r.has_draft,
-      ...revisionView(Number(r.revision), events.filter((e) => e.grant_id === r.id)),
+      ...revisionView(r),
     }));
     return json({ shares });
   }
@@ -500,6 +530,7 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     // Task 4: under the same lock, a repeated request key returns what it saved, and an update based on an older
     // revision is refused, so a retry or a stale tab never overwrites newer information.
     return c.sql.transaction(async (tx) => {
+      await asRevisionAware(tx);
       const row = (await tx.query<{ engagement: Sealed | string; revision: number }>("select engagement, revision from stratovell_connector_grants where id = $1 and owner_hash = $2 for update", [grant_id, owner])).rows[0];
       if (!row) return refuse(404, "share_ended", ENDED);
       const latest = Number(row.revision);
@@ -515,7 +546,7 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
       if (base_revision !== undefined && base_revision !== latest)
         return refuse(409, "stale_base", `This share already has a newer update (update ${latest}) than the one this page was based on. Nothing was changed. Reload the share's latest state, check your changes and share again.`, { revision: latest });
       const revision = latest + 1;
-      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, revision = $4 where id = $5 and owner_hash = $6", [
+      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, draft_revision = null, revision = $4 where id = $5 and owner_hash = $6", [
         JSON.stringify(sealJson(c.ring, v.inputs, grant_id, "inputs")),
         JSON.stringify(sealJson(c.ring, next, grant_id, "engagement")),
         JSON.stringify(sealJson(c.ring, [], grant_id, "calls")),
@@ -531,16 +562,20 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
     return json({ stopped: gone === 1, stoppedAt: gone === 1 ? now.toISOString() : null });
   }
-  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date; revision: number }>("select draft, engagement, inputs, expires_at, revision from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
+  const row = (
+    await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date } & GrantRevision>(
+      `select g.draft, g.engagement, g.inputs, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g where g.id = $1 and g.owner_hash = $2`,
+      [grant_id, owner]
+    )
+  ).rows[0];
   if (!row) return refuse(404, "share_ended", ENDED);
   const draft = openJson(c.ring, parsed(row.draft), grant_id, "draft");
   const engagement = openJson<AgentContext>(c.ring, parsed(row.engagement), grant_id, "engagement");
   // Codex's review of 54743d3 (finding 1): the share's own labels, so the browser reads the draft and its question in
   // the share's terms, whatever the workspace's order is now. Share-scoped IDs and labels only.
   const inputs = openJson<Inputs>(c.ring, parsed(row.inputs), grant_id, "inputs");
-  const revision = Number(row.revision);
-  const events = (await c.sql.query<EventRow>(`select ${EVENT_COLUMNS} from stratovell_connector_events e where e.grant_id = $1 and e.revision = $2 order by e.id`, [grant_id, revision])).rows;
-  return json({ result: draft, engagement, expiresAt: iso(row.expires_at), ...(inputs ? { index: shareIndex(inputs) } : {}), revision, decision: revisionView(revision, events).decision });
+  const { revision, decision, draftProvenance } = revisionView(row);
+  return json({ result: draft, engagement, expiresAt: iso(row.expires_at), ...(inputs ? { index: shareIndex(inputs) } : {}), revision, decision, draftProvenance });
 }
 
 // --- MCP (Streamable HTTP, JSON responses) -------------------------------------------------------------------------
@@ -619,6 +654,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
       const { share_revision: claimed, ...rest } = named ? (raw as Record<string, unknown>) : {};
       const args = named ? rest : raw;
       return c.sql.transaction(async (tx) => {
+        await asRevisionAware(tx);
         // One call at a time per share: the row is locked while the call runs and its record is saved.
         const g = (
           await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date; revision: number }>(
@@ -631,19 +667,25 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         const calls = openJson<RecordedCall[]>(c.ring, parsed(g.calls), grantId, "calls");
         if (!inputs || !calls) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
         const revision = Number(g.revision);
-        // Task 4: a decision that names a revision is accepted only for the share's current revision, and only when the
-        // client brief and the investment scope were both read through the share at that revision. A refusal records
-        // an event and no call, so it doesn't use up the share's one decision. A decision naming no revision (a
-        // conversation that listed the tools before this change) is kept, but never marked verified.
-        if (name === "propose_allocation" && named) {
+        // Task 4: a decision is accepted only for the share's current revision, and only when the client brief and the
+        // investment scope were both read through the share at that revision. Codex's review of 260fbd0, finding 1: the
+        // server requires the revision on every share, whatever the caller sends (an older conversation's tools, a
+        // direct call, another protocol version): a decision naming none is refused, never saved. A share's one draft
+        // (a historical one included) is never replaced: the advisor shares an update first. A refusal records an
+        // event and no call, so it doesn't use up the share's one decision.
+        if (name === "propose_allocation") {
           const read = (tool: string) => calls.some((x) => x.name === tool && x.revision === revision);
-          const refusal = !Number.isInteger(claimed) || (claimed as number) < 1
-            ? { detail: "invalid", text: invalidRevision(revision) }
-            : claimed !== revision
-              ? { detail: "stale", text: staleDecision(claimed as number, revision) }
-              : !READS.every(read)
-                ? { detail: "unverified", text: unverifiedDecision(revision) }
-                : null;
+          const refusal = !named
+            ? { detail: "missing", text: missingRevision(revision) }
+            : !Number.isInteger(claimed) || (claimed as number) < 1
+              ? { detail: "invalid", text: invalidRevision(revision) }
+              : claimed !== revision
+                ? { detail: "stale", text: staleDecision(claimed as number, revision) }
+                : g.draft != null
+                  ? { detail: "already_decided", text: alreadyDecided(revision) }
+                  : !READS.every(read)
+                    ? { detail: "unverified", text: unverifiedDecision(revision) }
+                    : null;
           if (refusal) {
             await addEvent(tx, grantId, { revision, kind: "refused", at: now, detail: refusal.detail });
             return rpcResult(m.id, { content: [{ type: "text", text: refusal.text }], isError: true });
@@ -665,8 +707,8 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           const engagement = openJson<AgentContext>(c.ring, parsed(g.engagement as unknown as Sealed | string), grantId, "engagement");
           if (!engagement) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
           const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement });
-          await tx.query("update stratovell_connector_grants set draft = $1 where id = $2", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), grantId]);
-          await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: named });
+          await tx.query("update stratovell_connector_grants set draft = $1, draft_revision = $2 where id = $3", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), revision, grantId]);
+          await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: true });
           content.push({
             type: "text",
             text: `Saved for the advisor's review in Stratovell: ${reviewUrl(c.cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,

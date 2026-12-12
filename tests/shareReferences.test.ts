@@ -8,6 +8,7 @@ import type { ConnectorDeps } from "@/server/connector/connector";
 import { ACC, BONDS, CASH, EQUITY, holding, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 import { actionShareReferences, referenceMap, referenceWarning, translateReferences, unresolvedReferences } from "@/copilot/shareReferences";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -102,7 +103,7 @@ async function claudeProposes(token: string, words: { rationale: string; groupTi
   expect(d.outcome).toBe("propose_changes");
   d.rationale = words.rationale;
   d.groups[0] = { ...d.groups[0], title: words.groupTitle, rationale: words.groupRationale };
-  const decision = await call(token, "propose_allocation", d);
+  const decision = await call(token, "propose_allocation", { ...d, share_revision: shareRevisionIn(scope.text) });
   expect(decision.isError).toBe(false);
   return { seen: overview.text + scope.text + decision.text };
 }

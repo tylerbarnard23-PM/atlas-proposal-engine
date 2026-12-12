@@ -134,7 +134,7 @@ const released = {
     const clientId = await register();
     const grantId = `grant_${randomBytes(12).toString("hex")}`;
     const key = ownerKey();
-    const now = new Date();
+    const now = clock; // the released code dates a share by the application clock (deps.now())
     await sql.transaction(async (tx) => {
       await tx.query(
         "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9)",

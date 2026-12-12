@@ -7,6 +7,7 @@ import { CONNECTOR_MIGRATIONS, HOSTED_MIGRATIONS, MIGRATIONS } from "@/server/ho
 import type { ConnectorDeps } from "@/server/connector/connector";
 import { BONDS, EQUITY, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -138,7 +139,8 @@ async function claudeProposes(t: string, decision?: (scope: Record<string, unkno
   expect(scope.body?.result?.isError).toBe(false);
   const scopeData = JSON.parse(textsOf(scope)[0]) as Record<string, unknown>;
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
-  const proposed = await call(t, "propose_allocation", decision ? decision(scopeData) : scriptedAllocationDecision(brief, scopeData));
+  const share_revision = shareRevisionIn(textsOf(scope).join("\n"));
+  const proposed = await call(t, "propose_allocation", { ...(decision ? decision(scopeData) : scriptedAllocationDecision(brief, scopeData)), share_revision });
   return { overview, scope, proposed };
 }
 async function owner(action: "list" | "draft" | "revoke", ownerKey: string, grantId?: string, from = origin) {
@@ -440,13 +442,13 @@ describe("the MCP endpoint", () => {
   it("the same checks as the web path: no decision before the brief and scope were read on an earlier call, and only one decision", async () => {
     const m = await fictional();
     const { tokens, grantId, owner: key } = await connect(m);
-    const early = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
+    const early = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [], share_revision: 1 });
     expect(early.body?.result?.isError).toBe(true);
     const { proposed } = await claudeProposes(tokens.access_token);
     expect(proposed.body?.result?.isError, textsOf(proposed).join()).toBe(false);
     // Codex review of #125, finding 4: the chat's link opens this share's own proposal.
     expect(textsOf(proposed)[1]).toContain(`Saved for the advisor's review in Stratovell: https://stratovell.test/copilot?share=${grantId} (open it in the browser they shared from)`);
-    const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [] });
+    const again = await call(tokens.access_token, "propose_allocation", { outcome: "maintain_current_mix", headline: "x", rationale: "x", client_basis: [], share_revision: 1 });
     expect(again.body?.result?.isError).toBe(true);
     // The first decision is the one kept.
     const draft = await localDraft(m, key, grantId);

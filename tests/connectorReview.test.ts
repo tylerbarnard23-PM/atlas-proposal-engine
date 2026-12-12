@@ -6,6 +6,7 @@ import type { Recommendation, SourceDocument } from "@/domain/types";
 import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import { ACC, BONDS, CASH, EQUITY, account, holding, load, portfolio, store, type M } from "./support/allocationFixture";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
@@ -89,7 +90,7 @@ async function propose(token: string) {
   const scope = await call(token, "get_scope_overview");
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
   const brief = (JSON.parse(overview.first) as { client: { client_brief: object } }).client.client_brief;
-  return { overview, scope, decision: await call(token, "propose_allocation", scriptedAllocationDecision(brief, JSON.parse(scope.first))) };
+  return { overview, scope, decision: await call(token, "propose_allocation", { ...scriptedAllocationDecision(brief, JSON.parse(scope.first)), share_revision: shareRevisionIn(scope.text) }) };
 }
 
 /** The fictional engagement plus a second, distinctly different account and a liability account. */
