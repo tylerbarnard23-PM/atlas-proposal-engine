@@ -99,7 +99,7 @@ export interface ShareDeps {
   ownerKey: string | null;
 }
 
-const UNREACHABLE = "Stratovell couldn't be reached. Nothing new was saved; retrying is safe.";
+const UNREACHABLE = "Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice.";
 const ENDED = "This share was stopped or has expired. Reconnect Claude to share this engagement.";
 /** Shares this tab is sending now: the lock that makes a second click send nothing. */
 const inFlight = new Map<string, AuthorizedShare>();

@@ -231,7 +231,10 @@ describe("sharing an update through the real connector", () => {
       return res;
     };
     const a = await authorized(grantId, salt, 1);
-    expect(await shareUpdate(grantId, () => a, deps({ fetch: lossy, storage }))).toMatchObject({ kind: "retry" });
+    const lostAck = await shareUpdate(grantId, () => a, deps({ fetch: lossy, storage }));
+    expect(lostAck).toMatchObject({ kind: "retry" });
+    // The server did save it, so the page must not say nothing was saved: it says the save wasn't confirmed.
+    expect((lostAck as { reason: string }).reason).toBe("Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice.");
     const pending = loadOutbox(storage, grantId)!;
     expect(pending.key).toBe(a.key);
     expect(shareStatus({ ...base, view: (await list(h, owner))[0], inputRevision: a.inputRevision, pending, failure: "Stratovell couldn't be reached." }).state).toBe("failed");
