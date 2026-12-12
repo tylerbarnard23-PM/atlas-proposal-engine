@@ -4,7 +4,9 @@
 
 - **Task 4 accepted by Codex** at `711e7d0` (#143, draft, not merged): revision-aware share updates (`base_revision`, `idempotency_key`), migration `0003_share_revision`, required `share_revision` on `propose_allocation`.
 - **Task 5 in review**, draft stacked on #143 from `claude/sharing-experience` ([SHARING_EXPERIENCE.md](roadmap/SHARING_EXPERIENCE.md)): one share control on Stratovell AI (`ShareStatus`), pre-share checks from the existing validators (`src/engines/shareChecks.ts`) with inline fixes, the authorized copy and outbox recovery (`shareStatus.ts`, `shareBuild.ts`), the same checks on the first share's consent page, and a CI job `postgres-connector` that runs the connector suites on PostgreSQL 16.
-- **Next (after review):** the follow-up server PR that makes `base_revision` and `idempotency_key` mandatory (plan in SHARING_EXPERIENCE.md), then Task 6 question cards. Nothing here is migrated or deployed to production.
+- **Task 5, Codex round 2 (review of 58c81df), in review:** consent covers the exact copy and the update it follows (another tab's change clears it); one outbox entry per authorization (`stratovell-share-outbox:<share>:<key>`, this tab's key in sessionStorage, per-share Web Lock), Retry sends exactly its own copy; status distinguishes saved in Stratovell, retrieved by Claude, returned, changes not yet shared, unable to check and stopped or expired, never moving backwards; confirmed stop or expiry clears a share's waiting copies and leaves a marker. Evidence: `docs/evidence/sharing-experience-2026-12-12/round-2/`.
+- **Strict server follow-up, draft stacked on #144** from `claude/strict-share-revision`: every update must carry `base_revision` and `idempotency_key` (400 "This page is out of date. Reload Stratovell and share again."). Ships with #144 or straight after, never before.
+- **Next (after review):** Task 6, Claude's inline question-and-answer cards on the unified sharing workflow. Nothing here is migrated or deployed to production.
 
 ## 8 December 2026: #128 and #137 released; statement-first onboarding (#139) in review
 
