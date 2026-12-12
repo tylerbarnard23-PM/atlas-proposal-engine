@@ -111,8 +111,35 @@ export const MIGRATIONS: Migration[] = [
       "create index stratovell_connector_tokens_grant on stratovell_connector_tokens (grant_id)",
     ],
   },
+  {
+    // Redesign Task 4: revision-aware sharing. Every consented share and update gets a revision the server assigns,
+    // and each confirmed step (shared, updated, read by Claude, decided, refused) is recorded as an event: kinds,
+    // revisions, times, a server-computed content hash and a short reason, never client data. Events go with their
+    // share (cascade). Additive: an existing share becomes revision 1 with one backfilled "shared" event whose
+    // content hash is unknown (null).
+    id: "0003_share_revision",
+    statements: [
+      "alter table stratovell_connector_grants add column revision integer not null default 1",
+      `create table stratovell_connector_events (
+        id bigserial primary key,
+        grant_id text not null references stratovell_connector_grants (id) on delete cascade,
+        revision integer not null,
+        kind text not null check (kind in ('shared', 'updated', 'retrieved', 'decided', 'refused')),
+        at timestamptz not null,
+        idempotency_key text,
+        content_hash text,
+        verified boolean,
+        detail text
+      )`,
+      "create index stratovell_connector_events_grant on stratovell_connector_events (grant_id, id)",
+      // One save per revision, and one per idempotency key: a backstop beneath the row lock.
+      "create unique index stratovell_connector_events_saved on stratovell_connector_events (grant_id, revision) where kind in ('shared', 'updated')",
+      "create unique index stratovell_connector_events_key on stratovell_connector_events (grant_id, idempotency_key) where idempotency_key is not null",
+      "insert into stratovell_connector_events (grant_id, revision, kind, at) select id, 1, 'shared', created_at from stratovell_connector_grants",
+    ],
+  },
 ];
 
 /** The migrations each feature needs: the API-key path doesn't wait for the connector's, nor the reverse. */
 export const HOSTED_MIGRATIONS = ["0001_hosted_claude"] as const;
-export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector"] as const;
+export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector", "0003_share_revision"] as const;

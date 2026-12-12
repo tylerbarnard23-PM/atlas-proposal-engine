@@ -248,7 +248,7 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 - `content_hash`: SHA-256 of the canonical JSON of the validated inputs and engagement, computed by the server. The browser never supplies it.
 - Owner `update` body takes optional `base_revision: number` and `idempotency_key: string` (`^[A-Za-z0-9_.:-]{16,128}$`), sent together or not at all.
   - Success: `{ updated: true, revision, sharedAt, contentHash }`, plus `duplicate: true, latestRevision` for a replay.
-  - Failure: `{ error, code, retryable, revision? }`, with `code` one of `share_ended` (404), `other_engagement` (409), `stale_base` (409), `key_conflict` (409), `invalid` (400).
+  - Failure: `{ error, code, retryable, revision? }`, with `code` one of `share_ended` (404), `other_engagement` (409), `stale_base` (409), `key_conflict` (409), `invalid` (400) or `unavailable` (503). `retryable` is true only for `unavailable`: resending the same request with the same key is then safe. The other codes need a new request.
 - Consent response gains `revision: 1, contentHash`. `revoke` gains `stoppedAt`. `draft` gains `revision` and `decision`.
 - `ShareView` gains:
   - `revision`, `sharedAt`, `contentHash` (null for shares made before the migration);
@@ -293,7 +293,7 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
   - **Revocation:** after revoke, update and MCP calls are refused. With real Postgres, a revoke racing an in-flight decision leaves either nothing or a deleted grant, never an orphan.
   - **Legacy frontend request:** an update without the new fields succeeds, gets a revision, and the existing `updated: true` contract holds.
   - **Migration:** a database at `0002_connector` holding a grant with a draft migrates to `0003`. The grant reads revision 1 with a backfilled `shared` event and `contentHash: null`, `decision` is null, `hasDraft` stays true, and the draft still opens.
-  - **Timeline:** shared, retrieved, decided (verified), updated, retrieved, refused (stale), in that order, from the server's events only.
+  - **Timeline:** shared, retrieved, decided (verified), updated, refused (stale), retrieved, decided (verified), in that order, from the server's events only. `retrieved` and `decision` in `ShareView` describe the current revision; the timeline keeps every revision.
 - [ ] **Step 2: Run** `TZ=UTC npx vitest run tests/connectorRevision.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement** rules 1 to 10 and the migration (an additive `alter table`, the events table and indexes, and a backfill of one `shared` event per existing grant).
 - [ ] **Step 4: Run** the focused test on PGlite, then with `STRATOVELL_PG_TEST_URL` on a disposable Postgres 16, then the existing connector suites unchanged. Expected: PASS.

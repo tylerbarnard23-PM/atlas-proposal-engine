@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { canonicalJson } from "@/engines/snapshotRecord";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
 import { SHARED_ALTERNATIVE_NAME, connectorInputs, shareIndex } from "@/copilot/connectorInputs";
 import { CopilotRequestSchema } from "@/copilot/snapshot";
@@ -83,6 +84,66 @@ const parsed = <T>(v: T | string) => (typeof v === "string" ? (JSON.parse(v) as 
 export const reviewUrl = (cfg: Pick<ConnectorConfig, "origin">, grantId: string) => `${cfg.origin}/copilot?share=${encodeURIComponent(grantId)}`;
 const OWNER_KEY = /^[A-Za-z0-9_-]{43}$/;
 const s256 = (verifier: string) => createHash("sha256").update(verifier, "ascii").digest("base64url");
+
+// --- Share revisions and events (redesign Task 4) ------------------------------------------------------------------
+// Every consented share and update gets a revision the server assigns (1, then +1 per update). Each confirmed step is
+// an event: kinds, revisions, times, the server's content hash and a short reason, never client data.
+
+const IDEMPOTENCY_KEY = /^[A-Za-z0-9_.:-]{16,128}$/;
+type EventKind = "shared" | "updated" | "retrieved" | "decided" | "refused";
+/** SHA-256 of the canonical JSON of what the server keeps for a share: the same content always hashes the same. */
+const shareHash = (inputs: Inputs, engagement: unknown) => sha256(canonicalJson({ inputs, engagement }));
+async function addEvent(tx: SqlTx, grantId: string, e: { revision: number; kind: EventKind; at: Date; key?: string; hash?: string; verified?: boolean; detail?: string }) {
+  await tx.query("insert into stratovell_connector_events (grant_id, revision, kind, at, idempotency_key, content_hash, verified, detail) values ($1, $2, $3, $4, $5, $6, $7, $8)", [
+    grantId,
+    e.revision,
+    e.kind,
+    e.at.toISOString(),
+    e.key ?? null,
+    e.hash ?? null,
+    e.verified ?? null,
+    e.detail ?? null,
+  ]);
+}
+type EventRow = { grant_id: string; revision: number; kind: EventKind; at: string | Date; content_hash: string | null; verified: boolean | null; detail: string | null };
+const EVENT_COLUMNS = "e.grant_id, e.revision, e.kind, e.at, e.content_hash, e.verified, e.detail";
+const iso = (d: string | Date) => new Date(d).toISOString();
+
+export interface ShareEvent {
+  kind: EventKind;
+  revision: number;
+  at: string;
+  /** Decided events: whether the decision named this revision and its reads were recorded at it. */
+  verified?: boolean;
+  /** Refused events: "stale", "unverified" or "invalid". */
+  detail?: string;
+}
+/** The share's current revision and what the server has confirmed about it, from its events. */
+function revisionView(revision: number, events: EventRow[]) {
+  const at = events.filter((e) => e.revision === revision);
+  const saved = at.filter((e) => e.kind === "shared" || e.kind === "updated").at(-1);
+  const retrieved = at.find((e) => e.kind === "retrieved");
+  const decided = at.filter((e) => e.kind === "decided").at(-1);
+  return {
+    revision,
+    sharedAt: saved ? iso(saved.at) : null,
+    contentHash: saved?.content_hash ?? null,
+    retrieved: retrieved ? { revision, at: iso(retrieved.at) } : null,
+    decision: decided ? { revision, at: iso(decided.at), verified: decided.verified === true } : null,
+    timeline: events.map((e): ShareEvent => ({ kind: e.kind, revision: e.revision, at: iso(e.at), ...(e.kind === "decided" ? { verified: e.verified === true } : {}), ...(e.detail ? { detail: e.detail } : {}) })),
+  };
+}
+
+/** What Claude is told when a decision names a revision other than the share's current one. */
+export const staleDecision = (s: number, n: number) =>
+  `This decision is for update ${s}, but the advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
+/** What Claude is told when the current revision's brief and scope weren't both read through the share. */
+export const unverifiedDecision = (n: number) =>
+  `Stratovell has no record that update ${n}'s client brief and investment scope were read through this share. Call get_portfolio_overview and get_scope_overview, read the results, then call propose_allocation again with share_revision ${n}.`;
+const invalidRevision = (n: number) =>
+  `share_revision must be a whole number: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
+const revisionNote = (n: number) => `Stratovell share revision: ${n}. When you call propose_allocation, set share_revision to ${n}.`;
+const READS = ["get_portfolio_overview", "get_scope_overview"] as const;
 
 // --- Status and metadata -------------------------------------------------------------------------------------------
 
@@ -248,16 +309,18 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
   const now = deps.now();
   const grantId = `grant_${randomToken().slice(0, 24)}`;
   const code = randomToken();
+  const contentHash = shareHash(inputs, engagement);
   await c.sql.transaction(async (tx) => {
     await tx.query(
-      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9)",
+      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at, revision) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9, 1)",
       // The engagement (with the alternative's own name) is sealed like the inputs: nothing identifying is stored in the clear.
       [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(sealJson(c.ring, engagement, grantId, "engagement")), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
     );
     await tx.query("insert into stratovell_connector_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, expires_at) values ($1, $2, $3, $4, $5, $6)", [sha256(code), grantId, p.client_id, p.redirect_uri, p.code_challenge, new Date(now.getTime() + CODE_SECONDS * 1000).toISOString()]);
+    await addEvent(tx, grantId, { revision: 1, kind: "shared", at: now, hash: contentHash });
   });
   back.searchParams.set("code", code);
-  return json({ redirect: back.href, grantId });
+  return json({ redirect: back.href, grantId, revision: 1, contentHash });
 }
 
 // --- Tokens ----------------------------------------------------------------------------------------------------------
@@ -347,6 +410,10 @@ const OwnerBody = z.object({
   engagement: CopilotRequestSchema.shape.context.optional(),
   from_sample: z.boolean().optional(),
   share_salt: z.string().regex(/^[0-9a-f]{32}$/).optional(),
+  // Redesign Task 4: the revision this update was based on and the browser's key for this one request, sent together.
+  // Optional while the existing frontend sends neither; required once the redesigned sharing flow is in production.
+  base_revision: z.number().int().min(1).optional(),
+  idempotency_key: z.string().regex(IDEMPOTENCY_KEY).optional(),
 });
 
 export interface ShareView {
@@ -357,86 +424,123 @@ export interface ShareView {
   createdAt: string;
   expiresAt: string;
   hasDraft: boolean;
+  /** The share's current revision, assigned by the server. */
+  revision: number;
+  /** When the current revision was shared, and the server's hash of its content (null for a share made before revisions). */
+  sharedAt: string | null;
+  contentHash: string | null;
+  /** Claude read the current revision's client brief through the share. */
+  retrieved: { revision: number; at: string } | null;
+  /** A decision returned for the current revision; verified when it named the revision and its reads were recorded at it. */
+  decision: { revision: number; at: string; verified: boolean } | null;
+  /** Every confirmed event of the share, oldest first. */
+  timeline: ShareEvent[];
 }
 
+/** An owner-action refusal the browser can act on: a stable code, and whether sending the same request again may work. */
+type OwnerCode = "share_ended" | "other_engagement" | "stale_base" | "key_conflict" | "invalid" | "unavailable";
+const refuse = (status: number, code: OwnerCode, error: string, extra: Record<string, unknown> = {}) => json({ error, code, retryable: code === "unavailable", ...extra }, status);
+const ENDED = "This share was stopped, has expired, or wasn't made from this browser.";
+
 /**
- * POST /api/connector {action, owner_key, grant_id}: list this browser's shares, fetch a returned draft, or stop
- * sharing. Only the browser holding the owner key sees or ends its shares.
+ * POST /api/connector {action, owner_key, grant_id}: list this browser's shares, fetch a returned draft, update a share,
+ * or stop sharing. Only the browser holding the owner key sees, changes or ends its shares.
  */
 export async function handleOwner(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
   const c = await contextOf(deps);
-  if (!c.ok) return json({ error: c.error }, c.status);
+  if (!c.ok) return refuse(c.status, "unavailable", c.error);
   if (!sameOrigin(req, c.cfg)) return json({ error: "Use this from Stratovell itself." }, 403);
   const read = await readBodyLimited(req, COPILOT_MAX_BODY_BYTES);
-  if (!read.ok) return json({ error: read.tooLarge ? "This engagement is too large to share in one go." : "Send JSON." }, read.tooLarge ? 413 : 400);
+  if (!read.ok) return read.tooLarge ? json({ error: "This engagement is too large to share in one go.", code: "invalid", retryable: false }, 413) : refuse(400, "invalid", "Send JSON.");
   let body;
   try {
     const raw = JSON.parse(read.text);
     const tooLarge = shapeProblem(raw, SHAPE_LIMITS);
-    if (tooLarge) return json({ error: tooLarge }, 400);
+    if (tooLarge) return refuse(400, "invalid", tooLarge);
     body = OwnerBody.safeParse(raw);
   } catch {
-    return json({ error: "Send JSON." }, 400);
+    return refuse(400, "invalid", "Send JSON.");
   }
-  if (!body.success) return json({ error: "Send JSON." }, 400);
-  const { action, owner_key, grant_id } = body.data;
+  if (!body.success) return refuse(400, "invalid", "Send JSON.");
+  const { action, owner_key, grant_id, base_revision, idempotency_key } = body.data;
   const owner = sha256(owner_key);
+  const now = deps.now();
   if (action === "list") {
     const rows = (
-      await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date; has_draft: boolean }>(
-        "select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc",
+      await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date; has_draft: boolean; revision: number }>(
+        "select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft, g.revision from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc",
         [owner]
       )
     ).rows;
+    const events = (await c.sql.query<EventRow>(`select ${EVENT_COLUMNS} from stratovell_connector_events e join stratovell_connector_grants g on g.id = e.grant_id where g.owner_hash = $1 order by e.id`, [owner])).rows;
     const shares: ShareView[] = rows.map((r) => ({
       id: r.id,
       clientName: r.client_name,
       claude: isClaudeCallback(r.redirect_uri),
       engagement: openJson<AgentContext>(c.ring, parsed(r.engagement as unknown as Sealed | string), r.id, "engagement")!,
-      createdAt: new Date(r.created_at).toISOString(),
-      expiresAt: new Date(r.expires_at).toISOString(),
+      createdAt: iso(r.created_at),
+      expiresAt: iso(r.expires_at),
       hasDraft: !!r.has_draft,
+      ...revisionView(Number(r.revision), events.filter((e) => e.grant_id === r.id)),
     }));
     return json({ shares });
   }
-  if (!grant_id) return json({ error: "Name the share." }, 400);
+  if (!grant_id) return refuse(400, "invalid", "Name the share.");
   if (action === "update") {
     // Fresh consent on the advisor's own page: the share's inputs and engagement are replaced, its recorded calls and
-    // draft cleared. The tokens, review link and expiry stay, so Claude's existing connector keeps working.
+    // draft cleared, and the server assigns the next revision. The tokens, review link and expiry stay, so Claude's
+    // existing connector keeps working.
+    if ((base_revision === undefined) !== (idempotency_key === undefined)) return refuse(400, "invalid", "Send the revision this update is based on and its request key together.");
     const v = validatedShare(body.data);
-    if (!v.ok) return json({ error: v.error }, v.status);
+    if (!v.ok) return refuse(v.status, "invalid", v.error);
+    const hash = shareHash(v.inputs, v.engagement);
     // Codex's review of ade5f00, finding 2: an update stays within the engagement the advisor first approved for this
     // share: the same client, proposal (alternative), sample status and masking salt, checked against the stored share
     // under a row lock, atomically with the update. Inputs and scope may change within it; anything else changes nothing.
+    // Task 4: under the same lock, a repeated request key returns what it saved, and an update based on an older
+    // revision is refused, so a retry or a stale tab never overwrites newer information.
     return c.sql.transaction(async (tx) => {
-      const row = (await tx.query<{ engagement: Sealed | string }>("select engagement from stratovell_connector_grants where id = $1 and owner_hash = $2 for update", [grant_id, owner])).rows[0];
-      if (!row) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
+      const row = (await tx.query<{ engagement: Sealed | string; revision: number }>("select engagement, revision from stratovell_connector_grants where id = $1 and owner_hash = $2 for update", [grant_id, owner])).rows[0];
+      if (!row) return refuse(404, "share_ended", ENDED);
+      const latest = Number(row.revision);
       const was = openJson<AgentContext & { fromSample?: boolean; shareSalt?: string }>(c.ring, parsed(row.engagement), grant_id, "engagement");
-      const now = v.engagement;
-      const same = !!was && was.clientId === now.clientId && was.alternativeId === now.alternativeId && !!was.fromSample === !!now.fromSample && (was.shareSalt ?? null) === (now.shareSalt ?? null);
-      if (!same) return json({ error: "This share is for another engagement or proposal, so the update wasn't sent through it. Nothing was changed." }, 409);
-      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null where id = $4 and owner_hash = $5", [
+      const next = v.engagement;
+      const same = !!was && was.clientId === next.clientId && was.alternativeId === next.alternativeId && !!was.fromSample === !!next.fromSample && (was.shareSalt ?? null) === (next.shareSalt ?? null);
+      if (!same) return refuse(409, "other_engagement", "This share is for another engagement or proposal, so the update wasn't sent through it. Nothing was changed.");
+      if (idempotency_key) {
+        const prior = (await tx.query<{ revision: number; at: string | Date; content_hash: string | null }>("select revision, at, content_hash from stratovell_connector_events where grant_id = $1 and idempotency_key = $2", [grant_id, idempotency_key])).rows[0];
+        if (prior && prior.content_hash === hash) return json({ updated: true, duplicate: true, revision: Number(prior.revision), latestRevision: latest, sharedAt: iso(prior.at), contentHash: hash });
+        if (prior) return refuse(409, "key_conflict", "This request key was already used for different content. Nothing was changed. Share the update again as a new request.");
+      }
+      if (base_revision !== undefined && base_revision !== latest)
+        return refuse(409, "stale_base", `This share already has a newer update (update ${latest}) than the one this page was based on. Nothing was changed. Reload the share's latest state, check your changes and share again.`, { revision: latest });
+      const revision = latest + 1;
+      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, revision = $4 where id = $5 and owner_hash = $6", [
         JSON.stringify(sealJson(c.ring, v.inputs, grant_id, "inputs")),
-        JSON.stringify(sealJson(c.ring, now, grant_id, "engagement")),
+        JSON.stringify(sealJson(c.ring, next, grant_id, "engagement")),
         JSON.stringify(sealJson(c.ring, [], grant_id, "calls")),
+        revision,
         grant_id,
         owner,
       ]);
-      return json({ updated: true });
+      await addEvent(tx, grant_id, { revision, kind: "updated", at: now, key: idempotency_key, hash });
+      return json({ updated: true, revision, sharedAt: now.toISOString(), contentHash: hash });
     });
   }
   if (action === "revoke") {
     const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
-    return json({ stopped: gone === 1 });
+    return json({ stopped: gone === 1, stoppedAt: gone === 1 ? now.toISOString() : null });
   }
-  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date }>("select draft, engagement, inputs, expires_at from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
-  if (!row) return json({ error: "This share was stopped, has expired, or wasn't made from this browser." }, 404);
+  const row = (await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date; revision: number }>("select draft, engagement, inputs, expires_at, revision from stratovell_connector_grants where id = $1 and owner_hash = $2", [grant_id, owner])).rows[0];
+  if (!row) return refuse(404, "share_ended", ENDED);
   const draft = openJson(c.ring, parsed(row.draft), grant_id, "draft");
   const engagement = openJson<AgentContext>(c.ring, parsed(row.engagement), grant_id, "engagement");
   // Codex's review of 54743d3 (finding 1): the share's own labels, so the browser reads the draft and its question in
   // the share's terms, whatever the workspace's order is now. Share-scoped IDs and labels only.
   const inputs = openJson<Inputs>(c.ring, parsed(row.inputs), grant_id, "inputs");
-  return json({ result: draft, engagement, expiresAt: new Date(row.expires_at).toISOString(), ...(inputs ? { index: shareIndex(inputs) } : {}) });
+  const revision = Number(row.revision);
+  const events = (await c.sql.query<EventRow>(`select ${EVENT_COLUMNS} from stratovell_connector_events e where e.grant_id = $1 and e.revision = $2 order by e.id`, [grant_id, revision])).rows;
+  return json({ result: draft, engagement, expiresAt: iso(row.expires_at), ...(inputs ? { index: shareIndex(inputs) } : {}), revision, decision: revisionView(revision, events).decision });
 }
 
 // --- MCP (Streamable HTTP, JSON responses) -------------------------------------------------------------------------
@@ -447,7 +551,14 @@ const rpcError = (id: Rpc["id"], code: number, message: string) => ({ jsonrpc: "
 
 export const CONNECTOR_INSTRUCTIONS = `Stratovell (Use in Claude): the advisor shared one engagement's minimum analysis inputs from Stratovell, with names and private notes removed. Help them prepare an allocation proposal with these tools.
 ${ALLOCATION_TASK_TEXT}
+Each get_portfolio_overview and get_scope_overview result ends with the share's revision: set share_revision to it when you call propose_allocation. If the advisor shares an update, read both again before deciding.
 When propose_allocation succeeds, the draft waits in Stratovell: tell the advisor to open Stratovell AI in the browser they shared from to review it, add what they choose and approve it before any proposal is issued. Nothing is added, approved or issued from this conversation.`;
+
+/** The connector's propose_allocation asks for the revision analyzed; the web path's tool definition is unchanged. */
+function withShareRevision(schema: (typeof CONNECTOR_TOOLS)[number]["input_schema"]) {
+  const properties = { ...((schema.properties as Record<string, unknown> | undefined) ?? {}), share_revision: { type: "integer", minimum: 1, description: "The Stratovell share revision reported with the get_portfolio_overview and get_scope_overview results this decision is based on." } };
+  return { ...schema, properties, required: [...(schema.required ?? []), "share_revision"] };
+}
 
 function unauthorized(cfg: ConnectorConfig, description: string) {
   return new Response(JSON.stringify({ error: "invalid_token", error_description: description }), {
@@ -498,16 +609,20 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
       return rpcResult(m.id, {});
     case "tools/list":
       return rpcResult(m.id, {
-        tools: CONNECTOR_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.input_schema, annotations: { readOnlyHint: t.name !== "propose_allocation", openWorldHint: false } })),
+        tools: CONNECTOR_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.name === "propose_allocation" ? withShareRevision(t.input_schema) : t.input_schema, annotations: { readOnlyHint: t.name !== "propose_allocation", openWorldHint: false } })),
       });
     case "tools/call": {
       const name = typeof m.params?.name === "string" ? m.params.name : "";
-      const args = (m.params?.arguments ?? {}) as unknown;
+      const raw = (m.params?.arguments ?? {}) as unknown;
+      // share_revision belongs to the connector, not to the tools: it is checked here and never recorded or replayed.
+      const named = !!raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw, "share_revision");
+      const { share_revision: claimed, ...rest } = named ? (raw as Record<string, unknown>) : {};
+      const args = named ? rest : raw;
       return c.sql.transaction(async (tx) => {
         // One call at a time per share: the row is locked while the call runs and its record is saved.
         const g = (
-          await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date }>(
-            "select inputs, calls, draft, engagement, redirect_uri, created_at, expires_at from stratovell_connector_grants where id = $1 for update",
+          await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date; revision: number }>(
+            "select inputs, calls, draft, engagement, redirect_uri, created_at, expires_at, revision from stratovell_connector_grants where id = $1 for update",
             [grantId]
           )
         ).rows[0];
@@ -515,15 +630,43 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         const inputs = openJson<Inputs>(c.ring, parsed(g.inputs), grantId, "inputs");
         const calls = openJson<RecordedCall[]>(c.ring, parsed(g.calls), grantId, "calls");
         if (!inputs || !calls) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
+        const revision = Number(g.revision);
+        // Task 4: a decision that names a revision is accepted only for the share's current revision, and only when the
+        // client brief and the investment scope were both read through the share at that revision. A refusal records
+        // an event and no call, so it doesn't use up the share's one decision. A decision naming no revision (a
+        // conversation that listed the tools before this change) is kept, but never marked verified.
+        if (name === "propose_allocation" && named) {
+          const read = (tool: string) => calls.some((x) => x.name === tool && x.revision === revision);
+          const refusal = !Number.isInteger(claimed) || (claimed as number) < 1
+            ? { detail: "invalid", text: invalidRevision(revision) }
+            : claimed !== revision
+              ? { detail: "stale", text: staleDecision(claimed as number, revision) }
+              : !READS.every(read)
+                ? { detail: "unverified", text: unverifiedDecision(revision) }
+                : null;
+          if (refusal) {
+            await addEvent(tx, grantId, { revision, kind: "refused", at: now, detail: refusal.detail });
+            return rpcResult(m.id, { content: [{ type: "text", text: refusal.text }], isError: true });
+          }
+        }
         // The grant's own clock, so every replay reads the inputs as they were shared.
         const r = callTool(inputs, calls, name, args, new Date(g.created_at));
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
-        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args }], grantId, "calls")), grantId]);
+        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision }], grantId, "calls")), grantId]);
+        if (!r.isError && (READS as readonly string[]).includes(name)) {
+          content.push({ type: "text", text: revisionNote(revision) });
+          if (name === "get_portfolio_overview")
+            await tx.query(
+              "insert into stratovell_connector_events (grant_id, revision, kind, at) select $1, $2, 'retrieved', $3 where not exists (select 1 from stratovell_connector_events where grant_id = $1 and revision = $2 and kind = 'retrieved')",
+              [grantId, revision, now.toISOString()]
+            );
+        }
         if (r.decided) {
           const engagement = openJson<AgentContext>(c.ring, parsed(g.engagement as unknown as Sealed | string), grantId, "engagement");
           if (!engagement) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
           const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement });
           await tx.query("update stratovell_connector_grants set draft = $1 where id = $2", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), grantId]);
+          await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: named });
           content.push({
             type: "text",
             text: `Saved for the advisor's review in Stratovell: ${reviewUrl(c.cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,

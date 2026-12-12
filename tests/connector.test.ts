@@ -207,7 +207,7 @@ describe("availability fails closed", () => {
 
   it("each feature checks only its own migrations: a database without the connector's keeps the API-key path ready and the connector off", async () => {
     expect(HOSTED_MIGRATIONS).toEqual(["0001_hosted_claude"]);
-    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector"]);
+    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector", "0003_share_revision"]);
     expect(MIGRATIONS.map((m) => m.id)).toEqual(CONNECTOR_MIGRATIONS);
     await db.close();
     db = new PGlite();
@@ -218,7 +218,7 @@ describe("availability fails closed", () => {
     expect(await schemaReady(sql)).toBe(true);
     expect(await schemaReady(sql, CONNECTOR_MIGRATIONS)).toBe(false);
     expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: false });
-    expect(await migrate(sql)).toEqual(["0002_connector"]);
+    expect(await migrate(sql)).toEqual(["0002_connector", "0003_share_revision"]);
     expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: true });
   });
 });
@@ -552,7 +552,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     // Codex review of #125, finding 5: a registered callback doesn't establish authorship: never "Claude's", never Anthropic's.
     expect(r).toMatchObject({ status: "completed", task: "allocation_proposal", provider: { name: "connector", actualModels: [] } });
     expect(r.answer).toMatch(/^\*\*Returned via connector · model unverified\.\*\*/);
-    expect(r.provider?.promptVersion).toMatch(/\+connector-2026-12-01$/);
+    expect(r.provider?.promptVersion).toMatch(/\+connector-2026-12-12$/);
     const { originLabel, versionOrigins, versionOriginsText } = await import("@/engines/recommendationOrigin");
     expect(r.drafts.every((d) => d.origin?.kind === "connector" && !d.origin.models && !d.origin.source)).toBe(true);
     expect(originLabel(r.drafts[0])).toMatchObject({ label: "Returned via connector · model unverified", detail: expect.stringMatching(/can't verify which model wrote it/) });

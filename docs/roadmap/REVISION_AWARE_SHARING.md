@@ -75,4 +75,6 @@ Existing grants read as revision 1, and an existing draft has no verified decisi
 ## Known limits
 - Verification proves that the brief and scope for revision N were read through this share before the decision. It can't prove which conversation read them, or what the model reasoned from. Several conversations on one share see the same revision's data.
 - The browser doesn't show the new states until Task 5.
+- "Sharing stopped" is confirmed by the revoke response (`stopped: true, stoppedAt`). The share's events are deleted with it, as its inputs and draft are, so no stopped event is kept on the server.
+- Concurrent updates and decisions on one share are serialized by its row lock; unique indexes on one save per revision and one save per request key are a backstop. Real-Postgres tests hold the row from a third connection so the two requests really contend.
 - "Sending update" is a browser state while the request is in flight and is never stored. "Changes not yet shared" compares the tab's authorized copy and its acknowledged content hash with the server's latest content hash.

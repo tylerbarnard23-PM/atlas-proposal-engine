@@ -15,7 +15,7 @@ import type { WorkingDraft } from "@/domain/types";
 // returned to Claude.
 
 /** The allocation task's prompt version, marked as returned through the connector. */
-export const CONNECTOR_PROMPT_VERSION = `${PROMPT_VERSION}+${ALLOCATION_TASK_VERSION}${USE_IN_CLAUDE_MARK}2026-12-01`;
+export const CONNECTOR_PROMPT_VERSION = `${PROMPT_VERSION}+${ALLOCATION_TASK_VERSION}${USE_IN_CLAUDE_MARK}2026-12-12`;
 /** As many tool calls as one agent run may make. */
 export const MAX_CONNECTOR_CALLS = 30;
 export const CONNECTOR_TOOLS = copilotToolsFor("allocation_proposal");
@@ -24,6 +24,8 @@ const TOOL_NAMES = new Set(CONNECTOR_TOOLS.map((t) => t.name));
 export interface RecordedCall {
   name: string;
   arguments: unknown;
+  /** Redesign Task 4: the share revision the call was made at. Absent on calls recorded before revisions existed. */
+  revision?: number;
 }
 export type Inputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 
