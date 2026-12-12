@@ -39,6 +39,8 @@ type Share = {
   retrieved: { revision: number; at: string } | null;
   decision: { revision: number; at: string; verified: boolean } | null;
   timeline: Event[];
+  revisionMode?: "legacy" | "tracked";
+  draftProvenance?: "verified" | "historical" | null;
 };
 type OwnerBody = {
   updated?: boolean;
@@ -55,6 +57,7 @@ type OwnerBody = {
   shares?: Share[];
   result?: unknown;
   decision?: Share["decision"];
+  draftProvenance?: Share["draftProvenance"];
 };
 
 /** What the browser uploads on Share (or on Share the update): masked with the share's salt. */
@@ -132,6 +135,10 @@ async function update(m: M, s: { key: string; grantId: string; salt: string }, e
 
 const STALE = (s: number, n: number) =>
   `This decision is for update ${s}, but the advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
+const MISSING = (n: number) =>
+  `propose_allocation needs share_revision: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
+const ALREADY = (n: number) =>
+  `A proposal was already returned for update ${n} and is waiting for the advisor's review. Nothing was saved. If a new proposal is needed, ask the advisor to share an update from Stratovell.`;
 const UNVERIFIED = (n: number) =>
   `Stratovell has no record that update ${n}'s client brief and investment scope were read through this share. Call get_portfolio_overview and get_scope_overview, read the results, then call propose_allocation again with share_revision ${n}.`;
 
@@ -358,16 +365,81 @@ describe("on PGlite", () => {
       expect(ok.isError, ok.text).toBe(false);
     });
 
-    it("a legacy decision without share_revision is kept but never shown as revision-verified", async () => {
+    it("finding 1: an older conversation that omits share_revision after a newer one read the update is refused; nothing is saved", async () => {
       const m = await fictional();
       const s = await share(m);
-      const d = await propose(s.token);
-      expect(d.decision.isError, d.decision.text).toBe(false);
+      const older = await read(s.token); // conversation A reads update 1
+      await edit(m, 60_000);
+      await update(m, s, { base_revision: 1, idempotency_key: newKey() });
+      await read(s.token); // conversation B reads update 2: both reads are now recorded at revision 2
+      // Conversation A, whose tool list predates share_revision, submits its decision on update 1.
+      const late = await call(s.token, "propose_allocation", await decision(older));
+      expect(late.isError).toBe(true);
+      expect(late.text).toBe(MISSING(2));
       const v = await view(s);
-      expect(v).toMatchObject({ hasDraft: true, decision: { revision: 1, verified: false } });
-      expect(v!.timeline.at(-1)).toMatchObject({ kind: "decided", revision: 1, verified: false });
+      expect(v).toMatchObject({ hasDraft: false, decision: null });
+      expect(v!.timeline.at(-1)).toMatchObject({ kind: "refused", revision: 2, detail: "missing" });
       const draft = await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId });
-      expect(draft.body.decision).toMatchObject({ revision: 1, verified: false });
+      expect(draft.body).toMatchObject({ result: null, decision: null });
+    });
+
+    it("finding 1: omitting share_revision is refused even after both reads; naming it then succeeds", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      const r = await read(s.token);
+      const omitted = await call(s.token, "propose_allocation", await decision(r));
+      expect(omitted.text).toBe(MISSING(1));
+      expect((await view(s))!).toMatchObject({ hasDraft: false, revisionMode: "tracked" });
+      const ok = await call(s.token, "propose_allocation", { ...(await decision(r)), share_revision: 1 });
+      expect(ok.isError, ok.text).toBe(false);
+      expect((await view(s))!).toMatchObject({ hasDraft: true, draftProvenance: "verified", decision: { revision: 1, verified: true } });
+    });
+
+    it("finding 1: an attempted protocol downgrade doesn't skip the revision check", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      // An older MCP protocol version still gets the revision-aware tool and rules.
+      const init = await mcp(s.token, "initialize", { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "old", version: "0" } });
+      expect(init.body!.result).toMatchObject({ protocolVersion: "2025-03-26" });
+      const tools = (await mcp(s.token, "tools/list")).body!.result!.tools as { name: string; inputSchema: { required?: string[] } }[];
+      expect(tools.find((t) => t.name === "propose_allocation")!.inputSchema.required).toContain("share_revision");
+      const r = await read(s.token);
+      const d = await decision(r);
+      for (const share_revision of [null, "1", 1.5, 0, [1], { revision: 1 }]) {
+        const res = await call(s.token, "propose_allocation", { ...d, share_revision });
+        expect(res.isError, JSON.stringify(share_revision)).toBe(true);
+        expect(res.text).toMatch(/share_revision must be a whole number/);
+      }
+      // Non-object arguments and a batch don't bypass it either.
+      expect((await mcp(s.token, "tools/call", { name: "propose_allocation", arguments: [d] })).body!.result).toMatchObject({ isError: true });
+      const res = await (await C()).handleMcp(
+        new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${s.token}` }, body: JSON.stringify([{ jsonrpc: "2.0", id: ++rpcId, method: "ping" }, { jsonrpc: "2.0", id: ++rpcId, method: "tools/call", params: { name: "propose_allocation", arguments: d } }]) }),
+        deps()
+      );
+      const batch = (await res.json()) as { result: { content: { text: string }[]; isError?: boolean } }[];
+      expect(batch[1].result).toMatchObject({ isError: true });
+      expect(batch[1].result.content[0].text).toBe(MISSING(1));
+      // The existing frontend's update (no base revision or key) still gets a server revision, so the old
+      // conversation's revision is stale afterwards.
+      await edit(m, 60_000);
+      expect((await update(m, s)).body).toMatchObject({ updated: true, revision: 2 });
+      expect((await call(s.token, "propose_allocation", { ...d, share_revision: 1 })).text).toBe(STALE(1, 2));
+      expect((await view(s))!).toMatchObject({ hasDraft: false, decision: null });
+    });
+
+    it("finding 1: a token refreshed after an update can't submit without the revision; an expired share refuses both", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      const r = await read(s.token);
+      await edit(m, 60_000);
+      await update(m, s, { base_revision: 1, idempotency_key: newKey() });
+      const t = await (await C()).handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s.refresh, client_id: s.clientId }).toString() }), deps());
+      const fresh = ((await t.json()) as { access_token: string }).access_token;
+      await read(fresh);
+      expect((await call(fresh, "propose_allocation", await decision(r))).text).toBe(MISSING(2));
+      clock = new Date(T0.getTime() + 24 * 3_600_000 + 1_000);
+      expect((await call(fresh, "propose_allocation", await decision(r))).status).toBe(401);
+      expect((await call(fresh, "propose_allocation", { ...(await decision(r)), share_revision: 2 })).status).toBe(401);
     });
 
     it("multiple conversations through one share: a decision for an older revision never replaces the current one", async () => {
@@ -474,6 +546,10 @@ describe("on PGlite", () => {
     });
   });
 
+  describe("consistent status (finding 3), on one connection", () => {
+    statusRaces(() => ({ reader: sql, writer: sql }));
+  });
+
   describe("migration from 0002", () => {
     it("an existing share keeps its inputs and draft, gets revision 1 and a backfilled shared event; its old reads don't verify a decision", async () => {
       const { MIGRATIONS } = await import("@/server/hosted/migrations");
@@ -522,13 +598,104 @@ describe("on PGlite", () => {
       expect(v).toMatchObject({ revision: 1, sharedAt: created.toISOString(), contentHash: null, hasDraft: true, retrieved: null, decision: null });
       expect(v!.timeline).toEqual([{ kind: "shared", revision: 1, at: created.toISOString() }]);
       expect((await owner({ action: "draft", owner_key: key, grant_id: gid })).body).toMatchObject({ result: { legacyDraft: true }, revision: 1, decision: null });
-      // Reads recorded before the migration carry no revision, so they can't verify a decision.
-      const d = await call(token, "propose_allocation", { outcome: "maintain_current_mix", headline: "h", rationale: "r", share_revision: 1 });
-      expect(d.text).toBe(UNVERIFIED(1));
+      // The historical draft is kept: a new decision can't replace it, with or without a revision.
+      const args = await decision(await read(token));
+      expect((await call(token, "propose_allocation", args)).text).toBe(MISSING(1));
+      expect((await call(token, "propose_allocation", { ...args, share_revision: 1 })).text).toBe(ALREADY(1));
       expect((await owner({ action: "draft", owner_key: key, grant_id: gid })).body.result).toEqual({ legacyDraft: true });
+      // It is shown as historical: no revision provenance is invented for it.
+      expect(await view(s)).toMatchObject({ hasDraft: true, decision: null, revisionMode: "legacy", draftProvenance: "historical" });
+      expect((await owner({ action: "draft", owner_key: key, grant_id: gid })).body).toMatchObject({ decision: null, draftProvenance: "historical" });
     });
   });
 });
+
+
+// --- Finding 3: owner status reads are one consistent snapshot ----------------------------------------------------
+
+/**
+ * A test-only connection that pauses the handler right after its first read of the share table, until `release()`:
+ * a deterministic point at which another request's write lands between that read and anything the handler reads next.
+ */
+function pauseAfterFirstRead(on: Sql) {
+  let release!: () => void;
+  let reached!: () => void;
+  const gate = new Promise<void>((r) => (release = r));
+  const atPause = new Promise<void>((r) => (reached = r));
+  let armed = true;
+  const query = (async (text: string, params?: unknown[]) => {
+    const out = await on.query(text, params);
+    if (armed && /^\s*select[\s\S]*from stratovell_connector_grants/i.test(text)) {
+      armed = false;
+      reached();
+      await gate;
+    }
+    return out;
+  }) as Sql["query"];
+  return { sql: { query, transaction: on.transaction.bind(on), end: on.end.bind(on) } as Sql, atPause, release };
+}
+async function race<T>(reader: Sql, read: (on: Sql) => Promise<T>, write: () => Promise<unknown>): Promise<T> {
+  const p = pauseAfterFirstRead(reader);
+  const pending = read(p.sql);
+  await p.atPause;
+  await write();
+  p.release();
+  return pending;
+}
+/** What every status response must agree on: one revision, its save, its decision and its draft. */
+function expectConsistent(v: Share) {
+  expect(v.timeline.every((e) => e.revision <= v.revision), "no event from a later revision").toBe(true);
+  const saved = v.timeline.filter((e) => (e.kind === "shared" || e.kind === "updated") && e.revision === v.revision);
+  expect(saved, "exactly one save of the current revision").toHaveLength(1);
+  expect(v.sharedAt).toBe(saved[0].at);
+  const decided = v.timeline.filter((e) => e.kind === "decided" && e.revision === v.revision);
+  expect(!!v.decision, "a decision exactly when one was recorded for this revision").toBe(decided.length > 0);
+  expect(v.hasDraft).toBe(!!v.decision);
+  if (v.decision) expect(v.decision.at).toBe(decided.at(-1)!.at);
+}
+
+function statusRaces(conns: () => { reader: Sql; writer: Sql }) {
+  it("finding 3: a status list racing an update reports one consistent revision", async () => {
+    const { reader, writer } = conns();
+    const m = await fictional();
+    const s = await share(m);
+    await edit(m, 60_000);
+    const b = await build(m, s.salt);
+    const listed = await race(reader, (on) => owner({ action: "list", owner_key: s.key }, on), () => owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...b.body, base_revision: 1, idempotency_key: newKey() }, writer));
+    const v = listed.body.shares!.find((x) => x.id === s.grantId)!;
+    expectConsistent(v);
+  });
+
+  it("finding 3: a status list racing Claude's decision never shows a decision without its draft", async () => {
+    const { reader, writer } = conns();
+    const m = await fictional();
+    const s = await share(m);
+    const r = await read(s.token, writer);
+    const args = { ...(await decision(r)), share_revision: 1 };
+    const listed = await race(reader, (on) => owner({ action: "list", owner_key: s.key }, on), () => call(s.token, "propose_allocation", args, writer));
+    expectConsistent(listed.body.shares!.find((x) => x.id === s.grantId)!);
+  });
+
+  it("finding 3: a draft fetch racing Claude's decision returns the draft and its decision together, or neither", async () => {
+    const { reader, writer } = conns();
+    const m = await fictional();
+    const s = await share(m);
+    const r = await read(s.token, writer);
+    const args = { ...(await decision(r)), share_revision: 1 };
+    const got = await race(reader, (on) => owner({ action: "draft", owner_key: s.key, grant_id: s.grantId }, on), () => call(s.token, "propose_allocation", args, writer));
+    expect(got.body.result == null, JSON.stringify({ decision: got.body.decision, hasResult: got.body.result != null })).toBe(got.body.decision == null);
+    expect(got.body.revision).toBe(1);
+  });
+
+  it("finding 3: a status list racing Stop sharing shows the share whole or not at all", async () => {
+    const { reader, writer } = conns();
+    const m = await fictional();
+    const s = await share(m);
+    const listed = await race(reader, (on) => owner({ action: "list", owner_key: s.key }, on), () => owner({ action: "revoke", owner_key: s.key, grant_id: s.grantId }, writer));
+    const v = listed.body.shares!.find((x) => x.id === s.grantId);
+    if (v) expectConsistent(v);
+  });
+}
 
 // The concurrency cases need two real connections: PGlite has one, and serializes everything.
 async function postgresPair(url: string) {
@@ -581,6 +748,8 @@ describe.skipIf(!PG_URL)("on a real Postgres (STRATOVELL_PG_TEST_URL): concurren
     });
     return pending!;
   }
+
+  statusRaces(() => ({ reader: pair.a, writer: pair.b }));
 
   it("two tabs update from the same base at once: exactly one is saved, the other is told it is stale", async () => {
     const m = await fictional();
