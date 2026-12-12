@@ -80,7 +80,7 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
 | 8 | Task 9: cleanup, prototype removal | After the stages ship | all |
 | Held | Task 1: trade limits | Production rule change: separate owner approval and its own PR | owner |
 
-After Task 5 is in production, a small follow-up PR makes `base_revision` and `idempotency_key` required on updates and `share_revision` required on decisions (Task 4, follow-up). Until then the server accepts the current frontend's requests and older Claude conversations unchanged, and labels their decisions unverified.
+After Task 5 is in production, a small follow-up PR makes `base_revision` and `idempotency_key` required on updates (Task 4, follow-up). Until then the server accepts the current frontend's updates unchanged. `share_revision` is required on decisions from this release (Codex round 2, finding 1): an older Claude conversation is refused with instructions and nothing is saved.
 
 ---
 
@@ -267,11 +267,11 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 5. **Save.** Write inputs and engagement, clear calls and draft, `revision = revision + 1`, and insert an `updated` event with the key and hash.
 6. **Legacy update.** With neither field (today's frontend), rules 2 to 4 are skipped. The update saves as today and still gets a revision and an event, with no key.
 7. **Retrieval.** `get_portfolio_overview` records a `retrieved` event once per revision. Both overview reads are recorded with the grant's revision.
-8. **Revision-aware decision.** When `share_revision` is present:
+8. **Revision-aware decision.** Every decision, on every share. `share_revision` is required whether or not the caller sends it (Codex round 2, finding 1). Missing or malformed: refused with instructions to read the share and cite its revision. A draft already waiting (including a historical one): refused, the advisor shares an update first.
    - **Stale.** It must equal the grant's revision. Otherwise: "This decision is for update S, but the advisor's latest update is N. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update N, then call propose_allocation again with share_revision N."
    - **Unverified.** The recorded calls at revision N must include both `get_portfolio_overview` and `get_scope_overview`. Otherwise: "Stratovell has no record that update N's client brief and investment scope were read through this share. Call get_portfolio_overview and get_scope_overview, read the results, then call propose_allocation again with share_revision N."
-   - Either refusal records a `refused` event and no call. An accepted decision records `decided` with `verified: true`.
-9. **Legacy decision.** Without `share_revision` (a conversation with tools listed before this release), the decision is saved as today and recorded `decided` at the grant's revision with `verified: false`. It is never shown as revision-verified.
+   - Every refusal records a `refused` event (`missing`, `invalid`, `stale`, `already_decided` or `unverified`) and no call. An accepted decision records `decided` with `verified: true`, and the draft carries `draft_revision`.
+9. **No legacy decision.** A decision without `share_revision` is never saved. A draft saved before the migration is reported as historical (`draftProvenance: "historical"`), with no revision claimed for it. The released code's own draft writes are refused by a database trigger during the transition and after a rollback (finding 2; see `docs/roadmap/REVISION_AWARE_SHARING.md`).
 10. **No token-based revision.** The token that made a call is not used to infer a revision, so token refresh and several conversations on one share behave the same.
 
 - [ ] **Step 1: Write the failing tests** in `tests/connectorRevision.test.ts`, with fictional data and the scripted test-provider decision:
@@ -288,7 +288,7 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
     - a second decision on the same revision is refused by the existing one-decision rule.
   - **Token refresh:** read with access token 1, refresh, then propose with token 2 and `share_revision: 1`. The decision is accepted and verified.
   - **Unverified submission:** `share_revision` equals the current revision, but the scope was never read at it. Refused, with no draft and a `refused` event.
-  - **Legacy decision:** no `share_revision`. Saved, `decision.verified: false`, and the timeline marks it unverified.
+  - **Omitted revision:** no `share_revision`, including from an older conversation after a newer one read the update. Refused (`missing`), nothing saved.
   - **Expired share:** past expiry, update returns 404 `share_ended`, MCP returns 401, and the events are gone with the grant.
   - **Revocation:** after revoke, update and MCP calls are refused. With real Postgres, a revoke racing an in-flight decision leaves either nothing or a deleted grant, never an orphan.
   - **Legacy frontend request:** an update without the new fields succeeds, gets a revision, and the existing `updated: true` contract holds.
@@ -298,8 +298,8 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 - [ ] **Step 3: Implement** rules 1 to 10 and the migration (an additive `alter table`, the events table and indexes, and a backfill of one `shared` event per existing grant).
 - [ ] **Step 4: Run** the focused test on PGlite, then with `STRATOVELL_PG_TEST_URL` on a disposable Postgres 16, then the existing connector suites unchanged. Expected: PASS.
 - [ ] **Step 5: Commit** with the message `feat(connector): server-controlled share revisions and revision-verified decisions`.
-- [ ] **Release order (owner-approved release only):** run `npm run hosted:migrate` (adds `0003_share_revision`) before deploying. The old code ignores the new column and table. The new code reports the connector unavailable until the migration has run.
-- [ ] **Follow-up after Task 5 is in production:** require `base_revision` and `idempotency_key` on updates, and `share_revision` on decisions. A legacy request then gets 400 with the missing field named.
+- [ ] **Release order (owner-approved release only):** run `npm run hosted:migrate` (adds `0003_share_revision`) before deploying. The released code keeps sharing and reading; its updates are recorded as untracked revisions and its proposals are refused until the deploy. Rollback needs no database change. The new code reports the connector unavailable until the migration has run.
+- [ ] **Follow-up after Task 5 is in production:** require `base_revision` and `idempotency_key` on updates. A legacy request then gets 400 with the missing field named.
 
 **Timeline foundation for Task 5.** The browser shows only states backed by a confirmed server response or event:
 
@@ -308,7 +308,7 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 | Sending update | Request in flight; never persisted |
 | Update received | `updated` or `shared` event, and the save response |
 | Claude retrieved the update | `retrieved` event at that revision |
-| Proposal returned for that update | `decided` event at that revision; unverified when `verified` is false |
+| Proposal returned for that update | `decided` event at that revision, and a draft whose `draft_revision` is that revision; a draft with none is historical |
 | Changes not yet shared | The tab's authorized copy differs from its workspace, or the server's `contentHash` differs from the hash this tab was acknowledged with |
 | Update failed, retry | An error response with `code` and `retryable` |
 | Sharing stopped | `stopped: true` from revoke, or 404 `share_ended` |
