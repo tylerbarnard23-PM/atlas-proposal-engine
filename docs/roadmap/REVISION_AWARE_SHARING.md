@@ -126,6 +126,12 @@ Existing grants read as revision 1 in `legacy` mode. An existing draft is histor
 - **Claude conversations started before this release** may still use the old `propose_allocation` schema. Their decision is refused with instructions to read the share again and cite its revision. Claude re-lists the tools and retries; nothing is saved until it does. The update fields stay optional for today's frontend.
 - **Historical records, approved versions and PDFs** live in the browser workspace and are untouched. A draft returned before the migration stays readable as historical, with no revision claimed for it.
 
+### Strict enforcement (follow-up to Task 5, Codex's review of 58c81df, item 5)
+- Every `update` must carry both `base_revision` and `idempotency_key`. Without them the server answers 400 `invalid`, not retryable, "This page is out of date. Reload Stratovell and share again.", and writes nothing.
+- This does not rely on older tabs having closed. A tab opened before the redesigned sharing page, however long it stays open, is refused rather than allowed to overwrite a newer update. Reloading it loads the current page, which sends both fields.
+- Every current sharing path builds its update with `updateRequest` (`src/components/connector/shareStatus.ts`), the only owner `update` builder outside the server; a source test enforces this. The unversioned `updateShare` helper is removed.
+- It ships with the redesigned sharing frontend (#144) or straight after it, never before.
+
 ## Release order (requires the owner's separate approval)
 The simplest safe strategy is migrate, then deploy, with no separate maintenance mode.
 1. **Migrate:** run `npm run hosted:migrate` against the production database. From then until the deploy completes, the released code:

@@ -80,7 +80,7 @@ Ordered by risk to the advisor and by dependency. Each line is one draft PR from
 | 8 | Task 9: cleanup, prototype removal | After the stages ship | all |
 | Held | Task 1: trade limits | Production rule change: separate owner approval and its own PR | owner |
 
-After Task 5 is in production, a small follow-up PR makes `base_revision` and `idempotency_key` required on updates (Task 4, follow-up). Until then the server accepts the current frontend's updates unchanged. `share_revision` is required on decisions from this release (Codex round 2, finding 1): an older Claude conversation is refused with instructions and nothing is saved.
+A small follow-up PR, stacked on Task 5, makes `base_revision` and `idempotency_key` required on updates (Task 4, follow-up). It ships with Task 5 or straight after it, never before; a tab from before Task 5 is then refused with "This page is out of date. Reload Stratovell and share again." rather than waited out. Until it ships, the server accepts the current frontend's updates unchanged. `share_revision` is required on decisions from this release (Codex round 2, finding 1): an older Claude conversation is refused with instructions and nothing is saved.
 
 ---
 
@@ -299,7 +299,7 @@ The first implementation PR, refined on 12 December 2026 after revision 3 was ac
 - [ ] **Step 4: Run** the focused test on PGlite, then with `STRATOVELL_PG_TEST_URL` on a disposable Postgres 16, then the existing connector suites unchanged. Expected: PASS.
 - [ ] **Step 5: Commit** with the message `feat(connector): server-controlled share revisions and revision-verified decisions`.
 - [ ] **Release order (owner-approved release only):** run `npm run hosted:migrate` (adds `0003_share_revision`) before deploying. The released code keeps sharing and reading; its updates are recorded as untracked revisions and its proposals are refused until the deploy. Rollback needs no database change. The new code reports the connector unavailable until the migration has run.
-- [ ] **Follow-up after Task 5 is in production:** require `base_revision` and `idempotency_key` on updates. A legacy request then gets 400 with the missing field named.
+- [x] **Follow-up, stacked on Task 5:** require `base_revision` and `idempotency_key` on updates. A legacy request then gets 400 `invalid`, "This page is out of date. Reload Stratovell and share again.", and nothing is written. See `docs/roadmap/REVISION_AWARE_SHARING.md`, Strict enforcement.
 
 **Timeline foundation for Task 5.** The browser shows only states backed by a confirmed server response or event:
 

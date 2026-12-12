@@ -304,7 +304,7 @@ function transitionCases() {
     const s = await newShare(m);
     await edit(m, 60_000);
     await newUpdate(m, s, { base_revision: 1, idempotency_key: newKey() });
-    await newUpdate(m, s);
+    await newUpdate(m, s, { base_revision: 2, idempotency_key: newKey() });
     expect((await decide(s.token, 3)).isError).toBe(false);
     const all = await events(s.grantId);
     expect(all.filter((e) => e.detail === "untracked")).toEqual([]);
