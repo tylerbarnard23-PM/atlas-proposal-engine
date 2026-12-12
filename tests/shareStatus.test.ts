@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import type { ShareView } from "@/server/connector/connector";
 import { load, store, type M } from "./support/allocationFixture";
 import { OKAFOR_HOLDINGS, okafor } from "./support/okaforFixture";
-import { connect, harness, list, propose, shareBody, call, type Harness } from "./support/connectorHarness";
+import { connect, gateHarness, list, propose, shareBody, call, type Harness } from "./support/connectorHarness";
 
 // Task 5 (finding A, client side): one share control whose status comes only from what the server confirmed, an
 // authorized copy that is exactly what is sent, and recovery from duplicate clicks, lost acknowledgments, reloads,
@@ -177,7 +177,7 @@ describe("sharing an update through the real connector", () => {
     vi.resetModules();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    h = await harness(T0);
+    h = await gateHarness(T0);
     m = await load();
     okafor(m);
     owner = randomBytes(32).toString("base64url");

@@ -5,6 +5,7 @@ import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import type { ShareIndex } from "@/copilot/connectorInputs";
+import { shareLookupOf, type ShareLookup } from "@/components/connector/shareState";
 import { endShare, listingAfter, listingUnavailable, pruneOutbox, sharesShown, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
@@ -158,7 +159,21 @@ export interface OpenedShare {
   /** "historical": returned before Stratovell tracked updates, so not tied to one. */
   draftProvenance?: "verified" | "historical" | null;
 }
-export const openShare = async (grantId: string) => (await ownerCall<OpenedShare>({ action: "draft", grant_id: grantId })) ?? null;
+/**
+ * Task 6 (Codex): the share named in a review link, as the server answered: ok, ended (the server's share_ended, or no
+ * owner key here), or failed. A failed request is never read as an ended share.
+ */
+export async function openShare(grantId: string): Promise<ShareLookup<OpenedShare>> {
+  const key = ownerKey(false);
+  if (!key) return shareLookupOf({ noOwnerKey: true });
+  try {
+    const res = await fetch("/api/connector", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "draft", grant_id: grantId, owner_key: key }), credentials: "same-origin", cache: "no-store" });
+    const body = await res.json().catch(() => null);
+    return shareLookupOf<OpenedShare>({ status: res.status, body });
+  } catch {
+    return shareLookupOf({ thrown: true });
+  }
+}
 
 /** The share whose review link this tab last opened: where Client objectives' continue link leads back to. */
 export const ACTIVE_SHARE_KEY = "stratovell-active-share";

@@ -329,23 +329,26 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
     expect(r1.ok && r1.result.context.alternativeId).toBe(first);
     store(m).setActiveDraft(second);
 
-    const { shareStateFor } = await import("@/components/connector/shareState");
+    const { shareStateFor, shareLookupOf } = await import("@/components/connector/shareState");
+    // Task 6: the page reads a lookup (ok, ended or failed) from the server's own answer.
+    const ok = (body: unknown) => ({ kind: "ok" as const, share: body as never });
     const here = { clientId: store(m).client.id, alternativeId: second, sampleMode: false, alternativeIds: store(m).alternatives.map((a) => a.id) };
-    expect(shareStateFor(o2 as never, here)).toEqual({ state: "ok" });
-    expect(shareStateFor(o1 as never, here)).toEqual({ state: "other_alternative", alternativeId: first, exists: true });
-    expect(shareStateFor(o1 as never, { ...here, alternativeIds: [] })).toMatchObject({ state: "other_alternative", exists: false });
-    expect(shareStateFor(o2 as never, { ...here, clientId: "cli_someone_else" })).toEqual({ state: "other_engagement" });
-    expect(shareStateFor(o2 as never, { ...here, sampleMode: true })).toEqual({ state: "outside_sample" });
-    expect(shareStateFor({ ...(o2 as never as object), engagement: { ...o2.engagement, fromSample: true } } as never, here)).toEqual({ state: "in_sample" });
+    expect(shareStateFor(ok(o2), here)).toEqual({ state: "ok" });
+    expect(shareStateFor(ok(o1), here)).toEqual({ state: "other_alternative", alternativeId: first, exists: true });
+    expect(shareStateFor(ok(o1), { ...here, alternativeIds: [] })).toMatchObject({ state: "other_alternative", exists: false });
+    expect(shareStateFor(ok(o2), { ...here, clientId: "cli_someone_else" })).toEqual({ state: "other_engagement" });
+    expect(shareStateFor(ok(o2), { ...here, sampleMode: true })).toEqual({ state: "outside_sample" });
+    expect(shareStateFor(ok({ ...(o2 as never as object), engagement: { ...o2.engagement, fromSample: true } }), here)).toEqual({ state: "in_sample" });
 
     // Revoked: the link explicitly says so; another browser never sees it.
     expect((await owner("draft", ownerKey(), s1.grantId)).status).toBe(404);
     await owner("revoke", key, s1.grantId);
-    expect((await owner("draft", key, s1.grantId)).status).toBe(404);
-    expect(shareStateFor(null, here)).toEqual({ state: "gone" });
+    const revoked = await owner("draft", key, s1.grantId);
+    expect(revoked.status).toBe(404);
+    expect(shareStateFor(shareLookupOf({ status: revoked.status, body: revoked.body }), here)).toEqual({ state: "gone" });
     // A share with no proposal back yet waits.
     const s3 = await share(m, { owner: key });
-    expect(shareStateFor((await owner("draft", key, s3.grantId)).body as never, here)).toEqual({ state: "waiting" });
+    expect(shareStateFor(ok((await owner("draft", key, s3.grantId)).body), here)).toEqual({ state: "waiting" });
   });
 
   it("a clarifying question through the connector leads to answering it, not to starting over", async () => {

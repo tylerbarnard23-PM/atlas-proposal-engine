@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
-import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
+import { randomBytes as schemaBytes } from "node:crypto";
+import { migrate, pgSql, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps, ShareView } from "@/server/connector/connector";
 import { store, type M } from "./allocationFixture";
 
@@ -15,7 +16,8 @@ const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATAB
 const C = () => import("@/server/connector/connector");
 
 export interface Harness {
-  db: PGlite;
+  /** The in-memory database, or null on a real PostgreSQL (postgresHarness). */
+  db: PGlite | null;
   sql: Sql;
   clock: { now: Date };
   deps: () => ConnectorDeps;
@@ -24,18 +26,54 @@ export interface Harness {
   close: () => Promise<void>;
 }
 
-export async function harness(start: Date): Promise<Harness> {
-  const db = new PGlite();
-  const sql = pgliteSql(db as never);
-  await migrate(sql);
+export async function harness(start: Date, on?: { sql: Sql; end: () => Promise<void> }): Promise<Harness> {
+  const db = on ? null : new PGlite();
+  const sql = on ? on.sql : pgliteSql(db as never);
+  if (!on) await migrate(sql);
   const clock = { now: start };
   const deps = (): ConnectorDeps => ({ env, now: () => clock.now, openSql: async () => sql });
   const fetch = async (url: string, init?: RequestInit) => {
     if (url !== "/api/connector") throw new Error(`unexpected ${url}`);
     return (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: init?.body as string }), deps());
   };
-  return { db, sql, clock, deps, fetch, close: () => db.close() };
+  return { db, sql, clock, deps, fetch, close: () => (on ? on.end() : db!.close()) };
 }
+
+/**
+ * Task 6: the same harness on a real PostgreSQL (STRATOVELL_PG_TEST_URL), in a schema of its own that is dropped
+ * afterwards. It refuses to run unless that schema is the connection's search path.
+ */
+export async function postgresHarness(start: Date, url: string): Promise<Harness> {
+  const schema = `stratovell_test_${schemaBytes(6).toString("hex")}`;
+  const admin = await pgSql(url);
+  await admin.query(`create schema ${schema}`);
+  const scoped = new URL(url);
+  scoped.searchParams.set("options", `-c search_path=${schema}`);
+  const sql = await pgSql(scoped.toString());
+  const end = async () => {
+    await sql.end().catch(() => {});
+    await admin.query(`drop schema if exists ${schema} cascade`).catch(() => {});
+    await admin.end();
+  };
+  try {
+    await migrate(sql);
+    const where = (await sql.query<{ s: string }>("select current_schema() as s")).rows[0]?.s;
+    if (where !== schema) throw new Error("The test schema isn't the connection's search path; refusing to touch anything else.");
+  } catch (err) {
+    await end();
+    throw err;
+  }
+  return harness(start, { sql, end });
+}
+
+/**
+ * The harness a release-gate suite uses: the CI job's PostgreSQL when STRATOVELL_PG_TEST_URL is set (the gate then
+ * fails on any skipped case), PGlite otherwise.
+ */
+export const gateHarness = (start: Date) => {
+  const url = process.env.STRATOVELL_PG_TEST_URL;
+  return url ? postgresHarness(start, url) : harness(start);
+};
 
 /** The body the browser uploads for the engagement open in the store, masked with the salt. */
 export async function shareBody(m: M, salt?: string) {

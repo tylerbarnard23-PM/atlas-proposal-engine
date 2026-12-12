@@ -5,7 +5,7 @@ import type { ShareView } from "@/server/connector/connector";
 import type { LockManagerLike } from "@/store/tabSync";
 import { load, store, type M } from "./support/allocationFixture";
 import { okafor } from "./support/okaforFixture";
-import { connect, harness, list, shareBody, type Harness } from "./support/connectorHarness";
+import { connect, gateHarness, list, shareBody, type Harness } from "./support/connectorHarness";
 
 // Codex's review of 58c81df: consent bound to the exact copy reviewed; one outbox entry per authorization, so no tab's
 // answer removes or replaces another's; a status that never reads a failed check as an ended share and never moves
@@ -91,7 +91,7 @@ describe("one outbox entry per authorization, across tabs", () => {
     vi.resetModules();
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(T0);
-    h = await harness(T0);
+    h = await gateHarness(T0);
     m = await load();
     okafor(m);
     owner = randomBytes(32).toString("base64url");

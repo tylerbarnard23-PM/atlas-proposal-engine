@@ -21,7 +21,7 @@ import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
-import type { QuestionAbout } from "./questionFacts";
+import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
 import {
   briefReadiness,
   checkGroup,
@@ -75,8 +75,9 @@ export interface AllocationRunView {
    * The question, when the outcome is ask. `about` (advisor UX phase 1): the accounts and holdings it names, as this
    * workspace's IDs, read in the browser from a Use in Claude draft before its labels are translated; never sent.
    * Codex's review of 54743d3: with any reference it couldn't resolve, and the facts Claude had when it asked.
+   * Task 6: `fields`, the recorded fields Claude says the answer goes in, so the card opens those editors.
    */
-  question: { text: string; decides: string; about?: QuestionAbout } | null;
+  question: { text: string; decides: string; fields?: QuestionField[]; about?: QuestionAbout } | null;
   briefReady: boolean;
   briefIssues: string[];
   /** Questions outside the materiality rule that aren't reviewed: shown as unknown, never assumed. */
@@ -866,6 +867,9 @@ function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInp
 
 const ALLOCATION_CLASSES = (Object.keys(ASSET_CLASS_LABELS) as AssetClass[]).filter((c) => c !== "liability") as [AssetClass, ...AssetClass[]];
 const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [DiscoveryQuestionId, ...DiscoveryQuestionId[]];
+/** Task 6: a field an answer to Claude's question is recorded in: a client-brief answer, or a fact on the accounts or holdings. */
+export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
+const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
 const WeightIn = z.object({ asset_class: z.enum(ALLOCATION_CLASSES), pct: z.number().finite() });
 const ProposeAllocationInput = z.object({
   outcome: z.enum(["propose_changes", "maintain_current_mix", "ask_question"]),
@@ -875,7 +879,7 @@ const ProposeAllocationInput = z.object({
   client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS), supports: z.string().min(10).max(600) })).max(10).optional(),
   proposed_weights: z.array(WeightIn).max(20).optional(),
   alternative: z.object({ summary: z.string().min(3).max(1000), weights: z.array(WeightIn).max(20).optional() }).optional(),
-  question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600) }).optional(),
+  question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600), fields: z.array(z.enum(QUESTION_FIELDS)).max(QUESTION_FIELDS.length).optional() }).optional(),
   groups: z
     .array(
       z.object({
@@ -923,7 +927,7 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   if (outcome === "ask") {
     if (!input.question) throw new ToolInputError("ask_question needs question.text (one specific question for the advisor) and question.decides (what the answer would decide).");
     if (input.proposed_weights?.length || input.groups?.length) throw new ToolInputError("A question carries no weights or actions: nothing is ready to approve until it is answered.");
-    ctx.allocation = { ...base, outcome, objectiveRefs: [], clientBasis: [], question: input.question, proposedWeights: null, alternative: null, strategyDraftId: null, groups: [] };
+    ctx.allocation = { ...base, outcome, objectiveRefs: [], clientBasis: [], question: { text: input.question.text, decides: input.question.decides, ...(input.question.fields?.length ? { fields: [...new Set(input.question.fields)] } : {}) }, proposedWeights: null, alternative: null, strategyDraftId: null, groups: [] };
     return { outcome: "ask_question", brief_ready: brief.ready, brief_issues: brief.issues, note: "No mix is proposed and nothing is drafted; the advisor answers the question first." };
   }
 
@@ -1200,7 +1204,15 @@ const TOOLS: Record<string, ToolSpec> = {
           },
           proposed_weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
           alternative: { type: "object", properties: { summary: { type: "string" }, weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
-          question: { type: "object", properties: { text: { type: "string" }, decides: { type: "string" } }, required: ["text", "decides"] },
+          question: {
+            type: "object",
+            properties: {
+              text: { type: "string" },
+              decides: { type: "string" },
+              fields: { type: "array", items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
+            },
+            required: ["text", "decides"],
+          },
           groups: {
             type: "array",
             items: {

@@ -127,25 +127,28 @@ describe("where the AI-prepared work stands, for the alternative open here", () 
 
 describe("finding 1: a review link binds the page to the share it opens", () => {
   it("shows the opened share's draft, keeps it on a refresh of the same share, and never keeps another share's", () => {
+    // Task 6: the step reads a draft's share and revision (tests/draftIdentity.test.ts); the share rules are unchanged.
+    const from = (id: string) => ({ key: `share:${id}@1`, shareId: id, revision: 1, question: false });
+    const draft = (id: string, available = true) => ({ shareId: id, available, waiting: false, key: available ? `share:${id}@1` : null, revision: available ? 1 : 0, latestRevision: 1 });
     // Opening A, then B, then A again in the same tab: the page was cleared on each switch (from = null), so each shows its own.
-    expect(shareResultStep(null, "grant_a", true)).toBe("show");
-    expect(shareResultStep("grant_a", "grant_a", true)).toBe("keep"); // focus refresh of A keeps the Add state
-    expect(shareResultStep("grant_a", "grant_b", true)).toBe("show"); // B's draft replaces A's
-    expect(shareResultStep("grant_b", "grant_a", true)).toBe("show"); // and back
+    expect(shareResultStep(null, draft("grant_a"))).toBe("show");
+    expect(shareResultStep(from("grant_a"), draft("grant_a"))).toBe("keep"); // focus refresh of A keeps the Add state
+    expect(shareResultStep(from("grant_a"), draft("grant_b"))).toBe("show"); // B's draft replaces A's
+    expect(shareResultStep(from("grant_b"), draft("grant_a"))).toBe("show"); // and back
     // Unavailable (stopped, expired, other engagement): content from that share or another one is cleared.
-    expect(shareResultStep("grant_a", "grant_a", false)).toBe("clear");
-    expect(shareResultStep("grant_a", "grant_b", false)).toBe("clear");
-    expect(shareResultStep(null, "grant_b", false)).toBe("keep");
+    expect(shareResultStep(from("grant_a"), draft("grant_a", false))).toBe("clear");
+    expect(shareResultStep(from("grant_a"), draft("grant_b", false))).toBe("clear");
+    expect(shareResultStep(null, draft("grant_b", false))).toBe("keep");
     // An analysis the advisor ran here after opening the share stays.
-    expect(shareResultStep("run", "grant_a", true)).toBe("keep");
+    expect(shareResultStep("run", draft("grant_a"))).toBe("keep");
   });
 
   it("re-review of d2945da: stopping the share being viewed clears its unadded draft at once; stopping another share doesn't", () => {
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
     const fn = src.slice(src.indexOf("function onStopped(id: string)"), src.indexOf("\n  }\n", src.indexOf("function onStopped(id: string)")));
-    expect(fn).toMatch(/if \(id !== viewing\) return;\s*if \(resultFrom\.current === id\) clearShareResult\(\);\s*setShare\(\{ state: "stopped" \}\);/);
+    expect(fn).toMatch(/if \(id !== viewing\) return;\s*if \(fromId\(\) === id\) clearShareResult\(\);\s*setShare\(\{ state: "stopped" \}\);/);
     // A later refresh of a share stopped here keeps it stopped (it isn't re-read as gone or reloaded).
-    expect(src).toMatch(/if \(stoppedShares\.current\.has\(shareId\)\) \{\s*if \(resultFrom\.current === shareId\) clearShareResult\(\);\s*return setShare\(\{ state: "stopped" \}\);/);
+    expect(src).toMatch(/if \(stoppedShares\.current\.has\(shareId\)\) \{\s*if \(fromId\(\) === shareId\) clearShareResult\(\);\s*return setShare\(\{ state: "stopped" \}\);/);
     // Both Stop buttons report a confirmed stop to the page: the main one and each row's.
     expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/if \(ok\) p\.claude\.onStopped\(id\);/);
     expect(fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8")).toMatch(/else p\.onStopped\?\.\(id\);/);
@@ -153,7 +156,8 @@ describe("finding 1: a review link binds the page to the share it opens", () => 
 
   it("the page clears the previous grant's result, selection and Add state when the link changes, and shows loading", () => {
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
-    expect(src).toMatch(/if \(resultFrom\.current !== shareId\) \{\s*clearShareResult\(\);\s*setShare\(\{ state: "loading" \}\);/);
+    // Task 6: the result on the page names its share and revision; fromId() is its share.
+    expect(src).toMatch(/if \(fromId\(\) !== shareId\) \{\s*clearShareResult\(\);\s*setShare\(\{ state: "loading" \}\);/);
     expect(src).not.toMatch(/setResult\(\(cur\) => cur \?\? found\)/);
     const clear = src.slice(src.indexOf("const clearShareResult"), src.indexOf("}, []);", src.indexOf("const clearShareResult")));
     for (const f of ["setResult(null)", "setSelected(new Set())", "setAddedHere(new Set())", "setNote(null)", "setFromShare(null)"]) expect(clear).toContain(f);
