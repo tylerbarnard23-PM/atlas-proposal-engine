@@ -73,3 +73,10 @@ export function shareResultStep(from: string | null, shareId: string, available:
 export function shareResponseIgnored(shareId: string, at: { live: boolean; stopped: ReadonlySet<string>; discarded: ReadonlySet<string> }): boolean {
   return !at.live || at.stopped.has(shareId) || at.discarded.has(shareId);
 }
+
+/** Finding 6: where an opened draft came from, in one line: the update it was returned for, or that it predates tracking. */
+export function draftProvenanceLine(s: { draftProvenance?: "verified" | "historical" | null; decision?: { revision: number; at?: string; verified?: boolean } | null; revision?: number | null }): string | null {
+  if (s.draftProvenance === "historical") return "Returned before Stratovell tracked updates, so it isn't tied to one. Check it against the current answers.";
+  if (s.draftProvenance === "verified" && s.decision) return `Returned for update ${s.decision.revision}.`;
+  return null;
+}

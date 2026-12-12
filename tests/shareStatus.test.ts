@@ -59,12 +59,12 @@ describe("the one share status, from the server's records only", () => {
     const at = "2026-12-12T16:29:00.000Z";
     const cases: [Parameters<typeof shareStatus>[0], string, string, string | null][] = [
       [{ ...base, view: null, known: false }, "ready", "Ready to share", "connect"],
-      [{ ...base, view: view() }, "saved", "Update 2 saved at 4:28 PM", "continue"],
-      [{ ...base, view: view({ retrieved: { revision: 2, at } }) }, "retrieved", "Claude read update 2 at 4:29 PM", "continue"],
+      [{ ...base, view: view() }, "saved", "Update 2 saved in Stratovell at 4:28 PM", "continue"],
+      [{ ...base, view: view({ retrieved: { revision: 2, at } }) }, "retrieved", "Claude retrieved update 2 at 4:29 PM", "continue"],
       [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: { revision: 2, at, verified: true }, draftProvenance: "verified" }) }, "returned", "Proposal returned for update 2", "review"],
       [{ ...base, view: view(), inputRevision: "rev-B" }, "changed", "Changes not yet shared", "share"],
-      [{ ...base, view: null, ended: true }, "expired", "Sharing expired or stopped", "reconnect"],
-      [{ ...base, view: null, known: true }, "expired", "Sharing expired or stopped", "reconnect"],
+      [{ ...base, view: null, ended: true }, "expired", "Sharing stopped or expired", "reconnect"],
+      [{ ...base, view: null, known: true }, "expired", "Sharing stopped or expired", "reconnect"],
     ];
     for (const [input, state, headline, action] of cases) {
       const s = shareStatus(input);
@@ -120,10 +120,10 @@ describe("the one share status, from the server's records only", () => {
     ]);
     expect(lines.map((l) => l.text)).toEqual([
       "Shared with Claude as update 1",
-      "Claude read update 1",
+      "Claude retrieved update 1",
       "Claude's proposal for update 1 didn't pass the checks",
       "Update 2 saved",
-      "Claude read update 2",
+      "Claude retrieved update 2",
       "Proposal returned for update 2",
       "Update 3 saved from an older Stratovell page",
     ]);
@@ -145,24 +145,27 @@ describe("the authorized copy and the outbox", () => {
 
   it("a copy still sending when the page reloads comes back as not confirmed, with the same key", async () => {
     const storage = memoryStorage();
-    let { shareUpdate, authorizeShare, loadOutbox, sendingNow } = await S();
+    const session = memoryStorage();
+    let { submitShare, authorizeShare, ownPending, sendingNow } = await S();
     const a = authorizeShare("grant_x", { inputs: {} as never, engagement: { inputRevision: "r" } as never, from_sample: false, share_salt: "s" }, 1, T0);
-    void shareUpdate("grant_x", () => a, { storage, ownerKey: "o", fetch: () => new Promise<Response>(() => {}) });
+    void submitShare(a, { storage, session, ownerKey: "o", fetch: () => new Promise<Response>(() => {}) });
     expect(sendingNow("grant_x")?.key).toBe(a.key);
+    await Promise.resolve();
     vi.resetModules();
-    ({ loadOutbox, sendingNow } = await S());
+    ({ ownPending, sendingNow } = await S());
     expect(sendingNow("grant_x")).toBeNull();
-    expect(loadOutbox(storage, "grant_x")?.key).toBe(a.key);
-    expect(loadOutbox(storage, "grant_y")).toBeNull();
+    expect(ownPending({ storage, session }, "grant_x")?.key).toBe(a.key);
+    expect(ownPending({ storage, session }, "grant_y")).toBeNull();
   });
 
   it("ignores an outbox entry that isn't a well-formed authorized copy", async () => {
     const { loadOutbox, OUTBOX_PREFIX } = await S();
     const storage = memoryStorage();
-    storage.setItem(`${OUTBOX_PREFIX}grant_x`, JSON.stringify({ shareId: "grant_x", key: "short", baseRevision: 1, body: {} }));
-    expect(loadOutbox(storage, "grant_x")).toBeNull();
-    storage.setItem(`${OUTBOX_PREFIX}grant_x`, "{not json");
-    expect(loadOutbox(storage, "grant_x")).toBeNull();
+    storage.setItem(`${OUTBOX_PREFIX}grant_x:short`, JSON.stringify({ shareId: "grant_x", key: "short", baseRevision: 1, body: {} }));
+    expect(loadOutbox(storage, "grant_x", "short")).toBeNull();
+    const key = "upd_aaaaaaaaaaaaaaaaaaaaaaaa";
+    storage.setItem(`${OUTBOX_PREFIX}grant_x:${key}`, "{not json");
+    expect(loadOutbox(storage, "grant_x", key)).toBeNull();
   });
 });
 
@@ -183,12 +186,16 @@ describe("sharing an update through the real connector", () => {
     vi.useRealTimers();
     await h.close();
   });
-  const deps = (over: Partial<{ fetch: (u: string, i?: RequestInit) => Promise<Response>; storage: Storage }> = {}) => ({ fetch: h.fetch, storage: memoryStorage(), ownerKey: owner, ...over });
+  let session: Storage;
+  beforeEach(() => {
+    session = memoryStorage();
+  });
+  const deps = (over: Partial<{ fetch: (u: string, i?: RequestInit) => Promise<Response>; storage: Storage }> = {}) => ({ fetch: h.fetch, storage: memoryStorage(), session, ownerKey: owner, ...over });
   const authorized = async (grantId: string, salt: string, baseRevision: number) => (await S()).authorizeShare(grantId, await shareBody(m, salt), baseRevision);
 
   it("a second click while sending sends nothing", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, shareStatus } = await S();
+    const { submitShare, retryShare, shareStatus } = await S();
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
     let release!: () => void;
@@ -201,8 +208,8 @@ describe("sharing an update through the real connector", () => {
     };
     const d = deps({ fetch: slow });
     const a = await authorized(grantId, salt, 1);
-    const first = shareUpdate(grantId, () => a, d);
-    const second = await shareUpdate(grantId, () => a, d);
+    const first = submitShare(a, d);
+    const second = await submitShare(a, d);
     expect(second).toEqual({ kind: "busy" });
     expect(shareStatus({ ...base, view: (await list(h, owner))[0], inputRevision: a.inputRevision, sending: a }).headline).toBe("Sending update 2");
     release();
@@ -210,12 +217,12 @@ describe("sharing an update through the real connector", () => {
     expect(sent).toHaveLength(1);
     const [s] = await list(h, owner);
     expect(s.timeline.filter((e) => e.kind === "updated")).toHaveLength(1);
-    expect(shareStatus({ ...base, view: s, inputRevision: a.inputRevision }).headline).toBe("Update 2 saved at 4:28 PM");
+    expect(shareStatus({ ...base, view: s, inputRevision: a.inputRevision }).headline).toBe("Update 2 saved in Stratovell at 4:28 PM");
   });
 
   it("a lost acknowledgment: the retry sends the same copy and key, and the update is saved once", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, loadOutbox, shareStatus } = await S();
+    const { submitShare, retryShare, loadOutbox, shareStatus } = await S();
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
     const storage = memoryStorage();
@@ -231,18 +238,18 @@ describe("sharing an update through the real connector", () => {
       return res;
     };
     const a = await authorized(grantId, salt, 1);
-    const lostAck = await shareUpdate(grantId, () => a, deps({ fetch: lossy, storage }));
+    const lostAck = await submitShare(a, deps({ fetch: lossy, storage }));
     expect(lostAck).toMatchObject({ kind: "retry" });
     // The server did save it, so the page must not say nothing was saved: it says the save wasn't confirmed.
     expect((lostAck as { reason: string }).reason).toBe("Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice.");
-    const pending = loadOutbox(storage, grantId)!;
+    const pending = loadOutbox(storage, grantId, a.key)!;
     expect(pending.key).toBe(a.key);
     expect(shareStatus({ ...base, view: (await list(h, owner))[0], inputRevision: a.inputRevision, pending, failure: "Stratovell couldn't be reached." }).state).toBe("failed");
     // The retry builds nothing new: the stored copy is sent again.
-    const retried = await shareUpdate(grantId, () => { throw new Error("a retry must not authorize a new copy"); }, deps({ fetch: lossy, storage }));
+    const retried = await retryShare(grantId, a.key, deps({ fetch: lossy, storage }));
     expect(retried).toMatchObject({ kind: "saved", revision: 2, duplicate: true });
     expect(bodies[1]).toBe(bodies[0]);
-    expect(loadOutbox(storage, grantId)).toBeNull();
+    expect(loadOutbox(storage, grantId, a.key)).toBeNull();
     const [s] = await list(h, owner);
     expect(s.revision).toBe(2);
     expect(s.timeline.filter((e) => e.kind === "updated")).toHaveLength(1);
@@ -250,20 +257,20 @@ describe("sharing an update through the real connector", () => {
 
   it("a failed request keeps the copy; the retry succeeds", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, loadOutbox } = await S();
+    const { submitShare, retryShare, loadOutbox } = await S();
     const storage = memoryStorage();
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
     const a = await authorized(grantId, salt, 1);
     const down = async () => new Response(JSON.stringify({ error: "The service is unavailable.", code: "unavailable", retryable: true }), { status: 503 });
-    expect(await shareUpdate(grantId, () => a, deps({ fetch: down, storage }))).toEqual({ kind: "retry", reason: "The service is unavailable." });
-    expect(loadOutbox(storage, grantId)?.key).toBe(a.key);
-    expect(await shareUpdate(grantId, () => a, deps({ storage }))).toMatchObject({ kind: "saved", revision: 2, duplicate: false });
+    expect(await submitShare(a, deps({ fetch: down, storage }))).toEqual({ kind: "retry", reason: "The service is unavailable." });
+    expect(loadOutbox(storage, grantId, a.key)?.key).toBe(a.key);
+    expect(await retryShare(grantId, a.key, deps({ storage }))).toMatchObject({ kind: "saved", revision: 2, duplicate: false });
   });
 
   it("edits made while sending stay unshared, and the conflict they create is shown", async () => {
     const { grantId, salt, token } = await connect(h, m, owner);
-    const { shareUpdate, shareStatus } = await S();
+    const { submitShare, retryShare, shareStatus } = await S();
     const { inputRevisionOf } = await import("@/copilot/context");
     store(m).setDiscoveryAnswer("objectives", { primary: "grow_wealth", secondary: ["reduce_concentration"] });
     store(m).recordDiscoveryReview();
@@ -274,7 +281,7 @@ describe("sharing an update through the real connector", () => {
       await gate;
       return h.fetch(u, i);
     };
-    const sending = shareUpdate(grantId, () => a, deps({ fetch: slow }));
+    const sending = submitShare(a, deps({ fetch: slow }));
     // While it is in flight, the advisor picks Apple, NVIDIA and Microsoft as positions to keep.
     store(m).setDiscoveryAnswer("securitiesToRetain", { securities: RETAINED });
     store(m).recordDiscoveryReview();
@@ -298,12 +305,12 @@ describe("sharing an update through the real connector", () => {
 
   it("a delayed acknowledgment for update 2 never confirms a later edit", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, shareStatus } = await S();
+    const { submitShare, retryShare, shareStatus } = await S();
     const { inputRevisionOf } = await import("@/copilot/context");
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
     const a = await authorized(grantId, salt, 1);
-    expect(await shareUpdate(grantId, () => a, deps())).toMatchObject({ kind: "saved", revision: 2 });
+    expect(await submitShare(a, deps())).toMatchObject({ kind: "saved", revision: 2 });
     store(m).setDiscoveryAnswer("timeHorizon", { years: 9 });
     store(m).recordDiscoveryReview();
     const s = shareStatus({ ...base, view: (await list(h, owner))[0], inputRevision: inputRevisionOf(store(m)), seenRevision: 2 });
@@ -312,7 +319,7 @@ describe("sharing an update through the real connector", () => {
 
   it("an update from a tab based on an older revision is refused; the copy is dropped with what to do", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, loadOutbox } = await S();
+    const { submitShare, retryShare, loadOutbox } = await S();
     const storage = memoryStorage();
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
@@ -320,44 +327,45 @@ describe("sharing an update through the real connector", () => {
     // Another tab shared update 2 first.
     store(m).setDiscoveryAnswer("timeHorizon", { years: 11 });
     store(m).recordDiscoveryReview();
-    expect(await shareUpdate(grantId, async () => authorized(grantId, salt, 1) as never, deps())).toMatchObject({ kind: "saved", revision: 2 });
-    const r = await shareUpdate(grantId, () => stale, deps({ storage }));
+    expect(await submitShare(await authorized(grantId, salt, 1), deps())).toMatchObject({ kind: "saved", revision: 2 });
+    const r = await submitShare(stale, deps({ storage }));
     expect(r).toEqual({ kind: "stale", latest: 2, message: "Update 2 was already shared from another tab or window. Check your changes and share again." });
-    expect(loadOutbox(storage, grantId)).toBeNull();
+    expect(loadOutbox(storage, grantId, stale.key)).toBeNull();
     expect((await list(h, owner))[0].revision).toBe(2);
   });
 
   it("a duplicate whose share moved on shows the newer update", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate } = await S();
+    const { submitShare } = await S();
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
     const a = await authorized(grantId, salt, 1);
-    expect(await shareUpdate(grantId, () => a, deps())).toMatchObject({ kind: "saved", revision: 2, latestRevision: 2 });
+    expect(await submitShare(a, deps())).toMatchObject({ kind: "saved", revision: 2, latestRevision: 2 });
     store(m).setDiscoveryAnswer("timeHorizon", { years: 11 });
     store(m).recordDiscoveryReview();
-    expect(await shareUpdate(grantId, async () => authorized(grantId, salt, 2) as never, deps())).toMatchObject({ kind: "saved", revision: 3 });
-    expect(await shareUpdate(grantId, () => a, deps())).toMatchObject({ kind: "saved", revision: 2, latestRevision: 3, duplicate: true });
+    expect(await submitShare(await authorized(grantId, salt, 2), deps())).toMatchObject({ kind: "saved", revision: 3 });
+    expect(await submitShare(a, deps())).toMatchObject({ kind: "saved", revision: 2, latestRevision: 3, duplicate: true });
   });
 
-  it("a stopped share reads as expired or stopped, and the copy is dropped", async () => {
+  it("a stopped share reads as stopped or expired, and the copy is dropped", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate, loadOutbox, shareStatus } = await S();
+    const { submitShare, retryShare, loadOutbox, shareStatus } = await S();
     const storage = memoryStorage();
     await h.fetch("/api/connector", { method: "POST", body: JSON.stringify({ action: "revoke", grant_id: grantId, owner_key: owner }) });
-    const r = await shareUpdate(grantId, async () => authorized(grantId, salt, 1) as never, deps({ storage }));
+    const copy = await authorized(grantId, salt, 1);
+    const r = await submitShare(copy, deps({ storage }));
     expect(r).toMatchObject({ kind: "ended" });
-    expect(loadOutbox(storage, grantId)).toBeNull();
-    expect(shareStatus({ ...base, view: (await list(h, owner)).find((s) => s.id === grantId) ?? null, ended: true }).headline).toBe("Sharing expired or stopped");
+    expect(loadOutbox(storage, grantId, copy.key)).toBeNull();
+    expect(shareStatus({ ...base, view: (await list(h, owner)).find((s) => s.id === grantId) ?? null, ended: true }).headline).toBe("Sharing stopped or expired");
   });
 
   it("a stale proposal from Claude is refused, and the status says how to recover", async () => {
     const { grantId, salt, token } = await connect(h, m, owner);
-    const { shareUpdate, shareStatus } = await S();
+    const { submitShare, retryShare, shareStatus } = await S();
     await call(h, token, "get_portfolio_overview");
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).recordDiscoveryReview();
-    expect(await shareUpdate(grantId, async () => authorized(grantId, salt, 1) as never, deps())).toMatchObject({ kind: "saved", revision: 2 });
+    expect(await submitShare(await authorized(grantId, salt, 1), deps())).toMatchObject({ kind: "saved", revision: 2 });
     const refused = await propose(h, token, 1);
     expect(refused.isError).toBe(true);
     const [s] = await list(h, owner);
@@ -372,13 +380,13 @@ describe("sharing an update through the real connector", () => {
 
   it("the new page always sends the revision it was based on and a request key", async () => {
     const { grantId, salt } = await connect(h, m, owner);
-    const { shareUpdate } = await S();
+    const { submitShare } = await S();
     const seen: Record<string, unknown>[] = [];
     const spy = async (u: string, i?: RequestInit) => {
       seen.push(JSON.parse(i!.body as string));
       return h.fetch(u, i);
     };
-    await shareUpdate(grantId, async () => authorized(grantId, salt, 1) as never, deps({ fetch: spy }));
+    await submitShare(await authorized(grantId, salt, 1), deps({ fetch: spy }));
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ action: "update", base_revision: 1, idempotency_key: expect.stringMatching(/^upd_/) });
     expect(OKAFOR_HOLDINGS.length).toBe(8);

@@ -7,6 +7,7 @@ import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { SharePreview, useShareBuild } from "@/components/connector/SharePreview";
 import { ownerKey } from "@/components/connector/useConnector";
 import { ShareChecks } from "@/components/connector/ShareStatus";
+import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { shareBlocked, shareChecks } from "@/engines/shareChecks";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
@@ -108,7 +109,7 @@ function Consent() {
             <section className="rounded-md ring-1 ring-inset ring-ink-100 bg-white p-4 space-y-2" data-testid="connector-engagement">
               <h2 className="text-[14px] font-semibold text-ink-900">Engagement</h2>
               <p className="text-[14px] text-ink-700">
-                <strong>{isSample ? "The fictional sample household" : state.client.fullName || "An unnamed client"}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in its scope
+                <strong>{isSample ? "The fictional sample household" : (householdNameOf(state.client) ?? "An unnamed client")}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in its scope
               </p>
               {!isSample && (
                 <p className="text-[13px] text-ink-600">

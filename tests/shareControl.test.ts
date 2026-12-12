@@ -130,7 +130,7 @@ describe("the share control", () => {
     settled(m);
     const html = await render(m, false);
     expect(html).toContain('data-state="saved"');
-    expect(html).toMatch(/Update 2 saved at/);
+    expect(html).toMatch(/Update 2 saved in Stratovell at/);
     expect(html).toContain("Claude has update 2");
     expect(button(html)).not.toContain('disabled=""');
     expect(html).toMatch(/Continue in Claude/);

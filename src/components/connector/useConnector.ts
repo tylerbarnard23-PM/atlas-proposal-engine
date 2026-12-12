@@ -5,6 +5,7 @@ import type { CopilotResult } from "@/copilot/agent";
 import type { ShareView } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import type { ShareIndex } from "@/copilot/connectorInputs";
+import { endShare, listingAfter, pruneOutbox, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
 // browser's localStorage; the server stores only its hash, so another browser or account can't list, read or stop them.
@@ -69,6 +70,18 @@ function storage(): Storage | null {
   }
 }
 
+/** Where this browser's share outbox lives: localStorage, this tab's sessionStorage, and #127's Web Locks where present. */
+export function outboxDeps(): OutboxDeps {
+  let session: Storage | null = null;
+  try {
+    session = typeof window !== "undefined" ? window.sessionStorage : null;
+  } catch {
+    session = null;
+  }
+  const locks = typeof navigator !== "undefined" && (navigator as Navigator & { locks?: OutboxDeps["locks"] }).locks ? (navigator as Navigator & { locks: NonNullable<OutboxDeps["locks"]> }).locks : null;
+  return { storage: storage(), session, locks };
+}
+
 /** This browser's owner key, created on first use (32 random bytes, base64url). Null where storage is unavailable. */
 export function ownerKey(create: boolean): string | null {
   const s = storage();
@@ -118,7 +131,18 @@ async function ownerCall<T>(body: Record<string, unknown>): Promise<T | null> {
   return (await res.json()) as T;
 }
 
-export const listShares = async () => (await ownerCall<{ shares: ShareView[] }>({ action: "list" }))?.shares ?? [];
+/**
+ * This browser's shares as the server lists them: [] when this browser holds no owner key (it has none), null when the
+ * request failed (Codex's review of 58c81df, finding 3: a failure proves nothing about the shares, so it isn't []).
+ */
+export async function listShares(): Promise<ShareView[] | null> {
+  if (!ownerKey(false)) return [];
+  try {
+    return (await ownerCall<{ shares: ShareView[] }>({ action: "list" }))?.shares ?? null;
+  } catch {
+    return null;
+  }
+}
 export const shareDraft = async (grantId: string) => (await ownerCall<{ result: CopilotResult | null }>({ action: "draft", grant_id: grantId }))?.result ?? null;
 
 /** One share as its review link opens it (null: stopped, expired, or not made from this browser). */
@@ -128,21 +152,13 @@ export interface OpenedShare {
   expiresAt: string;
   /** Codex's review of 54743d3 (finding 1): the share's own labels, read from what was shared. */
   index?: ShareIndex;
+  /** The share's latest revision, and the update the returned draft was for (Task 4). */
+  revision?: number;
+  decision?: { revision: number; at: string; verified: boolean } | null;
+  /** "historical": returned before Stratovell tracked updates, so not tied to one. */
+  draftProvenance?: "verified" | "historical" | null;
 }
 export const openShare = async (grantId: string) => (await ownerCall<OpenedShare>({ action: "draft", grant_id: grantId })) ?? null;
-
-/** Shares the updated engagement through an existing share (fresh consent on the advisor's page). */
-export async function updateShare(grantId: string, body: Record<string, unknown>): Promise<{ ok: true } | { ok: false; error: string }> {
-  const key = ownerKey(false);
-  if (!key) return { ok: false, error: "This browser no longer holds the key for its shares." };
-  try {
-    const res = await fetch("/api/connector", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ ...body, action: "update", grant_id: grantId, owner_key: key }) });
-    const data = (await res.json()) as { updated?: boolean; error?: string };
-    return res.ok && data.updated ? { ok: true } : { ok: false, error: data.error ?? "That didn't work. Nothing was shared." };
-  } catch {
-    return { ok: false, error: "Stratovell couldn't be reached. Nothing was shared." };
-  }
-}
 
 /** The share whose review link this tab last opened: where Client objectives' continue link leads back to. */
 export const ACTIVE_SHARE_KEY = "stratovell-active-share";
@@ -165,16 +181,34 @@ export function activeShare(): string | null {
 
 /** What to tell Claude after sharing an update through the same connector. */
 export const CONTINUE_PROMPT = "I shared an updated engagement in Stratovell. Please prepare the allocation proposal again with Stratovell.";
-export const stopSharing = async (grantId: string) => !!(await ownerCall<{ stopped: boolean }>({ action: "revoke", grant_id: grantId }))?.stopped;
+/**
+ * Stops a share. Any answer from the server confirms it no longer exists for this browser (stopped now, or already gone),
+ * so its waiting copies go and none is recorded again (finding 4). A failed request changes nothing here.
+ */
+export async function stopSharing(grantId: string): Promise<boolean> {
+  const answer = await ownerCall<{ stopped: boolean }>({ action: "revoke", grant_id: grantId });
+  if (answer) await endShare(outboxDeps(), grantId);
+  return !!answer?.stopped;
+}
 
-/** This browser's shares (refreshable). Empty when none, or when Use in Claude isn't available. */
+/**
+ * This browser's shares (refreshable). Empty when none, or when Use in Claude isn't available. Answers apply in the order
+ * they were asked and never move a share's status backwards; a failed check keeps the last confirmed list and sets
+ * `failed` (finding 3). A successful list ends here any share with waiting copies that it no longer includes (finding 4).
+ */
 export function useShares(enabled: boolean) {
-  const [shares, setShares] = React.useState<ShareView[] | null>(null);
+  const [listing, setListing] = React.useState<Listing>({ seq: 0, shares: null, failed: false });
+  const asked = React.useRef(0);
   const refresh = React.useCallback(() => {
-    if (!enabled) return setShares([]);
+    const seq = ++asked.current;
+    if (!enabled) return setListing((l) => listingAfter(l, { seq, shares: [] }));
+    const at = new Date();
     listShares()
-      .then(setShares)
-      .catch(() => setShares([]));
+      .catch(() => null)
+      .then(async (shares) => {
+        setListing((l) => listingAfter(l, { seq, shares }));
+        if (shares) await pruneOutbox(outboxDeps(), shares, at);
+      });
   }, [enabled]);
   React.useEffect(refresh, [refresh]);
   // A draft Claude returns, or a share stopped in another tab, shows when the advisor comes back to this page.
@@ -183,5 +217,5 @@ export function useShares(enabled: boolean) {
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
   }, [enabled, refresh]);
-  return { shares, refresh };
+  return { shares: listing.shares, failed: listing.failed, refresh };
 }

@@ -14,20 +14,30 @@ import { TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { applyFix } from "@/components/connector/shareFix";
 import { shareBlocked, shareChecks, type ShareCheck, type ShareLevel } from "@/engines/shareChecks";
 import { SharePreview, useShareBuild } from "@/components/connector/SharePreview";
-import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText, ownerKey } from "@/components/connector/useConnector";
-import { OUTBOX_PREFIX, authorizeShare, loadOutbox, sendingNow, shareStatus, shareUpdate, timelineLines, type AuthorizedShare, type ShareStatusView } from "@/components/connector/shareStatus";
+import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText, outboxDeps, ownerKey } from "@/components/connector/useConnector";
+import {
+  ENDED_PREFIX,
+  OUTBOX_PREFIX,
+  authorizeConsented,
+  consentFor,
+  consentHolds,
+  ownPending,
+  retryShare,
+  sendingNow,
+  shareStatus,
+  submitShare,
+  timelineLines,
+  type AuthorizedShare,
+  type Consent,
+  type ShareOutcome,
+  type ShareStatusView,
+} from "@/components/connector/shareStatus";
 
 // Task 5: the one share control for the engagement open here. Its status, next action and history come only from what
 // the server confirmed (shareStatus); pressing Share runs the pre-share checks on the copy that would be sent, then sends
 // exactly that copy (authorizeShare). Required items are fixed in place with the fields the rest of Stratovell uses.
-
-const storage = (): Storage | null => {
-  try {
-    return typeof window !== "undefined" ? window.localStorage : null;
-  } catch {
-    return null;
-  }
-};
+// Codex's review of 58c81df: the tick confirms exactly the copy reviewed (any change, here or in another tab, clears it),
+// and Retry sends exactly the copy this tab authorized, by its key.
 
 export interface ShareStatusProps {
   view: ShareView;
@@ -42,6 +52,8 @@ export interface ShareStatusProps {
   onFocused: () => void;
   /** The server said the share ended. */
   onEnded: (id: string) => void;
+  /** The latest status request failed: the view shown is the last confirmed one. */
+  unchecked?: boolean;
 }
 
 export function ShareStatus(p: ShareStatusProps) {
@@ -53,17 +65,18 @@ export function ShareStatus(p: ShareStatusProps) {
   const [pending, setPending] = React.useState<AuthorizedShare | null>(null);
   const [failure, setFailure] = React.useState<string | null>(null);
   const [message, setMessage] = React.useState<string | null>(null);
-  const [consent, setConsent] = React.useState(false);
+  const [consent, setConsent] = React.useState<Consent | null>(null);
   const [copied, setCopied] = React.useState(false);
   const seen = React.useRef(0);
   const box = React.useRef<HTMLElement>(null);
 
-  // The outbox is read after mount (never during server rendering), and again when another tab changes it.
+  // This tab's own waiting copy is read after mount (never during server rendering), and again when another tab changes
+  // the outbox for this share (an answer there may have ended the share).
   React.useEffect(() => {
-    const read = () => setPending(sendingNow(v.id) ? null : loadOutbox(storage(), v.id));
+    const read = () => setPending(sendingNow(v.id) ? null : ownPending(outboxDeps(), v.id));
     read();
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== OUTBOX_PREFIX + v.id) return;
+      if (e.key !== ENDED_PREFIX + v.id && !e.key?.startsWith(`${OUTBOX_PREFIX}${v.id}:`)) return;
       read();
       p.refresh();
     };
@@ -81,32 +94,52 @@ export function ShareStatus(p: ShareStatusProps) {
   }, [p.focus, p]);
 
   seen.current = Math.max(seen.current, v.revision ?? 0);
-  const status = shareStatus({ view: v, known: true, ended: false, sending, pending, failure, inputRevision: p.changed ? build.engagement.inputRevision : v.engagement.inputRevision, seenRevision: seen.current });
+  const status = shareStatus({ view: v, known: true, ended: false, unchecked: !!p.unchecked, sending, pending, failure, inputRevision: p.changed ? build.engagement.inputRevision : v.engagement.inputRevision, seenRevision: seen.current });
   const blocked = shareBlocked(checks);
   const prompt = (v.revision ?? 1) > 1 ? CONTINUE_PROMPT : p.firstPrompt;
+  const confirmed = consentHolds(consent, v.id, build.body, v.revision ?? 1);
+  // The advisor confirmed a copy that has since changed (here or in another tab): the tick is gone; say why.
+  const reconfirm = consent !== null && !confirmed;
 
-  async function send() {
-    setMessage(null);
-    setFailure(null);
-    const waiting = loadOutbox(storage(), v.id);
-    const copy = waiting ?? authorizeShare(v.id, build.body, v.revision ?? 1);
-    setSending(copy);
-    const outcome = await shareUpdate(v.id, () => copy, { fetch: (u, i) => window.fetch(u, i), storage: storage(), ownerKey: ownerKey(false) });
+  const deps = () => ({ ...outboxDeps(), fetch: (u: string, i?: RequestInit) => window.fetch(u, i), ownerKey: ownerKey(false) });
+
+  function settle(copy: AuthorizedShare, outcome: ShareOutcome | { kind: "busy" } | { kind: "gone" }) {
     setSending(null);
     if (outcome.kind === "busy") return;
     if (outcome.kind === "saved") {
       seen.current = Math.max(seen.current, outcome.latestRevision);
       setPending(null);
-      setConsent(false);
+      setConsent(null);
     } else if (outcome.kind === "retry") {
-      setPending(loadOutbox(storage(), v.id) ?? copy);
+      setPending(copy);
       setFailure(outcome.reason);
     } else {
       setPending(null);
       if (outcome.kind === "ended") p.onEnded(v.id);
+      else if (outcome.kind === "gone") setMessage("That update was already answered in another tab or window. Check the status, then share again if needed.");
       else setMessage(outcome.message);
     }
     p.refresh();
+  }
+
+  /** Shares exactly the copy the advisor confirmed; nothing is sent when it changed after they ticked. */
+  async function share() {
+    setMessage(null);
+    setFailure(null);
+    const copy = authorizeConsented(consent, v.id, build.body, v.revision ?? 1);
+    if (!copy) return;
+    setSending(copy);
+    settle(copy, await submitShare(copy, deps()));
+  }
+
+  /** Sends again exactly the waiting copy shown here, by its key. */
+  async function retry() {
+    if (!pending) return;
+    const copy = pending;
+    setMessage(null);
+    setFailure(null);
+    setSending(copy);
+    settle(copy, await retryShare(v.id, copy.key, deps()));
   }
 
   return (
@@ -134,13 +167,18 @@ export function ShareStatus(p: ShareStatusProps) {
           )}
           <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
             <label className="flex items-start gap-2 text-[14px] text-ink-800">
-              <input type="checkbox" className="mt-1 h-4 w-4 accent-navy-800" checked={consent} onChange={(e) => setConsent(e.target.checked)} disabled={blocked} data-testid="share-consent" />
+              <input type="checkbox" className="mt-1 h-4 w-4 accent-navy-800" checked={confirmed} onChange={(e) => setConsent(e.target.checked ? consentFor(v.id, build.body, v.revision ?? 1) : null)} disabled={blocked} data-testid="share-consent" />
               <span>I&apos;ve checked what Claude will receive</span>
             </label>
-            <Button size="lg" onClick={send} disabled={blocked || !consent || build.preview.emptyScope} data-testid="proposal-primary">
+            <Button size="lg" onClick={share} disabled={blocked || !confirmed || build.preview.emptyScope} data-testid="proposal-primary">
               Share the update
             </Button>
           </div>
+          {reconfirm && (
+            <p className="text-[13px] text-ink-700" data-testid="share-consent-stale">
+              What Claude would receive changed after you checked it, here or in another tab. Review it and confirm again.
+            </p>
+          )}
           {blocked && (
             <p className="text-[13px] text-ink-600" data-testid="share-blocked-note">
               Resolve the required items first.
@@ -156,8 +194,14 @@ export function ShareStatus(p: ShareStatusProps) {
       )}
 
       {status.state === "failed" && (
-        <Button size="lg" onClick={send} iconLeft={<RotateCcw className="h-4 w-4" />} data-testid="proposal-primary">
+        <Button size="lg" onClick={retry} iconLeft={<RotateCcw className="h-4 w-4" />} data-testid="proposal-primary">
           Retry
+        </Button>
+      )}
+
+      {status.state === "unchecked" && (
+        <Button size="lg" variant="secondary" onClick={p.refresh} iconLeft={<RotateCcw className="h-4 w-4" />} data-testid="share-check-again">
+          Check again
         </Button>
       )}
 
@@ -195,6 +239,7 @@ const DOT: Record<ShareStatusView["state"], string> = {
   returned: "bg-positive-500",
   changed: "bg-gold-400",
   failed: "bg-negative-500",
+  unchecked: "bg-warning-500",
   expired: "bg-ink-400",
 };
 

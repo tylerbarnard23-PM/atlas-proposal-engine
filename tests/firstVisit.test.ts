@@ -356,7 +356,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
   it("while a share is active, Stop sharing stays visible, outside any collapsed section", async () => {
     const html = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
     expect(html).toMatch(/data-step="share"/);
-    expect(text(html)).toMatch(/Update 1 saved at/);
+    expect(text(html)).toMatch(/Update 1 saved in Stratovell at/);
     expect(text(html)).toMatch(/1 active share from this browser/);
     const stop = html.indexOf('data-testid="use-in-claude-stop"');
     const steps = html.indexOf('data-testid="use-in-claude-steps"');
@@ -393,7 +393,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(focused).not.toContain("share-update-panel");
     // A share whose review link names it but that this browser no longer holds reads as ended, with Reconnect.
     const ended = await page({ claude: { shares: [], current: null, viewing: "grant_gone" } });
-    expect(text(ended)).toMatch(/Sharing expired or stopped/);
+    expect(text(ended)).toMatch(/Sharing stopped or expired/);
     expect(ended.match(/<button[^>]*data-testid="proposal-primary"[^>]*>[\s\S]*?<\/button>/)?.[0]).toMatch(/Reconnect Claude/);
     const issue = await page({ work: { pendingApproval: 0, toIssue: true, issued: false } });
     expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/review"');

@@ -66,7 +66,7 @@ export function addressCopyText(state: AddressCopy, opened = true): string {
 }
 
 /** A share's status as the server confirmed it (no local edits are known for another share). */
-const serverHeadline = (s: ShareView) => shareStatus({ view: s, known: true, ended: false, sending: null, pending: null, failure: null, inputRevision: s.engagement.inputRevision, seenRevision: 0 }).headline;
+const serverHeadline = (s: ShareView) => shareStatus({ view: s, known: true, ended: false, unchecked: false, sending: null, pending: null, failure: null, inputRevision: s.engagement.inputRevision, seenRevision: 0 }).headline;
 
 export interface ClaudeConnectionProps {
   status: ConnectorStatus;
@@ -249,9 +249,15 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         </div>
       </details>
 
-      <p className="rounded-md bg-slatey-50 px-3 py-2 text-[12px] text-ink-700" data-testid="use-in-claude-data">
-        <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
-      </p>
+      {/* Codex's review of 58c81df: the privacy summary is one line; the full list is there on demand. */}
+      <div className="rounded-md bg-slatey-50 px-3 py-2 text-[12px] text-ink-700" data-testid="use-in-claude-data">
+        <details>
+          <summary className="cursor-pointer">Nothing is shared until you approve it, and names stay in Stratovell.</summary>
+          <p className="mt-1.5">
+            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
+          </p>
+        </details>
+      </div>
     </section>
   );
 }

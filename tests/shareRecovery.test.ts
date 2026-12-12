@@ -70,6 +70,16 @@ describe("consent covers the exact copy the advisor reviewed", () => {
     expect(a.baseRevision).toBe(1);
     expect(Object.isFrozen(a.body)).toBe(true);
   });
+
+  it("a tick given at update 2 doesn't cover sharing after another tab shared update 3", async () => {
+    const { consentFor, consentHolds, authorizeConsented } = await import("@/components/connector/shareStatus");
+    const reviewed = body("rev-A", { w: 150000 });
+    const c = consentFor("grant_x", reviewed, 2);
+    expect(consentHolds(c, "grant_x", reviewed, 2)).toBe(true);
+    expect(consentHolds(c, "grant_x", reviewed, 3)).toBe(false);
+    expect(authorizeConsented(c, "grant_x", reviewed, 3)).toBeNull();
+    expect(authorizeConsented(c, "grant_x", reviewed, 2)?.baseRevision).toBe(2);
+  });
 });
 
 describe("one outbox entry per authorization, across tabs", () => {
@@ -314,6 +324,23 @@ describe("one outbox entry per authorization, across tabs", () => {
     expect(outboxKeys(local)).toEqual([k("grant_live")]);
     expect(await pruneOutbox(d, null, T0)).toEqual([]);
     expect(outboxKeys(local)).toEqual([k("grant_live")]);
+  });
+
+  it("a listing asked before a copy was recorded doesn't end that share, and old stop markers are cleared", async () => {
+    const { pruneOutbox, authorizeShare, ENDED_PREFIX } = await import("@/components/connector/shareStatus");
+    const d = { storage: local, session: memoryStorage(), locks: serialLocks() };
+    // The list was asked at T0; a copy for a share it couldn't know about yet was recorded a second later.
+    const later = authorizeShare("grant_new", body("rev-B"), 1, new Date(T0.getTime() + 1000));
+    local.setItem(`stratovell-share-outbox:grant_new:${later.key}`, JSON.stringify(later));
+    expect(await pruneOutbox(d, [], T0)).toEqual([]);
+    expect(outboxKeys(local)).toEqual([`stratovell-share-outbox:grant_new:${later.key}`]);
+    expect(local.getItem(`${ENDED_PREFIX}grant_new`)).toBeNull();
+    // Stop markers outlive any request still in flight, then go (a week), so they don't pile up.
+    local.setItem(`${ENDED_PREFIX}grant_week`, new Date(T0.getTime() - 8 * 86_400_000).toISOString());
+    local.setItem(`${ENDED_PREFIX}grant_hour`, new Date(T0.getTime() - 3_600_000).toISOString());
+    await pruneOutbox(d, [], T0);
+    expect(local.getItem(`${ENDED_PREFIX}grant_week`)).toBeNull();
+    expect(local.getItem(`${ENDED_PREFIX}grant_hour`)).not.toBeNull();
   });
 });
 

@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Copy, ExternalLink, LayoutGrid, LogOut, Square } from "lucide-react";
+import { ArrowRight, Copy, ExternalLink, LayoutGrid, LogOut, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction, usd } from "./HostedConnection";
@@ -42,6 +42,8 @@ export interface ProposalStartProps {
   claude: {
     status: ConnectorStatus | null;
     shares: ShareView[] | null;
+    /** The latest status request failed: `shares` is the last confirmed list (null when none was ever confirmed). */
+    failed?: boolean;
     refresh: () => void;
     current: ClaudeShareFacts | null;
     here: { clientId: string; alternativeId: string; sampleMode: boolean; drafts: { id: string; name: string }[] };
@@ -90,7 +92,11 @@ export function ProposalStart(p: ProposalStartProps) {
   // share this page was working with has ended (stopped, expired, or not this browser's).
   const [endedId, setEndedId] = React.useState<string | null>(null);
   const view = p.claude.current ? (p.claude.shares?.find((x) => x.id === p.claude.current!.id) ?? null) : null;
-  const ended = !p.claude.current && (endedId != null || (p.claude.viewing != null && p.claude.shares != null && !p.claude.shares.some((x) => x.id === p.claude.viewing)));
+  // Codex's review of 58c81df, finding 3: only a confirmed answer ends a share here. A failed status request reads as
+  // unchecked, never as stopped.
+  const failed = !!p.claude.failed;
+  const ended = !p.claude.current && (endedId != null || (!failed && p.claude.viewing != null && p.claude.shares != null && !p.claude.shares.some((x) => x.id === p.claude.viewing)));
+  const unchecked = !p.claude.current && !ended && failed && (p.claude.viewing != null || p.claude.shares === null);
 
   function connect() {
     if (!info) return;
@@ -142,6 +148,7 @@ export function ProposalStart(p: ProposalStartProps) {
           setEndedId(id);
           p.claude.refresh();
         }}
+        unchecked={failed}
       />
     ) : step.key === "stop_sharing" ? (
       <Button size="lg" iconLeft={<Square className="h-4 w-4" />} onClick={stopCurrent} loading={stopping} disabled={stopping} data-testid="proposal-primary">
@@ -193,6 +200,14 @@ export function ProposalStart(p: ProposalStartProps) {
           </h3>
         )}
         {step.key === "claude" && ended && <Headline status={shareStatus({ view: null, known: true, ended: true, sending: null, pending: null, failure: null, inputRevision: "", seenRevision: 0 })} />}
+        {step.key === "claude" && unchecked && (
+          <div className="space-y-2">
+            <Headline status={shareStatus({ view: null, known: p.claude.viewing != null, ended: false, unchecked: true, sending: null, pending: null, failure: null, inputRevision: "", seenRevision: 0 })} />
+            <Button size="sm" variant="secondary" onClick={p.claude.refresh} iconLeft={<RotateCcw className="h-4 w-4" />} data-testid="share-check-again">
+              Check again
+            </Button>
+          </div>
+        )}
         {primary}
         {step.key !== "share" && (
           <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
