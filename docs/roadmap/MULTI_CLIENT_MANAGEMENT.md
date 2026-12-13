@@ -1,6 +1,6 @@
 # Multiple-client management: design, impact note and migration design
 
-Date: 2026-12-13. Status: **proposed. Nothing persisted is implemented until the owner approves this document** (owner instruction of 13 Dec: "Include an impact note and data migration design before implementing persisted changes"; CLAUDE.md: impact note first). Roadmap: R23b (`docs/roadmap/R23-engagement-backup-and-switching.md`, issue #55).
+Date: 2026-12-13. Status: **approved by the owner on 13 December 2026 (D1–D4 as recommended), with the safeguards in section 4.7.** Implemented in the multiple-client draft PR. Roadmap: R23b (`docs/roadmap/R23-engagement-backup-and-switching.md`, issue #55).
 
 ## 1. Intent
 
@@ -126,6 +126,29 @@ Names, stage, status and last activity are **derived** from each workspace when 
 
 Unchanged in kind. The sample keeps its own key and flag, is never written by an engagement tab, and engagement tabs never write the sample. In the list it appears as one clearly labelled row, "Fictional sample", outside the search results, never mixed with real clients, and never deletable as a client.
 
+### 4.7 Safeguards added at approval (13 December 2026)
+
+**Older builds and deleted engagements.** A build released before this one knows only `atlas-proposal-engine`. It never reads the registry or a `stratovell-engagement:*` key, so it can't re-create an engagement stored there. Engagement #1 (the adopted legacy key) is the exposed case: if its key were simply removed, an older tab still showing that client would find the key empty, treat its own copy as current and write the deleted client back on the advisor's next action.
+
+- **Delete never leaves a key empty.** Deleting any engagement replaces its saved workspace with a small *deleted marker*: `{"stratovellDeleted":{"engagementId","deletedAt"},"state":null,"version":1000000}`. The marker holds no client data.
+- **Every build since the #127 release refuses to write over it.** That build's tab sync never writes over a save from a newer store version, and the marker's version is far above any store version. Such a tab stops saving and asks for a reload. This build recognises the marker itself: the save outcome is `deleted`, and the tab says the client was deleted in this browser and offers the client list.
+- **The registry entry is tombstoned before the marker is written**, inside the engagement's Web Lock and then the registry's, so a save waiting for the lock sees the deletion.
+- **Not protected:** a tab opened before the #127 release (8 December 2026) and still open has no tab sync at all. Such a tab can't be detected, so this is recorded as a residual risk rather than claimed safe.
+- **Rollback consequence:** if the previous release is redeployed after engagement #1 was deleted, that release finds the marker and refuses to save that slot (it reports a newer version). This is the intended protection. Redeploying the current release restores normal use.
+
+**Destructive operations are restricted when their safety can't be established.** Delete and Replace (restore over an engagement) are refused, with the reason shown and nothing changed, when any of these holds:
+- the browser has no Web Locks (the registry and the engagement can't be changed as one coordinated operation);
+- the registry can't be read, or can't be written and read back the same;
+- the engagement has a Claude share whose Stop sharing wasn't confirmed by the server (Part 1's lost-acknowledgement rule), or Stratovell can't list this browser's shares right now;
+- the engagement is the one open in this tab with a save still waiting;
+- the marker can't be written and read back the same.
+
+**Statement-first onboarding is preserved.** On the client list, the primary action is **Upload a statement**. It creates the engagement and opens `/onboarding?e=<id>`. Entering accounts manually and opening the fictional sample stay as secondary actions.
+
+**Firm settings stay in each workspace** (D2). A new engagement copies the advisor, firm, strategies and models from the engagement the list was opened from.
+
+**Several engagements for one household, later.** Entries are keyed by engagement ID, never by client or household. "One live engagement per client ID" (D4) is enforced in a single function (`engagementForClient`) and in the restore routing, not in the storage layout. A later household-level grouping can add a `householdId` to the entry (registry format version 2) without moving any workspace.
+
 ## 5. Migration design
 
 **Principle: adopt, don't move.**
@@ -145,7 +168,7 @@ Unchanged in kind. The sample keeps its own key and flag, is never written by an
 | New registry `stratovell-engagements` v1 | New | Client list, tab binding, tabSync tombstone check, review-link routing, restore routing, migration |
 | Tab binding | `ACTIVE_STORAGE_KEY` from `?e=`/session/registry, after the sample flag | Every page (via the store), `startOwnEngagement`, `/sample/*`, onboarding |
 | Empty-key hydration | Engagement tabs never seed into a missing key | Hydration, first visit, sample |
-| tabSync | New refusal `deleted` (tombstoned engagement) | All save paths, UI notices for refused saves |
+| tabSync | New refusal `deleted` (tombstoned engagement, or the deleted marker in its key); engagement keys are never seeded when missing | All save paths, UI notices for refused saves |
 | sessionStorage share memory | Keys gain the engagement ID | `useConnector`, `pendingQuestion`, CopilotWorkspace, ProposalShare |
 | Share routing | Shares filtered by bound client; review links resolve to their engagement | `shareState`, ProposalShare, CopilotWorkspace, `/copilot` and `/engagement/proposal` `?share=` |
 | Server | **None** (owner key, shares and the 409 unchanged) | — |
@@ -189,7 +212,7 @@ filters in a sheet. The primary button stays in the header.
 
 - **D1. Home address.** `/clients` as the application home, with `/` remaining the public introduction (recommended), or `/` itself rendering the client list for returning browsers (loses server rendering and indexing of the introduction).
 - **D2. Firm settings.** Recommended: keep them in each workspace, copied into new engagements from the last one opened (no persisted change, as today). Changing branding in one engagement then doesn't update the others. The alternative is one shared firm key, which changes the persisted contract of every workspace and its backups.
-- **D3. Delete.** Recommended: a hard delete of the key, with a tombstone and **Download a backup first** on by default. The alternative is a soft delete kept for N days, which keeps client data in the browser longer than the advisor expects.
+- **D3. Delete.** Recommended: a hard delete of the workspace (its key keeps only the deleted marker of 4.7), with a tombstone and **Download a backup first** on by default. The alternative is a soft delete kept for N days, which keeps client data in the browser longer than the advisor expects.
 - **D4. One engagement per client ID** (recommended). Restoring a backup of a client who is already present replaces that client or is cancelled; there is no duplicate. The alternative (duplicate as a copy) requires re-keying client IDs, which breaks approved-version validation.
 
 ## 8. Tests (written before the code; each must fail first)
