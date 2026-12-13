@@ -86,6 +86,21 @@ export function engagementShares<S extends { id: string; engagement: ShareEngage
     .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
 
+/**
+ * Review of #151: the other live connections to the same engagement that stopping this one leaves open. Each share masks
+ * the client with its own salt, so shares are matched through this workspace (engagementShares), never by their raw IDs.
+ * A share for another engagement can't be matched from here: no count is claimed (0).
+ */
+export function connectionsLeftOpen<S extends { id: string; engagement: ShareEngagement; createdAt: string; expiresAt: string }>(
+  share: S,
+  shares: S[] | null,
+  here: { clientId: string; alternativeId: string; sampleMode: boolean },
+  now: Date = new Date()
+): number {
+  const same = engagementShares(shares, { ...here, inputRevision: "" }, now);
+  return same.some((s) => s.id === share.id) ? same.length - 1 : 0;
+}
+
 /** Task 6: a draft's identity: its share and the update it was returned for ("historical" before tracking); null with no draft. */
 export function draftKeyOf(shareId: string, s: { result: unknown | null; decision?: { revision: number } | null; draftProvenance?: "verified" | "historical" | null }): string | null {
   if (!s.result) return null;

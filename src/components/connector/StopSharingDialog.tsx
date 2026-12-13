@@ -29,7 +29,7 @@ export function stopDialogLines(target: StopTarget): string[] {
   if (target.kind === "all") return [`Claude loses all access to this engagement right away: ${target.count} connection${target.count === 1 ? "" : "s"} stop.`, signIn, kept, waiting];
   if (target.others === 0) return [...STOP_SHARING_CONSEQUENCES];
   const n = target.others;
-  return ["Claude loses access through this connection right away.", `${n} other connection${n === 1 ? "" : "s"} to this engagement stay${n === 1 ? "s" : ""} open until you stop them.`, signIn, kept, waiting];
+  return ["Claude loses access through this connection right away.", `${n} other connection${n === 1 ? "" : "s"} to this engagement stay${n === 1 ? "s" : ""} open until you stop ${n === 1 ? "it" : "them"}.`, signIn, kept, waiting];
 }
 
 export const STOP_FAILED = "Stratovell couldn't stop sharing. Claude can still read this engagement; try again.";

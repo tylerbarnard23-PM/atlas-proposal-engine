@@ -17,7 +17,6 @@ import { cn } from "@/utils/cn";
 export function ReadinessPill() {
   const { view, latest, proposal, action } = useNextAction();
   const pill = readinessPillState(view, latest, proposal);
-  const step = useStepTarget(action.href);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -36,19 +35,7 @@ export function ReadinessPill() {
   }, [open]);
 
   // Review of #150: ready, with work in the working proposal: amber, and it opens that work (the next action).
-  if (view.ready && pill.tone === "warning") {
-    return (
-      <button
-        type="button"
-        onClick={step.go}
-        data-testid="readiness-pill"
-        data-tone="warning"
-        className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
-      >
-        <CircleAlert className="h-3.5 w-3.5" /> {pill.text}
-      </button>
-    );
-  }
+  if (view.ready && pill.tone === "warning") return <WorkPill href={action.href} text={pill.text} />;
 
   if (view.ready) {
     return (
@@ -94,5 +81,21 @@ export function ReadinessPill() {
         </div>
       )}
     </div>
+  );
+}
+
+/** The amber pill for work in the working proposal; it opens that work (the router is only needed here). */
+function WorkPill({ href, text }: { href: string; text: string }) {
+  const step = useStepTarget(href);
+  return (
+    <button
+      type="button"
+      onClick={step.go}
+      data-testid="readiness-pill"
+      data-tone="warning"
+      className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
+    >
+      <CircleAlert className="h-3.5 w-3.5" /> {text}
+    </button>
   );
 }

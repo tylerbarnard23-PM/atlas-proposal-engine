@@ -10,6 +10,7 @@ import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
 import { CLAUDE_CONNECTORS_URL, copyText, type ConnectorStatus } from "./useConnector";
 import { StopSharingButton } from "./StopSharingDialog";
+import { connectionsLeftOpen } from "./shareState";
 import { shareStatus } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude, folded into Stratovell AI. How to connect Claude (one action copies the connector's address and
@@ -146,7 +147,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                   <StopSharingButton
                     shareId={s.id}
                     // Review of #151: the live connections to the same client this one leaves open.
-                    others={active.filter((o) => o.id !== s.id && !!o.engagement.fromSample === !!s.engagement.fromSample && o.engagement.clientId === s.engagement.clientId).length}
+                    others={connectionsLeftOpen(s, active, p.here)}
                     onStopped={() => {
                       p.onStopped?.(s.id);
                       p.refresh();

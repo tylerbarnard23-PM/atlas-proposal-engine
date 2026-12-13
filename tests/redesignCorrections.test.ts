@@ -6,7 +6,8 @@ import { nextAction } from "@/engines/nextAction";
 import { readinessPillState, stageMarkers } from "@/engines/deliverState";
 import type { ReadinessView } from "@/engines/readinessTasks";
 import { confirmStop, confirmStopAll, StopSharingDialog, stopDialogLines } from "@/components/connector/StopSharingDialog";
-import { engagementShares } from "@/components/connector/shareState";
+import { connectionsLeftOpen, engagementShares } from "@/components/connector/shareState";
+import { shareEngagement } from "@/copilot/connectorMask";
 import { proposalStep, workFactsOf } from "@/components/copilot/proposalStep";
 
 // Review of #149, #150 and #151 (docs/roadmap/REDESIGN_CORRECTIONS.md). Each block reproduces one finding on b701302.
@@ -138,11 +139,29 @@ describe("finding 3: one connection against all Claude access to the engagement"
     expect(engagementShares(list as never, here, new Date("2026-12-14T10:00:00Z")).map((s) => s.id)).toEqual(["g2", "g1"]);
   });
 
+  it("real shares carry per-share masked IDs: the connection list still counts the others to the same client", () => {
+    // Each share masks the client with its own salt, so two shares' raw client IDs never match.
+    const salted = (id: string, salt: string, clientId: string, createdAt: string) => ({
+      id,
+      hasDraft: false,
+      createdAt,
+      expiresAt: "2099-01-01T00:00:00.000Z",
+      engagement: shareEngagement({ clientId, alternativeId: "a1", alternativeName: "Working draft", scopeAccountIds: null, inputRevision: "r" } as never, salt, false),
+    });
+    const list = [salted("f", "11".repeat(16), "c1", "2026-12-14T09:00:00Z"), salted("g", "22".repeat(16), "c1", "2026-12-14T09:10:00Z"), salted("x", "33".repeat(16), "c2", "2026-12-14T09:20:00Z")];
+    expect(list[0].engagement.clientId).not.toBe(list[1].engagement.clientId);
+    expect(connectionsLeftOpen(list[0] as never, list as never, here)).toBe(1);
+    expect(connectionsLeftOpen(list[1] as never, list as never, here)).toBe(1);
+    // Another engagement's share: its client can't be matched from here, so no count is claimed.
+    expect(connectionsLeftOpen(list[2] as never, list as never, here)).toBe(0);
+  });
+
   it("stopping one of several says the others stay open, never that Claude loses access to the engagement", () => {
     const lines = stopDialogLines({ kind: "one", others: 2 });
     expect(lines[0]).toBe("Claude loses access through this connection right away.");
     expect(lines[1]).toBe("2 other connections to this engagement stay open until you stop them.");
     expect(lines.join(" ")).not.toContain("loses access to this engagement");
+    expect(stopDialogLines({ kind: "one", others: 1 })[1]).toBe("1 other connection to this engagement stays open until you stop it.");
   });
 
   it("stopping the only connection, or all of them, removes Claude's access to the engagement", () => {
