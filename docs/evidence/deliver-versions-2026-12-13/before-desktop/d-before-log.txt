@@ -1,0 +1,11 @@
+15:39:29 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+15:39:31 proposal accepted  true
+15:39:34 PASS DEFECT a. no version yet, but the readiness pill reads Ready for the final PDF  {"pill":"Ready for the final PDF","next":"Approve version 1"}
+15:39:35 PASS DEFECT b. the failed final PDF is listed as Issued  ["Issued Dec 13, 2026, 3:39 PM: Simulated renderer failure"]
+15:39:35 advisor record  SAMPLE_Okafor_Household_Advisor_Record_v1_2026-12-13.pdf
+15:39:36 PASS DEFECT c. the advisor record isn't recorded in the version's documents  ["Issued Dec 13, 2026, 3:39 PM: Simulated renderer failure"]
+15:39:36 client proposal  SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf
+15:39:37 after issuing  {"pill":"Ready for the final PDF","next":"Present version 1"}
+15:39:38 d. after a change, the pill, the next step and version 1  {"pill":"Final PDF: 1 to resolve","next":"Re-review allocation strategies whose facts changed","version":["Version 1","WORKSPACE CHANGED SINCE: CLIENT PROFILE, CLIENT BRIEF"]}
