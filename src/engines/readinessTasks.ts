@@ -38,7 +38,7 @@ interface Entry {
   place: string;
 }
 
-const ACCOUNTS = { href: "/accounts-assets?review=1", place: "Accounts & Assets" };
+const ACCOUNTS = { href: "/accounts-assets?review=1#holdings-review", place: "Accounts & Assets" };
 const RECS = { href: "/recommendations", place: "Recommendations" };
 const FX = { href: "/market-data", place: "Exchange rates" };
 

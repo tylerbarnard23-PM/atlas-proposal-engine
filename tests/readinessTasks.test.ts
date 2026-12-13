@@ -74,7 +74,7 @@ describe("readinessTasks: one count from the shared evaluator, grouped by stage"
   it("required items are labelled required and link to a page that resolves them", () => {
     const v = readinessTasks([check("unverified_holdings", false), check("disclosures_included", false)], brief());
     expect(v.required.every((i) => i.kind === "required")).toBe(true);
-    expect(v.required.find((i) => i.code === "unverified_holdings")!.href).toBe("/accounts-assets?review=1");
+    expect(v.required.find((i) => i.code === "unverified_holdings")!.href).toBe("/accounts-assets?review=1#holdings-review");
     expect(v.required.find((i) => i.code === "disclosures_included")!.href).toBe("/assumptions-disclosures");
   });
 });
@@ -100,7 +100,7 @@ describe("one count on every surface (render)", () => {
     expect(required.sort()).toEqual(failing.map((c) => c.code).sort());
     expect(panel).toContain('data-stage="portfolio"');
     // Task 3: the link opens the item's stage section directly (the old address redirects there too).
-    expect(panel).toContain('href="/engagement/portfolio/accounts?review=1"');
+    expect(panel).toContain('href="/engagement/portfolio/accounts?review=1#holdings-review"');
     const pill = renderToStaticMarkup(React.createElement(ReadinessPill));
     expect(pill.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "")).toContain(`Final PDF: ${failing.length} to resolve`);
   });

@@ -13,8 +13,8 @@ describe("legacy routes", () => {
       "/accounts-assets": "/engagement/portfolio/accounts",
       "/import-center": "/engagement/portfolio/statements",
       "/statement-workbench": "/engagement/portfolio/workbench",
-      "/copilot": "/engagement/proposal/claude",
-      "/recommendations": "/engagement/proposal/recommendations",
+      "/copilot": "/engagement/proposal",
+      "/recommendations": "/engagement/proposal?step=review",
       "/allocation-desk": "/engagement/proposal/allocation",
       "/review": "/engagement/deliver/review",
       "/pdf-preview": "/engagement/deliver/documents",
@@ -27,17 +27,28 @@ describe("legacy routes", () => {
   });
 
   it("passes the query through untouched, Claude review links included", () => {
-    expect(legacyTarget("/copilot", "?share=grant_x&update=1")).toBe("/engagement/proposal/claude?share=grant_x&update=1");
-    expect(legacyTarget("/copilot", "?view=checks")).toBe("/engagement/proposal/claude?view=checks");
-    expect(legacyTarget("/copilot", "?q=liquidity")).toBe("/engagement/proposal/claude?q=liquidity");
-    expect(legacyTarget("/recommendations", "?view=draft&focus=a,b")).toBe("/engagement/proposal/recommendations?view=draft&focus=a,b");
+    expect(legacyTarget("/copilot", "?share=grant_x&update=1")).toBe("/engagement/proposal?share=grant_x&update=1");
+    expect(legacyTarget("/copilot", "?view=checks")).toBe("/engagement/proposal?view=checks");
+    expect(legacyTarget("/copilot", "?q=liquidity")).toBe("/engagement/proposal?q=liquidity");
+    expect(legacyTarget("/recommendations", "?view=draft&focus=a,b")).toBe("/engagement/proposal?step=review&view=draft&focus=a,b");
     expect(legacyTarget("/accounts-assets", "?review=1")).toBe("/engagement/portfolio/accounts?review=1");
   });
 
-  it("sends the Use in Claude addresses straight to the Claude section", () => {
-    expect(legacyTarget("/use-in-claude", "")).toBe("/engagement/proposal/claude");
-    expect(legacyTarget("/use-in-claude/share", "")).toBe("/engagement/proposal/claude?update=1");
-    expect(legacyTarget("/use-in-claude/share", "?share=g1")).toBe("/engagement/proposal/claude?update=1&share=g1");
+  it("sends the Use in Claude addresses straight to the Proposal screen", () => {
+    expect(legacyTarget("/use-in-claude", "")).toBe("/engagement/proposal");
+    expect(legacyTarget("/use-in-claude/share", "")).toBe("/engagement/proposal?update=1");
+    expect(legacyTarget("/use-in-claude/share", "?share=g1")).toBe("/engagement/proposal?update=1&share=g1");
+  });
+
+  it("Task 7: Proposal is one screen; Task 3's Proposal tabs and the desk keep working addresses", () => {
+    expect(sectionHref("proposal")).toBe("/engagement/proposal");
+    expect(legacyTarget("/engagement/proposal/claude", "?share=g1")).toBe("/engagement/proposal?share=g1");
+    expect(legacyTarget("/engagement/proposal/recommendations", "")).toBe("/engagement/proposal?step=review");
+    expect(legacyTarget("/allocation-desk", "?draft=d1")).toBe("/engagement/proposal/allocation?draft=d1");
+    expect(stageOfPath("/engagement/proposal")).toEqual({ stage: "proposal", section: "" });
+    expect(stageOfPath("/engagement/proposal/allocation")).toEqual({ stage: "proposal", section: "allocation" });
+    expect(stageOfPath("/engagement/proposal/claude")).toBeNull();
+    expect(stageHref("/recommendations")).toBe("/engagement/proposal?step=review");
   });
 
   it("leaves Home, Firm, onboarding, the sample, the consent page and the PDF routes alone", () => {
@@ -67,7 +78,7 @@ describe("legacy routes", () => {
   });
 
   it("knows which stage and section an address belongs to", () => {
-    expect(stageOfPath("/engagement/proposal/claude")).toEqual({ stage: "proposal", section: "claude" });
+    expect(stageOfPath("/engagement/client/profile")).toEqual({ stage: "client", section: "profile" });
     expect(stageOfPath("/engagement/deliver")).toEqual({ stage: "deliver", section: "review" });
     expect(stageOfPath("/onboarding")).toEqual({ stage: "portfolio", section: "statements" });
     expect(stageOfPath("/onboarding/goals")).toEqual({ stage: "client", section: "goals" });
@@ -81,5 +92,6 @@ describe("legacy routes", () => {
     expect(sectionHref("client")).toBe("/engagement/client/goals");
     expect(sectionHref("portfolio", "statements")).toBe("/engagement/portfolio/statements");
     for (const st of STAGES) for (const sec of STAGE_SECTIONS[st.id]) expect(sec.label.split(/\s+/).length).toBeLessThanOrEqual(3);
+    expect(STAGE_SECTIONS.proposal.filter((s) => s.tab !== false).map((s) => s.label)).toEqual(["Proposal"]);
   });
 });

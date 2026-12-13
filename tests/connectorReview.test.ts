@@ -392,11 +392,12 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
   it("earlier Use in Claude links open Stratovell AI: setup there, and a share's update in place", async () => {
     const cfg = (await import("../next.config")).default;
     const redirects = await cfg.redirects!();
-    // Task 3: Stratovell AI is the Proposal stage's Claude section; the two addresses go straight there.
+    // Task 3, then Task 7: Stratovell AI is part of the one Proposal screen; the addresses go straight there.
     expect(redirects).toEqual(expect.arrayContaining([
-      { source: "/use-in-claude", destination: "/engagement/proposal/claude", permanent: false },
-      { source: "/use-in-claude/share", destination: "/engagement/proposal/claude?update=1", permanent: false },
-      { source: "/copilot", destination: "/engagement/proposal/claude", permanent: false },
+      { source: "/use-in-claude", destination: "/engagement/proposal", permanent: false },
+      { source: "/use-in-claude/share", destination: "/engagement/proposal?update=1", permanent: false },
+      { source: "/copilot", destination: "/engagement/proposal", permanent: false },
+      { source: "/engagement/proposal/claude", destination: "/engagement/proposal", permanent: false },
     ]));
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
     expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);

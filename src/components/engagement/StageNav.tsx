@@ -8,6 +8,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNextAction } from "@/hooks/useNextAction";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { FIRM_PAGES, STAGE_SECTIONS, STAGES, sectionHref, stageOfPath, type Stage } from "@/lib/legacyRoutes";
+import { stepTarget } from "@/lib/nextStepTarget";
 import { cn } from "@/utils/cn";
 
 // Task 3: the engagement's primary navigation. Four stages, each one screen (the household is named in the top bar). Stages are not
@@ -76,7 +77,7 @@ export function SectionTabs() {
   const tabs = firm
     ? FIRM_PAGES.map((p) => ({ href: p.href, label: p.label, active: pathname.startsWith(p.href) }))
     : at
-      ? STAGE_SECTIONS[at.stage].map((s) => ({ href: sectionHref(at.stage, s.id), label: s.label, active: s.id === at.section }))
+      ? STAGE_SECTIONS[at.stage].filter((s) => s.tab !== false).map((s) => ({ href: sectionHref(at.stage, s.id), label: s.label, active: s.id === at.section }))
       : [];
   if (tabs.length < 2) return null;
   return (
@@ -102,6 +103,7 @@ export function SectionTabs() {
 }
 
 /** Scroll to an element by id and move focus to it, once it has rendered (sections load after the page). */
+/** Scroll to an element by id and move focus to it, once it has rendered (sections load after the page). */
 export function focusAnchor(id: string, attempts = 40) {
   const el = document.getElementById(id);
   if (!el) {
@@ -109,24 +111,20 @@ export function focusAnchor(id: string, attempts = 40) {
     return;
   }
   el.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
-  if (!el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
-  el.focus({ preventScroll: true });
+  // Task 7: focus the control that resolves the item when the section marks one, not the section itself.
+  const control = el.querySelector<HTMLElement>("[data-resolve]:not([disabled])");
+  const target = control ?? el;
+  if (!control && !el.hasAttribute("tabindex")) el.setAttribute("tabindex", "-1");
+  target.focus({ preventScroll: true });
   el.classList.add("ring-2", "ring-gold-400", "ring-offset-2");
   setTimeout(() => el.classList.remove("ring-2", "ring-gold-400", "ring-offset-2"), 2000);
 }
 
-/** What the next step's button opens, in the advisor's words: a section, a Firm page or the statement upload. */
-function placeOf(path: string): string {
-  if (path === "/onboarding") return "Statements";
-  if (path.startsWith("/meeting/")) return "meeting view";
-  const at = stageOfPath(path);
-  if (at) return STAGE_SECTIONS[at.stage].find((s) => s.id === at.section)!.label;
-  return FIRM_PAGES.find((p) => p.href === path)?.label ?? "page";
-}
-
 /**
  * The one next action. On a phone it is a bar fixed to the bottom of the screen; on a wide screen it heads the page.
- * "Show me" moves to the item when it is on this page; otherwise the button opens the page that holds it.
+ * "Show me" moves to the item when it is on this page; otherwise the button opens the page that holds it. When the item is
+ * on this page but needs another query (Accounts and ?review=1), the address is updated in place first, so the page
+ * opens the item, and focus then lands on the control that resolves it.
  */
 export function NextStep() {
   const pathname = usePathname() ?? "";
@@ -134,11 +132,15 @@ export function NextStep() {
   const hydrated = useAtlasStore((s) => s.hasHydrated);
   const { action } = useNextAction();
   if (!hydrated) return null;
-  const [target, hash] = action.href.split("#");
-  const here = target.split("?")[0] === pathname;
+  const t = stepTarget({ pathname, search: typeof window === "undefined" ? "" : window.location.search }, action.href);
   const go = () => {
-    if (!here) return router.push(action.href);
-    if (hash) return focusAnchor(hash);
+    if (t.mode === "open") return router.push(t.href);
+    if (t.mode === "update") {
+      router.replace(t.href, { scroll: false });
+      if (t.anchor) focusAnchor(t.anchor);
+      return;
+    }
+    if (t.anchor) return focusAnchor(t.anchor);
     // The item is this section itself: bring its heading into view and focus it.
     const h = document.querySelector<HTMLElement>("main h1");
     if (h) {
@@ -146,7 +148,6 @@ export function NextStep() {
       focusAnchor(h.id);
     }
   };
-  const button = here ? "Show me" : `Open ${placeOf(target.split("?")[0])}`;
   return (
     <section
       aria-label="Next step"
@@ -166,7 +167,7 @@ export function NextStep() {
           data-testid="next-go"
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
         >
-          {button} <ArrowRight className="h-4 w-4" aria-hidden />
+          {t.button} <ArrowRight className="h-4 w-4" aria-hidden />
         </button>
       </div>
     </section>

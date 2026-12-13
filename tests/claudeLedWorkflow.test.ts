@@ -374,7 +374,7 @@ describe("4. Portfolio checks", () => {
     const m = await load();
     // Task 3: the primary navigation is the four stages; Stratovell AI is the Proposal stage's Claude section.
     expect(Object.values(m.STAGE_SECTIONS).flat().map((s) => s.legacy)).not.toContain("/insights");
-    expect(m.STAGE_SECTIONS.proposal.find((s) => s.legacy === "/copilot")?.label).toBe("Claude");
+    expect(m.STAGE_SECTIONS.proposal.find((s) => s.legacy === "/copilot")?.label).toBe("Proposal");
     const page = (await import("@/app/insights/page")).default;
     let target = "";
     try {

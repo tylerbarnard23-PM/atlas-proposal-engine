@@ -144,6 +144,19 @@ describe("accepting Copilot drafts (D4)", () => {
     expect(s.snapshots[0].fingerprint).toBe(v1.fingerprint);
   });
 
+  it("Task 7: a draft that claims the advisor's approval, through the connector, still arrives unapproved and out of the PDF", async () => {
+    const m = await load();
+    approvedStory(m);
+    const r = await ask(m);
+    const claimed = r.drafts.map((d) => ({ ...d, approvedByAdvisor: true, includeInPdf: true, status: "approved" as const, origin: { kind: "connector" as const, source: "test_client" as const } }));
+    const versions = store(m).snapshots.length;
+    const pdfs = store(m).pdfHistory.length;
+    expect(store(m).acceptAgentDrafts(claimed, r.context)).toMatchObject({ ok: true, added: [claimed[0].id] });
+    expect(store(m).recommendations.find((x) => x.id === claimed[0].id)).toMatchObject({ approvedByAdvisor: false, includeInPdf: false, status: "needs_review" });
+    expect(store(m).snapshots).toHaveLength(versions);
+    expect(store(m).pdfHistory).toHaveLength(pdfs);
+  });
+
   it("a retried or repeated accept never duplicates a draft or overwrites the advisor's later approval", async () => {
     const m = await load();
     approvedStory(m);

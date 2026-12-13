@@ -303,7 +303,7 @@ export function ValueReviewTable({
               Confirm selected ({selectedClean.length})
             </Button>
             {cleanPending.length > 1 && (
-              <Button size="sm" variant="secondary" iconLeft={<CheckCheck className="h-4 w-4" />} onClick={() => bulkConfirm(cleanPending.map((h) => h.id), "values")}>
+              <Button size="sm" variant="secondary" data-resolve iconLeft={<CheckCheck className="h-4 w-4" />} onClick={() => bulkConfirm(cleanPending.map((h) => h.id), "values")}>
                 Confirm all without flags ({cleanPending.length})
               </Button>
             )}
@@ -513,7 +513,7 @@ function ReviewRow({
             )}
           </>
         ) : (
-          <Button size="sm" onClick={onConfirm} aria-label={`Confirm ${h.assetName}`}>Confirm</Button>
+          <Button size="sm" data-resolve onClick={onConfirm} aria-label={`Confirm ${h.assetName}`}>Confirm</Button>
         )}
         <button className="text-[12px] font-medium text-navy-700 hover:underline" onClick={onDetails}>Details</button>
       </div>

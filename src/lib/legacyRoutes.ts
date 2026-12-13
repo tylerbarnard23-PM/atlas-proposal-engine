@@ -12,8 +12,12 @@ export const STAGES: { id: Stage; label: string }[] = [
   { id: "deliver", label: "Deliver" },
 ];
 
-/** Each stage's sections, in order. The first opens when the stage is chosen. `legacy` is the page it renders. */
-export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: string }[]> = {
+/**
+ * Each stage's sections, in order. The first opens when the stage is chosen. `legacy` is the page it renders.
+ * `tab: false` is a detail page reached from its stage, not a tab. Task 7: Proposal is one screen (an empty id), with
+ * the allocation desk as its detail page.
+ */
+export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: string; tab?: false }[]> = {
   client: [
     { id: "goals", label: "Goals", legacy: "/client-objectives" },
     { id: "profile", label: "Profile", legacy: "/client-profile" },
@@ -24,9 +28,8 @@ export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: 
     { id: "workbench", label: "Statement check", legacy: "/statement-workbench" },
   ],
   proposal: [
-    { id: "claude", label: "Claude", legacy: "/copilot" },
-    { id: "recommendations", label: "Recommendations", legacy: "/recommendations" },
-    { id: "allocation", label: "Allocation", legacy: "/allocation-desk" },
+    { id: "", label: "Proposal", legacy: "/copilot" },
+    { id: "allocation", label: "Allocation desk", legacy: "/allocation-desk", tab: false },
   ],
   deliver: [
     { id: "review", label: "Approve & present", legacy: "/review" },
@@ -52,13 +55,19 @@ export const LEGACY_ROUTES: Record<string, Target> = {
   ...Object.fromEntries(
     (Object.keys(STAGE_SECTIONS) as Stage[]).flatMap((stage) => STAGE_SECTIONS[stage].map((s) => [s.legacy, { stage, section: s.id }])),
   ),
-  // #123: Use in Claude moved to Stratovell AI; its two addresses go straight to the Claude section.
-  "/use-in-claude": { stage: "proposal", section: "claude" },
-  "/use-in-claude/share": { stage: "proposal", section: "claude", query: "update=1" },
+  // Task 7: the recommendations open at the Proposal screen's review step.
+  "/recommendations": { stage: "proposal", section: "", query: "step=review" },
+  // #123: Use in Claude moved to Stratovell AI; its two addresses go straight to the Proposal screen.
+  "/use-in-claude": { stage: "proposal", section: "" },
+  "/use-in-claude/share": { stage: "proposal", section: "", query: "update=1" },
+  // Task 3's Proposal tabs, folded into the one Proposal screen by Task 7.
+  "/engagement/proposal/claude": { stage: "proposal", section: "" },
+  "/engagement/proposal/recommendations": { stage: "proposal", section: "", query: "step=review" },
 };
 
 export function sectionHref(stage: Stage, section?: string): string {
-  return `/engagement/${stage}/${section ?? STAGE_SECTIONS[stage][0].id}`;
+  const id = section ?? STAGE_SECTIONS[stage][0].id;
+  return id ? `/engagement/${stage}/${id}` : `/engagement/${stage}`;
 }
 
 /** Where an address opens now: a replaced page's stage section with the same query, or the address unchanged. */

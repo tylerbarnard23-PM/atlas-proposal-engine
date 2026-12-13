@@ -485,3 +485,33 @@ export function timelineLines(events: ShareEvent[]): { at: string; text: string 
     return { at: e.at, text };
   });
 }
+
+/**
+ * Task 7: after an answer is shared, saving the update clears Claude's question on the server, so the live card can't
+ * return after a reload. The share's own timeline still records that Claude asked about update Q and which update it
+ * has now. This says only that: no question text, no answer, and never "answered" (a later update doesn't prove it).
+ */
+export interface EarlierQuestion {
+  asked: number;
+  current: number;
+  retrieved: boolean;
+  headline: string;
+  detail: string;
+  note: string;
+}
+
+export function earlierQuestion(view: Pick<ShareView, "revision" | "timeline" | "retrieved">): EarlierQuestion | null {
+  const decided = view.timeline.filter((e) => e.kind === "decided");
+  const last = decided[decided.length - 1];
+  if (!last || last.detail !== "question" || last.revision >= view.revision) return null;
+  const current = view.revision;
+  const retrieved = view.retrieved?.revision === current || view.timeline.some((e) => e.kind === "retrieved" && e.revision === current);
+  return {
+    asked: last.revision,
+    current,
+    retrieved,
+    headline: `Claude asked a question about update ${last.revision}`,
+    detail: `You've shared update ${current} since. ${retrieved ? "Claude retrieved it." : "Claude hasn't read it yet."}`,
+    note: "Its wording isn't kept after saving. Your Claude conversation has it.",
+  };
+}
