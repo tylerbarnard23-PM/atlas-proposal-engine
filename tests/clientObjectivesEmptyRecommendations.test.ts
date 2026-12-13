@@ -56,7 +56,7 @@ async function load() {
     ...(await import("@/engines/recommendationOrigin")),
     ...(await import("@/engines/workspaceBackup")),
     ...(await import("@/engines/clientDiscovery")),
-    ...(await import("@/components/layout/Sidebar")),
+    ...(await import("@/lib/legacyRoutes")),
     ...(await import("@/components/recommendations/EmptyRecommendations")),
     ...(await import("@/components/profile/objectivesLinks")),
     ...(await import("@/components/copilot/CopilotWorkspace")),
@@ -388,12 +388,12 @@ describe("Recommendations page", () => {
 });
 
 describe("Client objectives has its own page", () => {
-  it("comes right after Client Profile in the desktop navigation", async () => {
+  it("opens the Client stage, with Client Profile beside it (Task 3)", async () => {
     const m = await load();
-    const hrefs = m.NAV.map((n) => n.href);
-    const i = hrefs.indexOf("/client-profile");
-    expect(hrefs[i + 1]).toBe("/client-objectives");
-    expect(m.NAV[i + 1].label).toBe("Client objectives");
+    expect(m.STAGE_SECTIONS.client.map((s) => [s.label, s.legacy])).toEqual([
+      ["Goals", "/client-objectives"],
+      ["Profile", "/client-profile"],
+    ]);
   });
 
   it("holds the questionnaire, the advisor review, the full brief, the private notes and the counts; Client Profile keeps identity and currencies", async () => {

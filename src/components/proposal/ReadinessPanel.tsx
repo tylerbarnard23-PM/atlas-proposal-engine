@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { stageHref } from "@/lib/legacyRoutes";
 import { ArrowRight, CheckCircle2, ChevronRight, ListChecks } from "lucide-react";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
@@ -28,7 +29,7 @@ function Item({ item }: { item: ReadinessItem }) {
         </div>
       </details>
       <Link
-        href={item.href}
+        href={stageHref(item.href)}
         className="shrink-0 inline-flex items-center gap-1 rounded-md bg-paper ring-1 ring-ink-200 px-2.5 h-7 text-[12px] font-medium text-navy-700 hover:ring-navy-300"
         aria-label={`${item.kind === "required" ? "Fix" : "Open"} in ${item.place}: ${item.todo}`}
       >
@@ -93,7 +94,7 @@ export function ReadinessPanel({ className, readyAction }: { className?: string;
         <h2 className="font-serif text-[17px] text-ink-900 flex-1 min-w-[200px]">{view.ready ? "Ready for the final PDF" : countLine(view.count)}</h2>
         {view.ready &&
           (readyAction ?? (
-            <Link href="/review" className="inline-flex items-center gap-1.5 rounded-md bg-positive-600 text-white px-3.5 h-8 text-[13px] font-medium hover:bg-positive-500">
+            <Link href={stageHref("/review")} className="inline-flex items-center gap-1.5 rounded-md bg-positive-600 text-white px-3.5 h-8 text-[13px] font-medium hover:bg-positive-500">
               Approve a version <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
           ))}

@@ -1,29 +1,37 @@
 "use client";
 
 import * as React from "react";
-import { Sidebar } from "./Sidebar";
+import { usePathname } from "next/navigation";
 import { Topbar } from "./Topbar";
 import { SampleBanner } from "./SampleBanner";
 import { TabSyncBanner } from "./TabSyncBanner";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
+import { NextStep, SectionTabs, StageRail } from "@/components/engagement/StageNav";
+import { HOME, stageOfPath } from "@/lib/legacyRoutes";
+import { cn } from "@/utils/cn";
 
-/** The app's workstation chrome around a page (loaded by AppShell only where it is shown). */
+/**
+ * The app's workstation chrome around a page (loaded by AppShell only where it is shown). Task 3: the top bar holds
+ * Home and Firm; under it, the four engagement stages; each engagement screen leads with its one next step.
+ * Statement-first onboarding keeps its own guided step, and the firm's pages are supporting, with no next step.
+ */
 export default function Workstation({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname() ?? "";
+  const showNext = pathname === HOME || (pathname.startsWith("/engagement/") && !!stageOfPath(pathname));
   return (
-    <div className="flex min-h-screen bg-canvas text-ink-900">
-      <Sidebar />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Topbar />
-        <SampleBanner />
-        <TabSyncBanner />
-        <main className="flex-1 px-6 py-6 lg:px-10 lg:py-8 max-w-[1500px] w-full mx-auto">{children}</main>
-        <footer
-          role="contentinfo"
-          className="border-t border-ink-100 bg-paper px-6 lg:px-10 py-3 text-2xs leading-relaxed text-ink-500"
-        >
-          <p className="max-w-[1500px] mx-auto">{DEMO_DISCLAIMER}</p>
-        </footer>
-      </div>
+    <div className="flex min-h-screen flex-col bg-canvas text-ink-900">
+      <Topbar />
+      <StageRail />
+      <SampleBanner />
+      <TabSyncBanner />
+      <main className={cn("mx-auto w-full max-w-[1500px] flex-1 px-4 py-5 lg:px-10 lg:py-8", showNext && "pb-28 lg:pb-8")}>
+        {showNext && <NextStep />}
+        <SectionTabs />
+        {children}
+      </main>
+      <footer role="contentinfo" className={cn("border-t border-ink-100 bg-paper px-4 py-3 text-2xs leading-relaxed text-ink-500 lg:px-10", showNext && "pb-24 lg:pb-3")}>
+        <p className="mx-auto max-w-[1500px]">{DEMO_DISCLAIMER}</p>
+      </footer>
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { legacyRedirects } from "./src/lib/legacyRoutes";
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
@@ -6,13 +7,10 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "25mb" },
   },
   typescript: { ignoreBuildErrors: false },
-  // #123: Use in Claude now lives on Stratovell AI. Earlier links keep working: the setup page opens Stratovell AI (its
-  // query, such as a suggested ?q=, is passed along), and a share's update page opens that share's update in place.
+  // Task 3: the pages the four engagement stages replace keep their addresses (src/lib/legacyRoutes.ts). The query is
+  // passed through untouched and the browser keeps the #anchor. #123's Use in Claude addresses are in the same map.
   async redirects() {
-    return [
-      { source: "/use-in-claude", destination: "/copilot", permanent: false },
-      { source: "/use-in-claude/share", destination: "/copilot?update=1", permanent: false },
-    ];
+    return legacyRedirects();
   },
 };
 

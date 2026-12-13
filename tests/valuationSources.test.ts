@@ -129,8 +129,10 @@ describe("the ordinary journey makes no security-quote requests", () => {
   });
 
   it("the page at /market-data is named Exchange rates, and its address is kept", () => {
-    const nav = readFileSync(join(ROOT, "components", "layout", "Sidebar.tsx"), "utf8");
-    expect(nav).toMatch(/label: "Exchange rates", href: "\/market-data"/);
+    // Task 3: under Firm settings, and not redirected.
+    const nav = readFileSync(join(ROOT, "lib", "legacyRoutes.ts"), "utf8");
+    expect(nav).toMatch(/href: "\/market-data", label: "Exchange rates"/);
+    expect(nav).not.toMatch(/"\/market-data": \{/);
     expect(nav).not.toMatch(/"Market Data"/);
     const page = readFileSync(join(ROOT, "app", "market-data", "page.tsx"), "utf8");
     expect(page).toMatch(/title="Exchange rates"/);

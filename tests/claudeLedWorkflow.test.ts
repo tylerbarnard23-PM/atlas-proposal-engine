@@ -57,7 +57,7 @@ async function load() {
     ...(await import("@/copilot/tools")),
     ...(await import("@/components/copilot/CopilotWorkspace")),
     ...(await import("@/components/insights/PortfolioChecks")),
-    ...(await import("@/components/layout/Sidebar")),
+    ...(await import("@/lib/legacyRoutes")),
     ...(await import("@/pdf/templates/ProposalPdfTemplate")),
   };
 }
@@ -372,8 +372,9 @@ describe("4. Portfolio checks", () => {
 
   it("Insights leaves the primary navigation; /insights redirects to Portfolio checks; analyzing a finding only prefills the question", async () => {
     const m = await load();
-    expect(m.NAV.map((n) => n.href)).not.toContain("/insights");
-    expect(m.NAV.find((n) => n.href === "/copilot")?.label).toBe("Stratovell AI");
+    // Task 3: the primary navigation is the four stages; Stratovell AI is the Proposal stage's Claude section.
+    expect(Object.values(m.STAGE_SECTIONS).flat().map((s) => s.legacy)).not.toContain("/insights");
+    expect(m.STAGE_SECTIONS.proposal.find((s) => s.legacy === "/copilot")?.label).toBe("Claude");
     const page = (await import("@/app/insights/page")).default;
     let target = "";
     try {

@@ -1,0 +1,94 @@
+// Task 3: four-stage navigation. The engagement is worked in four stages, each one screen with a few sections that
+// render today's pages unchanged. Every replaced page keeps its address: next.config.ts redirects it here, with the
+// query passed through untouched (Claude review links carry ?share= and ?update=) and the #anchor kept by the browser.
+// next.config.ts imports this file, so it uses relative imports only.
+
+export type Stage = "client" | "portfolio" | "proposal" | "deliver";
+
+export const STAGES: { id: Stage; label: string }[] = [
+  { id: "client", label: "Client" },
+  { id: "portfolio", label: "Portfolio" },
+  { id: "proposal", label: "Proposal" },
+  { id: "deliver", label: "Deliver" },
+];
+
+/** Each stage's sections, in order. The first opens when the stage is chosen. `legacy` is the page it renders. */
+export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: string }[]> = {
+  client: [
+    { id: "goals", label: "Goals", legacy: "/client-objectives" },
+    { id: "profile", label: "Profile", legacy: "/client-profile" },
+  ],
+  portfolio: [
+    { id: "accounts", label: "Accounts", legacy: "/accounts-assets" },
+    { id: "statements", label: "Statements", legacy: "/import-center" },
+    { id: "workbench", label: "Statement check", legacy: "/statement-workbench" },
+  ],
+  proposal: [
+    { id: "claude", label: "Claude", legacy: "/copilot" },
+    { id: "recommendations", label: "Recommendations", legacy: "/recommendations" },
+    { id: "allocation", label: "Allocation", legacy: "/allocation-desk" },
+  ],
+  deliver: [
+    { id: "review", label: "Approve & present", legacy: "/review" },
+    { id: "documents", label: "PDF", legacy: "/pdf-preview" },
+    { id: "contents", label: "Contents", legacy: "/proposal-builder" },
+  ],
+};
+
+/** Supporting navigation: the firm's settings, outside the engagement. */
+export const FIRM_PAGES: { href: string; label: string }[] = [
+  { href: "/firm-branding", label: "Firm & Branding" },
+  { href: "/assumptions-disclosures", label: "Disclosures" },
+  { href: "/market-data", label: "Exchange rates" },
+  { href: "/settings", label: "Settings" },
+];
+
+export const HOME = "/dashboard";
+
+type Target = { stage: Stage; section: string; query?: string };
+
+/** Every replaced address, and where it now opens. `query` is added before the visitor's own query. */
+export const LEGACY_ROUTES: Record<string, Target> = {
+  ...Object.fromEntries(
+    (Object.keys(STAGE_SECTIONS) as Stage[]).flatMap((stage) => STAGE_SECTIONS[stage].map((s) => [s.legacy, { stage, section: s.id }])),
+  ),
+  // #123: Use in Claude moved to Stratovell AI; its two addresses go straight to the Claude section.
+  "/use-in-claude": { stage: "proposal", section: "claude" },
+  "/use-in-claude/share": { stage: "proposal", section: "claude", query: "update=1" },
+};
+
+export function sectionHref(stage: Stage, section?: string): string {
+  return `/engagement/${stage}/${section ?? STAGE_SECTIONS[stage][0].id}`;
+}
+
+/** Where an address opens now: a replaced page's stage section with the same query, or the address unchanged. */
+export function legacyTarget(path: string, search: string): string {
+  const t = LEGACY_ROUTES[path];
+  const own = search.replace(/^\?/, "");
+  if (!t) return own ? `${path}?${own}` : path;
+  const query = [t.query, own].filter(Boolean).join("&");
+  return query ? `${sectionHref(t.stage, t.section)}?${query}` : sectionHref(t.stage, t.section);
+}
+
+/** A link written for an old page (path, query and #anchor), pointed at its stage. */
+export function stageHref(href: string): string {
+  const m = /^([^?#]*)(\?[^#]*)?(#.*)?$/.exec(href);
+  if (!m) return href;
+  return legacyTarget(m[1], m[2] ?? "") + (m[3] ?? "");
+}
+
+/** The stage and section an address shows, if any. Statement-first onboarding belongs to Portfolio, then Client. */
+export function stageOfPath(pathname: string): { stage: Stage; section: string } | null {
+  if (pathname === "/onboarding") return { stage: "portfolio", section: "statements" };
+  if (pathname === "/onboarding/goals") return { stage: "client", section: "goals" };
+  const m = /^\/engagement\/([^/]+)(?:\/([^/]+))?\/?$/.exec(pathname);
+  if (!m || !(m[1] in STAGE_SECTIONS)) return null;
+  const stage = m[1] as Stage;
+  const section = m[2] ?? STAGE_SECTIONS[stage][0].id;
+  return STAGE_SECTIONS[stage].some((s) => s.id === section) ? { stage, section } : null;
+}
+
+/** next.config.ts redirects: temporary, so a later change of address is never cached by a browser. */
+export function legacyRedirects(): { source: string; destination: string; permanent: false }[] {
+  return Object.keys(LEGACY_ROUTES).map((source) => ({ source, destination: legacyTarget(source, ""), permanent: false as const }));
+}

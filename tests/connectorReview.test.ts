@@ -392,10 +392,12 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
   it("earlier Use in Claude links open Stratovell AI: setup there, and a share's update in place", async () => {
     const cfg = (await import("../next.config")).default;
     const redirects = await cfg.redirects!();
-    expect(redirects).toEqual([
-      { source: "/use-in-claude", destination: "/copilot", permanent: false },
-      { source: "/use-in-claude/share", destination: "/copilot?update=1", permanent: false },
-    ]);
+    // Task 3: Stratovell AI is the Proposal stage's Claude section; the two addresses go straight there.
+    expect(redirects).toEqual(expect.arrayContaining([
+      { source: "/use-in-claude", destination: "/engagement/proposal/claude", permanent: false },
+      { source: "/use-in-claude/share", destination: "/engagement/proposal/claude?update=1", permanent: false },
+      { source: "/copilot", destination: "/engagement/proposal/claude", permanent: false },
+    ]));
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
     expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
     // Task 5: one share control, on Stratovell AI. Client objectives only continues there (the deep link still focuses it).

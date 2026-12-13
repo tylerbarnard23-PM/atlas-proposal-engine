@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { stageHref } from "@/lib/legacyRoutes";
 import { CheckCircle2, ChevronDown, CircleAlert } from "lucide-react";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
@@ -31,7 +32,7 @@ export function ReadinessPill() {
   if (view.ready) {
     return (
       <Link
-        href="/review"
+        href={stageHref("/review")}
         data-testid="readiness-pill"
         className="inline-flex items-center gap-1.5 rounded-full bg-positive-50 text-positive-600 ring-1 ring-positive-500/50 px-3 h-7 text-[12px] font-semibold"
       >
@@ -61,7 +62,7 @@ export function ReadinessPill() {
               <ul>
                 {view.byStage[s].map((i) => (
                   <li key={i.code}>
-                    <Link href={i.href} onClick={() => setOpen(false)} className="block rounded-md px-2 py-1.5 text-[13px] text-navy-700 hover:bg-slatey-50">
+                    <Link href={stageHref(i.href)} onClick={() => setOpen(false)} className="block rounded-md px-2 py-1.5 text-[13px] text-navy-700 hover:bg-slatey-50">
                       {i.todo}
                     </Link>
                   </li>

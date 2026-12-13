@@ -99,7 +99,8 @@ describe("one count on every surface (render)", () => {
     const required = [...panel.matchAll(/data-kind="required" data-code="([a-z_]+)"/g)].map((m) => m[1]);
     expect(required.sort()).toEqual(failing.map((c) => c.code).sort());
     expect(panel).toContain('data-stage="portfolio"');
-    expect(panel).toContain('href="/accounts-assets?review=1"');
+    // Task 3: the link opens the item's stage section directly (the old address redirects there too).
+    expect(panel).toContain('href="/engagement/portfolio/accounts?review=1"');
     const pill = renderToStaticMarkup(React.createElement(ReadinessPill));
     expect(pill.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, "")).toContain(`Final PDF: ${failing.length} to resolve`);
   });

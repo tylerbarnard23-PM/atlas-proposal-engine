@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
+import { HeaderEyebrow, HeaderLead } from "./stageContext";
 
 export function PageHeader({
   title,
@@ -17,11 +18,9 @@ export function PageHeader({
   return (
     <div className={cn("flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6", className)}>
       <div>
-        {eyebrow && (
-          <div className="text-2xs font-medium tracking-widest uppercase text-gold-500 mb-1">{eyebrow}</div>
-        )}
+        {eyebrow && <HeaderEyebrow>{eyebrow}</HeaderEyebrow>}
         <h1 className="font-serif text-2xl md:text-[28px] text-ink-900 leading-tight">{title}</h1>
-        {description && <p className="text-sm text-ink-500 mt-1.5 max-w-3xl">{description}</p>}
+        {description && <HeaderLead>{description}</HeaderLead>}
       </div>
       {actions && <div className="flex items-center gap-2 flex-wrap">{actions}</div>}
     </div>

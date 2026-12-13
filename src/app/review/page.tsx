@@ -97,7 +97,7 @@ function Inner() {
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
         <div className="space-y-5">
-          <Card className={cn(ready && "ring-2 ring-positive-500/50")}>
+          <Card id="approve-version" className={cn(ready && "ring-2 ring-positive-500/50")}>
             <CardHeader>
               <CardTitle>Approve version {nextVersion}</CardTitle>
             </CardHeader>
@@ -137,7 +137,7 @@ function Inner() {
             </CardBody>
           </Card>
 
-          <Card>
+          <Card id="approved-versions">
             <CardHeader>
               <CardTitle>Approved versions</CardTitle>
             </CardHeader>
