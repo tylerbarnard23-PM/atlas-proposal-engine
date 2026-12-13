@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { documentTypeOf, issuedClientProposal, lastClientProposalAttempt } from "@/engines/pdfDocuments";
+import { documentLabel, documentTypeOf, issueState, issuedClientProposal, lastClientProposalAttempt } from "@/engines/pdfDocuments";
 import type { PdfGenerationJob } from "@/domain/types";
 
 // Task 7b: the PDF history says which document each entry is. New entries record it; entries made before document
@@ -56,5 +56,29 @@ describe("lastClientProposalAttempt", () => {
     const bad = job({ id: "bad", documentType: "client_proposal", status: "failed", errorMessage: "Renderer failed", startedAt: "2026-12-13T11:00:00.000Z" });
     expect(lastClientProposalAttempt([ok, bad], "ver_1")?.id).toBe("bad");
     expect(lastClientProposalAttempt([job({ documentType: "advisor_record" })], "ver_1")).toBeNull();
+  });
+});
+
+describe("documentLabel", () => {
+  it("names each document by its type and outcome, and only a succeeded final client proposal reads issued", () => {
+    expect(documentLabel(job({ documentType: "client_proposal" }))).toEqual({ text: "Client proposal issued", tone: "positive" });
+    expect(documentLabel(job({ documentType: "client_proposal", status: "failed", errorMessage: "Simulated renderer failure" }))).toEqual({ text: "Client proposal failed: Simulated renderer failure", tone: "negative" });
+    expect(documentLabel(job({ documentType: "client_proposal", status: "running", completedAt: undefined }))).toEqual({ text: "Client proposal in progress", tone: "neutral" });
+    expect(documentLabel(job({ documentType: "client_proposal", variant: "draft" }))).toEqual({ text: "Watermarked draft copy", tone: "neutral" });
+    expect(documentLabel(job({ documentType: "advisor_record" }))).toEqual({ text: "Advisor record downloaded", tone: "neutral" });
+    expect(documentLabel(job({ documentType: "advisor_record", status: "failed", errorMessage: "x" }))).toEqual({ text: "Advisor record failed: x", tone: "negative" });
+    expect(documentLabel(job({ filename: "proposal_final.pdf" }))).toEqual({ text: "Document of unknown type (not counted as issued)", tone: "neutral" });
+  });
+});
+
+describe("issueState", () => {
+  it("says issued, not issued yet, or that the last attempt failed", () => {
+    const ok = job({ id: "ok", documentType: "client_proposal", completedAt: "2026-12-13T10:00:05.000Z" });
+    const bad = job({ id: "bad", documentType: "client_proposal", status: "failed", errorMessage: "Renderer failed", startedAt: "2026-12-13T11:00:00.000Z", completedAt: "2026-12-13T11:00:01.000Z" });
+    expect(issueState([], "ver_1")).toEqual({ kind: "not_issued" });
+    expect(issueState([bad], "ver_1")).toEqual({ kind: "failed", reason: "Renderer failed", at: "2026-12-13T11:00:01.000Z" });
+    expect(issueState([ok], "ver_1")).toEqual({ kind: "issued", at: "2026-12-13T10:00:05.000Z" });
+    // An earlier issue stands even when a later reprint failed: the client already has the document.
+    expect(issueState([ok, bad], "ver_1")).toEqual({ kind: "issued", at: "2026-12-13T10:00:05.000Z", lastFailed: "Renderer failed" });
   });
 });

@@ -16,6 +16,7 @@ import { nudgeReadiness } from "@/components/proposal/readinessNudge";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
+import { documentLabel } from "@/engines/pdfDocuments";
 import { formatDateTime } from "@/utils/formatting";
 import { requestPdf } from "@/components/proposal/requestPdf";
 import { reviewedAlternative } from "@/engines/approvedSnapshot";
@@ -179,10 +180,13 @@ function Inner() {
               ) : (
                 <ul className="divide-y divide-ink-100">
                   {pdfHistory.slice(0, 5).map((j) => (
-                    <li key={j.id} className="px-5 py-2 flex items-center justify-between text-[12px]">
-                      <span>{j.filename ?? j.variant} · {formatDateTime(j.completedAt ?? j.startedAt)}</span>
+                    <li key={j.id} className="px-5 py-2 flex items-center justify-between gap-3 text-[12px]">
+                      <span className="min-w-0 break-words">
+                        {documentLabel(j).text}
+                        {j.snapshotVersion ? `, version ${j.snapshotVersion}` : ", working proposal"} · {formatDateTime(j.completedAt ?? j.startedAt)}
+                      </span>
                       <Badge tone={j.status === "succeeded" ? "positive" : j.status === "failed" ? "negative" : "warning"}>
-                        {j.status}
+                        {j.status === "succeeded" ? "Done" : j.status === "failed" ? "Failed" : "Running"}
                       </Badge>
                     </li>
                   ))}

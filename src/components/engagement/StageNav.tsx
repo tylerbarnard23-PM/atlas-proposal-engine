@@ -104,7 +104,6 @@ export function SectionTabs() {
 }
 
 /** Scroll to an element by id and move focus to it, once it has rendered (sections load after the page). */
-/** Scroll to an element by id and move focus to it, once it has rendered (sections load after the page). */
 export function focusAnchor(id: string, attempts = 40) {
   const el = document.getElementById(id);
   if (!el) {

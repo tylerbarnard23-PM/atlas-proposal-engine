@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BadgeCheck, ExternalLink, Lock } from "lucide-react";
+import { BadgeCheck, ChevronDown, Download, ExternalLink, FileText, Lock } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
@@ -18,15 +18,21 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { reviewedAlternative, snapshotStatus } from "@/engines/approvedSnapshot";
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { findRevision } from "@/engines/strategyProposals";
+import { documentLabel, issueState } from "@/engines/pdfDocuments";
 import { cn } from "@/utils/cn";
 import { formatDateTime } from "@/utils/formatting";
 import { versionOrigins, versionOriginsText } from "@/engines/recommendationOrigin";
-import type { ApprovedSnapshot } from "@/domain/types";
+import type { ApprovedSnapshot, PdfGenerationJob } from "@/domain/types";
 
-// D3 — review once, present consistently. The advisor approves a version of
-// the economic package once the shared readiness passes, presents it in a
-// read-only meeting view, and issues final documents from that version. An
-// approved version never changes; a changed proposal is approved again.
+// Task 7b: Deliver. Four distinct things, named the same way everywhere:
+// - the working proposal: what the workspace holds now;
+// - an approved version: frozen with its fingerprint, never updated from the workspace;
+// - issued: a client proposal PDF was produced from that version (the typed PDF history says so);
+// - changed after approval: the working proposal no longer matches the latest version (snapshotStatus).
+// The screen reads in order: what is outstanding, approve the working proposal, the latest version's documents, and the
+// earlier versions' reprints. Every document is rendered from its version's own snapshot by the final-PDF route.
+
+type Doc = "client_proposal" | "advisor_record" | "draft";
 
 export default function ReviewPage() {
   return (
@@ -47,8 +53,12 @@ function Inner() {
   const draft = reviewedAlternative(state);
   const approvedCount = state.recommendations.filter((r) => r.approvedByAdvisor).length;
   const scope = scopeAccountIds(state.accounts, draft).length;
-  const versions = [...state.snapshots].reverse();
-  const nextVersion = Math.max(0, ...state.snapshots.map((s) => s.version)) + 1;
+  const versions = [...state.snapshots].sort((a, b) => b.version - a.version);
+  const latest = versions[0] ?? null;
+  const latestStatus = latest ? snapshotStatus(latest, state, now) : null;
+  const current = latestStatus?.kind === "matches";
+  const nextVersion = (latest?.version ?? 0) + 1;
+  const previous = versions.slice(1);
 
   function approve() {
     if (!ready) {
@@ -59,29 +69,33 @@ function Inner() {
     const r = state.approveVersion(note);
     if (r.ok) {
       setNote("");
-      setMessage({ tone: "positive", text: `Version ${r.snapshot.version} approved. It won't change when the workspace does.` });
+      setMessage({ tone: "positive", text: `Version ${r.snapshot.version} approved. It won't change when the working proposal does.` });
     } else {
       setMessage({ tone: "negative", text: `Not approved: ${r.failing.join("; ")}.` });
     }
   }
 
-  async function issue(s: ApprovedSnapshot, variant: "draft" | "final", document?: "advisor_record") {
-    setBusy(`${s.id}:${document ?? variant}`);
+  async function download(s: ApprovedSnapshot, doc: Doc) {
+    setBusy(`${s.id}:${doc}`);
     setMessage(null);
-    const r = await requestPdf({ proposalId: s.inputs.proposal.id, variant, body: { snapshot: s }, record: state.recordPdfJob, snapshot: { id: s.id, version: s.version }, document });
+    const r = await requestPdf({
+      proposalId: s.inputs.proposal.id,
+      variant: doc === "draft" ? "draft" : "final",
+      body: { snapshot: s },
+      record: state.recordPdfJob,
+      snapshot: { id: s.id, version: s.version },
+      document: doc === "advisor_record" ? "advisor_record" : undefined,
+    });
     setBusy(null);
-    setMessage(r.ok ? { tone: "positive", text: `${r.fileName} downloaded from version ${s.version}.` } : { tone: "negative", text: r.error });
+    const what = doc === "client_proposal" ? "client proposal" : doc === "advisor_record" ? "advisor record" : "watermarked draft copy";
+    setMessage(r.ok ? { tone: "positive", text: `${r.fileName} downloaded: the ${what} of version ${s.version}, exactly as approved.` } : { tone: "negative", text: `The ${what} of version ${s.version} wasn't produced. ${r.error}` });
   }
 
   return (
     <>
-      <PageHeader
-        eyebrow="Proposal Output"
-        title="Review & present"
-        description="Approve a version of the economic package once every readiness check passes, present it read-only, and issue the final PDF from that version. Approving a version doesn't change action approvals or drafts, and later edits never change an approved version."
-      />
+      <PageHeader eyebrow="Deliver" title="Approve and deliver" description="Approve the working proposal as a version, then issue and present that version. An approved version never changes." />
 
-      <ReadinessPanel className="mb-5" readyAction={<span className="text-[13px] text-ink-600">Approve a version below.</span>} />
+      {!ready && <ReadinessPanel className="mb-5" />}
 
       {message && (
         <div
@@ -96,143 +110,227 @@ function Inner() {
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
-        <div className="space-y-5">
-          <Card id="approve-version" className={cn(ready && "ring-2 ring-positive-500/50")}>
-            <CardHeader>
-              <CardTitle>Approve version {nextVersion}</CardTitle>
-            </CardHeader>
-            <CardBody className="space-y-3">
-              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
-                <dt className="text-ink-500">Alternative</dt>
-                <dd>{draft.name}</dd>
-                <dt className="text-ink-500">Scope</dt>
-                <dd>{draft.scopeAccountIds == null ? `Every investment account (${scope})` : `${scope} account${scope === 1 ? "" : "s"}`}</dd>
-                <dt className="text-ink-500">Approved actions</dt>
-                <dd>{approvedCount}</dd>
-                <dt className="text-ink-500">Model</dt>
-                <dd>{draft.model ? `${findRevision(state.models, draft.model.id, draft.model.revision)?.name ?? draft.model.id} (rev ${draft.model.revision})` : "None pinned"}</dd>
-              </dl>
-              <p className="text-[12px] text-ink-600">
-                The version freezes the accepted values and their dates, the exact exchange rates, the approved actions in order, funding and reserves, the
-                current and proposed results, the disclosures, the model and strategy revisions used, and who approved it and when.
-              </p>
-              <div>
-                <Label htmlFor="version-note">Note (optional)</Label>
-                <Textarea id="version-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Reviewed with the household" />
-              </div>
-              <Button
-                onClick={approve}
-                aria-disabled={!ready}
-                iconLeft={ready ? <BadgeCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                className={cn(ready ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : "bg-slatey-300 text-ink-700 hover:bg-slatey-300")}
-              >
-                Approve version {nextVersion}
-              </Button>
-              {!ready && (
-                <p className="text-[12px] text-warning-600">
-                  {countLine(view.count)}, listed above. A watermarked draft is always available from{" "}
-                  <Link href="/pdf-preview" className="font-medium text-navy-700 hover:underline">PDF Preview</Link>.
+        <div className="space-y-5 min-w-0">
+          {(!latest || !current) && (
+            <Card id="approve-version" className={cn(ready && "ring-2 ring-positive-500/50")}>
+              <CardHeader>
+                <CardTitle>Approve the working proposal as version {nextVersion}</CardTitle>
+              </CardHeader>
+              <CardBody className="space-y-3">
+                {latest && latestStatus?.kind === "changed" && (
+                  <p className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-warning-600 ring-1 ring-inset ring-warning-500/30" data-testid="changed-after-approval">
+                    Changed after approval: {latestStatus.parts.join(", ")}. Version {latest.version} stays exactly as approved; approve version {nextVersion} to deliver these changes.
+                  </p>
+                )}
+                <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-[13px]">
+                  <dt className="text-ink-500">Alternative</dt>
+                  <dd className="min-w-0">{draft.name}</dd>
+                  <dt className="text-ink-500">Scope</dt>
+                  <dd>{draft.scopeAccountIds == null ? `Every investment account (${scope})` : `${scope} account${scope === 1 ? "" : "s"}`}</dd>
+                  <dt className="text-ink-500">Approved actions</dt>
+                  <dd>{approvedCount}</dd>
+                  <dt className="text-ink-500">Model</dt>
+                  <dd className="min-w-0">{draft.model ? `${findRevision(state.models, draft.model.id, draft.model.revision)?.name ?? draft.model.id} (rev ${draft.model.revision})` : "None pinned"}</dd>
+                </dl>
+                <div>
+                  <Label htmlFor="version-note">Note (optional)</Label>
+                  <Textarea id="version-note" rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Reviewed with the household" />
+                </div>
+                <Button
+                  data-resolve
+                  onClick={approve}
+                  aria-disabled={!ready}
+                  iconLeft={ready ? <BadgeCheck className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
+                  className={cn(ready ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : "bg-slatey-300 text-ink-700 hover:bg-slatey-300")}
+                >
+                  Approve version {nextVersion}
+                </Button>
+                {!ready && (
+                  <p className="text-[12px] text-warning-600">
+                    {countLine(view.count)}, listed above. A watermarked draft of the working proposal is in{" "}
+                    <Link href="/engagement/deliver/documents" className="font-medium text-navy-700 hover:underline">Documents</Link>.
+                  </p>
+                )}
+                <p className="text-[12px] text-ink-600">
+                  The version freezes the accepted values and their dates, exchange rates, approved actions, funding, results, disclosures and model, with who approved it and when.
                 </p>
-              )}
-            </CardBody>
-          </Card>
+              </CardBody>
+            </Card>
+          )}
 
-          <Card id="approved-versions">
-            <CardHeader>
-              <CardTitle>Approved versions</CardTitle>
-            </CardHeader>
-            <CardBody className="p-0!">
-              {versions.length === 0 ? (
-                <div className="px-5 py-4 text-sm text-ink-500">No version approved yet.</div>
-              ) : (
-                <ul className="divide-y divide-ink-100">
-                  {versions.map((s) => {
-                    const status = snapshotStatus(s, state, now);
-                    const docs = state.pdfHistory.filter((j) => j.snapshotId === s.id);
-                    return (
-                      <li key={s.id} className="px-5 py-4 space-y-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-serif text-base text-ink-900">Version {s.version}</span>
-                          {status.kind === "matches" ? (
-                            <Badge tone="positive">Matches the workspace</Badge>
-                          ) : (
-                            <Badge tone="warning">Workspace changed since: {status.parts.join(", ")}</Badge>
-                          )}
-                        </div>
-                        <div className="text-[12px] text-ink-600">
-                          Approved {formatDateTime(s.approvedAt)} by {s.approvedBy.name || "the advisor"} · {s.alternative.name} · {s.inputs.recommendations.length} action
-                          {s.inputs.recommendations.length === 1 ? "" : "s"} · fingerprint {s.fingerprint}
-                          {s.note ? ` · “${s.note}”` : ""}
-                        </div>
-                        <div className="text-[12px] text-ink-600" data-testid={`version-brief-${s.version}`}>
-                          {s.inputs.clientBrief
-                            ? `Client brief frozen in this version: ${s.inputs.clientBrief.counts.answered} of ${s.inputs.clientBrief.counts.total} answered, ${s.inputs.clientBrief.counts.reviewed} reviewed` +
-                              (s.inputs.clientBrief.notDiscussed.length ? `; not discussed: ${s.inputs.clientBrief.notDiscussed.map((q) => q.label).join(", ")}` : "") +
-                              (s.inputs.clientBrief.conflicts.length ? `; ${s.inputs.clientBrief.conflicts.length} possible conflict${s.inputs.clientBrief.conflicts.length === 1 ? "" : "s"}` : "") +
-                              ". The meeting view and its PDFs present it."
-                            : "Approved before the client brief: its meeting view and PDFs show the client profile as it was then."}
-                        </div>
-                        {versionOriginsText(versionOrigins(s)) && (
-                          <div className="text-[12px] text-ink-600" data-testid={`version-origins-${s.version}`}>
-                            Where its actions came from: {versionOriginsText(versionOrigins(s))}. For your records; the client documents don&apos;t print it.
-                          </div>
-                        )}
-                        <div className="flex flex-wrap gap-2">
-                          <a
-                            href={`/meeting/${s.id}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 h-8 text-[12px] font-medium text-ink-900 hover:bg-slatey-50"
-                          >
-                            Open meeting view <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                          <Button size="sm" onClick={() => issue(s, "final")} loading={busy === `${s.id}:final`} className="bg-positive-600 hover:bg-positive-500 active:bg-positive-600">
-                            Issue final PDF
-                          </Button>
-                          <Button size="sm" variant="secondary" onClick={() => issue(s, "draft")} loading={busy === `${s.id}:draft`}>
-                            Draft copy
-                          </Button>
-                          <Button size="sm" variant="secondary" onClick={() => issue(s, "final", "advisor_record")} loading={busy === `${s.id}:advisor_record`} data-testid={`advisor-record-${s.version}`}>
-                            Download advisor record
-                          </Button>
-                        </div>
-                        <div className="text-[12px] text-ink-600">
-                          The final PDF is the client&apos;s: it opens with their goal, what changes or stays the same, and why. The advisor record is yours: it traces this version to its evidence, with the approval note and internal notes the client PDF leaves out.
-                        </div>
-                        {docs.length > 0 && (
-                          <ul className="text-[12px] text-ink-600">
-                            {docs.map((j) => (
-                              <li key={j.id}>
-                                {j.variant === "final" ? "Issued" : "Draft copy"} {formatDateTime(j.completedAt ?? j.startedAt)}: {j.filename ?? j.errorMessage ?? j.status}
-                              </li>
-                            ))}
-                          </ul>
-                        )}
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </CardBody>
-          </Card>
+          {latest && (
+            <Card id="latest-version" className={cn(current && ready && "ring-2 ring-positive-500/50")}>
+              <CardHeader>
+                <CardTitle>Latest approved version</CardTitle>
+              </CardHeader>
+              <CardBody>
+                <VersionEntry s={latest} status={latestStatus!} history={state.pdfHistory} busy={busy} onDownload={download} primary />
+              </CardBody>
+            </Card>
+          )}
+
+          {previous.length > 0 && (
+            <details id="previous-versions" className="group rounded-lg border border-ink-100 bg-white">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-5 py-3 text-sm font-medium text-ink-900 [&::-webkit-details-marker]:hidden">
+                Previous approved versions ({previous.length})
+                <ChevronDown className="h-4 w-4 text-ink-500 transition-transform group-open:rotate-180" aria-hidden />
+              </summary>
+              <ul className="divide-y divide-ink-100 border-t border-ink-100">
+                {previous.map((s) => (
+                  <li key={s.id} className="px-5 py-4">
+                    <VersionEntry s={s} status={snapshotStatus(s, state, now)} history={state.pdfHistory} busy={busy} onDownload={download} />
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {!latest && <p className="text-[13px] text-ink-600">No version approved yet. Documents are issued from an approved version.</p>}
         </div>
 
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Viewing and issuing</CardTitle>
+              <CardTitle>What each state means</CardTitle>
             </CardHeader>
-            <CardBody className="space-y-2 text-[12px] text-ink-600">
-              <p>The meeting view shows a version exactly as approved. It is read-only and is not an issued document.</p>
-              <p>
-                Issuing a final PDF re-checks readiness on the version&apos;s own inputs with the server&apos;s clock. Nothing is refreshed: if its exchange
-                rates have aged past policy, approve a new version.
+            <CardBody>
+              <dl className="space-y-2 text-[12px] text-ink-600">
+                <div>
+                  <dt className="font-medium text-ink-900">Working proposal</dt>
+                  <dd>What the workspace holds now. It is never sent to the client directly.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-ink-900">Approved version</dt>
+                  <dd>A frozen copy with a fingerprint. It never changes; a changed proposal is approved again as a new version.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-ink-900">Issued</dt>
+                  <dd>A client proposal PDF was produced from that version. The advisor record and draft copies don&apos;t count.</dd>
+                </div>
+                <div>
+                  <dt className="font-medium text-ink-900">Changed after approval</dt>
+                  <dd>The working proposal no longer matches the latest version. Its documents still print the version as approved.</dd>
+                </div>
+              </dl>
+              <p className="mt-3 text-[12px] text-ink-500">
+                Versions are kept in this browser and in workspace backups. They are not tamper-proof and record no client acknowledgement. Only you approve, issue and present; Claude can&apos;t.
               </p>
-              <p>Versions are local Stratovell records, kept in this browser and in workspace backups. They are not tamper-proof and record no client acknowledgement.</p>
             </CardBody>
           </Card>
         </div>
       </div>
     </>
+  );
+}
+
+function VersionEntry({
+  s,
+  status,
+  history,
+  busy,
+  onDownload,
+  primary = false,
+}: {
+  s: ApprovedSnapshot;
+  status: ReturnType<typeof snapshotStatus>;
+  history: PdfGenerationJob[];
+  busy: string | null;
+  onDownload: (s: ApprovedSnapshot, doc: Doc) => void;
+  primary?: boolean;
+}) {
+  const issue = issueState(history, s.id);
+  const docs = history.filter((j) => j.snapshotId === s.id);
+  const origins = versionOriginsText(versionOrigins(s));
+  return (
+    <div className="space-y-3" data-testid={`version-${s.version}`}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-serif text-lg text-ink-900">Version {s.version}</span>
+        {issue.kind === "issued" ? <Badge tone="positive">Issued</Badge> : <Badge tone="navy">Approved, not issued</Badge>}
+        {status.kind === "changed" && primary && <Badge tone="warning">Changed after approval</Badge>}
+      </div>
+      <div className="text-[12px] text-ink-600 break-words">
+        Approved {formatDateTime(s.approvedAt)} by {s.approvedBy.name || "the advisor"}. {s.alternative.name}, {s.inputs.recommendations.length} action
+        {s.inputs.recommendations.length === 1 ? "" : "s"}. Fingerprint <span className="font-mono">{s.fingerprint}</span>
+        {s.note ? `. Note: “${s.note}”` : ""}
+      </div>
+      <p className={cn("text-[13px]", issue.kind === "failed" ? "text-negative-600" : issue.kind === "issued" ? "text-positive-600" : "text-ink-700")} data-testid={`issue-state-${s.version}`}>
+        {issue.kind === "issued"
+          ? `Client proposal issued ${formatDateTime(issue.at)}.` + (issue.lastFailed ? ` A later reprint failed: ${issue.lastFailed}` : "")
+          : issue.kind === "failed"
+            ? `Not issued. The last attempt failed: ${issue.reason}`
+            : "Client proposal not issued yet."}
+      </p>
+      {primary && status.kind === "changed" && (
+        <p className="text-[12px] text-warning-600">
+          The working proposal changed after this version was approved ({status.parts.join(", ")}). These documents print version {s.version} as approved, not the changes.
+        </p>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button
+          size="sm"
+          data-resolve={primary || undefined}
+          onClick={() => onDownload(s, "client_proposal")}
+          loading={busy === `${s.id}:client_proposal`}
+          iconLeft={<Download className="h-3.5 w-3.5" />}
+          className={primary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
+          variant={primary ? "primary" : "secondary"}
+          data-testid={`client-proposal-${s.version}`}
+        >
+          {primary ? "Download the client proposal" : "Reprint the client proposal"}
+        </Button>
+        <Button
+          size="sm"
+          variant="secondary"
+          onClick={() => onDownload(s, "advisor_record")}
+          loading={busy === `${s.id}:advisor_record`}
+          iconLeft={<FileText className="h-3.5 w-3.5" />}
+          data-testid={`advisor-record-${s.version}`}
+        >
+          {primary ? "Download the advisor record" : "Reprint the advisor record"}
+        </Button>
+        <a
+          href={`/meeting/${s.id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-md border border-ink-200 bg-white px-3 h-8 text-[12px] font-medium text-ink-900 hover:bg-slatey-50"
+          data-testid={`present-${s.version}`}
+        >
+          Present version {s.version} <ExternalLink className="h-3.5 w-3.5" />
+        </a>
+      </div>
+      <div className="text-[12px] text-ink-600" data-testid={`version-brief-${s.version}`}>
+        {s.inputs.clientBrief
+          ? `Client brief frozen in this version: ${s.inputs.clientBrief.counts.answered} of ${s.inputs.clientBrief.counts.total} answered, ${s.inputs.clientBrief.counts.reviewed} reviewed` +
+            (s.inputs.clientBrief.notDiscussed.length ? `; not discussed: ${s.inputs.clientBrief.notDiscussed.map((q) => q.label).join(", ")}` : "") +
+            (s.inputs.clientBrief.conflicts.length ? `; ${s.inputs.clientBrief.conflicts.length} possible conflict${s.inputs.clientBrief.conflicts.length === 1 ? "" : "s"}` : "") +
+            "."
+          : "Approved before the client brief: its meeting view and PDFs show the client profile as it was then."}
+      </div>
+      {origins && (
+        <div className="text-[12px] text-ink-600" data-testid={`version-origins-${s.version}`}>
+          Where its actions came from: {origins}. For your records; the client documents don&apos;t print it.
+        </div>
+      )}
+      {docs.length > 0 && (
+        <ul className="space-y-0.5 text-[12px]" data-testid={`documents-${s.version}`}>
+          {docs.map((j) => {
+            const l = documentLabel(j);
+            return (
+              <li key={j.id} className={cn(l.tone === "positive" ? "text-positive-600" : l.tone === "negative" ? "text-negative-600" : "text-ink-600")}>
+                {formatDateTime(j.completedAt ?? j.startedAt)}: {l.text}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <button
+        type="button"
+        onClick={() => onDownload(s, "draft")}
+        disabled={busy === `${s.id}:draft`}
+        className="text-[12px] font-medium text-navy-700 hover:underline disabled:opacity-60"
+      >
+        {busy === `${s.id}:draft` ? "Preparing the draft copy…" : "Watermarked draft copy"}
+      </button>
+    </div>
   );
 }
