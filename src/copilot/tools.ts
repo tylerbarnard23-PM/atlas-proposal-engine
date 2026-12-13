@@ -965,10 +965,14 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
       if (alt.length) throw new ToolInputError(`Alternative weights not usable: ${alt.join(" ")}`);
     }
   }
-  // The five-record limit covers the strategy and every leg: a decision over it is refused whole, never trimmed.
+  // The five-record limit covers the strategy and every leg, and the records already saved in this request (the limit is
+  // per request, as draft_recommendation counts it): a decision over it is refused whole, never trimmed.
   const legCount = (input.groups ?? []).reduce((n, g) => n + g.legs.length, 0);
-  if (1 + legCount > MAX_DRAFTS_PER_RUN)
-    throw new ToolInputError(`A decision can carry at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus ${MAX_DRAFTS_PER_RUN - 1} trade legs. This one has ${1 + legCount}; propose fewer groups (a funded group's legs stay together).`);
+  const saved = ctx.drafts.length;
+  if (saved + 1 + legCount > MAX_DRAFTS_PER_RUN) {
+    const already = saved ? ` and ${saved} already saved in this request` : "";
+    throw new ToolInputError(`A request can carry at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus ${MAX_DRAFTS_PER_RUN - 1} trade legs. This decision has ${1 + legCount}${already}; propose fewer groups (a funded group's legs stay together).`);
+  }
 
   const now = ctx.now.toISOString();
   const revision = ctx.context.inputRevision;

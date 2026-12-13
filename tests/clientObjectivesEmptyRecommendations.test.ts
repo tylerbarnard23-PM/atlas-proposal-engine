@@ -388,6 +388,43 @@ describe("Recommendations page", () => {
 });
 
 describe("Client objectives has its own page", () => {
+  it("F0: a new client's earlier levels read Not assessed, never the blank workspace's defaults", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    expect(store(m).client.riskTolerance).toBe("moderate"); // the stored default, unchanged (no data-model change)
+    const earlier = render(m, m.ClientObjectivesPage, "/client-objectives").match(/<details[^>]*data-testid="earlier-profile"[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(earlier).toContain("Risk level (earlier)");
+    expect(earlier).not.toMatch(/>\s*moderate\s*</i);
+    expect(earlier).not.toMatch(/>\s*modest\s*</i);
+    expect(earlier.match(/Not assessed/g)?.length).toBe(3);
+  });
+
+  it("F0: a new client's draft PDF presents the client brief and prints no risk tolerance level", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    store(m).setClient({ fullName: "Fictional New Client" });
+    const { ProposalPdfTemplate } = await import("@/pdf/templates/ProposalPdfTemplate");
+    const s = store(m);
+    const html = m.renderToStaticMarkup(
+      React.createElement(ProposalPdfTemplate, { ...s, sections: s.proposalSections, variant: "draft", now: NOW.toISOString(), timeZone: "UTC", clientBrief: m.presentedClientBrief(s.client) } as never)
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Fictional New Client");
+    expect(text).not.toMatch(/Risk tolerance/);
+    expect(text).not.toMatch(/\bmoderate\b/i);
+  });
+
+  it("F0: the earlier levels still show where a version approved before discovery presents them", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    store(m).setClient({ riskTolerance: "growth" });
+    // a stored version without a frozen client brief: the client page of its PDF prints these levels
+    m.useAtlasStore.setState({ snapshots: [{ id: "snap_before_discovery", version: 1, inputs: {} } as never] });
+    const earlier = render(m, m.ClientObjectivesPage, "/client-objectives").match(/<details[^>]*data-testid="earlier-profile"[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(earlier).toMatch(/>\s*growth\s*</i);
+    expect(earlier).not.toContain("Not assessed");
+  });
+
   it("opens the Client stage, with Client Profile beside it (Task 3)", async () => {
     const m = await load();
     expect(m.STAGE_SECTIONS.client.map((s) => [s.label, s.legacy])).toEqual([

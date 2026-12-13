@@ -123,6 +123,10 @@ function Inner() {
 function EarlierProfile() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
+  // F0: a workspace stores default levels it never asked about. They are shown only where a version approved before
+  // discovery prints them (its client page has no frozen brief); otherwise no level was assessed.
+  const printed = useAtlasStore((s) => s.snapshots.some((v) => !v.inputs?.clientBrief));
+  const level = (v: string) => (printed ? v : "Not assessed");
   return (
     <Card>
       <details data-testid="earlier-profile">
@@ -138,9 +142,9 @@ function EarlierProfile() {
             the client said.
           </p>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-            <Level term="Risk level (earlier)" value={client.riskTolerance} />
-            <Level term="Liquidity level (earlier)" value={client.liquidityNeeds} />
-            <Level term="Income level (earlier)" value={client.incomeNeeds} />
+            <Level term="Risk level (earlier)" value={level(client.riskTolerance)} />
+            <Level term="Liquidity level (earlier)" value={level(client.liquidityNeeds)} />
+            <Level term="Income level (earlier)" value={level(client.incomeNeeds)} />
           </dl>
           <div>
             <Label htmlFor="earlier-objective">Earlier objective note</Label>
@@ -161,7 +165,7 @@ function Level({ term, value }: { term: string; value: string }) {
   return (
     <div>
       <dt className="text-2xs text-ink-500">{term}</dt>
-      <dd className="capitalize text-ink-800">{value}</dd>
+      <dd className={value === "Not assessed" ? "text-ink-500" : "capitalize text-ink-800"}>{value}</dd>
     </div>
   );
 }
