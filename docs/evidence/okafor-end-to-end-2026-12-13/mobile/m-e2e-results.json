@@ -1,0 +1,140 @@
+[
+  {
+    "device": "mobile",
+    "name": "1. statement uploaded and objectives recorded",
+    "pass": true,
+    "detail": "null"
+  },
+  {
+    "device": "mobile",
+    "name": "2. portfolio review: Show me adds ?review=1 and focuses Confirm",
+    "pass": true,
+    "detail": "{\"url\":\"http://proposal.localhost:3979/engagement/portfolio/accounts?review=1#holdings-review\",\"active\":\"BUTTON:Confirm all without flags (8)\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "3. shared and saved: Awaiting Claude, Continue in Claude",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING CLAUDE\",\"next\":\"Continue in Claude\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "4. the next step everywhere is to answer Claude's question",
+    "pass": true,
+    "detail": "Answer Claude's question"
+  },
+  {
+    "device": "mobile",
+    "name": "5. answer shared: after a reload, Awaiting Claude and Continue in Claude; the earlier question isn't shown as answered",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING CLAUDE\",\"next\":\"Continue in Claude\",\"earlier\":\"Claude asked a question about update 1\\n\\nYou've shared update 2 since. Claude hasn't read it yet.\\n\\nIts wording isn't kept after saving. Your Claude conversation has it.\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "6. a failed update: the next step elsewhere is Retry",
+    "pass": true,
+    "detail": "Retry sharing the update"
+  },
+  {
+    "device": "mobile",
+    "name": "6b. Retry shares the update",
+    "pass": true,
+    "detail": "null"
+  },
+  {
+    "device": "mobile",
+    "name": "7. returned proposal: Draft ready for review, Review Claude's draft, after rail navigation and a reload",
+    "pass": true,
+    "detail": "{\"status\":\"DRAFT READY FOR REVIEW\",\"next\":\"Review Claude's draft\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "8. approved by the advisor: Approved, Proposal done",
+    "pass": true,
+    "detail": "{\"status\":\"APPROVED\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "8b. Deliver: Approve version 1 everywhere",
+    "pass": true,
+    "detail": "{\"next\":\"Approve version 1\",\"pill\":\"Ready to approve version 1\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "9. version 1 approved: Ready to issue version 1",
+    "pass": true,
+    "detail": "{\"pill\":\"Ready to issue version 1\",\"fp1\":\"88774c953c07667f\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "10. client proposal of version 1 issued: Version 1 issued, Present version 1, Deliver done",
+    "pass": true,
+    "detail": "{\"file\":\"SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf\",\"pill\":\"Version 1 issued\",\"next\":\"Present version 1\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "10b. advisor record of version 1 downloaded and recorded as such",
+    "pass": true,
+    "detail": "SAMPLE_Okafor_Household_Advisor_Record_v1_2026-12-13.pdf"
+  },
+  {
+    "device": "mobile",
+    "name": "11. changed after approval: no longer issued for the working proposal",
+    "pass": true,
+    "detail": "{\"pill\":\"Final PDF: 1 to resolve\",\"next\":\"Re-review allocation strategies whose facts changed\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "11b. historical reprint of version 1 carries version 1's fingerprint",
+    "pass": true,
+    "detail": "SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf"
+  },
+  {
+    "device": "mobile",
+    "name": "12. ready to approve version 2",
+    "pass": true,
+    "detail": "{\"next\":\"Approve version 2\",\"pill\":\"Ready to approve version 2\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "12b. version 2 issued: Version 2 issued, Deliver done; version 1 kept under previous versions",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 2 issued\",\"fp1\":\"88774c953c07667f\",\"fp2\":\"ebbf06ab5674d0c9\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "13. the dialog explains the four consequences; Keep sharing has the focus",
+    "pass": true,
+    "detail": "{\"active\":\"BUTTON[stop-sharing-keep]:Keep sharing\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "13b. Escape keeps sharing and returns focus to Stop sharing",
+    "pass": true,
+    "detail": "BUTTON[deliver-stop-sharing]:Stop sharing"
+  },
+  {
+    "device": "mobile",
+    "name": "13c. a failed stop keeps the dialog open, says nothing changed, and Claude can still read",
+    "pass": true,
+    "detail": "Stratovell couldn't stop sharing. Nothing changed; try again."
+  },
+  {
+    "device": "mobile",
+    "name": "13d. stopped: the time and what stays are shown; Claude's token no longer reads the engagement",
+    "pass": true,
+    "detail": "{\"line\":\"Sharing stopped at 4:08 PM. Claude can't read this engagement. Your recommendations and approved versions are unchanged.\",\"mcp\":401}"
+  },
+  {
+    "device": "mobile",
+    "name": "14. after a reload: Version 2 issued, version 1 kept, no Claude access card",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 2 issued\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "14b. the approved recommendation is still approved; the proposal reads Delivered and the next step is Present version 2",
+    "pass": true,
+    "detail": "{\"status\":\"DELIVERED\",\"next\":\"Present version 2\"}"
+  }
+]
