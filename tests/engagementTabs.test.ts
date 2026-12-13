@@ -192,3 +192,21 @@ describe("migration and today's behaviour", () => {
     expect(t.ACTIVE_ENGAGEMENT_ID).toBeNull();
   });
 });
+
+describe("restoring inside an engagement never brings in another client (section 4.5)", () => {
+  it("refuses a backup of a different client in an engagement tab, changing nothing, and still restores the same client", async () => {
+    const { reyes } = await household();
+    const t = await tab(`?e=${reyes.id}`);
+    const before = ls.getItem(reyes.key);
+    const current = t.useAtlasStore.getState();
+    const other = { ...current, client: { ...current.client, id: "cli_lin", fullName: "Lin" } };
+    const refused = await t.useAtlasStore.getState().restoreWorkspace(other as never);
+    expect(refused).toMatchObject({ ok: false });
+    expect(!refused.ok && refused.error).toMatch(/another client/);
+    expect(ls.getItem(reyes.key)).toBe(before);
+    expect(t.useAtlasStore.getState().client.id).toBe("cli_reyes");
+    const same = { ...current, client: { ...current.client, fullName: "Reyes (restored)" } };
+    expect(await t.useAtlasStore.getState().restoreWorkspace(same as never)).toEqual({ ok: true });
+    expect(JSON.parse(ls.getItem(reyes.key)!).state.client.fullName).toBe("Reyes (restored)");
+  });
+});

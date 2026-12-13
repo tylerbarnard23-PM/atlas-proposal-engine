@@ -15,7 +15,6 @@ import { CURRENCIES } from "@/domain/currencyConfigs";
 import { hasMoneyAmounts, recommendationsInOtherCurrencies } from "@/engines/recommendationAmounts";
 import { clientBrief } from "@/engines/clientDiscovery";
 import { movedDiscoveryLink, OBJECTIVES_PATH } from "@/components/profile/objectivesLinks";
-import { leaveSampleFirst } from "@/components/layout/useSampleMode";
 import { EngagementStart } from "@/components/onboarding/EngagementStart";
 
 export default function ClientProfilePage() {
@@ -41,8 +40,6 @@ export default function ClientProfilePage() {
 function ClientProfileInner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
-  const startNewClient = useAtlasStore((s) => s.startNewClient);
-  const resetSeed = useAtlasStore((s) => s.resetSeed);
   const recommendations = useAtlasStore((s) => s.recommendations);
   const brief = clientBrief(client);
   const elsewhere = recommendationsInOtherCurrencies(recommendations, client.proposalOutputCurrency);
@@ -65,19 +62,6 @@ ${affected.length} recommendation${affected.length === 1 ? " has" : "s have"} am
     setClient({ proposalOutputCurrency: to });
   }
 
-  function handleNewClient() {
-    if (leaveSampleFirst("Starting a new client")) return;
-    if (
-      confirm(
-        "Start a new client?\n\n" +
-          "This clears the client profile, accounts, holdings, recommendations, source documents and PDF history. " +
-          "Your firm & branding are kept. This can't be undone."
-      )
-    ) {
-      startNewClient();
-    }
-  }
-
   return (
     <>
       <PageHeader
@@ -85,20 +69,10 @@ ${affected.length} recommendation${affected.length === 1 ? " has" : "s have"} am
         title="Client Profile"
         description="Who this proposal is for: the client's identity, household, jurisdiction, tax residency and currencies. The client's objectives, needs and constraints are recorded on Client objectives."
         actions={
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (confirm("Restore the fictional Blackwell Family Office sample?\n\nThis replaces the current workspace. The sample starts with no recommendations.")) resetSeed();
-              }}
-            >
-              Restore sample data
-            </Button>
-            <Button variant="danger" size="sm" onClick={handleNewClient}>
-              Start a new client
-            </Button>
-          </>
+          // Multiple clients: a new client is a new engagement, started from the client list; this one is never replaced.
+          <Link href="/clients" className="inline-flex h-8 items-center rounded-md px-3 text-[13px] font-medium text-navy-700 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50" data-testid="profile-new-client">
+            New client
+          </Link>
         }
       />
 

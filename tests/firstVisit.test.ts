@@ -85,14 +85,16 @@ describe("the public introduction at /", () => {
   });
 
   it("the dashboard moved to /dashboard; the introduction and the sample pages sit outside the app shell", async () => {
-    // Task 3: Home (the dashboard) is the top bar's wordmark; no stage, section or Firm page is the introduction.
-    const { HOME, STAGE_SECTIONS, FIRM_PAGES, legacyTarget } = await import("@/lib/legacyRoutes");
-    expect(HOME).toBe("/dashboard");
+    // Task 3: Home is the top bar's wordmark; no stage, section or Firm page is the introduction. Multiple clients: Home is
+    // the client list, and the dashboard is one engagement's overview.
+    const { HOME, ENGAGEMENT_OVERVIEW, STAGE_SECTIONS, FIRM_PAGES, legacyTarget } = await import("@/lib/legacyRoutes");
+    expect(HOME).toBe("/clients");
+    expect(ENGAGEMENT_OVERVIEW).toBe("/dashboard");
     expect([...Object.values(STAGE_SECTIONS).flat().map((s) => s.legacy), ...FIRM_PAGES.map((p) => p.href)]).not.toContain("/");
     expect(legacyTarget("/", "")).toBe("/");
     expect(fs.existsSync(path.join(SRC, "app", "dashboard", "page.tsx"))).toBe(true);
     const shell = fs.readFileSync(path.join(SRC, "components", "layout", "AppShell.tsx"), "utf8");
-    expect(shell).toMatch(/pathname === "\/" \|\| pathname\?\.startsWith\("\/sample\/"\)/);
+    expect(shell).toMatch(/pathname === "\/" \|\| pathname === "\/clients" \|\| pathname\?\.startsWith\("\/sample\/"\)/);
     for (const f of [["components", "layout", "Topbar.tsx"], ["components", "engagement", "StageNav.tsx"]]) expect(fs.readFileSync(path.join(SRC, ...f), "utf8")).not.toMatch(/href="\/"/);
   });
 });

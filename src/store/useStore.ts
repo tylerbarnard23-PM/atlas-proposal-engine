@@ -1029,6 +1029,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
+        // Multiple clients (section 4.5, D4): restoring here replaces this client only. Another client's backup is restored
+        // from the client list, as a new client, so shares and approved versions never meet another client's work.
+        if (ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id) {
+          return { ok: false, error: `This backup is another client's (${next.client.householdName || next.client.fullName || "unnamed"}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
+        }
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
         // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
