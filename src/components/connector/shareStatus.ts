@@ -131,6 +131,22 @@ const write = (s: Storage | null, k: string, v: string | null) => {
   } catch {
     /* not kept: a reload then can't offer the retry, but nothing is sent twice (the key is in memory meanwhile) */
   }
+  // Task 7: the proposal's status and next step read the outbox too; this tab's own writes tell them to look again.
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(OUTBOX_EVENT));
+};
+
+/** Task 7: dispatched on this tab's outbox writes (other tabs' writes arrive as "storage" events). */
+export const OUTBOX_EVENT = "stratovell-outbox";
+
+/**
+ * Task 7: this tab's update to the share waits and isn't being sent: it failed, or a reload left it. The same copy the
+ * share control offers to Retry (its `pending`), so the next step and the control agree.
+ */
+export function hasWaitingCopy(d: OutboxDeps, shareId: string): boolean {
+  return !inFlight.has(shareId) && !!ownPending(d, shareId);
+}
+const sendEnded = () => {
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(OUTBOX_EVENT));
 };
 
 /** Every outbox write for a share runs under one lock, shared by this browser's tabs. */
@@ -297,6 +313,7 @@ export async function submitShare(a: AuthorizedShare, deps: ShareDeps): Promise<
     return await send(a, deps);
   } finally {
     inFlight.delete(a.shareId);
+    sendEnded();
   }
 }
 
@@ -313,6 +330,7 @@ export async function retryShare(shareId: string, key: string, deps: ShareDeps):
     return await send(a, deps);
   } finally {
     inFlight.delete(shareId);
+    sendEnded();
   }
 }
 

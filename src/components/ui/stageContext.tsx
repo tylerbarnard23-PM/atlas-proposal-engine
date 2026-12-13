@@ -8,6 +8,12 @@ import { ChevronRight } from "lucide-react";
 // behind "More about this". Pages opened anywhere else are unchanged.
 export const InStage = React.createContext(false);
 
+/**
+ * Task 7: a page shown as one part of a screen that already has its heading (the Proposal screen's Review step). Its
+ * page header keeps only its actions; the screen's own heading and status say where the advisor is.
+ */
+export const Embedded = React.createContext(false);
+
 export function HeaderEyebrow({ children }: { children: React.ReactNode }) {
   if (React.useContext(InStage)) return null;
   return <div className="text-2xs font-medium tracking-widest uppercase text-gold-500 mb-1">{children}</div>;

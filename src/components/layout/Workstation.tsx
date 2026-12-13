@@ -8,6 +8,7 @@ import { TabSyncBanner } from "./TabSyncBanner";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
 import { NextStep, SectionTabs, StageRail } from "@/components/engagement/StageNav";
 import { HOME, stageOfPath } from "@/lib/legacyRoutes";
+import { ProposalShareProvider } from "@/components/proposal/ProposalShare";
 import { cn } from "@/utils/cn";
 
 /**
@@ -19,6 +20,7 @@ export default function Workstation({ children }: { children: React.ReactNode })
   const pathname = usePathname() ?? "";
   const showNext = pathname === HOME || (pathname.startsWith("/engagement/") && !!stageOfPath(pathname));
   return (
+    <ProposalShareProvider>
     <div className="flex min-h-screen flex-col bg-canvas text-ink-900">
       <Topbar />
       <StageRail />
@@ -33,5 +35,6 @@ export default function Workstation({ children }: { children: React.ReactNode })
         <p className="mx-auto max-w-[1500px]">{DEMO_DISCLAIMER}</p>
       </footer>
     </div>
+    </ProposalShareProvider>
   );
 }

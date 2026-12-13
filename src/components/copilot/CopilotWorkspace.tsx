@@ -222,7 +222,10 @@ export function CopilotWorkspace({
   update: updateParam = false,
   connector = null,
   shares: sharesProp,
+  jump = true,
 }: {
+  /** Task 7: false when the share was opened for the advisor (not from a review link): its draft shows, the page stays put. */
+  jump?: boolean;
   initialQuestion?: string;
   /** Replaces only the question in the box (each new `seq` once); the conversation, answer and drafts stay. Nothing runs. */
   prefill?: { text: string; seq: number } | null;
@@ -439,7 +442,7 @@ export function CopilotWorkspace({
         setAddedHere(new Set());
         setAsked(ALLOCATION_QUESTION);
         // Task 5: a ?update=1 link asked for the share control, so the page stays there rather than jumping to the draft.
-        if (!updateParam) setJumpToDraft(true);
+        if (!updateParam && jump) setJumpToDraft(true);
       });
     };
     look();

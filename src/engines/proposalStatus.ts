@@ -71,3 +71,52 @@ export function proposalStrip(f: ProposalFacts): Record<StripStep, StripState> {
   });
   return out;
 }
+
+export interface FactsInput {
+  /** The share for this engagement and alternative, as the server listed it; null when there is none. */
+  share: {
+    revision: number;
+    hasDraft: boolean;
+    decision: { revision: number; at: string; kind?: "question" | "proposal" } | null;
+    draftProvenance?: "verified" | "historical" | null;
+    engagement: { inputRevision: string };
+  } | null;
+  /** The workspace's fingerprint now. */
+  inputRevision: string;
+  /** An update to the share waits in this browser's outbox, not being sent (it failed, or a reload left it). */
+  waitingCopy: boolean;
+  recommendations: { id: string; status: string; approvedByAdvisor: boolean; includeInPdf: boolean; updatedAt: string; origin?: { kind: string; source?: string } }[];
+  /** The open alternative's members. */
+  memberIds: string[];
+  /**
+   * The record IDs in Claude's response, read with the draft and held in memory only. Null until read (or when reading
+   * failed): the response then stays Claude's draft to review. The connector replays Claude's calls at the share's
+   * creation time, so a record's own timestamps can't say whether the response was added.
+   */
+  returnedIds?: string[] | null;
+  /** Readiness asks for approved advice to be re-reviewed (its facts changed). */
+  approvedNeedsReview: boolean;
+  latest: ProposalFacts["latest"];
+}
+
+/** The proposal's facts from what the workspace and the share already hold. Nothing new is stored. */
+export function proposalFactsOf(i: FactsInput): ProposalFacts {
+  const members = new Set(i.memberIds);
+  const recs = i.recommendations.filter((r) => members.has(r.id));
+  const s = i.share;
+  const forCurrent = !!s?.hasDraft && s.decision?.revision === s.revision;
+  // A response is in the workspace once one of its records is in the open alternative.
+  const added = !!i.returnedIds?.some((id) => members.has(id));
+  const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
+  return {
+    shared: !!s,
+    shareFailed: !!s && i.waitingCopy,
+    unsharedChanges: !!s && s.engagement.inputRevision !== i.inputRevision,
+    questionOpen: forCurrent && s!.decision?.kind === "question",
+    draftReturned: proposalBack && !added,
+    pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
+    approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
+    approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
+    latest: i.latest,
+  };
+}

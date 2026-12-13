@@ -9,6 +9,7 @@ import { Ban, Bot, CheckCheck, CheckCircle2, Plus, RotateCcw, Trash2 } from "luc
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
+import { Embedded } from "@/components/ui/stageContext";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -68,6 +69,7 @@ export default function RecommendationsPage() {
 }
 
 function Inner() {
+  const embedded = React.useContext(Embedded);
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
@@ -444,11 +446,14 @@ function Inner() {
         description="Approving a recommendation reshapes the Before / After allocation immediately. The Include-in-PDF toggle controls only whether its prose appears in the final document. Holding values are confirmed separately, in Accounts & Assets."
         actions={
           <>
-            <Link href="/copilot">
-              <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
-                Analyze with Stratovell AI
-              </Button>
-            </Link>
+            {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
+            {!embedded && (
+              <Link href="/copilot">
+                <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
+                  Analyze with Stratovell AI
+                </Button>
+              </Link>
+            )}
             <Button
               variant="secondary"
               onClick={onApproveAll}

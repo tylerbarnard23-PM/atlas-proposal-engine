@@ -1,6 +1,6 @@
 import * as React from "react";
 import { cn } from "@/utils/cn";
-import { HeaderEyebrow, HeaderLead } from "./stageContext";
+import { Embedded, HeaderEyebrow, HeaderLead } from "./stageContext";
 
 export function PageHeader({
   title,
@@ -15,6 +15,7 @@ export function PageHeader({
   actions?: React.ReactNode;
   className?: string;
 }) {
+  if (React.useContext(Embedded)) return actions ? <div className="mb-4 flex flex-wrap items-center gap-2">{actions}</div> : null;
   return (
     <div className={cn("flex flex-col md:flex-row md:items-end md:justify-between gap-4 mb-6", className)}>
       <div>

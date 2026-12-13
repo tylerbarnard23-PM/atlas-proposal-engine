@@ -28,10 +28,10 @@ const PROPOSAL = "/engagement/proposal";
  */
 function proposalStep(p: ProposalFacts): NextAction | null {
   const at = (label: string, anchor: string): NextAction => ({ label, href: `${PROPOSAL}#${anchor}`, stage: "proposal" });
-  if (p.shared && p.shareFailed) return at("Retry sharing the update", p.questionOpen ? "question-answers" : "share-status");
+  if (p.shared && p.shareFailed) return at("Retry sharing the update", p.questionOpen ? "question-answers" : "share-control");
   if (p.questionOpen) return at("Answer Claude's question", "question-answers");
   if (p.draftReturned) return at("Review Claude's draft", "allocation-review");
-  if (p.shared && p.pending === 0 && p.approved === 0) return at(p.unsharedChanges ? "Share the update with Claude" : "Continue in Claude", "share-status");
+  if (p.shared && p.pending === 0 && p.approved === 0) return at(p.unsharedChanges ? "Share the update with Claude" : "Continue in Claude", "share-control");
   return null;
 }
 

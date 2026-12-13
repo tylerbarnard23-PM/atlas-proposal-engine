@@ -18,12 +18,13 @@ export function StageRail() {
   const pathname = usePathname() ?? "";
   const current = stageOfPath(pathname)?.stage ?? null;
   const hydrated = useAtlasStore((s) => s.hasHydrated);
-  const { view, latest, holdings } = useNextAction();
+  const { view, latest, holdings, status } = useNextAction();
   const nudged = useReadinessNudge();
   const done: Record<Stage, boolean> = {
     client: view.byStage.client.length === 0,
     portfolio: holdings > 0 && view.byStage.portfolio.length === 0,
-    proposal: holdings > 0 && view.byStage.proposal.length === 0,
+    // Task 7: done once the proposal is approved (or further) and nothing it holds is outstanding.
+    proposal: holdings > 0 && view.byStage.proposal.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered"),
     deliver: !!latest?.current && latest.finalIssued,
   };
   return (

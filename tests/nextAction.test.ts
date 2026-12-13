@@ -78,7 +78,7 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
   });
 
   it("a failed share leads back to Retry, on the question card when Claude asked", () => {
-    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true }) })).toEqual({ label: "Retry sharing the update", href: "/engagement/proposal#share-status", stage: "proposal" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true }) })).toEqual({ label: "Retry sharing the update", href: "/engagement/proposal#share-control", stage: "proposal" });
     expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true, questionOpen: true }) }).href).toBe("/engagement/proposal#question-answers");
   });
 
@@ -87,7 +87,7 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
   });
 
   it("while Claude has the latest update and nothing is back: Continue in Claude; a change not yet shared: share it", () => {
-    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true }) })).toEqual({ label: "Continue in Claude", href: "/engagement/proposal#share-status", stage: "proposal" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true }) })).toEqual({ label: "Continue in Claude", href: "/engagement/proposal#share-control", stage: "proposal" });
     expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, unsharedChanges: true }) }).label).toBe("Share the update with Claude");
   });
 

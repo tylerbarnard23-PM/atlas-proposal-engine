@@ -123,7 +123,8 @@ describe("a returned review link opens on the draft (live test: it landed on a R
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
     const look = src.slice(src.indexOf("const look = () => {"), src.indexOf('window.addEventListener("focus", look);'));
     const afterShow = look.slice(look.indexOf('if (step !== "show") return;'));
-    expect(afterShow).toMatch(/if \(!updateParam\) setJumpToDraft\(true\);/);
+    // Task 7: only from a review link; a response the Proposal screen opens by itself shows without moving the page.
+    expect(afterShow).toMatch(/if \(!updateParam && jump\) setJumpToDraft\(true\);/);
     expect(look.slice(0, look.indexOf('if (step !== "show") return;'))).not.toMatch(/setJumpToDraft/);
     // Nothing is added or approved by opening the link.
     expect(look).not.toMatch(/addSelected|onAdd|approve/i);

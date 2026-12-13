@@ -21,6 +21,7 @@ import { ValuationNotice, ValuedOnlyTag } from "@/components/valuation/Valuation
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { BASIS_LABEL, describeValueDates, provenanceCounts, valueDateSummary, type ValueBasis } from "@/engines/valuationProvenance";
 import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { useNextAction } from "@/hooks/useNextAction";
 import { summarizeAllocation } from "@/engines/insightEngine";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
@@ -35,6 +36,7 @@ export default function DashboardPage() {
 }
 
 function DashboardInner() {
+  const { status } = useNextAction();
   const client = useAtlasStore((s) => s.client);
   const advisor = useAtlasStore((s) => s.advisor);
   const accounts = useAtlasStore((s) => s.accounts);
@@ -69,7 +71,11 @@ function DashboardInner() {
             <Link href="/import-center">
               <Button variant="secondary" iconRight={<ArrowRight className="h-4 w-4" />}>Add data</Button>
             </Link>
-            <Link href="/proposal-builder">
+            {/* Task 7: the one proposal status, as the Proposal screen shows it. */}
+            <Link href="/engagement/proposal" className="inline-flex items-center gap-2 rounded-md px-1 text-[13px] text-ink-600 hover:text-ink-900" data-testid="home-proposal-status">
+              Proposal <Badge tone={status === "Changed since approval" || status === "Additional information required" ? "warning" : "neutral"}>{status}</Badge>
+            </Link>
+            <Link href="/engagement/proposal">
               <Button iconRight={<ArrowRight className="h-4 w-4" />}>Open proposal</Button>
             </Link>
           </>
