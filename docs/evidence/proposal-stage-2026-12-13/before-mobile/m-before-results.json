@@ -1,0 +1,38 @@
+[
+  {
+    "device": "mobile",
+    "name": "DEFECT 1. on Accounts, the holdings next step reads Show me and focuses the heading, not the review control",
+    "pass": true,
+    "detail": "{\"label1\":\"Confirm values for 8 holdings\",\"button1\":\"Show me\",\"focused1\":\"H1#section-heading:Accounts & Assets\",\"url\":\"/engagement/portfolio/accounts\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT 2. with Claude's question open, the next step is a generic approval instruction",
+    "pass": true,
+    "detail": "Approve a recommendation and include it in the PDF"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT 3. from the rail, Claude's question card isn't on the Proposal stage; the stage is three tabs",
+    "pass": true,
+    "detail": "{\"tabs\":[\"Claude\",\"Recommendations\",\"Allocation\"],\"cardFromRail\":0}"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT 4. after a reload, nothing says Claude asked a question",
+    "pass": true,
+    "detail": "[\"Update 2 saved in Stratovell at 3:03 PM\",\"Claude has update 2\",\"Continue in Claude\"]"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT 5. after a failed share, the next step elsewhere doesn't lead back to Retry",
+    "pass": true,
+    "detail": "Approve a recommendation and include it in the PDF"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT 6. from the rail, the returned proposal isn't shown on the Proposal stage, and the next step doesn't mention it",
+    "pass": true,
+    "detail": "{\"proposalShown\":0,\"label6\":\"Approve a recommendation and include it in the PDF\"}"
+  }
+]

@@ -1,0 +1,11 @@
+15:03:36 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+15:03:38 PASS DEFECT 1. on Accounts, the holdings next step reads Show me and focuses the heading, not the review control  {"label1":"Confirm values for 8 holdings","button1":"Show me","focused1":"H1#section-heading:Accounts & Assets","url":"/engagement/portfolio/accounts"}
+15:03:39 question accepted  true
+15:03:40 PASS DEFECT 2. with Claude's question open, the next step is a generic approval instruction  Approve a recommendation and include it in the PDF
+15:03:41 PASS DEFECT 3. from the rail, Claude's question card isn't on the Proposal stage; the stage is three tabs  {"tabs":["Claude","Recommendations","Allocation"],"cardFromRail":0}
+15:03:43 PASS DEFECT 4. after a reload, nothing says Claude asked a question  ["Update 2 saved in Stratovell at 3:03 PM","Claude has update 2","Continue in Claude"]
+15:03:45 PASS DEFECT 5. after a failed share, the next step elsewhere doesn't lead back to Retry  Approve a recommendation and include it in the PDF
+15:03:47 proposal accepted  {"rev":3,"ok":true}
+15:03:48 PASS DEFECT 6. from the rail, the returned proposal isn't shown on the Proposal stage, and the next step doesn't mention it  {"proposalShown":0,"label6":"Approve a recommendation and include it in the PDF"}
