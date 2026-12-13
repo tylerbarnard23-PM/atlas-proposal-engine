@@ -59,6 +59,7 @@ import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engine
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID } from "./binding";
+import { engagementForClient, ensureAdopted, LEGACY_ENGAGEMENT_ID, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
@@ -1031,8 +1032,19 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
         // Multiple clients (section 4.5, D4): restoring here replaces this client only. Another client's backup is restored
         // from the client list, as a new client, so shares and approved versions never meet another client's work.
-        if (ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id) {
-          return { ok: false, error: `This backup is another client's (${next.client.householdName || next.client.fullName || "unnamed"}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
+        // Engagement #1 (the workspace from before the client list) keeps the released restore, unless that client already
+        // has its own engagement; its list entry then follows the restored client (ensureAdopted, below).
+        const otherClient = !!ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id;
+        if (otherClient) {
+          const name = next.client.householdName || next.client.fullName || "unnamed";
+          if (ACTIVE_ENGAGEMENT_ID !== LEGACY_ENGAGEMENT_ID) {
+            return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
+          }
+          const read = readRegistry(window.localStorage);
+          const holder = read.ok && read.registry ? engagementForClient(read.registry, next.client.id) : null;
+          if (!read.ok || (holder && holder.id !== LEGACY_ENGAGEMENT_ID)) {
+            return { ok: false, error: `This backup's client (${name}) already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
+          }
         }
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
@@ -1048,7 +1060,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           () => set(before),
           opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
         );
-        if (r.ok) return { ok: true };
+        if (r.ok) {
+          if (otherClient) {
+            try {
+              ensureAdopted(window.localStorage, new Date());
+            } catch {
+              // The list refreshes the entry when it next loads (ensureAdopted runs on every load).
+            }
+          }
+          return { ok: true };
+        }
         switch (r.why) {
           case "newer":
             return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
