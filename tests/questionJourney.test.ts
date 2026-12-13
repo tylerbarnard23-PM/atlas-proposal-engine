@@ -162,6 +162,79 @@ function journey(name: string, open: (start: Date) => Promise<Harness>) {
       expect(three).toMatchObject({ step: "show", key: `share:${grantId}@3`, revision: 3 });
     });
 
+    /** The share as the owner list reports it, and the status line and timeline the page builds from it. */
+    async function listed(grantId: string) {
+      const res = await h.fetch("/api/connector", { method: "POST", body: JSON.stringify({ action: "list", owner_key: owner }) });
+      const v = ((await res.json()) as { shares: import("@/components/connector/useConnector").ShareView[] }).shares.find((x) => x.id === grantId)!;
+      const { shareStatus, timelineLines } = await import("@/components/connector/shareStatus");
+      const status = shareStatus({ view: v, known: true, ended: false, sending: null, pending: null, failure: null, inputRevision: v.engagement.inputRevision, seenRevision: 0 });
+      return { v, status, lines: timelineLines(v.timeline ?? []).map((l) => l.text) };
+    }
+
+    it("a returned question reads as a question, not a proposal; the proposal after it reads as a proposal", async () => {
+      const { grantId, salt, token } = await connect(h, m, owner);
+      await ask(token, "What currency is the planned withdrawal of 150,000 in?", ["liquidity"]);
+      const q = await listed(grantId);
+      expect(q.v.decision).toMatchObject({ revision: 1, kind: "question" });
+      expect([q.status.headline, q.status.action?.label]).toEqual(["Question returned for update 1", "Answer the question"]);
+      expect(q.lines).toContain("Question returned for update 1");
+      expect(q.lines.join("\n")).not.toMatch(/Proposal returned/);
+
+      store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
+      store(m).recordDiscoveryReview();
+      await shareAnswer(grantId, salt, 1);
+      expect((await propose(h, token)).isError).toBe(false);
+      const p = await listed(grantId);
+      expect(p.v.decision).toMatchObject({ revision: 2, kind: "proposal" });
+      expect([p.status.headline, p.status.action?.label]).toEqual(["Proposal returned for update 2", "Review the proposal"]);
+      expect(p.lines).toEqual(expect.arrayContaining(["Question returned for update 1", "Proposal returned for update 2"]));
+    });
+
+    it("the answer's receipt is the acknowledged copy: written by the retry after a lost acknowledgement, kept per revision, shared by tabs", async () => {
+      const { grantId, salt, token } = await connect(h, m, owner);
+      await ask(token, "Should any of the four holdings be kept whatever the mix?", ["securitiesToRetain"]);
+      store(m).setDiscoveryAnswer("securitiesToRetain", { securities: ["Apple Inc."] });
+      store(m).reviewDiscoveryAnswers(["securitiesToRetain"]);
+      const { authorizeShare, submitShare, retryShare } = await import("@/components/connector/shareStatus");
+      const { receiptFor } = await import("@/components/connector/shareReceipts");
+      const { payloadParts, payloadAnswers } = await import("@/components/engagement/payloadAnswers");
+      void payloadParts;
+      const answerIn = (r: { parts: import("@/components/engagement/payloadAnswers").PayloadParts; salt: string } | null) =>
+        r ? payloadAnswers(r.parts, r.salt, ["securitiesToRetain"], { accounts: store(m).accounts, holdings: store(m).holdings }, store(m))[0].value : undefined;
+      const a = authorizeShare(grantId, await shareBody(m, salt), 1);
+      // The server saves the update, but the page never hears back (the tab is closed or the network drops).
+      const lost = async (url: string, init?: RequestInit): Promise<Response> => {
+        await h.fetch(url, init);
+        throw new TypeError("Failed to fetch");
+      };
+      expect(await submitShare(a, { fetch: lost, storage: local, session, ownerKey: owner })).toMatchObject({ kind: "retry" });
+      const v2 = (await listed(grantId)).v;
+      expect(v2.revision).toBe(2);
+      // Saved, but unacknowledged here: no receipt, so nothing claims the answer was shared.
+      expect(receiptFor(local, grantId, 2, v2.contentHash ?? null)).toBeNull();
+      // After a reload, the waiting copy is retried: the server answers as a duplicate with the saved copy's hash.
+      expect(await retryShare(grantId, a.key, { fetch: h.fetch, storage: local, session, ownerKey: owner })).toMatchObject({ kind: "saved", revision: 2, duplicate: true, contentHash: v2.contentHash });
+      expect(answerIn(receiptFor(local, grantId, 2, v2.contentHash ?? null))).toMatch(/Apple/);
+
+      // Another tab of this browser (same storage) shares an unrelated update: its receipt is revision 3's, with the answer.
+      store(m).setDiscoveryAnswer("otherConstraints", { text: "Prefers fewer, larger trades." });
+      await shareAnswer(grantId, salt, 2);
+      const v3 = (await listed(grantId)).v;
+      expect(answerIn(receiptFor(local, grantId, 3, v3.contentHash ?? null))).toMatch(/Apple/);
+      // Another browser shares revision 4 after removing the answer: here there is no record of revision 4 at all.
+      store(m).setDiscoveryAnswer("securitiesToRetain", { securities: [] });
+      store(m).reviewDiscoveryAnswers(["securitiesToRetain"]);
+      const elsewhere = memoryStorage();
+      const b = authorizeShare(grantId, await shareBody(m, salt), 3);
+      expect(await submitShare(b, { fetch: h.fetch, storage: elsewhere, session: memoryStorage(), ownerKey: owner })).toMatchObject({ kind: "saved", revision: 4 });
+      const v4 = (await listed(grantId)).v;
+      expect(receiptFor(local, grantId, 4, v4.contentHash ?? null)).toBeNull();
+      // That browser's own receipt shows what revision 4 carried: no investments to retain.
+      expect(answerIn(receiptFor(elsewhere, grantId, 4, v4.contentHash ?? null))).toBe("None");
+      // An older receipt never stands in for the listed revision.
+      expect(receiptFor(local, grantId, 3, v4.contentHash ?? null)).toBeNull();
+    });
+
     it("a draft lookup that fails isn't read as the share ending; the next lookup recovers the same result", async () => {
       const { grantId, token } = await connect(h, m, owner);
       await ask(token, "What currency is the planned withdrawal of 150,000 in?", ["liquidity"]);
