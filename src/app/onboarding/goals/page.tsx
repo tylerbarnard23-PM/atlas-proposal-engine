@@ -36,7 +36,7 @@ function Inner() {
       <Link href="/engagement/proposal" className={primaryLink} data-testid="prepare-with-claude">
         Prepare proposal with Claude <ArrowRight className="h-4 w-4" />
       </Link>
-      <span className="text-2xs text-ink-500">Opens Stratovell AI. Nothing is shared with Claude until you consent there.</span>
+      <span className="text-2xs text-ink-500">Opens the Proposal screen. Nothing is shared with Claude until you consent there.</span>
     </div>
   );
 

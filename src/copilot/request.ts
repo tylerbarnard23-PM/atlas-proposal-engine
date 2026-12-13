@@ -76,6 +76,14 @@ export function previewPhase(drafts: Pick<Recommendation, "id">[], existingIds: 
   return { phase: added.length > 0 ? "added" : stale ? "stale" : "preview", added, pending };
 }
 
+/**
+ * Task 9 screen review: whether the share notice says the returned draft is out of date and can't be added. It follows
+ * the draft card's own phase, so a draft already in the workspace (added earlier or in this visit) is never called stale.
+ */
+export function staleShareNotice(drafts: Pick<Recommendation, "id">[], existingIds: Set<string>, stale: boolean, addedHere: Set<string> = new Set()): boolean {
+  return previewPhase(drafts, existingIds, stale, addedHere).phase === "stale";
+}
+
 /** Where to review actions just added: Recommendations, on the current draft, with them highlighted. */
 export const reviewHref = (ids: string[]) => `/engagement/proposal?step=review&view=draft&focus=${ids.map(encodeURIComponent).join(",")}`;
 

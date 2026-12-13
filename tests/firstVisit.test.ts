@@ -405,6 +405,13 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(stop).toMatch(/data-step="stop_sharing"/);
   });
 
+  it("Task 9 screen review: with Claude connected to this engagement, the sample link is gone (it starts nothing here)", async () => {
+    const shared = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
+    expect(shared).not.toContain('data-testid="proposal-sample"');
+    const fresh = await page({ claude: { shares: [], current: null } });
+    expect(fresh).toContain('data-testid="proposal-sample"');
+  });
+
   it("Codex's re-review of d2945da: the share being viewed is marked Currently viewing, and only that row", async () => {
     const two = [shareView({ id: "grant_a", hasDraft: true }), shareView({ id: "grant_b", hasDraft: true })];
     const html = await page({ claude: { shares: two, current: { id: "grant_a", hasDraft: true, changed: false, expiresAt: later }, viewing: "grant_a" } });

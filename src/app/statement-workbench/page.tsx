@@ -30,7 +30,7 @@ function Inner() {
     <>
       <PageHeader
         eyebrow="Statement Intelligence Workbench"
-        title="Source review & field mapping"
+        title="Statement check"
         description="Review extracted statements, validate fields, mark advisor-verified rows, and stage approved holdings before they enter the proposal."
         actions={
           <Link href="/engagement/portfolio/statements">

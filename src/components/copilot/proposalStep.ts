@@ -112,7 +112,7 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
     return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then ${r.question.viaConnector ? "share the engagement with Claude again to continue" : "prepare the proposal again"}.` };
   if (r.added && r.added.pending > 0) {
     const n = r.added.pending;
-    return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.` };
+    return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.` };
   }
   return null;
 }
@@ -130,9 +130,9 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   const share = opts.connector ? opts.share : null;
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
-    return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };
+    return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };
   }
-  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/engagement/deliver/review" };
+  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. In Deliver, check the proposal, approve this version and issue the final PDF.", href: "/engagement/deliver/review" };
   if (share && w?.issued && !share.changed)
     return { key: "stop_sharing", label: "Stop sharing with Claude", note: "The final PDF is issued. Stop sharing so Claude can no longer read this engagement; you can share it again any time." };
   // Task 9: after an issued version, unshared changes lead to the share control (Share the update); Stop sharing

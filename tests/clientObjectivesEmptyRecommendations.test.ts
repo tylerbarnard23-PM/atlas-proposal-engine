@@ -416,7 +416,7 @@ describe("Client objectives has its own page", () => {
     expect(status).toMatch(/9 reviewed/);
     expect(status).toMatch(/1 changed since review/);
     expect(obj).toMatch(/<a[^>]*href="\/engagement\/proposal"[^>]*data-testid="continue-to-ai"|<a[^>]*data-testid="continue-to-ai"[^>]*href="\/engagement\/proposal"/);
-    expect(obj).toContain("Continue to Stratovell AI");
+    expect(obj).toContain("Continue to Proposal"); // Task 9: the screen's name in the navigation
     // Earlier levels are kept for compatibility, read-only and never presented as discovery.
     expect(obj).toContain('data-testid="earlier-profile"');
     expect(obj).not.toMatch(/<select[^>]*>[\s\S]*?Aggressive/);

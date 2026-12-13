@@ -96,7 +96,7 @@ function Inner() {
       href="/engagement/deliver/review"
       className="inline-flex items-center justify-center gap-1.5 rounded-md bg-positive-600 text-white px-4 h-9 text-[13px] font-medium hover:bg-positive-500"
     >
-      Approve a version and issue <ArrowRight className="h-4 w-4" />
+      Issue the final PDF from a version <ArrowRight className="h-4 w-4" />
     </Link>
   );
 
@@ -104,11 +104,11 @@ function Inner() {
     <>
       <PageHeader
         eyebrow="Proposal Output"
-        title="PDF Preview & Generation"
+        title="PDF"
         description="Preview the live workspace and generate a watermarked draft PDF. Final client-ready PDFs are issued from an approved version on Review & present, so the document can't drift from what was approved."
       />
 
-      <ReadinessPanel className="mb-5" readyAction={toReview} />
+      <ReadinessPanel className="mb-5" />
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
         <Card>
@@ -159,7 +159,7 @@ function Inner() {
                 </Button>
               )}
               {ready ? (
-                <p className="text-2xs text-ink-500">All readiness checks pass. Approve a version on Review &amp; present, then issue the final PDF from it.</p>
+                <p className="text-2xs text-ink-500">All readiness checks pass. The final PDF is issued from an approved version, on Approve &amp; present.</p>
               ) : (
                 <div className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2.5 text-[12px] text-ink-800">
                   <div className="flex items-center gap-1.5 font-semibold text-warning-600">

@@ -73,7 +73,7 @@ export function ReadinessGroups({ view }: { view: ReadinessView }) {
   );
 }
 
-export function ReadinessPanel({ className, readyAction }: { className?: string; readyAction?: React.ReactNode }) {
+export function ReadinessPanel({ className }: { className?: string }) {
   const { view, checks } = useWorkspaceReadiness();
   const nudged = useReadinessNudge();
   return (
@@ -92,12 +92,8 @@ export function ReadinessPanel({ className, readyAction }: { className?: string;
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         {view.ready ? <CheckCircle2 className="h-5 w-5 text-positive-500" aria-hidden /> : <ListChecks className="h-5 w-5 text-warning-500" aria-hidden />}
         <h2 className="font-serif text-[17px] text-ink-900 flex-1 min-w-[200px]">{view.ready ? "Ready for the final PDF" : countLine(view.count)}</h2>
-        {view.ready &&
-          (readyAction ?? (
-            <Link href="/engagement/deliver/review" className="inline-flex items-center gap-1.5 rounded-md bg-positive-600 text-white px-3.5 h-8 text-[13px] font-medium hover:bg-positive-500">
-              Approve a version <ArrowRight className="h-4 w-4" aria-hidden />
-            </Link>
-          ))}
+        {/* Task 9 screen review: no action of its own once ready. Its version button offered approval while recommendations
+            waited or a version was already issued; the next-step bar above carries the one next action. */}
       </div>
       {view.ready ? (
         <p className="mt-1 text-[13px] text-ink-600">All {checks.length} readiness checks pass.</p>

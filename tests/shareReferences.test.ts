@@ -217,7 +217,7 @@ describe("translateReferences: lists named by the share's labels", () => {
   it("review and Recommendations show the same complete warning", () => {
     const one = referenceWarning(["Holdings 1 to 3"]);
     expect(one.lead).toBe("Check before approving:");
-    expect(one.detail).toBe("\u201cHoldings 1 to 3\u201d names a holding or account by the Claude share's labels in a way Stratovell couldn't match safely, so it is left exactly as written. Edit the action's text on Recommendations to name it before it reaches the proposal.");
+    expect(one.detail).toBe("\u201cHoldings 1 to 3\u201d names a holding or account by the Claude share's labels in a way Stratovell couldn't match safely, so it is left exactly as written. Edit the action's text on the Proposal screen to name it before it reaches the proposal.");
     expect(referenceWarning(["Holdings 1/2", "Holdings 1,002"]).detail).toMatch(/^\u201cHoldings 1\/2\u201d, \u201cHoldings 1,002\u201d name holdings or accounts .* so they are left exactly as written\. .* name them before they reach the proposal\.$/);
     // The Recommendations helper returns the phrase review reported, whole (it used to return only "Holdings 1").
     const text = "Holdings 1 to 3 are concentrated.";

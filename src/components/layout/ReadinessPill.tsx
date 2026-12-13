@@ -42,25 +42,27 @@ export function ReadinessPill() {
       <Link
         href="/engagement/deliver/review"
         data-testid="readiness-pill"
-        className="inline-flex items-center gap-1.5 rounded-full bg-positive-50 text-positive-600 ring-1 ring-positive-500/50 px-3 h-7 text-[12px] font-semibold"
+        title={pill.text}
+        className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-positive-50 text-positive-600 ring-1 ring-positive-500/50 px-3 h-7 text-[12px] font-semibold"
       >
-        <CheckCircle2 className="h-3.5 w-3.5" /> {pill.text}
+        <CheckCircle2 className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{pill.text}</span>
       </Link>
     );
   }
 
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative min-w-0" ref={ref}>
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         data-testid="readiness-pill"
-        className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
+        title={pill.text}
+        className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
       >
-        <CircleAlert className="h-3.5 w-3.5" />
-        {pill.text}
-        <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
+        <CircleAlert className="h-3.5 w-3.5 shrink-0" />
+        <span className="truncate">{pill.text}</span>
+        <ChevronDown className={cn("h-3.5 w-3.5 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
         <div className="absolute right-0 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-lg bg-paper shadow-elevated ring-1 ring-ink-100 p-3 z-50" data-testid="readiness-menu">
@@ -93,9 +95,10 @@ function WorkPill({ href, text }: { href: string; text: string }) {
       onClick={step.go}
       data-testid="readiness-pill"
       data-tone="warning"
-      className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
+      title={text}
+      className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
     >
-      <CircleAlert className="h-3.5 w-3.5" /> {text}
+      <CircleAlert className="h-3.5 w-3.5 shrink-0" /> <span className="truncate">{text}</span>
     </button>
   );
 }

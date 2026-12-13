@@ -464,7 +464,7 @@ function Desk() {
               ))}
             </tbody>
           </table>
-          <p className="px-4 py-3 text-2xs text-ink-500 border-t border-ink-100">Each alternative is evaluated with the same engine as the PDF, using only its own actions. Approval and PDF prose are set on Recommendations; approve one alternative&apos;s actions for the final PDF.</p>
+          <p className="px-4 py-3 text-2xs text-ink-500 border-t border-ink-100">Each alternative is evaluated with the same engine as the PDF, using only its own actions. Approval and PDF prose are set on the Proposal screen; approve one alternative&apos;s actions for the final PDF.</p>
         </CardBody>
       </Card>
 
@@ -716,7 +716,7 @@ function PositionEditor({
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         <span className="text-2xs text-ink-500">
           {kind === "replace" ? "Adds a linked sell and buy, applied together or not at all; " : "Adds an unapproved action to the draft; "}
-          current holdings don&apos;t change. Approve on Recommendations.
+          current holdings don&apos;t change. Approve it on the Proposal screen.
         </span>
       </div>
     </div>

@@ -73,11 +73,11 @@ function Inner() {
             // #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
             // updated brief through that share, with fresh consent, on Stratovell AI.
             <Link href={`/engagement/proposal?share=${encodeURIComponent(share)}&update=1`} className={continueLink} data-testid="continue-to-share">
-              Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+              Continue to Proposal <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
             <Link href="/engagement/proposal" className={continueLink} data-testid="continue-to-ai">
-              Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+              Continue to Proposal <ArrowRight className="h-4 w-4" />
             </Link>
           )}
         </div>
@@ -105,7 +105,7 @@ function Inner() {
 
         <div className="flex justify-end">
           <Link href="/engagement/proposal" className={continueLink}>
-            Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+            Continue to Proposal <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </div>

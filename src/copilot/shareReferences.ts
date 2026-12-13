@@ -113,7 +113,7 @@ export function referenceWarning(refs: readonly string[]): { lead: string; detai
   const one = refs.length === 1;
   return {
     lead: "Check before approving:",
-    detail: `${quoted} ${one ? "names a holding or account" : "name holdings or accounts"} by the Claude share's labels in a way Stratovell couldn't match safely, so ${one ? "it is" : "they are"} left exactly as written. Edit the action's text on Recommendations to name ${one ? "it" : "them"} before ${one ? "it reaches" : "they reach"} the proposal.`,
+    detail: `${quoted} ${one ? "names a holding or account" : "name holdings or accounts"} by the Claude share's labels in a way Stratovell couldn't match safely, so ${one ? "it is" : "they are"} left exactly as written. Edit the action's text on the Proposal screen to name ${one ? "it" : "them"} before ${one ? "it reaches" : "they reach"} the proposal.`,
   };
 }
 

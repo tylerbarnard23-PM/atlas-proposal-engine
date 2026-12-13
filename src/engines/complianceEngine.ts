@@ -260,7 +260,7 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
       passed: stale.length === 0,
       detail:
         stale.length > 0
-          ? `${stale.map((s) => `"${s.title}": ${s.changes.join(", ")} changed since it was decided`).join("; ")}. Re-review it on Recommendations (with a note), or prepare a new allocation proposal.`
+          ? `${stale.map((s) => `"${s.title}": ${s.changes.join(", ")} changed since it was decided`).join("; ")}. Re-review it on the Proposal screen (with a note), or prepare a new allocation proposal.`
           : undefined,
     });
   }

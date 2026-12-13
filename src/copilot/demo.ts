@@ -181,7 +181,7 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
   } else {
     lines.push(`**I prepared ${ctx.drafts.length} draft recommendation${ctx.drafts.length === 1 ? "" : "s"} to preview**, sized with the proposal engine:`);
     for (const d of ctx.drafts) lines.push(`- ${d.title}`);
-    lines.push("", "Nothing is added yet. Add the ones you agree with to the working draft: they join it marked *needs review*, unapproved and excluded from the client PDF, and you approve them on Recommendations.");
+    lines.push("", "Nothing is added yet. Add the ones you agree with to the working draft: they join it marked *needs review*, unapproved and excluded from the client PDF, and you approve them on the Proposal screen.");
   }
   return result(ctx, trace, lines.join("\n"));
 }

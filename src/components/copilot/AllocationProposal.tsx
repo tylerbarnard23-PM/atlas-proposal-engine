@@ -221,7 +221,7 @@ export function AllocationProposal(props: {
                   <CircleCheck className="h-4 w-4" />
                   {added.some((id) => addedHere.has(id)) ? ADDED : ADDED_EARLIER}{" "}
                   <Link href={reviewHref(added)} className="font-medium text-navy-700 underline">
-                    Review and approve on Recommendations
+                    Review and approve
                   </Link>
                 </span>
               ) : phase === "stale" ? (

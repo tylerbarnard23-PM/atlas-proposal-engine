@@ -86,4 +86,33 @@ contradiction or an unnecessary step.
 
 ## Screen review findings
 
-(Filled in as the review runs.)
+The run (`docs/evidence/redesign-cleanup-2026-12-13/run.cjs`) captures all 11 screens (Home and the ten stage
+sections) at two states: after the portfolio review, before any proposal; and with version 1 issued while a further
+recommendation waits for approval. Desktop is 1440 wide; the phone is an iPhone 13. Every finding below was fixed with
+a test that failed first (`tests/redesignCleanup.test.ts`, "screen review", and `tests/firstVisit.test.ts`).
+
+| # | Screen | Finding | Fix |
+|---|---|---|---|
+| S1 | Proposal | With version 1 issued and the Claude draft already added, a gold notice said "this proposal can't be added" and asked to share the update. The draft card below it said the draft was added. | The notice follows the draft card's own phase (`staleShareNotice`, from `previewPhase`). A draft already in the workspace is never called stale. |
+| S2 | Proposal, allocation desk, warnings | Text sent the advisor to "Recommendations" and "Review", which are now steps of Proposal and Deliver. | "Review and approve" links, "under Review and compare", "on the Proposal screen", "In Deliver". A test scans `src` for the old phrases. |
+| S3 | Proposal | "Try with a sample (no sign-in)" showed while Claude was connected to the advisor's own engagement. It starts nothing there. | Hidden while this engagement has a current share. |
+| S4 | Home, Approve & present, PDF, Contents | The readiness panel offered "Approve a version" while a recommendation waited, or after the version was issued. That contradicted the next step shown above it. Home also had two "Open proposal" buttons. | The panel states the checks only; the next-step bar carries the action. Home's header button is removed; its status chip already links to Proposal. |
+| S5 | Client goals, onboarding, sample banner | Buttons said "Continue to Stratovell AI", but the navigation calls that screen Proposal. | "Continue to Proposal". The model-facing name "Stratovell AI" is unchanged, because it is recorded provenance. |
+| S6 | Statements, Statement check, PDF | Page titles ("Import Center", "Source review & field mapping", "PDF Preview & Generation") differed from their tab names. | Each title is now its tab's name. |
+| S7 | Readiness items | Their "Fix in …" labels named old pages ("Import Center", "Client Profile", "Review & present"). | Stage and section names, e.g. "Portfolio › Statements". |
+| S8 | Top bar, phone | The client's name was cut to two letters. | On a phone the name keeps its width (up to 55% of the screen); the pill truncates, with its full text as its title. |
+| S9 | Top bar, Home, Statements | "1 accounts" in the top bar; "flag(s)", "holding(s)" and "account(s)" on Home and the statement summary. | Counts read as words: "1 account", "2 holdings", "15 flags across the portfolio". |
+
+Checked on every screen at both states, desktop and phone:
+- no link to a replaced address;
+- no sideways scrolling;
+- the client's name shown whole;
+- one pill and one next action.
+
+Results are in `after/*-results.json`.
+
+Seen and left as they are:
+- The proposal PDF still writes "holding(s)" and "recommendation(s)" in its key findings. It is the client document, pinned by the valuation baselines, so its wording is left to a separate PDF wording pass rather than changed in a screen review.
+- The allocation desk's "Stratovell AI" button opens the in-page assistant panel, which keeps its name.
+- Deliver shows "Open Proposal" both in the next-step bar and in the "New work in Proposal" note. The note explains why version 1 stays issued, so the link there is in context.
+- Client Profile carries "Start a new client" and "Restore sample data". They belong to multiple-client management, the next phase, which replaces them with the client list.

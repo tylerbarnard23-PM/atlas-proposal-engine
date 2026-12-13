@@ -38,15 +38,15 @@ interface Entry {
   place: string;
 }
 
-const ACCOUNTS = { href: "/engagement/portfolio/accounts?review=1#holdings-review", place: "Accounts & Assets" };
-const RECS = { href: "/engagement/proposal?step=review", place: "Recommendations" };
-const FX = { href: "/market-data", place: "Exchange rates" };
+const ACCOUNTS = { href: "/engagement/portfolio/accounts?review=1#holdings-review", place: "Portfolio › Accounts" };
+const RECS = { href: "/engagement/proposal?step=review", place: "Proposal" };
+const FX = { href: "/market-data", place: "Firm › Exchange rates" };
 
 export const READINESS_TABLE: Record<string, Entry> = {
-  client_profile: { stage: "client", todo: "Complete the client profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/engagement/client/profile", place: "Client Profile" },
-  output_currency: { stage: "client", todo: "Choose the proposal's output currency", why: "Every total in the proposal is stated in it.", href: "/engagement/client/profile", place: "Client Profile" },
+  client_profile: { stage: "client", todo: "Complete the client profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/engagement/client/profile", place: "Client › Profile" },
+  output_currency: { stage: "client", todo: "Choose the proposal's output currency", why: "Every total in the proposal is stated in it.", href: "/engagement/client/profile", place: "Client › Profile" },
   accounts_present: { stage: "portfolio", todo: "Add at least one account", why: "A proposal needs the accounts it covers.", ...ACCOUNTS, href: "/engagement/portfolio/accounts" },
-  holdings_present: { stage: "portfolio", todo: "Add or import holdings", why: "The proposal starts from what the client holds today.", href: "/engagement/portfolio/statements", place: "Import Center" },
+  holdings_present: { stage: "portfolio", todo: "Add or import holdings", why: "The proposal starts from what the client holds today.", href: "/engagement/portfolio/statements", place: "Portfolio › Statements" },
   holdings_valued: { stage: "portfolio", todo: "Value every holding in the reporting currency", why: "A holding with no exchange rate is left out of every total.", ...FX },
   imports_complete: { stage: "portfolio", todo: "Account for every imported statement", why: "A statement whose rows don't reach its own total can't be presented as the client's holdings.", ...ACCOUNTS },
   unverified_holdings: { stage: "portfolio", todo: "Confirm holding values", why: "The proposal states these values as the client's holdings.", ...ACCOUNTS },
@@ -64,12 +64,12 @@ export const READINESS_TABLE: Record<string, Entry> = {
   actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
   allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", why: "An allocation action must still fit the facts being issued.", ...RECS },
   allocation_current: { stage: "proposal", todo: "Re-review allocation strategies whose facts changed", why: "The facts changed after the strategy was decided.", ...RECS, href: "/engagement/proposal?step=review#strategy-rereview" },
-  strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/engagement/proposal/allocation", place: "Allocation desk" },
-  advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm & Branding" },
-  disclosures_included: { stage: "deliver", todo: "Include the required disclosures", why: "The final PDF must carry every required disclosure.", href: "/assumptions-disclosures", place: "Assumptions & Disclosures" },
+  strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/engagement/proposal/allocation", place: "Proposal › Allocation desk" },
+  advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm › Firm & Branding" },
+  disclosures_included: { stage: "deliver", todo: "Include the required disclosures", why: "The final PDF must carry every required disclosure.", href: "/assumptions-disclosures", place: "Firm › Disclosures" },
 };
 
-const FALLBACK: Omit<Entry, "todo" | "why"> = { stage: "proposal", href: "/engagement/deliver/review", place: "Review & present" };
+const FALLBACK: Omit<Entry, "todo" | "why"> = { stage: "proposal", href: "/engagement/deliver/review", place: "Deliver › Approve & present" };
 
 /** The check's count, where its detail leads with one ("3 holding value(s) not yet confirmed"). */
 const countIn = (c: ComplianceCheck) => {
@@ -97,7 +97,7 @@ export interface BriefFacts {
   conflicts: string[];
 }
 
-const BRIEF = { href: "/engagement/client/goals#client-discovery", place: "Client objectives" };
+const BRIEF = { href: "/engagement/client/goals#client-discovery", place: "Client › Goals" };
 
 export interface ReadinessView {
   /** Failing readiness checks: the only items that gate the final PDF. */
@@ -120,7 +120,7 @@ export function readinessTasks(checks: ComplianceCheck[], brief: BriefFacts): Re
   if (brief.unreviewed > 0)
     optional.push({ code: "brief_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(brief.unreviewed, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF });
   const info: ReadinessItem[] = brief.conflicts.length
-    ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/engagement/client/goals#client-brief", place: "Client objectives" }]
+    ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/engagement/client/goals#client-brief", place: "Client › Goals" }]
     : [];
   return { required, optional, info, byStage, count: required.length, ready: required.length === 0 };
 }

@@ -275,7 +275,8 @@ export function ProposalStart(p: ProposalStartProps) {
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-        {p.sample.inPlace ? (
+        {/* Task 9 screen review: once Claude is connected to this engagement, the sample starts nothing here. */}
+        {p.claude.current ? null : p.sample.inPlace ? (
           <button type="button" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" onClick={p.sample.onRun} data-testid="proposal-sample">
             See a fictional sample answer (no sign-in)
           </button>

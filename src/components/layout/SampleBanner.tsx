@@ -10,7 +10,7 @@ const STEPS: [string, string][] = [
   ["Proposal preview", "/engagement/deliver/documents"],
   ["Client objectives", "/engagement/client/goals"],
   ["Accounts & Assets", "/engagement/portfolio/accounts"],
-  ["Stratovell AI", "/engagement/proposal"],
+  ["Proposal", "/engagement/proposal"],
 ];
 
 /** #123: shown on every app page of a tab that is in the fictional sample, with the way back to the advisor's own work. */

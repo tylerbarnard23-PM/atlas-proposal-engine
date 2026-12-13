@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Bot, Check, CircleAlert, CircleCheck, Eye, Send, Square, X } from "lucide-react";
 import { candidateProblems, evaluateDesk } from "@/engines/allocationDesk";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
-import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel } from "@/copilot/request";
+import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel, staleShareNotice } from "@/copilot/request";
 import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -541,11 +541,11 @@ export function CopilotWorkspace({
 
   return (
     <div className="space-y-3">
-      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0 && !answeredForShare && !cardShare)) && (
+      {hostedPage && share && shareId && !(share.state === "ok" && !(result && staleShareNotice(result.drafts, existing, stale, addedHere) && !answeredForShare && !cardShare)) && (
         <ShareNotice
           share={share}
           shareId={shareId}
-          stale={share.state === "ok" && !!result && stale && addedHere.size === 0 && !cardShare}
+          stale={share.state === "ok" && !!result && staleShareNotice(result.drafts, existing, stale, addedHere) && !cardShare}
           onUpdate={() => setUpdating(shareId)}
           onCheckAgain={() => lookAgain.current()}
           onSwitch={(id) => {
@@ -1091,7 +1091,7 @@ export function DraftPreview(props: {
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
                 {onRecord.length > 0 && (
                   <Link href={reviewHref(onRecord)} className="font-medium text-navy-700 underline" data-testid="copilot-review-link">
-                    Review on Recommendations
+                    Review and approve
                   </Link>
                 )}
                 {inDraft.length > 0 &&
