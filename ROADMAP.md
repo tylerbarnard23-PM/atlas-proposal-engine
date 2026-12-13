@@ -5,7 +5,36 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Revised product roadmap — 13 December 2026 (evidence-based proposals)
+
+**Direction (owner, 13 December 2026):** Stratovell lets independent advisors use Claude's reasoning, through MCP, to prepare evidence-based, personal investment proposals. Stratovell owns:
+- client discovery and portfolio data;
+- classifications and deterministic calculations;
+- advisor review, approvals and delivery.
+
+Claude provides the analysis and the proposed strategy, grounded in the evidence Stratovell supplies. The earlier idea of a proprietary quantitative risk platform is withdrawn.
+
+Priorities, in order. Each is its own draft PR. Nothing merges, migrates, deploys or buys data without the owner's approval.
+
+| # | Priority | Status | Plan |
+|---|---|---|---|
+| 1 | **Multiple-client management**: `/clients` home; create, resume, rename, archive, restore and safely delete engagements; isolation across tabs, saves, backups, Claude shares and review links | Implemented in draft [#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155) (CI green). Awaiting review | [MULTI_CLIENT_MANAGEMENT.md](docs/roadmap/MULTI_CLIENT_MANAGEMENT.md) |
+| 2 | **Comprehensive investment discovery**: five sections covering household, cash flow, reserve, liabilities, outside assets, goals, retirement, risk, experience, tax, concentrated positions, retention, restrictions and preferences. Answer states Unknown and Declined. Required, recommended and conditional questions. The advisor's willingness, capacity and overall risk assessment, each with a rationale; external profiles recorded as given. **No score** | Design for review (decisions E1–E6, R1). The F0 fix and the aggregate tool-limit fix are in draft [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156) | [EVIDENCE_BASED_PROPOSALS.md](docs/roadmap/EVIDENCE_BASED_PROPOSALS.md) sections 3–4 |
+| 3 | **Evidence enrichment of the MCP tools**: stable, versioned evidence references; `get_client_evidence` and `get_exposures`; citations by reference; staleness on return; consent and PII minimisation through the existing revision-aware share | Design for review (E7) | Same, section 5 |
+| 4 | **Security classification and portfolio exposure**: a classification record with provenance and advisor corrections; GICS-compatible fields for single companies only; fund look-through from sourced data; current versus proposed asset class, sector, geography, currency, concentration and unclassified exposure | Design for review (L1, L2, M1–M3). **Licensing to be decided before any official dataset is used** | Same, section 7 |
+| 5 | **Evidence-backed recommendations and proposal delivery**: for each recommendation, the cited client evidence, affected holdings and exposures, Stratovell's before and after, funding and tax facts, trade-offs, uncertainties and a restriction check; plus the trade-limit policy | Design for review (E4, T1) | Same, sections 6 and 8 |
+| 6 | **Investment policy statement**, from the reviewed discovery, the risk assessment and the approved version | Not started; after 2–5 | To plan |
+| 7 | **Client acknowledgment and implementation handoff** | Not started; needs per-client records (1) and server storage for remote sign-off | R21, R24 |
+
+**Deferred:** proprietary risk scoring, Monte Carlo, historical market-risk modelling and large market-data infrastructure. Integration points are kept for established external providers (design section 9). CRM and custodian integrations stay later, behind server storage and the PII gate.
+
+**Final integrated product acceptance**, across several fictional households on desktop and phone, still gates Video 2.
+
+Implementation plan, in slices: [docs/superpowers/plans/2026-12-13-evidence-based-proposals-plan.md](docs/superpowers/plans/2026-12-13-evidence-based-proposals-plan.md).
+
 ## Remaining product roadmap — 13 December 2026
+
+*Superseded by the revised roadmap above; kept for reference.*
 
 **Goal: a complete, intuitive advisor proposal product, not a demonstration of today's capabilities.** Video 2 is not recorded until the product is functionally complete and the full advisor experience has passed an integrated acceptance review (owner, 13 December 2026). The redesign (four stages, unified readiness, the Proposal and Deliver stages, revision-aware Claude sharing, Stop sharing and the cleanup) is in stacked draft PRs #143–#152 and the Task 9 cleanup, [#153](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/153); none is merged.
 

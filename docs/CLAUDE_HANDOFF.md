@@ -1,5 +1,27 @@
 # Handoff
 
+## 13 December 2026 (latest): evidence-based proposals
+
+**Direction:** Claude analyses and proposes through MCP; Stratovell owns the evidence, the calculations, approvals and delivery. Priorities are in [ROADMAP.md](../ROADMAP.md#revised-product-roadmap--13-december-2026-evidence-based-proposals).
+
+**Draft PRs:**
+- [#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155): multiple-client management, on `claude/multi-client`. CI green; 68/68 browser acceptance on desktop and phone. Implementation rulings for review are in MULTI_CLIENT_MANAGEMENT.md section 4.8.
+- [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156): safe fixes, on `claude/safe-fixes`.
+  - Client › Goals shows "Not assessed" instead of the blank-client defaults (F0, corrected: new-client PDFs were already right).
+  - `propose_allocation` counts records already saved in the request.
+- This docs PR, on `claude/evidence-design`:
+  - [EVIDENCE_BASED_PROPOSALS.md](roadmap/EVIDENCE_BASED_PROPOSALS.md): discovery, risk assessment without a score, MCP evidence references, classification, exposure, recommendation evidence and trade-limit policy;
+  - the slice plan;
+  - screens in `docs/evidence/evidence-proposals-design-2026-12-13/`.
+
+**Waiting for the owner:**
+- decisions E1–E7, L1–L2, M1–M3, T1 and R1;
+- the review of #155 and #156.
+
+Nothing is merged, migrated or deployed.
+
+**Next once approved:** slice 1 (answer states and the hash invariant), then the discovery sections.
+
 ## 13 December 2026 (later): product completion before Video 2
 
 - **Owner direction:** don't record Video 2 until the product is functionally complete and has passed an integrated acceptance review. Priorities and stop points are in [ROADMAP.md](../ROADMAP.md#remaining-product-roadmap--13-december-2026).

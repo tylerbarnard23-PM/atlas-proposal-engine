@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Investment discovery — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .layout { display: grid; grid-template-columns: 250px 1fr; gap: 28px; margin-top: 22px; align-items: start; }
+  .sections { position: sticky; top: 16px; display: grid; gap: 2px; }
+  .sec { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 10px 12px; border-radius: 8px; color: var(--ink-700); }
+  .sec small { grid-column: 1 / -1; color: var(--ink-500); font-size: 12px; }
+  .sec.here { background: var(--paper); border: 1px solid var(--ink-100); color: var(--ink-900); font-weight: 500; }
+  .meter { display: flex; gap: 2px; align-self: center; }
+  .meter i { width: 8px; height: 8px; border-radius: 2px; background: var(--ink-100); }
+  .meter i.r { background: var(--navy-700); } .meter i.c { background: var(--navy-100); }
+  .required { margin-top: 18px; padding: 12px; border-radius: 8px; background: var(--navy-50); font-size: 12.5px; color: var(--navy-700); }
+  .q { padding: 18px 20px; margin-bottom: 12px; }
+  .qh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .qh h3 { margin-right: 2px; }
+  .qh .states { margin-left: auto; }
+  .qmeta { display: flex; gap: 10px; align-items: center; margin-top: 4px; font-size: 12.5px; color: var(--ink-500); }
+  table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13.5px; }
+  th { text-align: left; font-weight: 500; color: var(--ink-500); font-size: 12px; padding: 6px 8px; border-bottom: 1px solid var(--ink-100); }
+  td { padding: 8px; border-bottom: 1px solid var(--ink-50); }
+  td.num, th.num { text-align: right; }
+  .follow { margin: 10px 0 0 14px; padding: 10px 12px; border-left: 2px solid var(--gold-400); background: var(--gold-50); border-radius: 0 8px 8px 0; font-size: 13px; }
+  .ro { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; margin-top: 12px; border: 1px dashed var(--ink-200); border-radius: 8px; font-size: 13px; color: var(--ink-700); }
+  .ro .note { white-space: nowrap; }
+  .declined { margin-top: 12px; font-size: 13px; color: var(--ink-700); }
+  .foot { display: flex; align-items: center; gap: 12px; margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--ink-100); }
+  .foot .note { flex: 1; }
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; gap: 14px; }
+    .sections { position: static; grid-auto-flow: column; grid-auto-columns: minmax(170px, 1fr); overflow-x: auto; padding-bottom: 4px; }
+    .required { display: none; }
+    .qh .states { margin-left: 0; }
+    .states span { padding: 4px 8px; }
+    .foot { flex-wrap: wrap; }
+  }
+</style></head>
+<body>
+<div class="top"><div class="logo"><b>S</b>Stratovell</div><div class="sep"></div><span class="muted hide-sm">Engagement</span><span>Halvorsen household</span><div class="right"><span class="tag amber hide-sm">Personal proposal: 3 required items to review</span><div class="avatar">MW</div></div></div>
+<div class="stages"><span class="here"><i>1</i>Client</span><span><i>2</i>Portfolio</span><span><i>3</i>Proposal</span><span><i>4</i>Deliver</span></div>
+<main>
+  <div class="crumb">Client › Discovery</div>
+  <h1>Investment discovery</h1>
+  <div class="sub">Record what the client told you. Nothing here is filled in for you, and anything not recorded stays unknown to Claude.</div>
+
+  <div class="layout">
+    <nav class="sections" aria-label="Discovery sections">
+      <div class="sec here"><span>Household and finances</span><span class="meter"><i class="r"></i><i class="c"></i><i class="c"></i><i class="c"></i><i class="c"></i></span><small>5 of 5 recorded · 1 reviewed</small></div>
+      <div class="sec"><span>Goals</span><span class="meter"><i class="r"></i><i class="r"></i><i class="r"></i><i class="r"></i><i></i></span><small>4 of 4 required reviewed · retirement open</small></div>
+      <div class="sec"><span>Risk</span><span class="meter"><i class="r"></i><i class="c"></i><i></i><i></i></span><small>2 of 3 required · 1 reviewed</small></div>
+      <div class="sec"><span>Tax and holdings</span><span class="meter"><i class="r"></i><i class="r"></i><i class="c"></i><i></i><i></i></span><small>1 concentrated position found</small></div>
+      <div class="sec"><span>Preferences</span><span class="meter"><i></i><i></i></span><small>Not started · optional</small></div>
+      <div class="required">Required for a personal proposal: <b>9 of 12 reviewed</b>. Recommended items never block; Claude is told they're unknown.</div>
+    </nav>
+
+    <div>
+      <h2>Household and finances</h2>
+      <div class="note">All recommended. They give Claude the context for capacity and liquidity.</div>
+
+      <section class="panel q" style="margin-top:14px">
+        <div class="qh"><h3>Household</h3><span class="req rec">Recommended</span>
+          <span class="states" role="group" aria-label="Household answer state"><span class="on">Answered</span><span>Unknown</span><span>Not discussed</span><span>Declined</span></span></div>
+        <div class="qmeta"><span class="tag navy">Reviewed 11 Dec</span><span>Ages as of 11 Dec 2026 · names stay in Stratovell</span></div>
+        <table><thead><tr><th>Member</th><th>Age</th><th>Work</th></tr></thead>
+          <tbody><tr><td>Client</td><td>58</td><td>Employed, full time</td></tr><tr><td>Spouse</td><td>56</td><td>Retired 2025</td></tr><tr><td>Dependant</td><td>19</td><td>Student</td></tr></tbody></table>
+        <div class="follow">A member is retired, so <b>Retirement</b> now appears under Goals.</div>
+      </section>
+
+      <section class="panel q">
+        <div class="qh"><h3>Income and expenses</h3><span class="req rec">Recommended</span>
+          <span class="states"><span class="on">Answered</span><span>Unknown</span><span>Not discussed</span><span>Declined</span></span></div>
+        <div class="qmeta"><span class="tag amber">Recorded, not reviewed</span><span>Withheld from Claude until reviewed</span></div>
+        <table><thead><tr><th>Income</th><th class="num">Amount</th><th>Every</th><th>Stability</th></tr></thead>
+          <tbody><tr><td>Employment</td><td class="num">USD 240,000</td><td>year</td><td>Stable</td></tr><tr><td>Rental</td><td class="num">USD 36,000</td><td>year</td><td>Variable</td></tr></tbody></table>
+        <div class="follow">Variable income: in a typical low year, <b>USD 24,000</b>.</div>
+        <table><thead><tr><th>Spending</th><th class="num">Amount</th><th>Every</th><th></th></tr></thead>
+          <tbody><tr><td>Essential</td><td class="num">USD 9,500</td><td>month</td><td></td></tr><tr><td>Discretionary</td><td class="num">USD 4,000</td><td>month</td><td></td></tr></tbody></table>
+      </section>
+
+      <section class="panel q">
+        <div class="qh"><h3>Emergency reserve</h3><span class="req rec">Recommended</span>
+          <span class="states"><span class="on">Answered</span><span>Unknown</span><span>Not discussed</span></span></div>
+        <div class="qmeta"><span class="tag amber">Recorded, not reviewed</span></div>
+        <table><tbody><tr><td>Held</td><td class="num">USD 60,000</td></tr><tr><td>Where</td><td>Joint checking <span class="note">(an account in this proposal)</span></td></tr><tr><td>Target</td><td>6 months of essential spending</td></tr></tbody></table>
+        <div class="follow">Held in an account in this proposal: the Proposal shows it as “reserve held here”. It's a client instruction, not a limit Stratovell enforces.</div>
+      </section>
+
+      <section class="panel q">
+        <div class="qh"><h3>Liabilities</h3><span class="req rec">Recommended</span>
+          <span class="states"><span class="on">Answered</span><span>Unknown</span><span>Not discussed</span><span>Declined</span></span></div>
+        <div class="qmeta"><span class="tag amber">Recorded, not reviewed</span></div>
+        <div class="ro"><span>Mortgage · USD 412,300 · from the 30 Nov statement</span><a class="note" href="#">Edit in Accounts</a></div>
+        <table><thead><tr><th>Not imported</th><th class="num">Balance</th><th class="num">Payment</th><th>Rate</th><th>Ends</th></tr></thead>
+          <tbody><tr><td>Car loan</td><td class="num">USD 18,400</td><td class="num">USD 650 / month</td><td>5.9% fixed</td><td>2028</td></tr></tbody></table>
+        <div style="margin-top:10px"><span class="btn small">Add a liability</span></div>
+      </section>
+
+      <section class="panel q">
+        <div class="qh"><h3>Outside assets</h3><span class="req rec">Recommended</span>
+          <span class="states"><span>Answered</span><span>Unknown</span><span>Not discussed</span><span class="on">Declined</span></span></div>
+        <div class="qmeta"><span class="tag navy">Reviewed 11 Dec</span></div>
+        <div class="declined">The client declined to detail the family business. Claude is told this was declined, and won't ask for it again.</div>
+      </section>
+
+      <div class="foot"><span class="note">Reviewing confirms what you recorded. Editing an answer later marks its review out of date.</span><span class="btn">Save</span><span class="btn primary">Review section</span></div>
+    </div>
+  </div>
+</main>
+<div class="mock">Design mockup · fictional household</div>
+</body></html>

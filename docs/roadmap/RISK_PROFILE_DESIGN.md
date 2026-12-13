@@ -1,5 +1,7 @@
 # Risk profiling and expanded financial discovery: methodology and design for review
 
+> **Superseded in part (13 December 2026, later).** The owner withdrew proprietary risk scoring. The scored willingness questionnaire (3.2), the capacity bands and ceilings (3.3), the default lower-of-two-bands rule (R4) and the fixed-shock illustration (R3) are withdrawn. The advisor now records willingness, capacity and an overall assessment, each with a rationale, beside calculated capacity facts. See [EVIDENCE_BASED_PROPOSALS.md](EVIDENCE_BASED_PROPOSALS.md) sections 3–4. External profiles (3.4), the limits (8) and decision R1 still apply.
+
 Date: 2026-12-13. Status: **proposed for independent review. No scoring engine, persisted field or client-document change is implemented by this document.** Roadmap: R15 (`R15-transparent-risk-review.md`, issue #12) and R12 (client objectives and constraints). Owner instruction of 13 Dec: present the methodology and design for independent review before implementing the scoring engine.
 
 ## 1. Why, and what this must not become
