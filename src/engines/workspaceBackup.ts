@@ -652,7 +652,9 @@ function schemas(strict: boolean) {
   const engagementV10 = engagementV9.extend({ pdfHistory: z.array(pdfJobV10), snapshots: z.array(snapshotV10) });
   // v11 (#109): the client's discovery, also frozen in versions approved from now on.
   const snapshot = snapshotOf(client, true);
-  const engagementV11 = engagementV10.extend({ client, accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot), sourceDocuments: z.array(sourceDocumentV11) });
+  // Task 7b: a document records which kind it is, so a version's issued client proposal no longer depends on its filename.
+  const pdfJobV11 = pdfJobV10.extend({ documentType: z.enum(["client_proposal", "advisor_record"]).optional() });
+  const engagementV11 = engagementV10.extend({ client, pdfHistory: z.array(pdfJobV11), accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot), sourceDocuments: z.array(sourceDocumentV11) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),

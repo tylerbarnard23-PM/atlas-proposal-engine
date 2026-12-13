@@ -429,3 +429,29 @@ describe("preview", () => {
 
 // Keep the FxRate import used (type-only in some paths).
 export type _Rate = FxRate;
+
+describe("Task 7b: the PDF history's document type", () => {
+  it("a typed and an untyped entry round-trip; an unknown type is refused", async () => {
+    const m = await load();
+    const s = richWorkspace(m);
+    const typed: PdfGenerationJob[] = [
+      { id: "pdf_client", proposalId: s.proposal.id, variant: "final", startedAt: "2026-10-21T12:00:00.000Z", completedAt: "2026-10-21T12:00:05.000Z", status: "succeeded", filename: "SAMPLE_Wealth_Proposal_v1.pdf", documentType: "client_proposal" },
+      { id: "pdf_record", proposalId: s.proposal.id, variant: "final", startedAt: "2026-10-21T12:01:00.000Z", completedAt: "2026-10-21T12:01:05.000Z", status: "succeeded", filename: "SAMPLE_Advisor_Record_v1.pdf", documentType: "advisor_record" },
+      ...s.pdfHistory,
+    ];
+    m.useAtlasStore.setState({ pdfHistory: typed });
+    const text = exportText(m);
+    const parsed = m.parseBackup(text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.engagement.pdfHistory.map((j: PdfGenerationJob) => [j.id, j.documentType])).toEqual([
+      ["pdf_client", "client_proposal"],
+      ["pdf_record", "advisor_record"],
+      ["pdf_done", undefined],
+    ]);
+    const bad = JSON.parse(text);
+    bad.engagement.pdfHistory[0].documentType = "brochure";
+    const r = m.parseBackup(JSON.stringify(bad), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    expect(r.ok).toBe(false);
+  });
+});

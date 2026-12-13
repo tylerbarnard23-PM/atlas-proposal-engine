@@ -4,14 +4,18 @@ import * as React from "react";
 import Link from "next/link";
 import { stageHref } from "@/lib/legacyRoutes";
 import { CheckCircle2, ChevronDown, CircleAlert } from "lucide-react";
-import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
+import { useNextAction } from "@/hooks/useNextAction";
+import { readinessPillState } from "@/engines/deliverState";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { cn } from "@/utils/cn";
 
 // Always-visible proposal status in the top bar: the one readiness count (Task 2), amber while work remains (click for
-// the items, grouped by stage, each linking to where it's fixed), green once the final PDF is unlocked.
+// the items, grouped by stage, each linking to where it's fixed), green once the final PDF is unlocked. Task 7b: once
+// green it names the version step the next action names (approve, issue, issued), never "ready" for a version that
+// doesn't exist or no longer matches.
 export function ReadinessPill() {
-  const { view } = useWorkspaceReadiness();
+  const { view, latest } = useNextAction();
+  const pill = readinessPillState(view, latest);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -36,7 +40,7 @@ export function ReadinessPill() {
         data-testid="readiness-pill"
         className="inline-flex items-center gap-1.5 rounded-full bg-positive-50 text-positive-600 ring-1 ring-positive-500/50 px-3 h-7 text-[12px] font-semibold"
       >
-        <CheckCircle2 className="h-3.5 w-3.5" /> Ready for the final PDF
+        <CheckCircle2 className="h-3.5 w-3.5" /> {pill.text}
       </Link>
     );
   }
@@ -51,7 +55,7 @@ export function ReadinessPill() {
         className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
       >
         <CircleAlert className="h-3.5 w-3.5" />
-        Final PDF: {view.count} to resolve
+        {pill.text}
         <ChevronDown className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")} />
       </button>
       {open && (

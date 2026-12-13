@@ -76,7 +76,8 @@ describe("where the AI-prepared work stands, for the alternative open here", () 
   const rec = (id: string, kind: string, approvedByAdvisor: boolean, updatedAt = "2026-12-02T10:00:00.000Z", status = "proposed", source?: string) => ({ id, origin: { kind, ...(source ? { source } : {}) }, approvedByAdvisor, updatedAt, status });
   const A = { id: "alt_a", memberIds: ["r1", "r2", "r3"] };
   const snap = (id: string, alt: string, recs: { id: string; updatedAt: string }[]) => ({ id, alternative: { id: alt }, inputs: { recommendations: recs } });
-  const final = (snapshotId?: string, status = "succeeded") => ({ variant: "final", status, ...(snapshotId ? { snapshotId } : {}) });
+  // A new entry records its document type (Task 7b); the overrides below show the advisor record isn't the client's.
+  const final = (snapshotId?: string, status = "succeeded"): { variant: string; status: string; snapshotId?: string; documentType?: "client_proposal" | "advisor_record" } => ({ variant: "final", status, documentType: "client_proposal", ...(snapshotId ? { snapshotId } : {}) });
   const facts = (recommendations: ReturnType<typeof rec>[], pdfHistory: ReturnType<typeof final>[] = [], snapshots: ReturnType<typeof snap>[] = [], draft = A) => aiWorkFacts({ recommendations, pdfHistory, snapshots, draft });
   const T1 = "2026-12-02T10:00:00.000Z";
   const T2 = "2026-12-02T11:00:00.000Z";
@@ -116,6 +117,9 @@ describe("where the AI-prepared work stands, for the alternative open here", () 
     // A PDF of another alternative's version, or with no version, doesn't count; neither does a failed or draft PDF.
     expect(facts(recs, [final("vb"), final()], [snap("vb", "alt_b", [{ id: "r1", updatedAt: T1 }, { id: "r2", updatedAt: T2 }])])).toMatchObject({ issued: false });
     expect(facts(recs, [final("v2", "failed"), { variant: "draft", status: "succeeded", snapshotId: "v2" }], [v2])).toMatchObject({ issued: false });
+    // Task 7b: the advisor record of the right version is in the history too now; it is the advisor's, not the client's.
+    expect(facts(recs, [{ ...final("v2"), documentType: "advisor_record" }], [v2])).toMatchObject({ issued: false });
+    expect(facts(recs, [final("v2")], [v2])).toMatchObject({ issued: true });
     // An action edited and approved again after its version was approved isn't the one in that version.
     expect(facts([rec("r1", "connector", true, T2)], [final("v1")], [v1])).toMatchObject({ issued: false });
     // The correct current version: issued, so the next step is Stop sharing.

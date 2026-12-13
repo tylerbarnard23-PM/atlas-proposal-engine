@@ -6,6 +6,7 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { nextAction } from "@/engines/nextAction";
+import { latestVersionFacts } from "@/engines/deliverState";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
@@ -21,16 +22,8 @@ export function useNextAction() {
   const now = useFxNow();
   const share = useProposalShare();
   return React.useMemo(() => {
-    const top = state.snapshots.reduce<(typeof state.snapshots)[number] | null>((a, s) => (!a || s.version > a.version ? s : a), null);
-    const latest = top
-      ? {
-          id: top.id,
-          version: top.version,
-          current: snapshotStatus(top, state, now).kind === "matches",
-          // The client's final PDF, not the advisor record (told apart by its file name, snapshotFileName).
-          finalIssued: state.pdfHistory.some((j) => j.snapshotId === top.id && j.variant === "final" && j.status === "succeeded" && !/_Advisor_Record_/.test(j.filename ?? "")),
-        }
-      : null;
+    // Task 7b: the latest version from the typed PDF history; the advisor record never issues it.
+    const latest = latestVersionFacts(state.snapshots, state.pdfHistory, (v) => snapshotStatus(v, state, now).kind === "matches");
     const s = share?.current ?? null;
     const proposal = proposalFactsOf({
       share: s,

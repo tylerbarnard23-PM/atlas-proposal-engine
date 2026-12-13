@@ -44,6 +44,6 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
   if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage };
   if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver" };
-  if (!latest.finalIssued) return { label: `Issue the final PDF for version ${latest.version}`, href: "/engagement/deliver/review#approved-versions", stage: "deliver" };
+  if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver" };
   return { label: `Present version ${latest.version}`, href: `/meeting/${latest.id}`, stage: "deliver" };
 }

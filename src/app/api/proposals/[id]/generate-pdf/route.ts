@@ -111,7 +111,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (document === "advisor_record") {
       const props = snapshotTemplateProps(snapshot, { variant: "final", presentation: "advisor_record", issuedAt: issuedAt.toISOString(), timeZone });
       const { id } = await params;
-      return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id);
+      return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id, "advisor_record");
     }
     if (variant === "final") {
       const failing = finalIssuanceBlockers(snapshot, issuedAt).map((b) => b.label);
@@ -124,7 +124,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     const props = snapshotTemplateProps(snapshot, { variant, presentation: variant === "final" ? "issued" : "draft_copy", issuedAt: issuedAt.toISOString(), timeZone });
     const { id } = await params;
-    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id);
+    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id, "client_proposal");
   }
 
   if (document === "advisor_record") {
@@ -191,10 +191,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     .replace(/^_+|_+$/g, "");
   const dateStamp = new Date().toISOString().slice(0, 10);
   const { id } = await params;
-  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_${dateStamp}.pdf`, id);
+  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_${dateStamp}.pdf`, id, "client_proposal");
 }
 
-async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string): Promise<Response> {
+// Task 7b: the response names the document rendered, so the browser records it rather than reading the file name.
+async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string, documentType: "client_proposal" | "advisor_record"): Promise<Response> {
   // Dynamically load react-dom/server inside the handler so the App Router
   // doesn't statically reject the import. (Next.js disallows static
   // `react-dom/server` imports in API routes; dynamic import is allowed.)
@@ -262,6 +263,7 @@ async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: 
         "Content-Disposition": `attachment; filename="${filename}"`,
         "X-Filename": filename,
         "X-Proposal-Id": id,
+        "X-Document-Type": documentType,
         "Cache-Control": "no-store",
       },
     });

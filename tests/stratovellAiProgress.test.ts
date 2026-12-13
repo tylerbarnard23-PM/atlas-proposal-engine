@@ -69,7 +69,7 @@ function approvedConnectorWork(m: M) {
 
 let jobs = 0;
 function issue(m: M, snapshotId: string) {
-  store(m).recordPdfJob({ id: `job_${++jobs}`, proposalId: store(m).proposal.id, variant: "final", status: "succeeded", startedAt: new Date().toISOString(), snapshotId });
+  store(m).recordPdfJob({ id: `job_${++jobs}`, proposalId: store(m).proposal.id, variant: "final", status: "succeeded", documentType: "client_proposal", startedAt: new Date().toISOString(), snapshotId });
 }
 const facts = (m: M) => {
   const s = store(m);

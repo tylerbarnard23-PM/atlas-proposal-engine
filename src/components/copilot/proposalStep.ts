@@ -1,3 +1,4 @@
+import { documentTypeOf } from "@/engines/pdfDocuments";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import type { DiscoveryQuestionId } from "@/domain/types";
 import { QUESTIONS } from "@/engines/clientDiscovery";
@@ -169,7 +170,7 @@ export interface AiWorkAction {
  */
 export function aiWorkFacts(w: {
   recommendations: AiWorkAction[];
-  pdfHistory: { variant: string; status: string; snapshotId?: string }[];
+  pdfHistory: { variant: string; status: string; snapshotId?: string; documentType?: "client_proposal" | "advisor_record"; filename?: string }[];
   snapshots: { id: string; alternative: { id: string }; inputs: { recommendations: { id: string; updatedAt: string }[] } }[];
   draft: { id: string; memberIds: string[] };
 }): AiWorkFacts {
@@ -184,7 +185,8 @@ export function aiWorkFacts(w: {
     const frozen = new Map(s.inputs.recommendations.map((r) => [r.id, r.updatedAt]));
     return approved.every((r) => frozen.get(r.id) === r.updatedAt);
   };
-  const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && holdsAll(j.snapshotId));
+  // Task 7b: only the client proposal issues the work; the advisor record and a document of unknown type don't.
+  const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && documentTypeOf(j) === "client_proposal" && holdsAll(j.snapshotId));
   return { pendingApproval: pendingIds.length, pendingIds, toIssue: approved.length > 0 && !issued, issued };
 }
 

@@ -40,8 +40,8 @@ describe("nextAction", () => {
 
   it("then the final PDF for the current version, then presenting it", () => {
     expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: false } })).toEqual({
-      label: "Issue the final PDF for version 1",
-      href: "/engagement/deliver/review#approved-versions",
+      label: "Download the client proposal for version 1",
+      href: "/engagement/deliver/review#latest-version",
       stage: "deliver",
     });
     expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true } })).toEqual({
@@ -103,7 +103,7 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
       nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: false }, proposal: facts({ shared: true, approved: 2 }) }),
       nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true }, proposal: facts({ shared: true, approved: 2 }) }),
     ];
-    expect(all.map((a) => a.label)).toEqual(["Approve version 1", "Issue the final PDF for version 1", "Present version 1"]);
+    expect(all.map((a) => a.label)).toEqual(["Approve version 1", "Download the client proposal for version 1", "Present version 1"]);
     for (const a of all) expect(a.label).not.toMatch(/Claude/);
   });
 });

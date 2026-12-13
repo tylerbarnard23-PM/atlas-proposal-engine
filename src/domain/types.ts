@@ -1248,7 +1248,14 @@ export interface PdfGenerationJob {
   /** D3: the approved version this document was rendered from, when it was. */
   snapshotId?: string;
   snapshotVersion?: number;
+  /**
+   * Task 7b: which document this is, as the server confirmed it. Entries recorded before document types have none and
+   * are read by `documentTypeOf` (src/engines/pdfDocuments.ts).
+   */
+  documentType?: PdfDocumentType;
 }
+
+export type PdfDocumentType = "client_proposal" | "advisor_record";
 
 /**
  * D3: everything the shared evaluator and the proposal template read, frozen
