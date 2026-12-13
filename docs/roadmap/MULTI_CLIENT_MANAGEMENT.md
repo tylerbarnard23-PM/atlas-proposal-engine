@@ -132,7 +132,7 @@ Unchanged in kind. The sample keeps its own key and flag, is never written by an
 
 - **Delete never leaves a key empty.** Deleting any engagement replaces its saved workspace with a small *deleted marker*: `{"stratovellDeleted":{"engagementId","deletedAt"},"state":null,"version":1000000}`. The marker holds no client data.
 - **Every build since the #127 release refuses to write over it.** That build's tab sync never writes over a save from a newer store version, and the marker's version is far above any store version. Such a tab stops saving and asks for a reload. This build recognises the marker itself: the save outcome is `deleted`, and the tab says the client was deleted in this browser and offers the client list.
-- **The registry entry is tombstoned before the marker is written**, inside the engagement's Web Lock and then the registry's, so a save waiting for the lock sees the deletion.
+- **The marker is written (and read back) first, then the registry entry is tombstoned**, inside the engagement's Web Lock and then the registry's, so a save waiting for the lock sees the deletion. The marker alone stops every save; if the tombstone can't be written, the list still reads the marker as deleted.
 - **Not protected:** a tab opened before the #127 release (8 December 2026) and still open has no tab sync at all. Such a tab can't be detected, so this is recorded as a residual risk rather than claimed safe.
 - **Rollback consequence:** if the previous release is redeployed after engagement #1 was deleted, that release finds the marker and refuses to save that slot (it reports a newer version). This is the intended protection. Redeploying the current release restores normal use.
 

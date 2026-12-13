@@ -6,6 +6,8 @@ import type { ShareView } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import type { ShareIndex } from "@/copilot/connectorInputs";
 import { shareLookupOf, type ShareLookup } from "@/components/connector/shareState";
+import { tabMemoryKey } from "@/engines/engagements";
+import { ACTIVE_ENGAGEMENT_ID } from "@/store/binding";
 import { endShare, listingAfter, listingUnavailable, pruneOutbox, sharesShown, type Listing, type OutboxDeps } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude in the browser. The shares this browser made are bound to a random owner key kept in this
@@ -177,17 +179,19 @@ export async function openShare(grantId: string): Promise<ShareLookup<OpenedShar
 
 /** The share whose review link this tab last opened: where Client objectives' continue link leads back to. */
 export const ACTIVE_SHARE_KEY = "stratovell-active-share";
+/** Kept per engagement: a tab that switches client doesn't carry this client's share across. */
+const activeShareKey = () => tabMemoryKey(ACTIVE_SHARE_KEY, ACTIVE_ENGAGEMENT_ID);
 export function rememberActiveShare(id: string | null) {
   try {
-    if (id) window.sessionStorage.setItem(ACTIVE_SHARE_KEY, id);
-    else window.sessionStorage.removeItem(ACTIVE_SHARE_KEY);
+    if (id) window.sessionStorage.setItem(activeShareKey(), id);
+    else window.sessionStorage.removeItem(activeShareKey());
   } catch {
     /* not kept */
   }
 }
 export function activeShare(): string | null {
   try {
-    const id = window.sessionStorage.getItem(ACTIVE_SHARE_KEY);
+    const id = window.sessionStorage.getItem(activeShareKey());
     return id && /^grant_[\w-]{1,40}$/.test(id) ? id : null;
   } catch {
     return null;
