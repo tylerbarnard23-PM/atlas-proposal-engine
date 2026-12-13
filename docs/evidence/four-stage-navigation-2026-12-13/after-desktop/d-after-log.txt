@@ -1,0 +1,12 @@
+01:45:45 PASS onboarding's Prepare with Claude opens the Proposal stage  /engagement/proposal/claude
+01:45:48 stages  [{"stage":"client","at":"/engagement/client/goals","current":1,"nextSteps":1,"buttons":1,"next":"Complete the client profile","tabs":2,"fits":true},{"stage":"portfolio","at":"/engagement/portfolio/accounts","current":1,"nextSteps":1,"buttons":1,"next":"Complete the client profile","tabs":3,"fits":true},{"stage":"proposal","at":"/engagement/proposal/claude","current":1,"nextSteps":1,"buttons":1,"next":"Complete the client profile","tabs":3,"fits":true},{"stage":"deliver","at":"/engagement/deliver/review","current":1,"nextSteps":1,"buttons":1,"next":"Complete the client profile","tabs":3,"fits":true}]
+01:45:48 PASS four primary stages, opened from the rail, each marked current  ["/engagement/client/goals","/engagement/portfolio/accounts","/engagement/proposal/claude","/engagement/deliver/review"]
+01:45:48 PASS every stage screen shows exactly one next step with one button  ["Complete the client profile","Complete the client profile","Complete the client profile","Complete the client profile"]
+01:45:48 PASS no sideways scroll on any stage  [true,true,true,true]
+01:45:49 PASS Home and Firm settings sit in the top bar; Firm shows its pages and no next step  {"homeNext":1,"firmNext":0,"firmTabs":["Firm & Branding","Disclosures","Exchange rates","Settings"]}
+01:46:05 PASS every replaced address lands on its stage with query and anchor  14 addresses
+01:46:06 PASS a legacy #anchor scrolls into view on the stage  #client-discovery
+01:46:13 PASS Home, Firm pages and onboarding keep their addresses  []
+01:46:16 PASS the next step opens its section, then Show me focuses it  {"first":"Complete the client profile","firstButton":"Open Profile","showMe":"Show me","focused":"H1:Client Profile"}
+01:46:19 PASS following the next step moves Client → Portfolio → Proposal as items are done  {"first":"Complete the client profile","second":"Confirm values for 8 holdings","third":"Approve a recommendation and include it in the PDF","confirmed":8,"pill":["Final PDF: 3 to resolve","Final PDF: 1 to resolve"]}
+01:46:19 PASS Deliver keeps the final PDF locked until readiness passes (count from the shared evaluator)  {"deliverCount":1,"pill":"Final PDF: 1 to resolve"}

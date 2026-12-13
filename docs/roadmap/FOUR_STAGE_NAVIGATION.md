@@ -76,3 +76,25 @@ The browser checks run on an isolated `stages.localhost` origin, on desktop and 
 - one next action shows per screen;
 - "Show me" focuses its target;
 - there is no horizontal scroll at 390 px.
+
+## As built
+- **Layout:** the Topbar holds the wordmark (Home, `/dashboard`), the household and the Firm link. The stage rail sits under it, then the section tabs and the page.
+  - A stage shows a check when its items are done, and a ring when it holds readiness items.
+  - On mobile the rail is compact, so all four stages fit at 390 px.
+- **Next step:** `nextAction()` returns one label and one address, in this order:
+  1. upload statements when there are no holdings;
+  2. otherwise the first readiness item in stage order;
+  3. then "Approve version N";
+  4. then "Issue the final PDF for version N";
+  5. then "Present version N".
+
+  The button names where it goes ("Open Profile"). On that page it reads "Show me" and focuses the anchor or heading. It sits at the foot of the screen on mobile and above the tabs on desktop. It shows on Home and the stage screens, not on Firm pages.
+- **Inside a stage:** page eyebrows are hidden and each page's lead paragraph folds under "More about this" (`src/components/ui/stageContext.tsx`). The page content itself is unchanged.
+- **Stage pages** render the existing page modules (`src/components/engagement/StageSection.tsx`). No page logic is copied.
+- **Old addresses:** `next.config.ts` builds its redirects from `legacyRedirects()`. They replace the two #123 Claude redirects, with the same targets.
+
+## Limitations
+- Claude's open question is not yet a next step. Task 7 adds proposal status to `nextAction()`.
+- Internal links on the pages still use the old paths and pass through a redirect. Moving them is Task 9 cleanup.
+- "Final PDF issued" is read from PDF history: a succeeded final render for the latest version, told apart from the advisor record by its file name.
+- The browser evidence stops at recommendation approval, which needs Claude or advisor drafting. Task 6's evidence covers the rest of the journey.

@@ -1,0 +1,79 @@
+[
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "onboarding's Prepare with Claude opens the Proposal stage",
+    "pass": true,
+    "detail": "/engagement/proposal/claude"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "four primary stages, opened from the rail, each marked current",
+    "pass": true,
+    "detail": "[\"/engagement/client/goals\",\"/engagement/portfolio/accounts\",\"/engagement/proposal/claude\",\"/engagement/deliver/review\"]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "every stage screen shows exactly one next step with one button",
+    "pass": true,
+    "detail": "[\"Complete the client profile\",\"Complete the client profile\",\"Complete the client profile\",\"Complete the client profile\"]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "no sideways scroll on any stage",
+    "pass": true,
+    "detail": "[true,true,true,true]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "Home and Firm settings sit in the top bar; Firm shows its pages and no next step",
+    "pass": true,
+    "detail": "{\"homeNext\":1,\"firmNext\":0,\"firmTabs\":[\"Firm & Branding\",\"Disclosures\",\"Exchange rates\",\"Settings\"]}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "every replaced address lands on its stage with query and anchor",
+    "pass": true,
+    "detail": "14 addresses"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "a legacy #anchor scrolls into view on the stage",
+    "pass": true,
+    "detail": "#client-discovery"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "Home, Firm pages and onboarding keep their addresses",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "the next step opens its section, then Show me focuses it",
+    "pass": true,
+    "detail": "{\"first\":\"Complete the client profile\",\"firstButton\":\"Open Profile\",\"showMe\":\"Show me\",\"focused\":\"H1:Client Profile\"}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "following the next step moves Client → Portfolio → Proposal as items are done",
+    "pass": true,
+    "detail": "{\"first\":\"Complete the client profile\",\"second\":\"Confirm values for 8 holdings\",\"third\":\"Approve a recommendation and include it in the PDF\",\"confirmed\":8,\"pill\":[\"Final PDF: 3 to resolve\",\"Final PDF: 1 to resolve\"]}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "Deliver keeps the final PDF locked until readiness passes (count from the shared evaluator)",
+    "pass": true,
+    "detail": "{\"deliverCount\":1,\"pill\":\"Final PDF: 1 to resolve\"}"
+  }
+]
