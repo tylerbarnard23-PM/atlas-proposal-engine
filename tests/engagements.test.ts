@@ -10,8 +10,11 @@ import {
   keyForEngagement,
   LAST_ENGAGEMENT_KEY,
   LEGACY_ENGAGEMENT_ID,
+  readOpened,
   readRegistry,
+  recordOpened,
   REGISTRY_KEY,
+  replaceEngagementWorkspace,
   renameEngagement,
   restoreDestination,
   setArchived,
@@ -286,5 +289,86 @@ describe("restore routing: a backup never lands in another client", () => {
     if (!reg.ok || !reg.registry) throw new Error("setup");
     expect(restoreDestination(reg.registry, "cli_reyes")).toEqual({ kind: "new" });
     expect(restoreDestination(reg.registry, "cli_okafor")).toMatchObject({ kind: "replace", entry: { id: LEGACY_ENGAGEMENT_ID } });
+  });
+});
+
+describe("the adopted workspace follows its client", () => {
+  it("updates engagement #1's client when an older build replaced the client in that workspace", () => {
+    const s = memory({ [LEGACY]: workspace("cli_okafor", "Okafor Household") });
+    ensureAdopted(s, new Date());
+    s.setItem(LEGACY, workspace("cli_lin", "Margaret Lin"));
+    expect(ensureAdopted(s, new Date()).ok).toBe(true);
+    const reg = readRegistry(s);
+    expect(reg.ok && reg.registry?.entries).toEqual([expect.objectContaining({ id: LEGACY_ENGAGEMENT_ID, clientId: "cli_lin" })]);
+  });
+
+  it("leaves engagement #1's client alone when another live engagement already holds that client (D4)", async () => {
+    const s = memory({ [LEGACY]: workspace("cli_okafor", "Okafor Household") });
+    ensureAdopted(s, new Date());
+    await createEngagement(deps(s), { workspaceText: workspace("cli_lin", "Margaret Lin"), clientId: "cli_lin" });
+    s.setItem(LEGACY, workspace("cli_lin", "Margaret Lin"));
+    ensureAdopted(s, new Date());
+    const reg = readRegistry(s);
+    expect(reg.ok && reg.registry?.entries.find((e) => e.id === LEGACY_ENGAGEMENT_ID)?.clientId).toBe("cli_okafor");
+  });
+});
+
+describe("when each engagement was last opened", () => {
+  it("records the time an engagement is opened, per engagement, and survives an unreadable record", () => {
+    const s = memory();
+    recordOpened(s, "eng_aaaaaaaaaaaaaaa1", new Date("2026-12-14T09:00:00Z"));
+    recordOpened(s, "eng_aaaaaaaaaaaaaaa2", new Date("2026-12-14T10:00:00Z"));
+    expect(readOpened(s)).toEqual({ eng_aaaaaaaaaaaaaaa1: "2026-12-14T09:00:00.000Z", eng_aaaaaaaaaaaaaaa2: "2026-12-14T10:00:00.000Z" });
+    s.setItem("stratovell-engagement-opened", "{not json");
+    expect(readOpened(s)).toEqual({});
+    recordOpened(s, "eng_aaaaaaaaaaaaaaa1", new Date("2026-12-14T11:00:00Z"));
+    expect(readOpened(s)).toEqual({ eng_aaaaaaaaaaaaaaa1: "2026-12-14T11:00:00.000Z" });
+  });
+});
+
+describe("replacing an engagement with a backup of the same client", () => {
+  async function setup() {
+    const s = memory({ [LEGACY]: workspace("cli_okafor", "Okafor Household") });
+    ensureAdopted(s, new Date());
+    const lin = workspace("cli_lin", "Margaret Lin");
+    const r = await createEngagement(deps(s), { workspaceText: lin, clientId: "cli_lin" });
+    if (!r.ok) throw new Error("setup");
+    return { s, lin, entry: r.entry };
+  }
+
+  it("replaces the workspace previewed, under its lock then the registry's, and reads it back", async () => {
+    const { s, lin, entry } = await setup();
+    const d = deps(s);
+    const restored = workspace("cli_lin", "Margaret Lin", { accounts: [{ id: "acc_1" }] });
+    const out = await replaceEngagementWorkspace(d, entry.id, { text: restored, shown: lin });
+    expect(out).toEqual({ ok: true });
+    expect(s.getItem(entry.key)).toBe(restored);
+    expect((d.locks as ReturnType<typeof locks>).taken).toEqual([`stratovell-workspace:${entry.key}`, "stratovell-engagements"]);
+    expect(s.getItem(LEGACY)).toBe(workspace("cli_okafor", "Okafor Household"));
+  });
+
+  it("refuses, changing nothing, when the workspace changed since the preview, the backup is another client's, or there are no Web Locks", async () => {
+    const { s, lin, entry } = await setup();
+    const before = new Map(s.data);
+    expect(await replaceEngagementWorkspace(deps(s), entry.id, { text: workspace("cli_lin", "Margaret Lin"), shown: "something else" })).toMatchObject({ ok: false, code: "changed" });
+    expect(await replaceEngagementWorkspace(deps(s), entry.id, { text: workspace("cli_reyes", "Reyes"), shown: lin })).toMatchObject({ ok: false, code: "client_mismatch" });
+    expect(await replaceEngagementWorkspace(deps(s, false), entry.id, { text: workspace("cli_lin", "Margaret Lin"), shown: lin })).toMatchObject({ ok: false, code: "no_locks" });
+    expect(await replaceEngagementWorkspace(deps(s), entry.id, { text: workspace("cli_lin", "Margaret Lin"), shown: lin, blockers: ["Margaret Lin is shared with Claude."] })).toMatchObject({ ok: false, code: "blocked" });
+    expect(new Map(s.data)).toEqual(before);
+  });
+
+  it("puts the previous workspace back when the restored one doesn't read back the same", async () => {
+    const { s, lin, entry } = await setup();
+    const failing = { ...s, setItem: (k: string, v: string) => (k === entry.key && v !== lin ? (() => { throw new Error("quota"); })() : s.setItem(k, v)) };
+    const out = await replaceEngagementWorkspace({ ...deps(s), storage: failing }, entry.id, { text: workspace("cli_lin", "Margaret Lin", { accounts: [{ id: "acc_1" }] }), shown: lin });
+    expect(out).toMatchObject({ ok: false, code: "write_failed" });
+    expect(s.getItem(entry.key)).toBe(lin);
+  });
+
+  it("never replaces a deleted engagement", async () => {
+    const { s, lin, entry } = await setup();
+    await deleteEngagement(deps(s), entry.id, { blockers: [] });
+    expect(await replaceEngagementWorkspace(deps(s), entry.id, { text: lin, shown: s.getItem(entry.key)! })).toMatchObject({ ok: false, code: "not_found" });
+    expect(isDeletedMarker(s.getItem(entry.key))).toBe(true);
   });
 });

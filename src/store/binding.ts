@@ -3,7 +3,7 @@
 // tab Claude memory) don't create the store, which saves the bound workspace as it loads.
 
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
-import { bindTab, ensureAdopted, LEGACY_WORKSPACE_KEY as STORAGE_KEY, type Binding } from "@/engines/engagements";
+import { bindTab, ensureAdopted, LEGACY_WORKSPACE_KEY as STORAGE_KEY, recordOpened, type Binding } from "@/engines/engagements";
 
 /**
  * #123: whether this tab loaded in the fictional sample. Decided once, when the tab loads: a sample tab saves only to
@@ -26,7 +26,10 @@ export const ENGAGEMENT_BINDING: Binding = (() => {
   }
   try {
     ensureAdopted(window.localStorage, new Date());
-    return bindTab({ storage: window.localStorage, session, search: window.location?.search ?? "" });
+    const bound = bindTab({ storage: window.localStorage, session, search: window.location?.search ?? "" });
+    // The client list's "Last opened" (informational; never decides anything).
+    if (bound.kind === "engagement" && (bound.status === "live" || bound.status === "archived")) recordOpened(window.localStorage, bound.engagementId, new Date());
+    return bound;
   } catch {
     // Storage unreadable: today's single workspace, decided as before (the sample flag still wins).
     try {

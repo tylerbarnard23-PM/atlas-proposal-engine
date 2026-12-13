@@ -158,8 +158,15 @@ export function ensureAdopted(storage: StorageLike, now: Date): { ok: true; regi
     return { ok: false };
   }
   const clientId = clientIdOfWorkspace(legacy);
-  const listed = reg.entries.some((e) => e.key === LEGACY_WORKSPACE_KEY);
-  const next = clientId && !listed ? { ...reg, entries: [...reg.entries, { id: LEGACY_ENGAGEMENT_ID, key: LEGACY_WORKSPACE_KEY, clientId, label: null, createdAt: now.toISOString(), archivedAt: null, deletedAt: null }] } : reg;
+  const listed = reg.entries.find((e) => e.key === LEGACY_WORKSPACE_KEY);
+  let next = reg;
+  if (clientId && !listed) {
+    next = { ...reg, entries: [...reg.entries, { id: LEGACY_ENGAGEMENT_ID, key: LEGACY_WORKSPACE_KEY, clientId, label: null, createdAt: now.toISOString(), archivedAt: null, deletedAt: null }] };
+  } else if (clientId && listed && !listed.deletedAt && listed.clientId !== clientId && !engagementForClient(reg, clientId)) {
+    // A build released before this one only knows this key, and its Start a new client replaces the client in place:
+    // the entry follows the workspace, so the list, restore routing and review links name the client it now holds.
+    next = { ...reg, entries: reg.entries.map((e) => (e === listed ? { ...e, clientId } : e)) };
+  }
   if (read.registry && next === reg) return { ok: true, registry: reg };
   return writeRegistry(storage, next) ? { ok: true, registry: next } : { ok: false };
 }
@@ -236,7 +243,7 @@ export interface RegistryDeps {
 }
 
 export type RegistryResult<T = object> = ({ ok: true } & T) | { ok: false; code: RegistryCode; error: string };
-export type RegistryCode = "no_locks" | "registry_unreadable" | "registry_write_failed" | "not_found" | "client_exists" | "blocked" | "marker_failed" | "write_failed" | "exists";
+export type RegistryCode = "no_locks" | "registry_unreadable" | "registry_write_failed" | "not_found" | "client_exists" | "blocked" | "marker_failed" | "write_failed" | "exists" | "changed" | "client_mismatch";
 
 const fail = (code: RegistryCode, error: string) => ({ ok: false as const, code, error });
 const UNREADABLE = fail("registry_unreadable", "This browser's list of clients couldn't be read, so nothing was changed.");
@@ -338,4 +345,55 @@ export function deleteEngagement(deps: RegistryDeps, id: string, opts: { blocker
 export function restoreDestination(reg: Registry, backupClientId: string): { kind: "new" } | { kind: "replace"; entry: EngagementEntry } {
   const entry = engagementForClient(reg, backupClientId);
   return entry ? { kind: "replace", entry } : { kind: "new" };
+}
+
+/**
+ * Replaces an engagement's workspace with a restored backup of the same client (section 4.5): pinned to the workspace
+ * the advisor previewed (`shown`), inside the engagement's Web Lock and then the registry's, written and read back, the
+ * previous text put back if it doesn't read back the same. Refused, changing nothing, without Web Locks, with blockers,
+ * for another client's backup, or when the workspace changed since the preview.
+ */
+export function replaceEngagementWorkspace(deps: RegistryDeps, id: string, opts: { text: string; shown: string; blockers?: string[] }): Promise<RegistryResult> {
+  if (!deps.locks) return Promise.resolve(fail("no_locks", "This browser can't coordinate Stratovell's tabs (no Web Locks), so replacing a client isn't safe here. Nothing was changed."));
+  if (opts.blockers?.length) return Promise.resolve(fail("blocked", opts.blockers.join(" ")));
+  const read = readRegistry(deps.storage);
+  if (!read.ok || !read.registry) return Promise.resolve(UNREADABLE);
+  const entry = read.registry.entries.find((e) => e.id === id && !e.deletedAt);
+  if (!entry) return Promise.resolve(fail("not_found", "That engagement isn't in this browser."));
+  return underLock(deps, workspaceLockName(entry.key), () =>
+    underLock(deps, REGISTRY_LOCK, () => {
+      const now = readRegistry(deps.storage);
+      if (!now.ok || !now.registry) return UNREADABLE;
+      const current = now.registry.entries.find((e) => e.id === id && !e.deletedAt);
+      if (!current) return fail("not_found", "That engagement isn't in this browser.");
+      if (clientIdOfWorkspace(opts.text) !== current.clientId) return fail("client_mismatch", "This backup is another client's, so it can't replace this engagement. Restore it as a new client instead.");
+      const before = deps.storage.getItem(current.key);
+      if (before !== opts.shown) return fail("changed", "This client's workspace changed after the preview (another tab saved it). Nothing was replaced; preview the backup again.");
+      try {
+        deps.storage.setItem(current.key, opts.text);
+        if (deps.storage.getItem(current.key) !== opts.text) throw new Error("the restored workspace didn't read back the same");
+      } catch (err) {
+        quiet(() => (before == null ? deps.storage.removeItem(current.key) : deps.storage.setItem(current.key, before)));
+        return fail("write_failed", `This browser couldn't save the restored workspace (${(err as Error).message}). Nothing was replaced.`);
+      }
+      return { ok: true as const };
+    })
+  );
+}
+
+/** When each engagement was last opened in this browser (the client list's "Last opened"); informational only. */
+export const OPENED_KEY = "stratovell-engagement-opened";
+
+export function readOpened(storage: Pick<StorageLike, "getItem">): Record<string, string> {
+  try {
+    const v = JSON.parse(storage.getItem(OPENED_KEY) ?? "{}") as unknown;
+    if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+    return Object.fromEntries(Object.entries(v as Record<string, unknown>).filter((kv): kv is [string, string] => ENGAGEMENT_ID.test(kv[0]) && typeof kv[1] === "string"));
+  } catch {
+    return {};
+  }
+}
+
+export function recordOpened(storage: StorageLike, id: string, now: Date): void {
+  quiet(() => storage.setItem(OPENED_KEY, JSON.stringify({ ...readOpened(storage), [id]: now.toISOString() })));
 }
