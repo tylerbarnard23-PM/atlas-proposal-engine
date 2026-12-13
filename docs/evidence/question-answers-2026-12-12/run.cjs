@@ -1,5 +1,6 @@
 // Task 6 acceptance: the fictional Okafor household answers Claude's questions on the proposal screen and shares each
-// answer from the same card. Local connector build (isolated *.localhost origin, disposable PostgreSQL database), with
+// answer from the same card. Rerun after the review of 47512c3: an update from another browser doesn't read as the
+// answer, a reload before Retry and after sharing, an edit in another tab while sending, and a returned question named as one. Local connector build (isolated *.localhost origin, disposable PostgreSQL database), with
 // the labelled MCP test client standing in for Claude. No real Claude call. Usage: node run.cjs <outDir> <desktop|mobile>
 const path = require("node:path");
 const fs = require("node:fs");
@@ -137,6 +138,17 @@ const maintain = async (token, rev) =>
   check("Q1. the question is on the proposal screen, with what it decides", /Additional information required/.test(pill) && /Claude asked about update 1/.test(pill) && /It decides how much cash the mix must hold/i.test(pill), pill.split("\n").slice(0, 5));
   check("Q1. one primary next action: the page's step adds no second button", (await page.getByTestId("proposal-primary").count()) === 0, await page.getByTestId("proposal-primary").count());
   await shotCard(page, "q1-asked");
+
+  // K. The share's status and timeline name what Claude returned: a question, not a proposal.
+  const tabK = await ctx.newPage();
+  await tabK.goto(`${O}/copilot`);
+  await tabK.locator('[data-testid="share-control"]').waitFor();
+  const kText = await tabK.locator('[data-testid="share-control"]').innerText();
+  check("K. a returned question reads Question returned for update 1, with Answer the question; never Proposal returned", /Question returned for update 1/.test(kText) && /Answer the question/.test(kText) && !/Proposal returned/.test(kText), kText.split("\n").slice(0, 6));
+  await tabK.locator('[data-testid="share-control"]').screenshot({ path: path.join(OUT, `${P}-${String(++n).padStart(2, "0")}-k-question-returned.png`) });
+  await tabK.close();
+  await page.bringToFront();
+
   const liq = card().locator('section[data-question="liquidity"]');
   await liq.getByRole("button", { name: "Planned withdrawal", exact: true }).click();
   await page.locator("#qc-liquidity-amount").fill("150000");
@@ -154,7 +166,8 @@ const maintain = async (token, rev) =>
   check("Q1. not sent without authorization: Share is off until the consent tick", await inCard("question-share").isDisabled());
   await inCard("question-preview").locator("summary").first().click();
 
-  // 4. A failed share, then retry. The request never reaches the server; the copy waits; Retry saves update 2 once.
+  // 4. A failed share, a reload, then retry. The request never reaches the server; the copy waits across the reload;
+  //    Retry saves update 2 once. After sharing, a reload shows the next step, not the answered question.
   await page.route("**/api/connector", (r) => ((r.request().postDataJSON?.() ?? {}).action === "update" ? r.abort("connectionrefused") : r.continue()));
   await inCard("question-consent").check();
   await inCard("question-share").click();
@@ -163,6 +176,10 @@ const maintain = async (token, rev) =>
   check("E. a failed share: Not shared yet, Retry; nothing saved on the server", (await inCard("question-retry").isVisible()) && /Not shared yet/.test(await card().innerText()) && rFail === 1, { revision: rFail });
   await shotCard(page, "e-share-failed");
   await page.unroute("**/api/connector");
+  await page.reload();
+  await waitCard("failed");
+  check("E. after a reload, the waiting copy is still there with Retry", await inCard("question-retry").isVisible());
+  await shotCard(page, "e-after-reload-retry");
   await inCard("question-retry").click();
   await waitCard("saved");
   const b2 = await briefOf(token);
@@ -173,6 +190,14 @@ const maintain = async (token, rev) =>
   await waitCard("retrieved");
   check("Q1. retrieved: the card shows Claude retrieved update 2, with Continue in Claude", /Claude retrieved update 2/.test(await card().innerText()) && (await inCard("question-continue").isVisible()), (await card().innerText()).split("\n").slice(0, 3));
   await shotCard(page, "q1-answer-retrieved");
+  // After a reload: saving update 2 replaced Claude's question on the server, so the page doesn't bring back an answered
+  // question. It shows the share's state and the one next step: ask Claude to continue.
+  await page.reload();
+  await page.getByTestId("share-continue-prompt").waitFor();
+  const afterReload = await page.locator("main").innerText();
+  check("E. after a reload, the answered question isn't shown again: Claude has update 2, ask Claude to continue", (await card().count()) === 0 && /update 2/.test(await page.getByTestId("share-control").innerText()) && !/Proposal returned|Question returned/.test(afterReload), (await page.getByTestId("share-control").innerText()).split("\n").slice(0, 3));
+  await frameOn(page, "share-control");
+  await shot(page, "e-after-share-reload");
 
   // 5. Question 2 in the same conversation, about update 2: a known fact to confirm and a tax fact that isn't known.
   const q2 = await ask(token, 2, "Is it still the case that the Okafors want to keep no particular investments, and is Account 1 taxable, tax-deferred or tax-free?", "Which positions can be sold, and the tax cost of selling them.", ["securitiesToRetain", "account_tax_treatment"]);
@@ -196,7 +221,8 @@ const maintain = async (token, rev) =>
   await shotCard(page, "bc-confirmed-and-unknown");
 
   // 6. An answer edited while sharing. The update is held; another tab changes the positions to keep. Update 3 holds
-  //    the authorized answer; the card says what Claude received and what changed since.
+  //    the authorized answer; the card says what Claude received and what changed since (the other tab's edit isn't
+  //    reviewed, so Claude wouldn't receive it yet).
   let release;
   const held = new Promise((r) => (release = r));
   await page.route("**/api/connector", async (r) => {
@@ -221,7 +247,7 @@ const maintain = async (token, rev) =>
   const b3 = await briefOf(token);
   const changed = await card().innerText();
   check("F. update 3 holds the authorized answer (nothing kept), not the edit made while sending", b3.revision === 3 && retainIn(b3.text) === "None" && /tax_treatment[^,]*unknown|Unknown/i.test(b3.text), { revision: b3.revision, retain: retainIn(b3.text) });
-  check("F. the card shows Changed since sharing: what Claude received and what changed since", /Changed since sharing/.test(changed) && (await inCard("answer-received").count()) === 1 && /Apple Inc/.test(await inCard("answer-unshared").innerText()), changed.split("\n").slice(0, 8));
+  check("F. the card shows Changed since sharing: what Claude received (None) and that the edit isn't included yet", /Changed since sharing/.test(changed) && /None/.test(await inCard("answer-received").innerText()) && /Not included yet/.test(await inCard("answer-unshared").innerText()), changed.split("\n").slice(0, 8));
   const onRecordNow = await inCard("answer-on-record").first().innerText();
   check("B. the unreviewed change is on record with Confirm", /On record now: Apple Inc/.test(onRecordNow) && (await inCard("answer-confirm").count()) === 1, onRecordNow);
   await shotCard(page, "f-changed-since-sharing");
@@ -233,18 +259,46 @@ const maintain = async (token, rev) =>
   await waitCard("saved");
   const b4 = await briefOf(token);
   check("F. the change is shared as update 4 (masked: the kept position is a share label, not its name)", b4.revision === 4 && retainIn(b4.text) === "Holding 1" && !/Apple/.test(b4.text), { revision: b4.revision, retain: retainIn(b4.text) });
+  const fShared = await card().innerText();
+  check("F. Answer shared names the kept position from update 4's copy (Apple Inc.), not a share label", /Answer shared/.test(fShared) && /Apple Inc/.test(await inCard("answer-received").innerText()) && !/Holding 1/.test(fShared), fShared.split("\n").slice(0, 5));
   await shotCard(page, "f-change-shared");
 
-  // 7. A newly returned proposal replaces the answered question.
-  const p4 = await maintain(token, 4);
-  check("H. the test client returns a proposal for update 4", p4.isError === false, p4.texts.join(" ").slice(0, 160));
+  // J. An update this browser has no record of: the advisor's second browser (same workspace and sign-in, none of this
+  //    browser's share receipts) changes the time horizon and shares update 5. A newer revision alone proves nothing,
+  //    so the card says it can't confirm what update 5 contained and offers Share again; it doesn't show Answer shared.
+  const state = await ctx.storageState();
+  for (const o of state.origins) o.localStorage = o.localStorage.filter((e) => !e.name.startsWith("stratovell-share-receipt:") && !e.name.startsWith("stratovell-share-outbox:"));
+  const ctxB = await browser.newContext({ ...opts, storageState: state });
+  const tabJ = await ctxB.newPage();
+  await tabJ.goto(`${O}/client-objectives`);
+  await tabJ.locator("#dq-timeHorizon-years").fill("16");
+  await tabJ.locator("#dq-timeHorizon-years").blur();
+  await tabJ.getByTestId("record-review").click();
+  // The share's review link with update=1 (the objectives page's own Continue link is per tab).
+  await tabJ.goto(`${link}&update=1`);
+  await tabJ.locator('[data-testid="share-control"][data-state="changed"]').waitFor();
+  await tabJ.getByTestId("share-consent").check();
+  await tabJ.getByTestId("proposal-primary").click();
+  await tabJ.locator('[data-testid="share-control"][data-state="saved"]').waitFor();
+  const rJ = revisionIn((await call(token, "get_scope_overview")).texts);
+  await ctxB.close();
+  await page.bringToFront();
   await focus();
-  await page.waitForFunction(() => document.querySelector('[data-testid="draft-provenance"]')?.textContent === "Returned for update 4." && !document.querySelector('[data-testid="question-card"]'));
-  check("H. the proposal replaces the question: no question card, returned for update 4", (await card().count()) === 0 && (await page.getByTestId("draft-provenance").innerText()) === "Returned for update 4.", await page.getByTestId("draft-provenance").innerText());
+  await waitCard("unconfirmed");
+  const jText = await card().innerText();
+  check("J. an update from another browser isn't taken as the answer: the card says it can't confirm what update 5 contained and offers Share; no Answer shared", rJ === 5 && /Update 5 was saved after Claude asked, but this browser has no record of what it contained/.test(jText) && !/Answer shared/.test(jText) && (await inCard("question-share").count()) === 1, { revision: rJ, card: jText.split("\n").slice(0, 6) });
+  await shotCard(page, "j-update-from-another-browser");
+
+  // 7. A newly returned proposal replaces the answered question.
+  const p4 = await maintain(token, 5);
+  check("H. the test client returns a proposal for update 5", p4.isError === false, p4.texts.join(" ").slice(0, 160));
+  await focus();
+  await page.waitForFunction(() => document.querySelector('[data-testid="draft-provenance"]')?.textContent === "Returned for update 5." && !document.querySelector('[data-testid="question-card"]'));
+  check("H. the proposal replaces the question: no question card, returned for update 5", (await card().count()) === 0 && (await page.getByTestId("draft-provenance").innerText()) === "Returned for update 5.", await page.getByTestId("draft-provenance").innerText());
   await frameOn(page, "draft-provenance");
   await shot(page, "h-proposal-replaces-question");
 
-  // 8. A later change is shared as update 5, and Claude asks about a holding the share doesn't have. The first draft
+  // 8. A later change is shared as update 6, and Claude asks about a holding the share doesn't have. The first draft
   //    lookup fails: the page keeps what it shows and offers Check again; it isn't read as the share ending.
   await page.goto(`${O}/client-objectives`);
   await page.locator("#dq-liquidity-amount").fill("120000");
@@ -257,10 +311,10 @@ const maintain = async (token, rev) =>
   await page.getByTestId("proposal-primary").click();
   await waitShare("saved");
   const r5 = revisionIn((await call(token, "get_scope_overview")).texts);
-  check("setup. the change is shared as update 5 from the share control", r5 === 5, { revision: r5 });
+  check("setup. the change is shared as update 6 from the share control", r5 === 6, { revision: r5 });
   await page.route("**/api/connector", (r) => ((r.request().postDataJSON?.() ?? {}).action === "draft" ? r.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "unavailable", code: "unavailable", retryable: true }) }) : r.continue()));
-  const q3 = await ask(token, 5, "What did the Okafors pay for Holdings 2 and 99?", "The tax cost of selling them.", ["cost_basis"]);
-  check("Q3. the third question is accepted for update 5", q3.isError === false, q3.texts.join(" ").slice(0, 160));
+  const q3 = await ask(token, 6, "What did the Okafors pay for Holdings 2 and 99?", "The tax cost of selling them.", ["cost_basis"]);
+  check("Q3. the third question is accepted for update 6", q3.isError === false, q3.texts.join(" ").slice(0, 160));
   await focus();
   await page.getByTestId("share-lookup-again").waitFor();
   const body = await page.locator("main").innerText();

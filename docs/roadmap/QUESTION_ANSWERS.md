@@ -113,8 +113,8 @@ It runs on PGlite always and on PostgreSQL 16 in CI.
 - Evidence: `docs/evidence/question-answers-2026-12-12/` (desktop and mobile, 31 checks each, an isolated database each).
 
 ## Follow-ups (not in this change)
-- **Share status for a returned question.** The owner list doesn't say whether Claude's decision was a question or a proposal, so while a draft can't be loaded the share control reads "Proposal returned for update N" even when a question came back. Fix: the list exposes the decision's outcome and the status says "Question returned". This is a server contract change, so it needs its own impact note.
-- **What Claude received, after a reload.** The card remembers the copy it authorized in memory only, so after a reload a changed answer shows "Claude still has the earlier version" without listing the earlier values. Fix: keep the authorized summary with the saved copy.
+- **Share status for a returned question.** Resolved by the corrections below (the decided event records its type). The owner list doesn't say whether Claude's decision was a question or a proposal, so while a draft can't be loaded the share control reads "Proposal returned for update N" even when a question came back. Fix: the list exposes the decision's outcome and the status says "Question returned". This is a server contract change, so it needs its own impact note.
+- **What Claude received, after a reload.** Resolved by the corrections below (per-revision receipts). The card remembers the copy it authorized in memory only, so after a reload a changed answer shows "Claude still has the earlier version" without listing the earlier values. Fix: keep the authorized summary with the saved copy.
 
 ## Corrections after the review of 47512c3 (impact note, written before code)
 
@@ -170,6 +170,19 @@ It runs on PGlite always and on PostgreSQL 16 in CI.
   - A receipt written in one tab's storage is read in another.
 - **Decision kind.** On PGlite and PostgreSQL, the list's decision kind and the history line say "Question returned for update N" after `ask_question`, and "Proposal returned" after a proposal.
 - **Browser.** The Okafor journey is rerun on desktop and mobile. It adds an unrelated update before the answer, a reload before Retry, and a reload after sharing.
+
+### As built (differences from the note above, decided while implementing)
+- **Receipts are one key per revision** (`stratovell-share-receipt:<share>@<revision>`), not one list per share, so two tabs never overwrite each other's. `send()` writes the receipt for every acknowledged copy, including a duplicate after a lost acknowledgement, before the copy leaves the outbox. The consent page also writes update 1's receipt from its acknowledgement.
+- **A carried answer is not always an answer to the question.** An unrelated update can carry the answer Claude already had when it asked (Q1 in the Okafor run starts with "No planned withdrawals" on record). The card calls a question answered only when a revision since the question carries what the confirmed revision carries and either
+  - was shared from the question card (the copy and its receipt record `answers: <asked revision>`; sharing there confirms an unchanged answer, the prototype's rule), or
+  - differs from what Claude had when it asked (that revision's receipt).
+  Otherwise the card stays open and says "Update N didn't answer this question: it has the same answer Claude had when it asked." When this browser has no receipt for the asked revision either, it says it can't show that the update answers the question. Both offer the fields and Share.
+- **An answer with a part not recorded** ("[currency not recorded]") isn't an answer.
+- **A draft returned for an earlier update** than the current one no longer reads "Proposal returned": the status is the current update's (saved or retrieved). The draft stays on the page with its own "Returned for update N."
+- **Refusals are named neutrally** ("Claude's response was for an older update…"): a refused event records its reason, not whether Claude asked or proposed.
+- **The share control's button** takes its label from the status ("Answer the question", "Review the proposal", "Open Claude's response").
+- **A reload after the answer is shared doesn't bring the question back.** Saving an update clears the returned draft on the server (unchanged since Task 4), so after a reload the page shows the share's status and the standard next step, "ask Claude to prepare again", not an answered question. The receipts serve the card while it is open, in any tab of this browser.
+- **An update from another browser** (or one this browser has lost the receipt for) reads "Can't confirm it was shared": "Update N was saved after Claude asked, but this browser has no record of what it contained…", with Share. The acceptance run shows it with a second browser context holding the same workspace and sign-in but none of the receipts. Inside one browser, while a question is open, the card is the only place to share from, so an unrelated update there comes from the share control only after the question's draft is replaced; the unit tests cover that case ("didn't answer this question").
 
 ## Out of scope
 - Production migration or deploy, and merging.
