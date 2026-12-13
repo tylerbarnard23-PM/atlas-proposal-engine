@@ -116,6 +116,61 @@ It runs on PGlite always and on PostgreSQL 16 in CI.
 - **Share status for a returned question.** The owner list doesn't say whether Claude's decision was a question or a proposal, so while a draft can't be loaded the share control reads "Proposal returned for update N" even when a question came back. Fix: the list exposes the decision's outcome and the status says "Question returned". This is a server contract change, so it needs its own impact note.
 - **What Claude received, after a reload.** The card remembers the copy it authorized in memory only, so after a reload a changed answer shows "Claude still has the earlier version" without listing the earlier values. Fix: keep the authorized summary with the saved copy.
 
+## Corrections after the review of 47512c3 (impact note, written before code)
+
+### Findings, as reproduced on 47512c3
+1. **An unreviewed answer counted as ready.** The card treated any recorded answer as answered (`allRecorded`). The share itself withholds unreviewed answers from Claude (`connectorShare` keeps reviewed answers only). An answer recorded but not reviewed therefore enabled Share, though Claude would not receive it. A material question also gets a required review check; a non-material one gets none.
+2. **A newer revision was taken as the answer.** `questionCardState` read any saved revision after the one Claude asked about as "Answer shared". An unrelated update, or one that withheld the answer, did the same.
+3. **The shared answer was read from the wrong place.** "Your answer" and "Claude received" came from the workspace now, or from a summary captured in memory when Share was clicked. Neither is the copy the server saved. After a reload, the current values were shown as what Claude received.
+4. **"Proposal returned" for a question.** The owner list doesn't say what kind of decision Claude returned, so a returned question reads as a proposal.
+
+### What changes
+- **Answers are read from the payload.** A new pure module, `src/components/engagement/payloadAnswers.ts`, reads the answer to each field the question needs from a `ConnectorInputs` payload, in that payload's own terms:
+  - a brief answer only when the payload carries it as reviewed;
+  - tax treatment and cost basis from the payload's account and holding (found by their share-scoped IDs);
+  - share labels ("Holding 1") turned back into names through those IDs.
+  A field the payload lacks reads as not shared.
+- **Ready means "in the copy Claude would receive".** The card is ready only when the copy built now (`useShareAction().build.inputs`, the copy the advisor would authorize) carries every answer. An unreviewed answer keeps Share and the tick disabled, with Confirm beside it and the line "Confirm the answer so Claude receives it." The rule that unreviewed information is withheld is unchanged.
+- **The receipt of each saved update.** When the server acknowledges an update (a first save, or a duplicate after a lost acknowledgement), the sending tab keeps the authorized payload's answer-bearing parts:
+  - the masked brief, and the accounts' and holdings' tax facts, under their share-scoped IDs and labels;
+  - the share salt, the revision and the server's `contentHash` from the acknowledgement.
+  It is kept in `localStorage` under `stratovell-share-receipt:<share>`. `outcomeOf` passes `contentHash` through.
+  - **Only a matching receipt counts.** It counts for a revision only when its hash equals the hash the server lists for that revision (`ShareView.contentHash`).
+  - **Other tabs.** Another tab reads the same storage, so an answer shared in one tab shows in the other.
+  - **Removal.** It is removed with the share's waiting copies when sharing stops or expires (`endShare`, `pruneOutbox`).
+  - **Size.** At most the last five revisions are kept per share.
+- **"Answer shared" only from a receipt.** For the share's confirmed revision (after the one Claude asked about), the card shows:
+  - **Answer shared:** the receipt matches and carries every answer. It shows the answer from the receipt, then saved or retrieved, as the status says.
+  - **Changed since sharing:** the copy built now carries a different answer. It shows "Claude received" from the receipt and "Changed since, not shared" from the copy built now.
+  - **Open:** the receipt matches but lacks the answer (an unrelated update, or one sent before the answer was reviewed). It says "Update N didn't include this answer."
+  - **Can't confirm:** there is no matching receipt (another device or browser, or cleared storage). It says "Update N was saved after Claude asked, but this browser has no record of what it contained, so Stratovell can't show whether it included your answer." It offers the fields and Share. Sharing again is safe: it is a new update.
+  Current values are never shown as what Claude received.
+- **What kind of decision came back.** The server records it on the decided event (`detail`: `question` or `proposal`, from the result's allocation outcome). `ShareView.decision` gains `kind`. Status and history then read:
+  - a question: "Question returned for update N", with the action "Answer the question";
+  - a proposal: "Proposal returned for update N", as before;
+  - unknown (a decision recorded before this change, by the released code, or a draft from before update tracking): "Claude responded to update N", "Claude responded" or "Response returned before update tracking", with the action "Open Claude's response".
+
+### Contract impact
+| Area | Impact |
+|---|---|
+| Server | **Affected, additive.** Decided events get a `detail` (`question` or `proposal`) in the existing column. `ShareView.decision.kind` is optional. No migration. Decided events written earlier, or by the released code running beside this one, have no detail and read neutrally. |
+| Persisted client state | **Affected, additive.** A new `localStorage` key per share, holding masked payload parts only. It is never sent anywhere, and is removed when sharing stops or expires. The workspace store, its version and its migrations are unchanged. |
+| Share protocol and consent | **Unchanged.** The same authorized copy, consent over the exact copy and base revision, outbox, idempotency key and strict revision contract. A receipt is written only after the server acknowledges an update. |
+| Privacy | **Unchanged.** Unreviewed answers stay withheld. A receipt holds what was already sent (masked). |
+| Approval, versions and readiness gates | **Unchanged.** Nothing here adds, approves or reprints anything. |
+| Copilot and tools | **Unchanged**, apart from reading the result's allocation outcome to label the decided event. |
+
+### Tests (red on 47512c3 first)
+- **Unreviewed answer.** A recorded but unreviewed answer leaves the tick and Share disabled.
+- **Revision alone.** A newer revision without a receipt doesn't read "Answer shared"; nor does one whose receipt lacks the answer (an unrelated update).
+- **Shared answer.** It is shown from the receipt, not the workspace. With no receipt (a reload, for example), the card explains it can't confirm.
+- **Lost acknowledgement, retry after reload, another tab.**
+  - A duplicate acknowledgement writes the receipt.
+  - A receipt with another hash doesn't count.
+  - A receipt written in one tab's storage is read in another.
+- **Decision kind.** On PGlite and PostgreSQL, the list's decision kind and the history line say "Question returned for update N" after `ask_question`, and "Proposal returned" after a proposal.
+- **Browser.** The Okafor journey is rerun on desktop and mobile. It adds an unrelated update before the answer, a reload before Retry, and a reload after sharing.
+
 ## Out of scope
 - Production migration or deploy, and merging.
 - Real Claude calls, the trade limit, Windows and Video 2.
