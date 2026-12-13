@@ -141,6 +141,13 @@ describe("the card as rendered", () => {
     expect(html.match(/data-testid="question-share"/g)).toHaveLength(1);
   });
 
+  it("a reviewed answer isn't summarized above its own field: no second, contradictory 'Reviewed' line", async () => {
+    okafor(m, (s) => s.answerReviewed("liquidity", { need: "planned", amount: 150_000, timing: "within_1_year" }));
+    const html = await card({ text: "What currency is the planned withdrawal of 150,000 in?", fields: ["liquidity"] });
+    expect(html).not.toContain('data-testid="answer-on-record"');
+    expect(html).toMatch(/data-testid="check-w_ccy"/);
+  });
+
   it("a known fact needs only confirming: what is on record, with Confirm, and nothing to type", async () => {
     okafor(m);
     store(m).setDiscoveryAnswer("securitiesToRetain", { securities: ["Apple Inc."] });

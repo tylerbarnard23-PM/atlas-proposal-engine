@@ -147,9 +147,12 @@ function Fields({ p, q }: { p: QuestionCardProps; q: Q }) {
           if (briefField(f)) {
             const status = questionStatus(q.client, f);
             const toConfirm = status === "recorded" || status === "review_stale";
+            // The questionnaire field below shows its own value and review badge; the summary line is there only to
+            // offer Confirm, or for the retain picker, which has no badge of its own.
+            const summarize = toConfirm || f === "securitiesToRetain";
             return (
               <div key={f} className="space-y-2" data-field={f}>
-                {now[0] && now[0].value !== "Not recorded" && (
+                {summarize && now[0] && now[0].value !== "Not recorded" && (
                   <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13.5px]" data-testid="answer-on-record">
                     <span>
                       <span className="text-ink-600">On record now: </span>

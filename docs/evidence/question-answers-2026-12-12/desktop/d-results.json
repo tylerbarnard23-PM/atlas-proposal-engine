@@ -1,0 +1,188 @@
+[
+ {
+  "device": "desktop",
+  "name": "setup. nothing required before the first share",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "setup. update 1 is saved and read by the test client",
+  "pass": true,
+  "detail": "{\"revision\":1}"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. the test client's question is accepted for update 1",
+  "pass": true,
+  "detail": "{\"outcome\":\"ask_question\",\"brief_ready\":true,\"brief_issues\":[],\"note\":\"No mix is proposed and nothing is drafted; the advisor answers the question first.\"} Save"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. the question is on the proposal screen, with what it decides",
+  "pass": true,
+  "detail": "[\"Additional information required\",\"Claude asked about update 1\",\"Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?\",\"\",\"It decides how much cash the mix must hold, and when.\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. one primary next action: the page's step adds no second button",
+  "pass": true,
+  "detail": "0"
+ },
+ {
+  "device": "desktop",
+  "name": "A. missing withdrawal currency: required beside the answer; Share is off",
+  "pass": true,
+  "detail": "[\"Before Claude can use this answer\",\"\",\"Required before sharing\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. details on demand: what Claude will receive opens in the card",
+  "pass": true,
+  "detail": "[\"What Claude will receive\",\"What Claude will receive\",\"The reviewed client brief: 10 reviewed answers. The client isn't named.\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. not sent without authorization: Share is off until the consent tick",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "E. a failed share: Not shared yet, Retry; nothing saved on the server",
+  "pass": true,
+  "detail": "{\"revision\":1}"
+ },
+ {
+  "device": "desktop",
+  "name": "E. Retry saved the answer as update 2, once",
+  "pass": true,
+  "detail": "{\"revision\":2,\"card\":[\"Answer shared\",\"Update 2 saved in Stratovell at 12:14 AM\",\"Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?\",\"Your answer: Planned withdrawal: USD 150,000, within 1 year\"]}"
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. Claude's copy has the USD 150,000 withdrawal",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "Q1. retrieved: the card shows Claude retrieved update 2, with Continue in Claude",
+  "pass": true,
+  "detail": "[\"Answer shared\",\"Claude retrieved update 2 at 12:14 AM\",\"Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "Q2. the second question is accepted for update 2",
+  "pass": true,
+  "detail": "{\"outcome\":\"ask_question\",\"brief_ready\":true,\"brief_issues\":[],\"note\":\"No mix is proposed and nothing is drafted; the advisor answers the question first.\"} Save"
+ },
+ {
+  "device": "desktop",
+  "name": "G. a second question in the same conversation replaces the answered one",
+  "pass": true,
+  "detail": "Is it still the case that the Okafors want to keep no particular investments, and is Okafor Joint Brokerage (fictional) taxable, tax-deferred or tax-free?"
+ },
+ {
+  "device": "desktop",
+  "name": "B. a known fact only needs confirmation: On record now: None, Reviewed; nothing to re-enter",
+  "pass": true,
+  "detail": "On record now: None\nReviewed"
+ },
+ {
+  "device": "desktop",
+  "name": "C. an explicitly unknown tax fact is recorded as Unknown",
+  "pass": true,
+  "detail": "Okafor Joint Brokerage (fictional) · USD\nOn file: Unknown (recorded by you) · reviewed Dec 13, 2026\nChange"
+ },
+ {
+  "device": "desktop",
+  "name": "B/C. both recorded: consent can be given",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F. sending: Sending your answer as update 3",
+  "pass": true,
+  "detail": "Sending your answer as update 3"
+ },
+ {
+  "device": "desktop",
+  "name": "F. update 3 holds the authorized answer (nothing kept), not the edit made while sending",
+  "pass": true,
+  "detail": "{\"revision\":3,\"retain\":\"None\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "F. the card shows Changed since sharing: what Claude received and what changed since",
+  "pass": true,
+  "detail": "[\"Changed since sharing\",\"Claude has update 3\",\"Is it still the case that the Okafors want to keep no particular investments, and is Okafor Joint Brokerage (fictional) taxable, tax-deferred or tax-free?\",\"Claude received: None\",\"Changed since, not shared: Apple Inc.\",\"\",\"On record now: Apple Inc.\",\"Confirm\"]"
+ },
+ {
+  "device": "desktop",
+  "name": "B. the unreviewed change is on record with Confirm",
+  "pass": true,
+  "detail": "On record now: Apple Inc.\nConfirm"
+ },
+ {
+  "device": "desktop",
+  "name": "B. Confirm records the review in place",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F. one action: Share the change with Claude",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "F. the change is shared as update 4 (masked: the kept position is a share label, not its name)",
+  "pass": true,
+  "detail": "{\"revision\":4,\"retain\":\"Holding 1\"}"
+ },
+ {
+  "device": "desktop",
+  "name": "H. the test client returns a proposal for update 4",
+  "pass": true,
+  "detail": "{\"outcome\":\"maintain_current_mix\",\"reporting_currency\":\"USD\",\"scope_total\":3454135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":87.2,\"current_amount\":3011385,\"c"
+ },
+ {
+  "device": "desktop",
+  "name": "H. the proposal replaces the question: no question card, returned for update 4",
+  "pass": true,
+  "detail": "Returned for update 4."
+ },
+ {
+  "device": "desktop",
+  "name": "setup. the change is shared as update 5 from the share control",
+  "pass": true,
+  "detail": "{\"revision\":5}"
+ },
+ {
+  "device": "desktop",
+  "name": "Q3. the third question is accepted for update 5",
+  "pass": true,
+  "detail": "{\"outcome\":\"ask_question\",\"brief_ready\":true,\"brief_issues\":[],\"note\":\"No mix is proposed and nothing is drafted; the advisor answers the question first.\"} Save"
+ },
+ {
+  "device": "desktop",
+  "name": "I. a failed draft lookup: Check again, and not Sharing stopped",
+  "pass": true,
+  "detail": "Stratovell couldn't load what Claude returned for this share. That doesn't mean sharing stopped; what this page shows is unchanged. Check again"
+ },
+ {
+  "device": "desktop",
+  "name": "I. Check again recovers the returned question",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "desktop",
+  "name": "D. an ambiguous holding reference: nothing offered to edit; ask Claude which it means",
+  "pass": true,
+  "detail": "Claude's question names “Holdings 2 and 99”, and Holding 99 wasn't in what you shared, so nothing is offered to edit here until it's clear."
+ }
+]

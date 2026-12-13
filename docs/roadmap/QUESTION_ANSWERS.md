@@ -36,7 +36,7 @@ Today the answer card covers only tax treatment and cost basis. Withdrawal, reta
   - The enum is the existing discovery question IDs, plus `account_tax_treatment` and `cost_basis`.
   - Otherwise it reads the text, with the existing `questionFactKinds` and a keyword map onto discovery questions (withdrawal → `liquidity`, keep or retain → `securitiesToRetain`, restrict or exclude → `restrictedInvestments`, objective or goal → `objectives`, and so on).
   - Unmatched questions fall back to a link to Client objectives, as today.
-- **Fields on the card.** Each field the question needs shows "On record now". Known facts get **Confirm**, and anything missing gets the editor the rest of Stratovell uses.
+- **Fields on the card.** Each field the question needs gets the editor the rest of Stratovell uses. An answer on record that hasn't been reviewed shows "On record now" with **Confirm**. A reviewed answer is not summarized again above its own field, which already shows its value and review badge (as built: the summary line had repeated the editor and read "Reviewed" beside a missing currency). The investments-to-retain picker, which has no badge, always shows its summary. Sharing a reviewed answer is the confirmation, as in the prototype.
 
 | Topic | Editor reused |
 |---|---|
@@ -105,6 +105,16 @@ It runs on PGlite always and on PostgreSQL 16 in CI.
 | Alternatives | **Consumer.** The share stays tied to its alternative. A draft for another alternative is still refused by `shareStateFor`. |
 | Money semantics | **Affected (input only).** The withdrawal amount is read strictly by the existing `numberFieldEdit`, and the currency is never defaulted (a missing one stays a required check). Cost basis is in the holding's own currency, read strictly. |
 | Privacy and authority | **Unchanged.** The same masked share and consent copy. Nothing is sent without the advisor's tick and click. No new service, key or call, no real Claude call, and the scripted MCP test client stands in for Claude. |
+
+## As built (acceptance, 13 December)
+- One primary action: while the card is on screen, the page's top step shows no button of its own (`afterResultStep` returns `key: "answer", label: null`). The card's Share is the action.
+- The card replaces the old answers block and the "No mix is proposed" lines in `AllocationProposal`; brief issues stay on demand in a details list.
+- `useShareAction` is the Task 5 share logic, extracted from `ShareStatus` so the card and the share control share one implementation.
+- Evidence: `docs/evidence/question-answers-2026-12-12/` (desktop and mobile, 31 checks each, an isolated database each).
+
+## Follow-ups (not in this change)
+- **Share status for a returned question.** The owner list doesn't say whether Claude's decision was a question or a proposal, so while a draft can't be loaded the share control reads "Proposal returned for update N" even when a question came back. Fix: the list exposes the decision's outcome and the status says "Question returned". This is a server contract change, so it needs its own impact note.
+- **What Claude received, after a reload.** The card remembers the copy it authorized in memory only, so after a reload a changed answer shows "Claude still has the earlier version" without listing the earlier values. Fix: keep the authorized summary with the saved copy.
 
 ## Out of scope
 - Production migration or deploy, and merging.
