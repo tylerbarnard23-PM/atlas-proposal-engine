@@ -74,3 +74,37 @@ page (outside the share context the facts fall back to the workspace alone, as t
 No persisted field, store version, backup schema, snapshot fingerprint, server table or connector contract changes.
 Calculation engines, consent checks, revision controls and approval gates are untouched; Claude still can't approve or
 issue anything.
+
+## Found while verifying (fixed here)
+
+- **Masked IDs in the connection list.** Each share masks the client with its own salt, so the connection list's count of
+  "other connections to this engagement" compared raw IDs that never match and always said 0 (the dialog then told the
+  advisor Claude loses all access when another connection stayed open). `connectionsLeftOpen` matches shares through this
+  workspace with `engagementShares`, the rule Deliver uses. Unit test with salted shares; browser check 8.
+- The router-dependent amber pill is its own component, so a static render of the pill (the readiness render test) needs
+  no router.
+
+## Results
+
+Browser regression `docs/evidence/redesign-corrections-2026-12-13/run.cjs` (fictional Okafor household, real connector,
+isolated `proposal.localhost` origin and database, the labelled MCP test client standing in for Claude):
+
+| Check | b701302 (before) | after, desktop | after, mobile |
+| --- | --- | --- | --- |
+| 1. stale draft: Draft out of date | FAIL: "Draft ready for review / Review Claude's draft" | PASS | PASS |
+| 2. issued + new pending recommendation | FAIL: "Delivered / Present version 1", Deliver marked done | PASS | PASS |
+| 3. Deliver names the new work, version 1 still issued | FAIL: nothing named | PASS | PASS |
+| 4. pinned stop while another tab connects | FAIL (no stop confirmed) | PASS | PASS |
+| 5. lost acknowledgement | FAIL: the share was stopped, the page said "Nothing changed" | PASS | PASS |
+| 6. no answer at all | FAIL: "Nothing changed; try again" | PASS: "couldn't confirm", Check again | PASS |
+| 7. two connections: Stop all | FAIL (no Stop all) | PASS | PASS |
+| 8. one of two from the connection list | FAIL: "loses access to this engagement" | PASS | PASS |
+
+## Seen during verification, left for Task 9
+
+- A recommendation written from the Proposal stage (for example a reasoned Keep current) is saved outside the working
+  draft; it isn't part of the proposal until the advisor ticks In draft on the allocation desk. The page says so, but the
+  Proposal stage should add it to the working proposal or offer that inline.
+- After issuance the Proposal stage's primary becomes Stop sharing and the share control isn't shown, so an update can't
+  be shared from Proposal once a version is issued.
+- On a phone the client name in the top bar truncates to two letters.

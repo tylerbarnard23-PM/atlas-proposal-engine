@@ -1,0 +1,50 @@
+[
+  {
+    "device": "desktop",
+    "name": "1. stale draft: Draft out of date; next step and pill ask to share the update",
+    "pass": true,
+    "detail": "{\"status\":\"DRAFT OUT OF DATE\",\"next\":\"Share the update with Claude\",\"pill\":\"Final PDF: 1 to resolve\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "2. issued version + new pending recommendation: approve it everywhere; version 1 stays issued and distinct",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING ADVISOR APPROVAL\",\"next\":\"Approve 1 recommendation\",\"pill\":\"Version 1 issued · 1 to approve\",\"deliverDone\":false,\"pending\":\"1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "3. Deliver: version 1 still issued, the new work named under it",
+    "pass": true,
+    "detail": "{\"work\":\"New work in Proposal: 1 to approve. Version 1 stays as it is until you approve version 2. Open Proposal\",\"state\":\"Client proposal issued Dec 13, 2026, 8:41 PM.\",\"next\":\"Approve 1 recommendation\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "4. pinned: the connection the dialog opened for is stopped; the newer one isn't",
+    "pass": true,
+    "detail": "{\"aReads\":false,\"bReads\":true,\"line\":\"This connection stopped at 8:41 PM. 1 other connection can still read this engagement. Your recommendations and approved versions are unchanged.\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "5. lost acknowledgment: checked on the server and reported as stopped",
+    "pass": true,
+    "detail": "{\"bReads\":false,\"stopped\":\"Sharing stopped at 8:41 PM. Claude can't read this engagement. Your recommendations and approved versions are unchanged.\",\"dialog\":\"\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "6. no answer at all: it claims neither outcome, and Check again stops it",
+    "pass": true,
+    "detail": "{\"alert\":\"Stratovell couldn't confirm whether sharing stopped. Check again before you rely on it.\",\"button\":\"Check again\",\"cReads\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "7. several connections: Stop all removes all of Claude's access to the engagement",
+    "pass": true,
+    "detail": "{\"count\":\"Claude can read this engagement through 2 connections\",\"dialog\":\"Stop all sharing with Claude?\\nClaude loses all access to this engagement right away: 2 connections stop.\\nThe Claude conversation has to sign in to Stratovell ag\",\"dReads\":false,\"eReads\":false,\"line\":\"Sharing stopped at 8:41 PM. Claude can't read this engagement. Your recommendations and approved versions are unchanged.\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "8. one of several from the connection list: the other stays open, and says so",
+    "pass": true,
+    "detail": "{\"dialog\":\"Stop this Claude connection?\\nClaude loses access through this connection right away.\\n1 other connection to this engagement stays open until you stop it.\\nThe Claude conversation has to sign in to Strat\",\"fReads\":true,\"gReads\":false}"
+  }
+]
