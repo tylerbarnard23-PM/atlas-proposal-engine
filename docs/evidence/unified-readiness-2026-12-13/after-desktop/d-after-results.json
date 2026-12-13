@@ -1,0 +1,44 @@
+[
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "one count: the pill and the panel on Dashboard, Proposal Builder, PDF Preview and Review agree",
+    "pass": true,
+    "detail": "{\"dashboard\":3,\"proposal-builder\":3,\"pdf-preview\":3,\"review\":3,\"pill\":3}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "required items are grouped by stage, in stage order",
+    "pass": true,
+    "detail": "[\"client\",\"portfolio\",\"proposal\"]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "the panel lists exactly the counted items",
+    "pass": true,
+    "detail": "{\"items\":3,\"count\":3}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "optional items are separate and not counted",
+    "pass": true,
+    "detail": "[\"Optional (2)\",\"Discuss 3 open discovery questions\",\"Open\",\"Review 7 answers\"]"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "no competing per-page numbers in the side menu",
+    "pass": true,
+    "detail": "{\"sidebarNumbers\":0}"
+  },
+  {
+    "device": "desktop",
+    "mode": "after",
+    "name": "a Fix link opens the page that resolves the item",
+    "pass": true,
+    "detail": "/client-profile"
+  }
+]

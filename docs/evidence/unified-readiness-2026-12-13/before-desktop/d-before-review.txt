@@ -1,0 +1,71 @@
+PROPOSAL OUTPUT
+Review & present
+
+Approve a version of the economic package once every readiness check passes, present it read-only, and issue the final PDF from that version. Approving a version doesn't change action approvals or drafts, and later edits never change an approved version.
+
+3 items left before the final PDF
+· each is done on another page: use the buttons here or the highlighted items in the left menu
+1
+Complete the client profile
+Go to Client Profile
+2
+Confirm values for 8 holdings
+Go to Accounts & Assets
+3
+Approve a recommendation and include it in the PDF
+Go to Recommendations
+APPROVE VERSION 1
+Alternative
+Working draft
+Scope
+Every investment account (1)
+Approved actions
+0
+Model
+None pinned
+
+The version freezes the accepted values and their dates, the exact exchange rates, the approved actions in order, funding and reserves, the current and proposed results, the disclosures, the model and strategy revisions used, and who approved it and when.
+
+NOTE (OPTIONAL)
+Approve version 1
+
+3 readiness items to resolve first. A watermarked draft is always available from PDF Preview.
+
+APPROVED VERSIONS
+No version approved yet.
+READINESS NOW
+17/20
+Client profile complete
+Add the client's name, base currency and country of residence.
+Fix in Client Profile
+Advisor profile complete
+At least one account added
+At least one holding added
+Output currency selected
+All holdings valued in the reporting currency
+Imported documents fully accounted for
+All holding values confirmed
+8 holding value(s) not yet confirmed
+Open each flagged holding, check its value, then click Confirm value.
+Fix in Accounts & Assets
+Out-of-date values reviewed
+Placeholder values reviewed
+At least one approved recommendation included in PDF
+Approve at least one recommendation and include it in the PDF.
+Fix in Recommendations
+Recommendation currencies confirmed
+Recommendations linked to current holdings and accounts
+Proposed trades are funded
+Linked replacements applied whole and cash reserves kept
+Approved actions come from one alternative
+Strategy minimums supplied or reviewed
+Exchange rates current
+Exchange rates available for proposed trades
+Required disclosures included
+VIEWING AND ISSUING
+
+The meeting view shows a version exactly as approved. It is read-only and is not an issued document.
+
+Issuing a final PDF re-checks readiness on the version's own inputs with the server's clock. Nothing is refreshed: if its exchange rates have aged past policy, approve a new version.
+
+Versions are local Stratovell records, kept in this browser and in workspace backups. They are not tamper-proof and record no client acknowledgement.

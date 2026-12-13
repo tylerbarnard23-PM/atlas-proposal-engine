@@ -1,0 +1,123 @@
+PROPOSAL BUILDER
+Wealth Proposal
+
+Choose the sections that appear in the client deliverable, write the engagement note, and confirm advisor approval before generating the PDF.
+
+Preview PDF
+3 items left before the final PDF
+· each is done on another page: use the buttons here or the highlighted items in the left menu
+1
+Complete the client profile
+Go to Client Profile
+2
+Confirm values for 8 holdings
+Go to Accounts & Assets
+3
+Approve a recommendation and include it in the PDF
+Go to Recommendations
+SECTIONS
+Executive Summary
+Required
+Include
+Client Profile
+Optional
+Include
+Current Portfolio
+Required
+Include
+Proposed Portfolio
+Optional
+Include
+Advisor Recommendations
+Required
+Include
+Before / After Allocation
+Optional
+Include
+Currency Exposure
+Optional
+Include
+Country Exposure
+Optional
+Include
+Risk Review
+Optional
+Include
+Liquidity Profile
+Optional
+Include
+Fee Analysis
+Optional
+Include
+Income Analysis
+Optional
+Include
+Tax Considerations
+Optional
+Include
+Implementation Plan
+Optional
+Include
+Data Sources & Quality
+Required
+Include
+Valuation Sources & Dates
+Required
+Include
+Assumptions
+Required
+Include
+Disclosures
+Required
+Include
+Appendix — Holdings
+Optional
+Include
+Appendix — Accounts
+Optional
+Include
+Appendix — Valuation & Exchange-Rate Sources
+Optional
+Include
+Appendix — Compliance Checklist
+Optional
+Include
+ENGAGEMENT NOTE (VISIBLE AT THE TOP OF THE EXECUTIVE SUMMARY)
+ADVISOR NOTE
+APPROVED RECOMMENDATIONS IN PDF
+No approved recommendations marked for inclusion. Visit Recommendations to approve.
+READINESS CHECKLIST
+Client profile complete
+Add the client's name, base currency and country of residence.
+Fix in Client Profile
+Advisor profile complete
+At least one account added
+At least one holding added
+Output currency selected
+All holdings valued in the reporting currency
+Imported documents fully accounted for
+All holding values confirmed
+8 holding value(s) not yet confirmed
+Open each flagged holding, check its value, then click Confirm value.
+Fix in Accounts & Assets
+Out-of-date values reviewed
+Placeholder values reviewed
+At least one approved recommendation included in PDF
+Approve at least one recommendation and include it in the PDF.
+Fix in Recommendations
+Recommendation currencies confirmed
+Recommendations linked to current holdings and accounts
+Proposed trades are funded
+Linked replacements applied whole and cash reserves kept
+Approved actions come from one alternative
+Strategy minimums supplied or reviewed
+Exchange rates current
+Exchange rates available for proposed trades
+Required disclosures included
+OUTPUT
+Currency
+USD
+Country
+US
+Status
+Draft

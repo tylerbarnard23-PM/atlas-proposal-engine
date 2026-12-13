@@ -1,0 +1,28 @@
+PROPOSAL OUTPUT
+PDF Preview & Generation
+
+Preview the live workspace and generate a watermarked draft PDF. Final client-ready PDFs are issued from an approved version on Review & present, so the document can't drift from what was approved.
+
+3 to resolve before the final PDF
+Client
+Complete the client profile
+Fix
+Portfolio
+Confirm values for 8 holdings
+Fix
+Proposal
+Approve a recommendation and include it in the PDF
+Fix
+Optional (2)
+For information (1)
+DOCUMENT PREVIEW
+Open template in new tab →
+GENERATE
+Generate draft PDF
+Final PDF: approve a version first
+Final PDF locked: 3 to resolve
+
+Each item above links to where it's fixed. A watermarked draft is available at any time.
+
+RECENT GENERATIONS
+No PDFs generated yet.

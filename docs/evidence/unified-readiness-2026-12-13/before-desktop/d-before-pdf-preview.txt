@@ -1,0 +1,56 @@
+PROPOSAL OUTPUT
+PDF Preview & Generation
+
+Preview the live workspace and generate a watermarked draft PDF. Final client-ready PDFs are issued from an approved version on Review & present, so the document can't drift from what was approved.
+
+3 items left before the final PDF
+· each is done on another page: use the buttons here or the highlighted items in the left menu
+1
+Complete the client profile
+Go to Client Profile
+2
+Confirm values for 8 holdings
+Go to Accounts & Assets
+3
+Approve a recommendation and include it in the PDF
+Go to Recommendations
+DOCUMENT PREVIEW
+Open template in new tab →
+READINESS
+17/20
+Client profile complete
+Add the client's name, base currency and country of residence.
+Fix in Client Profile
+Advisor profile complete
+At least one account added
+At least one holding added
+Output currency selected
+All holdings valued in the reporting currency
+Imported documents fully accounted for
+All holding values confirmed
+8 holding value(s) not yet confirmed
+Open each flagged holding, check its value, then click Confirm value.
+Fix in Accounts & Assets
+Out-of-date values reviewed
+Placeholder values reviewed
+At least one approved recommendation included in PDF
+Approve at least one recommendation and include it in the PDF.
+Fix in Recommendations
+Recommendation currencies confirmed
+Recommendations linked to current holdings and accounts
+Proposed trades are funded
+Linked replacements applied whole and cash reserves kept
+Approved actions come from one alternative
+Strategy minimums supplied or reviewed
+Exchange rates current
+Exchange rates available for proposed trades
+Required disclosures included
+GENERATE
+Generate draft PDF
+Final PDF: approve a version first
+Final PDF locked: 3 items to resolve
+
+Each item is done on another page: use the Fix in… links above or the highlighted items in the left menu. Click the locked button to see where to go. You can generate a watermarked draft at any time.
+
+RECENT GENERATIONS
+No PDFs generated yet.

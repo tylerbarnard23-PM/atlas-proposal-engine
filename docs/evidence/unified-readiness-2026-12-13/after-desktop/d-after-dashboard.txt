@@ -1,0 +1,75 @@
+ENGAGEMENT DASHBOARD
+Okafor Household
+Add data
+Open proposal
+3 to resolve before the final PDF
+Client
+Complete the client profile
+Fix
+Portfolio
+Confirm values for 8 holdings
+Fix
+Proposal
+Approve a recommendation and include it in the PDF
+Fix
+Optional (2)
+For information (1)
+NET WORTH
+$3.45M
+Gross $3.45M · Liabilities $0.0
+ACCOUNTS UNDER REVIEW
+1
+8 holdings · 3 asset classes
+CURRENCIES / COUNTRIES
+1 / 1
+Reporting in USD
+DATA QUALITY SCORE
+54
+23 flag(s) across portfolio
+PORTFOLIO PICTURE
+ASSET ALLOCATION
+BY ASSET CLASS
+Equity
+87.2%
+$3.01M
+Fixed Income
+10.0%
+$346.35K
+Cash & Equivalents
+2.8%
+$96.4K
+CURRENCY EXPOSURE
+USD
+100.0%
+COUNTRY EXPOSURE
+US
+100.0%
+$3.45M
+VALUATION SOURCES
+Statement value
+8 / 8100%
+Manual valuation
+0 / 80%
+Mock / placeholder value
+0 / 80%
+Labelled out of date
+0 / 80%
+Unverified by advisor
+8 / 8100%
+ADVISOR REVIEW QUEUE
+PORTFOLIO CHECKS
+Open
+Apple Inc. represents 25.5% of investible assets
+CRITICAL
+concentration
+NVIDIA Corporation represents 21.5% of investible assets
+CRITICAL
+concentration
+Microsoft Corporation represents 19.0% of investible assets
+CRITICAL
+concentration
+PENDING RECOMMENDATIONS
+SOURCE DOCUMENTS
+okafor-joint-brokerage-2026-11-30.pdf
+PDF_TEXT
+EXTRACTED
