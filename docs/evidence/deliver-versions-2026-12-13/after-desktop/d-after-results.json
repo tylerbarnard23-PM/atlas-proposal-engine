@@ -1,0 +1,104 @@
+[
+  {
+    "device": "desktop",
+    "name": "1. no version: pill Ready to approve version 1, next Approve version 1, Deliver not done",
+    "pass": true,
+    "detail": "{\"pill\":\"Ready to approve version 1\",\"next\":\"Approve version 1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "1b. Show me focuses the Approve version 1 button",
+    "pass": true,
+    "detail": "BUTTON:Approve version 1"
+  },
+  {
+    "device": "desktop",
+    "name": "2. version 1 approved: pill Ready to issue version 1, next Download the client proposal for version 1, not issued yet",
+    "pass": true,
+    "detail": "{\"pill\":\"Ready to issue version 1\",\"next\":\"Download the client proposal for version 1\",\"issue\":\"Client proposal not issued yet.\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "2b. the approve card is gone while the working proposal matches version 1",
+    "pass": true,
+    "detail": "null"
+  },
+  {
+    "device": "desktop",
+    "name": "2c. Show me focuses Download the client proposal",
+    "pass": true,
+    "detail": "BUTTON[client-proposal-1]:Download the client proposal"
+  },
+  {
+    "device": "desktop",
+    "name": "3. failed: version 1 reads Not issued, the last attempt failed; listed as Client proposal failed; pill unchanged",
+    "pass": true,
+    "detail": "{\"issue\":\"Not issued. The last attempt failed: Simulated renderer failure\",\"docs\":[\"Dec 13, 2026, 3:57 PM: Client proposal failed: Simulated renderer failure\"],\"pill\":\"Ready to issue version 1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "4. unconfirmed document type: no download, recorded as failed, still not issued",
+    "pass": true,
+    "detail": "{\"downloaded\":false,\"issue\":\"Not issued. The last attempt failed: The server didn't confirm which document it produced, so nothing was downloaded. Try again.\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "5. advisor record listed as Advisor record downloaded; pill still Ready to issue version 1",
+    "pass": true,
+    "detail": "{\"docs\":[\"Dec 13, 2026, 3:57 PM: Advisor record downloaded\",\"Dec 13, 2026, 3:57 PM: Client proposal failed: The server didn't confirm which document it produced, so nothing was downloaded. Try again.\",\"Dec 13, 2026, 3:57 PM: Client proposal failed: Simulated renderer failure\"],\"pill\":\"Ready to issue version 1\",\"fingerprintInPdf\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "6. issued: version 1 Client proposal issued, pill Version 1 issued, next Present version 1, Deliver done",
+    "pass": true,
+    "detail": "{\"issue\":\"Client proposal issued Dec 13, 2026, 3:57 PM.\",\"pill\":\"Version 1 issued\",\"next\":\"Present version 1\",\"done\":true,\"fingerprintInPdf\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "7. after reload: issued, Version 1 issued, Present version 1, Deliver done",
+    "pass": true,
+    "detail": "{\"issue\":\"Client proposal issued Dec 13, 2026, 3:57 PM.\",\"pill\":\"Version 1 issued\",\"next\":\"Present version 1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "8. Present opens the read-only meeting view of version 1, with a way back to Deliver",
+    "pass": true,
+    "detail": "Approved version 1 · read-only meeting view, not an issued document Back to Deliver CONFIDENTIAL WEALTH PROPOSAL Harbor & Pine Wealth Partners Okafor Household "
+  },
+  {
+    "device": "desktop",
+    "name": "9. changed after approval: badge and parts on version 1, approve card names version 2, pill and next step not issued, Deliver not done, fingerprint kept",
+    "pass": true,
+    "detail": "{\"pill\":\"Final PDF: 1 to resolve\",\"next\":\"Re-review allocation strategies whose facts changed\",\"done\":false,\"badge\":true,\"fpKept\":true,\"approveCard\":\"APPROVE THE WORKING PROPOSAL AS VERSION 2\\n\\nChanged after approval: client profil\",\"changed\":\"Changed after approval: client profile, client brief. Version 1 stays exactly as approved; approve version 2 to deliver these changes.\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "10. reprint of version 1 after the change carries version 1's fingerprint",
+    "pass": true,
+    "detail": "{\"file\":\"SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "11a. Show me opens the re-review note, not the Review heading",
+    "pass": true,
+    "detail": "TEXTAREA#rereview-rec_ai_9d50ab75f33b45b7:"
+  },
+  {
+    "device": "desktop",
+    "name": "11. after resolving, pill Ready to approve version 2 and next Approve version 2",
+    "pass": true,
+    "detail": "{\"pill\":\"Ready to approve version 2\",\"next\":\"Approve version 2\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "11b. version 2 is the latest and not issued; version 1 is under Previous approved versions with its fingerprint",
+    "pass": true,
+    "detail": "{\"fp1\":\"e9e073fbb7694b3d\",\"fp2\":\"461835fc122830fe\",\"pill\":\"Ready to issue version 2\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "11c. version 1 keeps its fingerprint and its issued client proposal, with reprint buttons",
+    "pass": true,
+    "detail": "Previous approved versions (1)\nVersion 1\nISSUED\nApproved Dec 13, 2026, 3:57 PM by Margaret S. Whitfield. Working draft, 1 action. Fingerprint e9e073fbb7694b3d\n\nClient proposal issued Dec 13, 2026, 3:57 PM.\n\nReprint the client proposal\nReprint the advisor record\nPresent version 1\nClient brief frozen "
+  }
+]

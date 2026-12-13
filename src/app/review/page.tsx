@@ -93,7 +93,7 @@ function Inner() {
 
   return (
     <>
-      <PageHeader eyebrow="Deliver" title="Approve and deliver" description="Approve the working proposal as a version, then issue and present that version. An approved version never changes." />
+      <PageHeader eyebrow="Deliver" title="Approve and present" description="Approve the working proposal as a version, then issue and present that version. An approved version never changes." />
 
       {!ready && <ReadinessPanel className="mb-5" />}
 

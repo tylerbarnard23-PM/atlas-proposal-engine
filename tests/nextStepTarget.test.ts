@@ -47,6 +47,12 @@ describe("stepTarget", () => {
     expect(stepTarget(here("/dashboard"), "/onboarding").button).toBe("Open Statements");
   });
 
+  it("Task 7b run: a strategy re-review opens the Review step at the re-review note, not the step heading", () => {
+    const href = stageHref(READINESS_TABLE.allocation_current.href);
+    expect(href).toBe("/engagement/proposal?step=review#strategy-rereview");
+    expect(stepTarget(here("/engagement/deliver"), href)).toMatchObject({ mode: "open", anchor: "strategy-rereview", button: "Open Proposal" });
+  });
+
   it("the review queue marks its resolving control, so focus lands on it", async () => {
     const { ValueReviewTable } = await import("@/components/review/ValueReviewTable");
     const { STORY_ACCOUNTS, STORY_HOLDINGS } = await import("@/data/allocationStory");
