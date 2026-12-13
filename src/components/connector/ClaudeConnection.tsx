@@ -145,6 +145,8 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                   )}
                   <StopSharingButton
                     shareId={s.id}
+                    // Review of #151: the live connections to the same client this one leaves open.
+                    others={active.filter((o) => o.id !== s.id && !!o.engagement.fromSample === !!s.engagement.fromSample && o.engagement.clientId === s.engagement.clientId).length}
                     onStopped={() => {
                       p.onStopped?.(s.id);
                       p.refresh();

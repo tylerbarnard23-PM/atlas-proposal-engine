@@ -3,6 +3,7 @@ import type { HostedInfo } from "@/server/hosted/hosted";
 import type { DiscoveryQuestionId } from "@/domain/types";
 import { QUESTIONS } from "@/engines/clientDiscovery";
 import { reviewHref } from "@/copilot/request";
+import type { ProposalFacts } from "@/engines/proposalStatus";
 
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
@@ -64,6 +65,16 @@ export interface AiWorkFacts {
   issued: boolean;
 }
 
+/**
+ * Review of #150: the page's work facts from the one proposal status's facts (every pending recommendation in the open
+ * alternative, and the latest version as the next action reads it), so this step can't offer to issue or to stop
+ * sharing while the working proposal holds work the status names.
+ */
+export function workFactsOf(p: ProposalFacts, pendingIds: string[]): AiWorkFacts {
+  const issued = p.approved > 0 && !p.approvedStale && !!p.latest?.current && p.latest.finalIssued;
+  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued };
+}
+
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
 export interface AfterResult {
   /** A current, addable draft is waiting to be reviewed and added. */
@@ -119,7 +130,7 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   const share = opts.connector ? opts.share : null;
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
-    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/recommendations" };
+    return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/recommendations" };
   }
   if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/review" };
   if (share && w?.issued)

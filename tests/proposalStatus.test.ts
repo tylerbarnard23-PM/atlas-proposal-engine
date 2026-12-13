@@ -20,11 +20,12 @@ const f = (p: Partial<ProposalFacts>): ProposalFacts => ({ ...none, ...p });
 const v1 = (current: boolean, finalIssued: boolean) => ({ id: "s1", version: 1, current, finalIssued });
 
 describe("proposalStatus", () => {
-  it("uses the plan's nine words exactly", () => {
+  it("uses the plan's nine words exactly, plus Draft out of date (review of #150)", () => {
     expect(PROPOSAL_STATUSES).toEqual([
       "Not started",
       "Awaiting Claude",
       "Additional information required",
+      "Draft out of date",
       "Draft ready for review",
       "Awaiting advisor approval",
       "Approved",

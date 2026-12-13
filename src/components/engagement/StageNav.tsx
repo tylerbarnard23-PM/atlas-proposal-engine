@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { useNextAction } from "@/hooks/useNextAction";
+import { stageMarkers } from "@/engines/deliverState";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { FIRM_PAGES, STAGE_SECTIONS, STAGES, sectionHref, stageOfPath, type Stage } from "@/lib/legacyRoutes";
 import { stepTarget } from "@/lib/nextStepTarget";
@@ -18,15 +19,9 @@ export function StageRail() {
   const pathname = usePathname() ?? "";
   const current = stageOfPath(pathname)?.stage ?? null;
   const hydrated = useAtlasStore((s) => s.hasHydrated);
-  const { view, latest, holdings, status } = useNextAction();
+  const { view, holdings, status } = useNextAction();
   const nudged = useReadinessNudge();
-  const done: Record<Stage, boolean> = {
-    client: view.byStage.client.length === 0,
-    portfolio: holdings > 0 && view.byStage.portfolio.length === 0,
-    // Task 7: done once the proposal is approved (or further) and nothing it holds is outstanding.
-    proposal: holdings > 0 && view.byStage.proposal.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered"),
-    deliver: !!latest?.current && latest.finalIssued,
-  };
+  const done = stageMarkers({ view, holdings, status });
   return (
     <nav aria-label="Engagement stages" className="border-b border-ink-100 bg-paper" data-testid="stage-rail">
       <div className="mx-auto flex max-w-[1500px] items-center px-4 lg:px-10">
@@ -126,13 +121,11 @@ export function focusAnchor(id: string, attempts = 40) {
  * on this page but needs another query (Accounts and ?review=1), the address is updated in place first, so the page
  * opens the item, and focus then lands on the control that resolves it.
  */
-export function NextStep() {
+/** Opens an action's target the way the next step does: in place when it is on this page, focusing its control. */
+export function useStepTarget(href: string) {
   const pathname = usePathname() ?? "";
   const router = useRouter();
-  const hydrated = useAtlasStore((s) => s.hasHydrated);
-  const { action } = useNextAction();
-  if (!hydrated) return null;
-  const t = stepTarget({ pathname, search: typeof window === "undefined" ? "" : window.location.search }, action.href);
+  const t = stepTarget({ pathname, search: typeof window === "undefined" ? "" : window.location.search }, href);
   const go = () => {
     if (t.mode === "open") return router.push(t.href);
     if (t.mode === "update") {
@@ -148,6 +141,14 @@ export function NextStep() {
       focusAnchor(h.id);
     }
   };
+  return { t, go };
+}
+
+export function NextStep() {
+  const hydrated = useAtlasStore((s) => s.hasHydrated);
+  const { action } = useNextAction();
+  const { t, go } = useStepTarget(action.href);
+  if (!hydrated) return null;
   return (
     <section
       aria-label="Next step"

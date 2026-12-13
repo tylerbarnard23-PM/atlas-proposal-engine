@@ -31,6 +31,7 @@ const TONE: Record<ProposalStatus, "neutral" | "gold" | "warning" | "positive" |
   "Not started": "neutral",
   "Awaiting Claude": "navy",
   "Additional information required": "warning",
+  "Draft out of date": "warning",
   "Draft ready for review": "gold",
   "Awaiting advisor approval": "gold",
   Approved: "positive",
@@ -43,6 +44,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /** One sentence under the status: what it means and where the advisor goes from here. */
 function statusLine(status: ProposalStatus, f: ProposalFacts): string {
+  // Review of #150: an issued version that still matches stays issued while newer work is under way here.
+  const issued = f.latest?.current && f.latest.finalIssued && status !== "Delivered" ? ` Version ${f.latest.version} stays as issued until you approve version ${f.latest.version + 1}.` : "";
+  return line(status, f) + issued;
+}
+
+function line(status: ProposalStatus, f: ProposalFacts): string {
   switch (status) {
     case "Not started":
       return "Prepare it with Claude, or write the recommendations yourself.";
@@ -50,6 +57,8 @@ function statusLine(status: ProposalStatus, f: ProposalFacts): string {
       return f.unsharedChanges ? "Claude has an earlier update. Share your changes, then continue in Claude." : "Claude has the latest update. Continue in your Claude conversation.";
     case "Additional information required":
       return "Claude asked a question. Answer it here, then share your answer.";
+    case "Draft out of date":
+      return "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.";
     case "Draft ready for review":
       return "Claude's draft is back. Review it, then add what you accept.";
     case "Awaiting advisor approval":

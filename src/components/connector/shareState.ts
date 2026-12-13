@@ -71,6 +71,21 @@ export function currentShare(
   return mine ? { id: mine.id, hasDraft: mine.hasDraft, changed: mine.engagement.inputRevision !== here.inputRevision, expiresAt: mine.expiresAt } : null;
 }
 
+/**
+ * Review of #151: every live share for the client (the engagement) open here, any proposal, newest first: what "all
+ * Claude access to this engagement" means. Same matching as currentShare, without the proposal; expired shares and the
+ * other mode's (sample or not) don't count.
+ */
+export function engagementShares<S extends { id: string; engagement: ShareEngagement; createdAt: string; expiresAt: string }>(
+  shares: S[] | null,
+  here: { clientId: string; alternativeId: string; sampleMode: boolean; inputRevision: string },
+  now: Date = new Date()
+): S[] {
+  return (shares ?? [])
+    .filter((s) => new Date(s.expiresAt) > now && !!s.engagement.fromSample === here.sampleMode && s.engagement.clientId === localRef(s.engagement, here).clientId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
 /** Task 6: a draft's identity: its share and the update it was returned for ("historical" before tracking); null with no draft. */
 export function draftKeyOf(shareId: string, s: { result: unknown | null; decision?: { revision: number } | null; draftProvenance?: "verified" | "historical" | null }): string | null {
   if (!s.result) return null;

@@ -6,6 +6,7 @@ export const PROPOSAL_STATUSES = [
   "Not started",
   "Awaiting Claude",
   "Additional information required",
+  "Draft out of date",
   "Draft ready for review",
   "Awaiting advisor approval",
   "Approved",
@@ -37,13 +38,22 @@ export interface ProposalFacts {
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
 }
 
-/** One status. A matching version first, then changed facts, then Claude's open question, then the work in hand. */
+/** Work in the working proposal: Claude's open question, a returned draft or recommendations waiting for approval. */
+export function workUnderway(f: ProposalFacts): boolean {
+  return f.questionOpen || f.draftReturned || f.pending > 0;
+}
+
+/**
+ * One status for the working proposal. Changed facts first, then Claude's open question, then a returned draft (out of
+ * date when the workspace changed since it was shared), then recommendations waiting for approval, and only then a
+ * matching version (review of #150: an issued version that still matches doesn't hide newer work; it stays issued).
+ */
 export function proposalStatus(f: ProposalFacts): ProposalStatus {
-  if (f.latest?.current && !f.approvedStale) return f.latest.finalIssued ? "Delivered" : "Ready to deliver";
   if (f.approvedStale) return "Changed since approval";
   if (f.questionOpen) return "Additional information required";
-  if (f.draftReturned) return "Draft ready for review";
+  if (f.draftReturned) return f.unsharedChanges ? "Draft out of date" : "Draft ready for review";
   if (f.pending > 0) return "Awaiting advisor approval";
+  if (f.latest?.current) return f.latest.finalIssued ? "Delivered" : "Ready to deliver";
   if (f.approved > 0) return "Approved";
   return f.shared ? "Awaiting Claude" : "Not started";
 }
@@ -56,6 +66,7 @@ const CURRENT: Partial<Record<ProposalStatus, StripStep>> = {
   "Not started": "prepare",
   "Awaiting Claude": "claude",
   "Additional information required": "claude",
+  "Draft out of date": "claude",
   "Draft ready for review": "review",
   "Awaiting advisor approval": "approve",
   "Changed since approval": "approve",

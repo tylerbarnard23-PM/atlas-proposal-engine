@@ -30,7 +30,8 @@ function proposalStep(p: ProposalFacts): NextAction | null {
   const at = (label: string, anchor: string): NextAction => ({ label, href: `${PROPOSAL}#${anchor}`, stage: "proposal" });
   if (p.shared && p.shareFailed) return at("Retry sharing the update", p.questionOpen ? "question-answers" : "share-control");
   if (p.questionOpen) return at("Answer Claude's question", "question-answers");
-  if (p.draftReturned) return at("Review Claude's draft", "allocation-review");
+  // Review of #150: a draft prepared before the advisor's latest changes asks for the update first.
+  if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control") : at("Review Claude's draft", "allocation-review");
   if (p.shared && p.pending === 0 && p.approved === 0) return at(p.unsharedChanges ? "Share the update with Claude" : "Continue in Claude", "share-control");
   return null;
 }
@@ -43,6 +44,12 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   if (fromShare) return fromShare;
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
   if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage };
+  // Review of #150: recommendations waiting for approval come before any version step, also when an issued version
+  // still matches (the status then reads Awaiting advisor approval, not Delivered).
+  if (proposal && proposal.pending > 0) {
+    const n = proposal.pending;
+    return { label: `Approve ${n} recommendation${n === 1 ? "" : "s"}`, href: `${PROPOSAL}#review`, stage: "proposal" };
+  }
   if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver" };
   if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver" };
   return { label: `Present version ${latest.version}`, href: `/meeting/${latest.id}`, stage: "deliver" };

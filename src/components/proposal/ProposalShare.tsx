@@ -6,7 +6,7 @@ import { openShare, useConnectorStatus, useShares, outboxDeps, type ConnectorSta
 import { unmaskShareResult } from "@/copilot/connectorMask";
 import { copilotRequest } from "@/copilot/request";
 import { OUTBOX_EVENT, hasWaitingCopy } from "@/components/connector/shareStatus";
-import { currentShare } from "@/components/connector/shareState";
+import { currentShare, engagementShares } from "@/components/connector/shareState";
 import type { ShareView } from "@/server/connector/connector";
 
 // Task 7: the share's confirmed state, read once for the whole workstation (stage rail, next step, Proposal screen and
@@ -18,6 +18,8 @@ export interface ProposalShare {
   list: { shares: ShareView[] | null; failed: boolean; refresh: () => void };
   /** The share for the engagement and alternative open here (the newest), as the server listed it. */
   current: ShareView | null;
+  /** Review of #151: every live share for this engagement (any proposal), newest first: all of Claude's access to it. */
+  engagement: ShareView[];
   /** This tab's update to it failed (or a reload left it) and waits to be retried. */
   waitingCopy: boolean;
   /** The record IDs in Claude's returned proposal (held in memory only); null until read or when reading failed. */
@@ -35,6 +37,7 @@ export function ProposalShareProvider({ children }: { children: React.ReactNode 
     const c = currentShare(list.shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: "" });
     return c ? (list.shares ?? []).find((s) => s.id === c.id) ?? null : null;
   }, [list.shares, clientId, alternativeId]);
+  const engagement = React.useMemo(() => engagementShares(list.shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: "" }), [list.shares, clientId, alternativeId]);
   const [tick, setTick] = React.useState(0);
   React.useEffect(() => {
     const again = () => setTick((t) => t + 1);
@@ -67,7 +70,7 @@ export function ProposalShareProvider({ children }: { children: React.ReactNode 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per response
   }, [responseKey]);
   const returnedIds = returned && returned.key === responseKey ? returned.ids : null;
-  const value = React.useMemo(() => ({ connector, list, current, waitingCopy, returnedIds }), [connector, list, current, waitingCopy, returnedIds]);
+  const value = React.useMemo(() => ({ connector, list, current, engagement, waitingCopy, returnedIds }), [connector, list, current, engagement, waitingCopy, returnedIds]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

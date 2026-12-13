@@ -9,6 +9,7 @@ import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction
 import { CONNECT_NOTE, proposalStep, type AiWorkFacts, type ClaudeShareFacts } from "./proposalStep";
 import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, type ConnectorStatus } from "@/components/connector/useConnector";
 import { StopSharingButton } from "@/components/connector/StopSharingDialog";
+import { engagementShares } from "@/components/connector/shareState";
 import { ClaudeConnection, addressCopyText, openClaudeConnectors, type AddressCopy } from "@/components/connector/ClaudeConnection";
 import { Headline, ShareStatus } from "@/components/connector/ShareStatus";
 import { shareStatus } from "@/components/connector/shareStatus";
@@ -105,8 +106,9 @@ export function ProposalStart(p: ProposalStartProps) {
     else setConnectOpen(true);
   }
 
-  // Task 8: the share the stop step names is fixed when it renders, so a list refresh while the dialog is open can't change it.
-  const stopId = p.claude.current?.id ?? null;
+  // Review of #151: the stop step acts on every live connection to this engagement (the button pins them when its dialog
+  // opens): one share, or Stop all when Claude reads the engagement through several.
+  const engagement = engagementShares(p.claude.shares, { ...p.claude.here, inputRevision: "" });
   const linkClass = "inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800";
   // Task 6: while Claude's question card is on the page, its action is the only one; nothing here repeats it.
   const primary =
@@ -140,15 +142,16 @@ export function ProposalStart(p: ProposalStartProps) {
         }}
         unchecked={failed}
       />
-    ) : step.key === "stop_sharing" && stopId ? (
+    ) : step.key === "stop_sharing" && engagement.length ? (
       <StopSharingButton
-        shareId={stopId}
-        label={step.label ?? "Stop sharing with Claude"}
+        shareId={engagement.length === 1 ? engagement[0].id : undefined}
+        shareIds={engagement.length > 1 ? engagement.map((s) => s.id) : undefined}
+        label={engagement.length > 1 ? `Stop all sharing with Claude (${engagement.length})` : (step.label ?? "Stop sharing with Claude")}
         size="lg"
         variant="primary"
         testId="proposal-primary"
-        onStopped={() => {
-          p.claude.onStopped(stopId);
+        onStopped={(_, ids) => {
+          ids.forEach((id) => p.claude.onStopped(id));
           p.claude.refresh();
         }}
       />

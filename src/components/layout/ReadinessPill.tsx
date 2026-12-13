@@ -5,6 +5,7 @@ import Link from "next/link";
 import { stageHref } from "@/lib/legacyRoutes";
 import { CheckCircle2, ChevronDown, CircleAlert } from "lucide-react";
 import { useNextAction } from "@/hooks/useNextAction";
+import { useStepTarget } from "@/components/engagement/StageNav";
 import { readinessPillState } from "@/engines/deliverState";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { cn } from "@/utils/cn";
@@ -14,8 +15,9 @@ import { cn } from "@/utils/cn";
 // green it names the version step the next action names (approve, issue, issued), never "ready" for a version that
 // doesn't exist or no longer matches.
 export function ReadinessPill() {
-  const { view, latest } = useNextAction();
-  const pill = readinessPillState(view, latest);
+  const { view, latest, proposal, action } = useNextAction();
+  const pill = readinessPillState(view, latest, proposal);
+  const step = useStepTarget(action.href);
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -32,6 +34,21 @@ export function ReadinessPill() {
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
+
+  // Review of #150: ready, with work in the working proposal: amber, and it opens that work (the next action).
+  if (view.ready && pill.tone === "warning") {
+    return (
+      <button
+        type="button"
+        onClick={step.go}
+        data-testid="readiness-pill"
+        data-tone="warning"
+        className="inline-flex items-center gap-1.5 rounded-full bg-warning-50 text-warning-600 ring-1 ring-warning-500/40 px-3 h-7 text-[12px] font-semibold"
+      >
+        <CircleAlert className="h-3.5 w-3.5" /> {pill.text}
+      </button>
+    );
+  }
 
   if (view.ready) {
     return (

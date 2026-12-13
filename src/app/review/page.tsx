@@ -20,6 +20,9 @@ import { scopeAccountIds } from "@/engines/allocationDesk";
 import { findRevision } from "@/engines/strategyProposals";
 import { documentLabel, issueState } from "@/engines/pdfDocuments";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
+import { useNextAction } from "@/hooks/useNextAction";
+import { workInHand } from "@/engines/deliverState";
+import { sectionHref } from "@/lib/legacyRoutes";
 import { StopSharingButton, stoppedLine } from "@/components/connector/StopSharingDialog";
 import { cn } from "@/utils/cn";
 import { formatDateTime } from "@/utils/formatting";
@@ -167,6 +170,7 @@ function Inner() {
               </CardHeader>
               <CardBody>
                 <VersionEntry s={latest} status={latestStatus!} history={state.pdfHistory} busy={busy} onDownload={download} primary />
+                <WorkSinceVersion version={latest.version} matches={current} />
               </CardBody>
             </Card>
           )}
@@ -339,31 +343,60 @@ function VersionEntry({
 }
 
 /** Task 8: while Claude can read this engagement, Deliver says so and offers Stop sharing (with its explanation). */
+/**
+ * Review of #150: under a version that still matches, newer work in the working proposal (Claude's question, a returned
+ * draft, recommendations waiting for approval) is named here, and the version stays as it is until the next is approved.
+ */
+function WorkSinceVersion({ version, matches }: { version: number; matches: boolean }) {
+  const { proposal } = useNextAction();
+  const work = workInHand(proposal);
+  if (!matches || !work) return null;
+  return (
+    <p role="note" className="mt-4 rounded-md bg-warning-50 px-4 py-3 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="work-underway">
+      <span className="font-semibold">New work in Proposal: {work}.</span> Version {version} stays as it is until you approve version {version + 1}.{" "}
+      <Link href={sectionHref("proposal")} className="font-medium text-navy-700 hover:underline">
+        Open Proposal
+      </Link>
+    </p>
+  );
+}
+
+/**
+ * Task 8: Claude's access from Deliver. Review of #151: it covers every live connection to the engagement; with more
+ * than one it offers Stop all, and the button pins the connections when its dialog opens.
+ */
 function ClaudeAccess() {
   const share = useProposalShare();
-  const [stoppedAt, setStoppedAt] = React.useState<Date | null>(null);
-  const current = share?.current ?? null;
-  if (stoppedAt && !current)
-    return (
-      <p role="status" className="rounded-md bg-slatey-50 px-4 py-3 text-[13px] text-ink-700 ring-1 ring-inset ring-ink-100" data-testid="deliver-stopped">
-        {stoppedLine(stoppedAt)}
-      </p>
-    );
-  if (!current) return null;
+  const [stopped, setStopped] = React.useState<{ at: Date; remaining: number } | null>(null);
+  const live = share?.engagement ?? [];
+  const line = stopped ? (
+    <p role="status" className="rounded-md bg-slatey-50 px-4 py-3 text-[13px] text-ink-700 ring-1 ring-inset ring-ink-100" data-testid="deliver-stopped">
+      {stoppedLine(stopped.at, undefined, live.length ? stopped.remaining : 0)}
+    </p>
+  ) : null;
+  if (!live.length) return line;
+  const many = live.length > 1;
   return (
-    <Card data-testid="deliver-claude-access">
-      <CardBody className="space-y-2">
-        <p className="text-[14px] font-medium text-ink-900">Claude can still read this engagement</p>
-        <p className="text-[12px] text-ink-600">Stop sharing when you no longer need Claude for it. Nothing you approved changes.</p>
-        <StopSharingButton
-          shareId={current.id}
-          testId="deliver-stop-sharing"
-          onStopped={(at) => {
-            setStoppedAt(at);
-            share?.list.refresh();
-          }}
-        />
-      </CardBody>
-    </Card>
+    <>
+      {line}
+      <Card data-testid="deliver-claude-access">
+        <CardBody className="space-y-2">
+          <p className="text-[14px] font-medium text-ink-900" data-testid="deliver-claude-access-count">
+            {many ? `Claude can read this engagement through ${live.length} connections` : "Claude can still read this engagement"}
+          </p>
+          <p className="text-[12px] text-ink-600">Stop sharing when you no longer need Claude for it. Nothing you approved changes.</p>
+          <StopSharingButton
+            shareId={many ? undefined : live[0].id}
+            shareIds={many ? live.map((s) => s.id) : undefined}
+            label={many ? "Stop all sharing for this engagement" : "Stop sharing"}
+            testId="deliver-stop-sharing"
+            onStopped={(at, ids) => {
+              setStopped({ at, remaining: Math.max(0, live.length - ids.length) });
+              share?.list.refresh();
+            }}
+          />
+        </CardBody>
+      </Card>
+    </>
   );
 }

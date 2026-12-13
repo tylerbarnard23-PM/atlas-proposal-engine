@@ -35,7 +35,7 @@ describe("StopSharingDialog", () => {
   });
 
   it("shows a failure inside the dialog", () => {
-    expect(dialog(true, { error: "Stratovell couldn't stop sharing. Nothing changed; try again." })).toMatch(/role="alert"[^>]*>Stratovell couldn&#x27;t stop sharing\. Nothing changed; try again\./);
+    expect(dialog(true, { error: "Stratovell couldn't stop sharing. Claude can still read this engagement; try again." })).toMatch(/role="alert"[^>]*>Stratovell couldn&#x27;t stop sharing\. Claude can still read this engagement; try again\./);
   });
 });
 
@@ -44,21 +44,24 @@ describe("confirmStop", () => {
 
   it("stops the share once through the existing revocation and reports the time", async () => {
     const stop = vi.fn(async () => true);
-    await expect(confirmStop("grant_1", { stop, now: () => at })).resolves.toEqual({ ok: true, at });
+    await expect(confirmStop("grant_1", { stop, list: async () => [], ended: () => {}, now: () => at })).resolves.toEqual({ ok: true, at });
     expect(stop).toHaveBeenCalledTimes(1);
     expect(stop).toHaveBeenCalledWith("grant_1");
   });
 
-  it("a failed stop reports nothing stopped and says nothing changed", async () => {
-    await expect(confirmStop("grant_1", { stop: async () => false, now: () => at })).resolves.toEqual({ ok: false, error: "Stratovell couldn't stop sharing. Nothing changed; try again." });
-    await expect(confirmStop("grant_1", { stop: async () => Promise.reject(new Error("offline")), now: () => at })).resolves.toEqual({ ok: false, error: "Stratovell couldn't stop sharing. Nothing changed; try again." });
+  // Review of #151: "nothing changed" only once the server still lists the share (redesignCorrections.test.ts covers the rest).
+  it("a failed stop whose share is still listed reports nothing stopped and that Claude can still read it", async () => {
+    const listed = async () => [{ id: "grant_1" }];
+    const error = "Stratovell couldn't stop sharing. Claude can still read this engagement; try again.";
+    await expect(confirmStop("grant_1", { stop: async () => false, list: listed, ended: () => {}, now: () => at })).resolves.toEqual({ ok: false, unknown: false, error });
+    await expect(confirmStop("grant_1", { stop: async () => Promise.reject(new Error("offline")), list: listed, ended: () => {}, now: () => at })).resolves.toEqual({ ok: false, unknown: false, error });
   });
 
   it("stopping leaves recommendations, approved versions and the PDF history as they are", async () => {
     const { useAtlasStore } = await import("@/store/useStore");
     const before = useAtlasStore.getState();
     const kept = { recommendations: before.recommendations, snapshots: before.snapshots, pdfHistory: before.pdfHistory, workingDraft: before.workingDraft };
-    await confirmStop("grant_1", { stop: async () => true, now: () => at });
+    await confirmStop("grant_1", { stop: async () => true, list: async () => [], ended: () => {}, now: () => at });
     const after = useAtlasStore.getState();
     expect({ recommendations: after.recommendations, snapshots: after.snapshots, pdfHistory: after.pdfHistory, workingDraft: after.workingDraft }).toEqual(kept);
   });

@@ -33,7 +33,8 @@ import type { ShareView } from "@/server/connector/connector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
 import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState, type ShownResult } from "@/components/connector/shareState";
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
-import { aiWorkFacts, connectorBadge, questionHref } from "./proposalStep";
+import { connectorBadge, questionHref, workFactsOf } from "./proposalStep";
+import { useNextAction } from "@/hooks/useNextAction";
 import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
 import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
@@ -462,7 +463,13 @@ export function CopilotWorkspace({
   // The share named in the review link is the current one (or none): never a newer share for the same proposal.
   const viewing = hostedPage ? shareId : null;
   const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision, opened: viewing });
-  const work = aiWorkFacts({ recommendations: state.recommendations, pdfHistory: state.pdfHistory, snapshots: state.snapshots, draft: state.workingDraft });
+  // Review of #150: the same facts as the proposal status, the next action and the pill.
+  const { proposal: facts } = useNextAction();
+  const pendingIds = React.useMemo(() => {
+    const members = new Set(state.workingDraft.memberIds);
+    return state.recommendations.filter((r) => members.has(r.id) && !r.approvedByAdvisor && r.status !== "excluded").map((r) => r.id);
+  }, [state.recommendations, state.workingDraft.memberIds]);
+  const work = workFactsOf(facts, pendingIds);
   const [updating, setUpdating] = React.useState<string | null>(updateParam && shareParam ? shareParam : null);
   function onStopped(id: string) {
     stoppedShares.current.add(id);
