@@ -140,7 +140,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                 )}
                 <span className="ml-auto flex gap-2">
                   {s.hasDraft && s.id !== p.controlled && (
-                    <Link href={`/copilot?share=${encodeURIComponent(s.id)}`} className="inline-flex items-center rounded-md ring-1 ring-inset ring-ink-200 px-3 h-8 text-ink-900 hover:bg-slatey-50" data-testid="use-in-claude-review">
+                    <Link href={`/engagement/proposal?share=${encodeURIComponent(s.id)}`} className="inline-flex items-center rounded-md ring-1 ring-inset ring-ink-200 px-3 h-8 text-ink-900 hover:bg-slatey-50" data-testid="use-in-claude-review">
                       Review
                     </Link>
                   )}

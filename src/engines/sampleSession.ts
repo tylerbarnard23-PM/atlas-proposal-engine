@@ -22,7 +22,7 @@ export const SAMPLE_FLAG_KEY = "stratovell-sample-session";
 /** Where an earlier preview build parked the advisor's workspace (read only to offer it back). */
 export const LEGACY_PARKED_KEY = "stratovell-parked-workspace";
 /** Where Try with a sample opens: Stratovell AI, with the fictional household ready for a proposal. */
-export const SAMPLE_HOME = "/copilot";
+export const SAMPLE_HOME = "/engagement/proposal";
 
 export interface StorageLike {
   getItem(key: string): string | null;

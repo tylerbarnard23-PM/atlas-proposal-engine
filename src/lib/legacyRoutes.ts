@@ -57,6 +57,8 @@ export const LEGACY_ROUTES: Record<string, Target> = {
   ),
   // Task 7: the recommendations open at the Proposal screen's review step.
   "/recommendations": { stage: "proposal", section: "", query: "step=review" },
+  // Portfolio checks (PR #110's /insights) open on the Proposal screen; Task 9 replaced the page that redirected twice.
+  "/insights": { stage: "proposal", section: "", query: "view=checks" },
   // #123: Use in Claude moved to Stratovell AI; its two addresses go straight to the Proposal screen.
   "/use-in-claude": { stage: "proposal", section: "" },
   "/use-in-claude/share": { stage: "proposal", section: "", query: "update=1" },

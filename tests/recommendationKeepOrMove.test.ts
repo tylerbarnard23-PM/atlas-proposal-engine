@@ -157,7 +157,7 @@ describe("Keep current or Move toward my model, on the same rules", () => {
     let started = 0;
     const html = m.renderToStaticMarkup(React.createElement(e.KeepOrMovePanel, { data: compare(m, e), approvedNow: "Approved now: Keep current.", onKeepCurrent: () => started++ }));
     expect(textOf(html)).toContain("Keep current holdings Open the Allocation desk Approved now: Keep current.");
-    expect(html).toContain('href="/allocation-desk"');
+    expect(html).toContain('href="/engagement/proposal/allocation"');
     expect(started).toBe(0);
   });
 

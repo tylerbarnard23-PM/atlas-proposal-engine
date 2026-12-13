@@ -30,7 +30,7 @@ export function AiConnectionPanel() {
                 : "This is a local Stratovell: Claude is connected on this computer (Connect Claude on the Stratovell AI page)."}
             </p>
             <p>
-              <Link className="font-medium text-navy-700 hover:underline" href="/copilot">
+              <Link className="font-medium text-navy-700 hover:underline" href="/engagement/proposal">
                 Open Stratovell AI
               </Link>
             </p>

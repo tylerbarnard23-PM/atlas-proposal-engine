@@ -93,7 +93,7 @@ function Inner() {
 
   const toReview = (
     <Link
-      href="/review"
+      href="/engagement/deliver/review"
       className="inline-flex items-center justify-center gap-1.5 rounded-md bg-positive-600 text-white px-4 h-9 text-[13px] font-medium hover:bg-positive-500"
     >
       Approve a version and issue <ArrowRight className="h-4 w-4" />

@@ -61,7 +61,7 @@ function ImportCenterInner() {
         title="Import Center"
         description="Bring holdings into the engagement from any practical source. Every extracted row is reviewable before it enters the proposal."
         actions={
-          <a href="/statement-workbench">
+          <a href="/engagement/portfolio/workbench">
             <Button variant="secondary" iconRight={<ChevronRight className="h-4 w-4" />}>
               Open Workbench
             </Button>
@@ -672,7 +672,7 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
             {saved.replaced ? ", replacing its single balance" : ""}. Values arrive as
             &ldquo;not confirmed&rdquo; until you check them.
           </span>
-          <Button size="sm" onClick={() => router.push("/accounts-assets?review=1")}>Review values</Button>
+          <Button size="sm" onClick={() => router.push("/engagement/portfolio/accounts?review=1")}>Review values</Button>
         </div>
       )}
       {result.accounts.map((a) => (

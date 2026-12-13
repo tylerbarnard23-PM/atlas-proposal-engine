@@ -38,11 +38,6 @@ export interface ProposalFacts {
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
 }
 
-/** Work in the working proposal: Claude's open question, a returned draft or recommendations waiting for approval. */
-export function workUnderway(f: ProposalFacts): boolean {
-  return f.questionOpen || f.draftReturned || f.pending > 0;
-}
-
 /**
  * One status for the working proposal. Changed facts first, then Claude's open question, then a returned draft (out of
  * date when the workspace changed since it was shared), then recommendations waiting for approval, and only then a

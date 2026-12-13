@@ -68,7 +68,7 @@ function DashboardInner() {
         description={`${client.investmentObjective}`}
         actions={
           <>
-            <Link href="/import-center">
+            <Link href="/engagement/portfolio/statements">
               <Button variant="secondary" iconRight={<ArrowRight className="h-4 w-4" />}>Add data</Button>
             </Link>
             {/* Task 7: the one proposal status, as the Proposal screen shows it. */}
@@ -192,7 +192,7 @@ function DashboardInner() {
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Portfolio checks</CardTitle>
-              <Link href="/copilot?view=checks" className="text-[12px] font-medium text-navy-700 hover:underline">
+              <Link href="/engagement/proposal?view=checks" className="text-[12px] font-medium text-navy-700 hover:underline">
                 Open
               </Link>
             </div>

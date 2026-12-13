@@ -108,7 +108,7 @@ describe("missing tax facts beside each affected action", () => {
     expect(textOf(html)).toContain(
       "Tax facts this sale turns on: Fictional Taxable Account's tax treatment isn't recorded. Fictional Equity Fund's cost basis isn't recorded. Record in Accounts & Assets"
     );
-    expect(html).toContain('href="/accounts-assets"');
+    expect(html).toContain('href="/engagement/portfolio/accounts"');
     // Information only: no readiness check is added, and nothing was saved.
     expect(readiness(m, e).filter((c) => /tax/i.test(c.code))).toEqual([]);
     expect(s.recommendations).toEqual([]);

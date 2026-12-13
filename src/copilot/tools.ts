@@ -1160,7 +1160,7 @@ const TOOLS: Record<string, ToolSpec> = {
   draft_recommendation: {
     definition: {
       name: "draft_recommendation",
-      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_DRAFTS_PER_RUN} per request. A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
+      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_DRAFTS_PER_RUN} records per request, counting the strategy and trade legs of an allocation decision already returned in it. A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
       input_schema: {
         type: "object",
         properties: {
@@ -1187,7 +1187,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        "groups: up to 4 funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.",
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus at most ${MAX_DRAFTS_PER_RUN - 1} trade legs in total across all groups (a group with a sale and a purchase uses 2); a decision over the limit is refused whole, never trimmed. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
       ].join(" "),

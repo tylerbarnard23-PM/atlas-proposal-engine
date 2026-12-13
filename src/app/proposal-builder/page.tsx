@@ -40,7 +40,7 @@ function Inner() {
         description="Choose the sections that appear in the client deliverable, write the engagement note, and confirm advisor approval before generating the PDF."
         actions={
           <>
-            <Link href="/pdf-preview">
+            <Link href="/engagement/deliver/documents">
               <Button variant="secondary" iconRight={<ChevronRight className="h-4 w-4" />}>Preview PDF</Button>
             </Link>
           </>

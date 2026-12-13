@@ -30,6 +30,9 @@ async function load() {
     ...(await import("@/engines/normalizationEngine")),
     ...(await import("@/data/umaStory")),
     ...(await import("@/components/copilot/proposalStep")),
+    ...(await import("@/engines/approvedSnapshot")),
+    ...(await import("@/engines/deliverState")),
+    ...(await import("@/engines/proposalStatus")),
   };
 }
 type M = Awaited<ReturnType<typeof load>>;
@@ -71,9 +74,14 @@ let jobs = 0;
 function issue(m: M, snapshotId: string) {
   store(m).recordPdfJob({ id: `job_${++jobs}`, proposalId: store(m).proposal.id, variant: "final", status: "succeeded", documentType: "client_proposal", startedAt: new Date().toISOString(), snapshotId });
 }
+// Task 9: the page's work facts come from the one proposal status's facts (as useNextAction derives them), not from a
+// second reading of the PDF history; aiWorkFacts is removed. The rules these tests pin are unchanged.
 const facts = (m: M) => {
   const s = store(m);
-  return m.aiWorkFacts({ recommendations: s.recommendations, pdfHistory: s.pdfHistory, snapshots: s.snapshots, draft: s.workingDraft });
+  const latest = m.latestVersionFacts(s.snapshots, s.pdfHistory, (v) => m.snapshotStatus(v, s, new Date()).kind === "matches");
+  const p = m.proposalFactsOf({ share: null, inputRevision: "", waitingCopy: false, recommendations: s.recommendations, memberIds: s.workingDraft.memberIds, returnedIds: null, approvedNeedsReview: false, latest });
+  const members = new Set(s.workingDraft.memberIds);
+  return m.workFactsOf(p, s.recommendations.filter((r) => members.has(r.id) && !r.approvedByAdvisor && r.status !== "excluded").map((r) => r.id));
 };
 const share = { id: "grant_x", hasDraft: true, changed: false, expiresAt: "2026-12-03T12:00:00.000Z" };
 const step = (m: M) => m.proposalStep(null, { connector: true, share, work: facts(m) }).key;
@@ -125,7 +133,7 @@ describe("Stratovell AI's next step through the real store", () => {
     const pendingB = facts(m);
     expect(pendingB.pendingApproval).toBe(b.memberIds.length);
     expect(pendingB.pendingIds).toEqual(b.memberIds);
-    expect(m.proposalStep(null, { connector: true, share, work: pendingB })).toMatchObject({ key: "approve", href: `/recommendations?view=draft&focus=${b.memberIds.join(",")}` });
+    expect(m.proposalStep(null, { connector: true, share, work: pendingB })).toMatchObject({ key: "approve", href: `/engagement/proposal?step=review&view=draft&focus=${b.memberIds.join(",")}` });
 
     // Back on A, B's pending actions don't change A's step (Codex's case: they aren't among A's members).
     store(m).setActiveDraft(a);
@@ -148,6 +156,6 @@ describe("Stratovell AI's next step through the real store", () => {
     store(m).addDraftEdit({ ...template, id: "rec_added_here", origin: { kind: "connector" }, approvedByAdvisor: false, status: "needs_review", includeInPdf: false });
     expect(store(m).workingDraft.memberIds).toContain("rec_added_here");
     expect(facts(m)).toMatchObject({ pendingApproval: 1, pendingIds: ["rec_added_here"] });
-    expect(m.proposalStep(null, { connector: true, share: { ...share, changed: true }, work: facts(m) })).toMatchObject({ key: "approve", href: "/recommendations?view=draft&focus=rec_added_here" });
+    expect(m.proposalStep(null, { connector: true, share: { ...share, changed: true }, work: facts(m) })).toMatchObject({ key: "approve", href: "/engagement/proposal?step=review&view=draft&focus=rec_added_here" });
   });
 });

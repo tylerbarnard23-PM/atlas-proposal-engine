@@ -114,6 +114,14 @@ export function draftMembership(recommendations: Recommendation[], draft: Workin
   return { current, otherAlternatives, unassigned };
 }
 
+/**
+ * Task 9: a recommendation saved on the Proposal screen joins the open working draft when it is new there: not yet
+ * saved, and in no other alternative. An existing record keeps its membership; nothing is approved by joining.
+ */
+export function joinsOpenDraft(id: string, recommendations: Pick<Recommendation, "id">[], alternatives: Pick<WorkingDraft, "memberIds">[]): boolean {
+  return !recommendations.some((r) => r.id === id) && !alternatives.some((a) => a.memberIds.includes(id));
+}
+
 export interface DeskRow {
   assetClass: AssetClass;
   label: string;

@@ -30,7 +30,7 @@ export function ImportNotice({ className }: { className?: string }) {
         workspace may be missing positions, so its totals aren&apos;t the whole portfolio, and the final PDF stays blocked. Confirming the
         imported rows doesn&apos;t change this.
       </div>
-      <Link href="/accounts-assets?review=1" className="font-medium text-navy-700 hover:underline">
+      <Link href="/engagement/portfolio/accounts?review=1" className="font-medium text-navy-700 hover:underline">
         Review the import →
       </Link>
     </div>

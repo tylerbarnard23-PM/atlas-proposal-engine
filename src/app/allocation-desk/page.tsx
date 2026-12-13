@@ -476,7 +476,7 @@ function Desk() {
             <ActionRow key={r.id} rec={r} member={members.has(r.id)} justAdded={justAdded.has(r.id)} owner={alternatives.find((a) => a.memberIds.includes(r.id))?.name} onToggle={(m) => setMember(r.id, m)} />
           ))}
           <p className="text-2xs text-ink-500 leading-relaxed">
-            &ldquo;In draft&rdquo; puts an action in this preview only. Approval and PDF prose are set on <Link href="/recommendations" className="text-navy-700 hover:underline">Recommendations</Link>; the final PDF uses approved actions.
+            &ldquo;In draft&rdquo; puts an action in this preview only. Approval and PDF prose are set on <Link href="/engagement/proposal?step=review" className="text-navy-700 hover:underline">Recommendations</Link>; the final PDF uses approved actions.
           </p>
         </CardBody>
       </Card>

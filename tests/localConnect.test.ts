@@ -185,7 +185,7 @@ describe("trusted browser pairing", () => {
     expect(set).toMatch(/HttpOnly/);
     expect(set).toMatch(/SameSite=Strict/);
     expect(set).toMatch(/Path=\/api\/copilot/);
-    expect(res.headers.get("location")).toBe("/copilot");
+    expect(res.headers.get("location")).toBe("/engagement/proposal"); // Task 9: the Proposal screen directly
     expect(res.headers.get("cache-control")).toBe("no-store");
 
     const paired = await status(d, b);

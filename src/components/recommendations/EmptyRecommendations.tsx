@@ -33,12 +33,12 @@ export function EmptyRecommendations({ onWrite }: { onWrite: () => void }) {
         {emptyRecommendationsCopy(analysisRun(mode))}
       </p>
       <div className="mt-4 flex flex-wrap gap-2 justify-center">
-        <Link href="/client-objectives">
+        <Link href="/engagement/client/goals">
           <Button variant="secondary" iconLeft={<ClipboardList className="h-4 w-4" />}>
             Review client objectives
           </Button>
         </Link>
-        <Link href="/copilot">
+        <Link href="/engagement/proposal">
           <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
             Open Stratovell AI
           </Button>

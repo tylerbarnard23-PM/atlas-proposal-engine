@@ -89,7 +89,7 @@ export function PdfImport() {
       // A statement's positions replace the account's single imported balance.
       addImported(imported);
       if (target.replace && imported.holdings.length > 0) removeHolding(target.replace.id);
-      router.push("/accounts-assets?review=1");
+      router.push("/engagement/portfolio/accounts?review=1");
       return;
     }
     if (mode === "new") {
@@ -104,7 +104,7 @@ export function PdfImport() {
     } else {
       addImported(imported);
     }
-    router.push("/accounts-assets?review=1");
+    router.push("/engagement/portfolio/accounts?review=1");
   }
 
   return (

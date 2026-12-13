@@ -4,7 +4,7 @@ import { sampleClient } from "@/data/sampleBrief";
 import { SEED_CLIENT } from "@/data/seedClient";
 import { briefReadiness } from "@/engines/allocationProposal";
 import { QUESTIONS, clientBrief, questionStatus } from "@/engines/clientDiscovery";
-import { proposalStep, aiWorkFacts, CLAUDE_NOTE, type AiWorkFacts } from "@/components/copilot/proposalStep";
+import { proposalStep, CLAUDE_NOTE, type AiWorkFacts } from "@/components/copilot/proposalStep";
 import { currentShare, shareResultStep } from "@/components/connector/shareState";
 import { maskId } from "@/copilot/connectorInputs";
 
@@ -38,13 +38,12 @@ describe("the fictional sample's client brief", () => {
 
   it("Try a fictional sample opens Stratovell AI", async () => {
     const { SAMPLE_HOME } = await import("@/engines/sampleSession");
-    expect(SAMPLE_HOME).toBe("/copilot");
+    expect(SAMPLE_HOME).toBe("/engagement/proposal");
     expect(fs.readFileSync("src/components/landing/LandingActions.tsx", "utf8")).toMatch(/"Continue the sample" : "Try a fictional sample"/);
   });
 });
 
 const none: AiWorkFacts = { pendingApproval: 0, toIssue: false, issued: false };
-// (aiWorkFacts also lists the pending IDs; toMatchObject(none) ignores them.)
 const share = (over: Partial<{ id: string; hasDraft: boolean; changed: boolean; expiresAt: string }> = {}) => ({ id: "grant_a", hasDraft: false, changed: false, expiresAt: "2026-12-03T12:00:00.000Z", ...over });
 
 describe("Stratovell AI's one primary action with Use in Claude", () => {
@@ -57,9 +56,12 @@ describe("Stratovell AI's one primary action with Use in Claude", () => {
     expect(step({ share: share({ hasDraft: true }) })).toMatchObject({ key: "share", label: null });
     expect(step({ share: share({ hasDraft: true, changed: true }) })).toMatchObject({ key: "share", label: null });
     // Added actions wait for approval, approved ones for the issued PDF; then the share can be stopped.
-    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 2, toIssue: false, issued: false } })).toMatchObject({ key: "approve", href: "/recommendations" });
-    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 0, toIssue: true, issued: false } })).toMatchObject({ key: "issue", label: "Approve the version and issue the PDF", href: "/review" });
-    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 0, toIssue: false, issued: true } })).toMatchObject({ key: "stop_sharing", label: "Stop sharing with Claude" });
+    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 2, toIssue: false, issued: false } })).toMatchObject({ key: "approve", href: "/engagement/proposal?step=review" });
+    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 0, toIssue: true, issued: false } })).toMatchObject({ key: "issue", label: "Approve the version and issue the PDF", href: "/engagement/deliver/review" });
+    // Task 9: after issuance, workspace changes Claude hasn't seen lead to the share control (share them, or stop); with
+    // none, the step is Stop sharing.
+    expect(step({ share: share({ hasDraft: true, changed: true }), work: { pendingApproval: 0, toIssue: false, issued: true } })).toMatchObject({ key: "share", label: null });
+    expect(step({ share: share({ hasDraft: true }), work: { pendingApproval: 0, toIssue: false, issued: true } })).toMatchObject({ key: "stop_sharing", label: "Stop sharing with Claude" });
     // Once stopped, a new proposal starts by connecting again.
     expect(step({ share: null, work: { pendingApproval: 0, toIssue: false, issued: true } }).key).toBe("claude");
   });
@@ -72,62 +74,9 @@ describe("Stratovell AI's one primary action with Use in Claude", () => {
   });
 });
 
-describe("where the AI-prepared work stands, for the alternative open here", () => {
-  const rec = (id: string, kind: string, approvedByAdvisor: boolean, updatedAt = "2026-12-02T10:00:00.000Z", status = "proposed", source?: string) => ({ id, origin: { kind, ...(source ? { source } : {}) }, approvedByAdvisor, updatedAt, status });
-  const A = { id: "alt_a", memberIds: ["r1", "r2", "r3"] };
-  const snap = (id: string, alt: string, recs: { id: string; updatedAt: string }[]) => ({ id, alternative: { id: alt }, inputs: { recommendations: recs } });
-  // A new entry records its document type (Task 7b); the overrides below show the advisor record isn't the client's.
-  const final = (snapshotId?: string, status = "succeeded"): { variant: string; status: string; snapshotId?: string; documentType?: "client_proposal" | "advisor_record" } => ({ variant: "final", status, documentType: "client_proposal", ...(snapshotId ? { snapshotId } : {}) });
-  const facts = (recommendations: ReturnType<typeof rec>[], pdfHistory: ReturnType<typeof final>[] = [], snapshots: ReturnType<typeof snap>[] = [], draft = A) => aiWorkFacts({ recommendations, pdfHistory, snapshots, draft });
-  const T1 = "2026-12-02T10:00:00.000Z";
-  const T2 = "2026-12-02T11:00:00.000Z";
-
-  it("counts only Claude's, connector and test-client actions in this alternative, never excluded ones", () => {
-    expect(facts([])).toMatchObject(none);
-    expect(facts([rec("r1", "advisor", false), rec("r2", "example", false, T1, "proposed", "scripted_demo")])).toMatchObject(none);
-    expect(facts([rec("r1", "connector", false), rec("r2", "claude", true)])).toEqual({ pendingApproval: 1, pendingIds: ["r1"], toIssue: true, issued: false });
-    expect(facts([rec("r1", "connector", false, T1, "excluded")])).toMatchObject(none);
-    // The connector's local test client stands in for Claude (its actions are labelled examples from a test client).
-    expect(facts([rec("r1", "example", false, T1, "proposed", "test_client")])).toMatchObject({ pendingApproval: 1, pendingIds: ["r1"] });
-  });
-
-  it("finding 2: another alternative's pending action doesn't change this one's step, and the approval link focuses this one's", () => {
-    // r9 belongs only to alternative B; A is open, with its own work approved and issued.
-    const recs = [rec("r1", "connector", true, T1), rec("r9", "connector", false)];
-    const done = facts(recs, [final("v1")], [snap("v1", "alt_a", [{ id: "r1", updatedAt: T1 }])]);
-    expect(done).toEqual({ pendingApproval: 0, pendingIds: [], toIssue: false, issued: true });
-    expect(proposalStep(null, { connector: true, share: share({ hasDraft: true }), work: done }).key).toBe("stop_sharing");
-    // With B open, its own action waits for approval, and the link focuses it.
-    const b = facts(recs, [final("v1")], [snap("v1", "alt_a", [{ id: "r1", updatedAt: T1 }])], { id: "alt_b", memberIds: ["r9"] });
-    expect(b).toMatchObject({ pendingApproval: 1, pendingIds: ["r9"], issued: false });
-    expect(proposalStep(null, { connector: true, share: null, work: b })).toMatchObject({ key: "approve", href: "/recommendations?view=draft&focus=r9" });
-    // Work just added here joins the open alternative, so it still waits for approval after Add changed the inputs.
-    const added = facts([...recs, rec("r3", "connector", false, T2)], [final("v1")], [snap("v1", "alt_a", [{ id: "r1", updatedAt: T1 }])]);
-    expect(proposalStep(null, { connector: true, share: share({ hasDraft: true, changed: true }), work: added })).toMatchObject({ key: "approve", href: "/recommendations?view=draft&focus=r3" });
-  });
-
-  it("finding 3: issued only by a final PDF whose approved version, of this alternative, holds every approved action as it stands", () => {
-    const v1 = snap("v1", "alt_a", [{ id: "r1", updatedAt: T1 }]);
-    const v2 = snap("v2", "alt_a", [{ id: "r1", updatedAt: T1 }, { id: "r2", updatedAt: T2 }]);
-    const recs = [rec("r1", "connector", true, T1), rec("r2", "connector", true, T2)];
-    // r2 was approved after v1. Reprinting v1, even later, doesn't issue it.
-    const reprint = facts(recs, [final("v1"), final("v1")], [v1]);
-    expect(reprint).toMatchObject({ toIssue: true, issued: false });
-    expect(proposalStep(null, { connector: true, share: share({ hasDraft: true }), work: reprint }).key).toBe("issue");
-    // A PDF of another alternative's version, or with no version, doesn't count; neither does a failed or draft PDF.
-    expect(facts(recs, [final("vb"), final()], [snap("vb", "alt_b", [{ id: "r1", updatedAt: T1 }, { id: "r2", updatedAt: T2 }])])).toMatchObject({ issued: false });
-    expect(facts(recs, [final("v2", "failed"), { variant: "draft", status: "succeeded", snapshotId: "v2" }], [v2])).toMatchObject({ issued: false });
-    // Task 7b: the advisor record of the right version is in the history too now; it is the advisor's, not the client's.
-    expect(facts(recs, [{ ...final("v2"), documentType: "advisor_record" }], [v2])).toMatchObject({ issued: false });
-    expect(facts(recs, [final("v2")], [v2])).toMatchObject({ issued: true });
-    // An action edited and approved again after its version was approved isn't the one in that version.
-    expect(facts([rec("r1", "connector", true, T2)], [final("v1")], [v1])).toMatchObject({ issued: false });
-    // The correct current version: issued, so the next step is Stop sharing.
-    const current = facts(recs, [final("v2"), final("v1")], [v1, v2]);
-    expect(current).toEqual({ pendingApproval: 0, pendingIds: [], toIssue: false, issued: true });
-    expect(proposalStep(null, { connector: true, share: share({ hasDraft: true }), work: current }).key).toBe("stop_sharing");
-  });
-});
+// Task 9: aiWorkFacts (a second reading of the PDF history) is removed. The page's work facts come from the one proposal
+// status (workFactsOf); tests/stratovellAiProgress.test.ts pins the same rules through the real store (alternatives,
+// reprints, edits after approval) and tests/deliverAgreement.test.ts the client-proposal-only issuance.
 
 describe("finding 1: a review link binds the page to the share it opens", () => {
   it("shows the opened share's draft, keeps it on a refresh of the same share, and never keeps another share's", () => {

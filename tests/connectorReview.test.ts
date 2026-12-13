@@ -364,7 +364,7 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
     const q = r.allocation!.question!.text;
     // Signed out, with Use in Claude available: the question's answer comes first, not Continue in Claude or a new run.
     expect(proposalStep(null, { question: { text: q, viaConnector: true }, connector: true })).toMatchObject({ key: "answer", label: "Answer the question", note: expect.stringMatching(/then share the engagement with Claude again to continue\.$/) });
-    expect(questionHref(q, r.allocation!.objectiveRefs)).toBe("/client-objectives#dq-lossAbility");
+    expect(questionHref(q, r.allocation!.objectiveRefs)).toBe("/engagement/client/goals#dq-lossAbility");
   });
 });
 
@@ -381,12 +381,12 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
     expect(panel).toMatch(/const copied = await \(deps\.copy \?\? copyText\)\(address\);\n\s*const tab = \(deps\.open \?\? \(\(url: string\) => window\.open\(url, "_blank"\)\)\)\(CLAUDE_CONNECTORS_URL\);/);
     expect(panel).toMatch(/Your browser didn't allow copying\. The address is selected in the box below: press Ctrl\+C \(Cmd\+C on a Mac\), then paste it in Claude\./);
     expect(panel).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
-    expect(panel).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
+    expect(panel).toMatch(/href=\{`\/engagement\/proposal\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
     // Codex re-review of #125, finding 1: the typed question stays on this page; it never goes into a URL.
     const start = fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8");
     expect(start).toMatch(/const prompt = claudePrompt\(p\.question\);/);
     expect(start).not.toMatch(/\/use-in-claude|\?q=/);
-    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/copilot"[^>]*data-testid="sample-use-in-claude"/);
+    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/engagement\/proposal"[^>]*data-testid="sample-use-in-claude"/);
   });
 
   it("earlier Use in Claude links open Stratovell AI: setup there, and a share's update in place", async () => {
@@ -400,11 +400,11 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
       { source: "/engagement/proposal/claude", destination: "/engagement/proposal", permanent: false },
     ]));
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
-    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/engagement\/proposal\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
     // Task 5: one share control, on Stratovell AI. Client objectives only continues there (the deep link still focuses it).
     expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).not.toMatch(/Share the updated brief/);
     expect(fs.existsSync("src/components/connector/ShareUpdate.tsx")).toBe(false);
-    const page = fs.readFileSync("src/app/copilot/page.tsx", "utf8");
+    const page = fs.readFileSync("src/components/proposal/ProposalStage.tsx", "utf8"); // Task 9: the screen /copilot opens
     expect(page).toMatch(/update=\{params\?\.get\("update"\) === "1"\}/);
     for (const f of ["src/components/copilot/CopilotWorkspace.tsx", "src/components/copilot/ProposalStart.tsx", "src/components/layout/SampleBanner.tsx", "src/components/landing/ConnectorCta.tsx", "src/app/client-objectives/page.tsx"])
       expect(fs.readFileSync(f, "utf8"), f).not.toMatch(/href=["{`]+\/use-in-claude/);

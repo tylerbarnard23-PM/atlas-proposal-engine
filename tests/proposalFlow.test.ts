@@ -131,7 +131,7 @@ describe("preview, discard and add", () => {
     // Now the answer is stale, but what was added reads as added, with a way to find it.
     expect(m.previewPhase(second.drafts, existing(m), stale(m, second))).toEqual({ phase: "added", added: [rec.id], pending: [] });
     expect(m.ADDED).toBe("Added to working draft — awaiting approval.");
-    expect(m.reviewHref([rec.id])).toBe(`/recommendations?view=draft&focus=${rec.id}`);
+    expect(m.reviewHref([rec.id])).toBe(`/engagement/proposal?step=review&view=draft&focus=${rec.id}`);
     expect(m.draftMembership(store(m).recommendations, store(m).workingDraft, store(m).alternatives).current.map((r) => r.id)).toEqual([rec.id]);
   });
 

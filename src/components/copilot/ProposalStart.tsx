@@ -173,7 +173,7 @@ export function ProposalStart(p: ProposalStartProps) {
       </Button>
     ) : step.key === "answer" || step.key === "approve" || step.key === "issue" ? (
       <Link
-        href={(step.key === "answer" ? p.after.question?.href : step.key === "approve" ? (p.after.added?.href ?? step.href) : step.href) ?? "/recommendations"}
+        href={(step.key === "answer" ? p.after.question?.href : step.key === "approve" ? (p.after.added?.href ?? step.href) : step.href) ?? "/engagement/proposal?step=review"}
         className={linkClass}
         data-testid="proposal-primary"
       >
@@ -280,7 +280,7 @@ export function ProposalStart(p: ProposalStartProps) {
             See a fictional sample answer (no sign-in)
           </button>
         ) : (
-          <Link href="/sample/open?next=/copilot" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" data-testid="proposal-sample">
+          <Link href="/sample/open?next=/engagement/proposal" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" data-testid="proposal-sample">
             Try with a sample (no sign-in)
           </Link>
         )}

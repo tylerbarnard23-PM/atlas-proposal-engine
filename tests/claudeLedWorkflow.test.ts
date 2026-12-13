@@ -193,7 +193,7 @@ describe("2. Claude is the only source of AI recommendations", () => {
   it("the prompt and the checks tool treat a rule flag as a fact to analyze, not a recommendation", async () => {
     const m = await load();
     expect(m.PROMPT_VERSION).toBe("claude-led-2026-11-21");
-    expect(m.TOOLS_VERSION).toBe("claude-led-2026-12-04-tax-facts"); // #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review); advisor UX phase 1: tax treatment and cost-basis status
+    expect(m.TOOLS_VERSION).toBe("claude-led-2026-12-13-stated-limits"); // Task 9 (intended): enforced limits stated; #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review); advisor UX phase 1: tax treatment and cost-basis status
     const tool = m.COPILOT_TOOLS.find((t: { name: string }) => t.name === "list_insights")!;
     expect(tool.description).toMatch(/product default/i);
     expect(tool.description).toMatch(/not a recommendation/i);
@@ -375,14 +375,9 @@ describe("4. Portfolio checks", () => {
     // Task 3: the primary navigation is the four stages; Stratovell AI is the Proposal stage's Claude section.
     expect(Object.values(m.STAGE_SECTIONS).flat().map((s) => s.legacy)).not.toContain("/insights");
     expect(m.STAGE_SECTIONS.proposal.find((s) => s.legacy === "/copilot")?.label).toBe("Proposal");
-    const page = (await import("@/app/insights/page")).default;
-    let target = "";
-    try {
-      page();
-    } catch (e) {
-      target = String((e as { digest?: string }).digest ?? e);
-    }
-    expect(target).toContain("/copilot?view=checks");
+    // Task 9: /insights is in the legacy map (one redirect, straight to Portfolio checks on the Proposal screen).
+    const { stageHref } = await import("@/lib/legacyRoutes");
+    expect(stageHref("/insights")).toBe("/engagement/proposal?view=checks");
     store(m).resetSeed();
     const s = store(m);
     const conc = m.generateInsights({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), reportingCurrency: "USD" }).find((i) => i.category === "concentration")!;

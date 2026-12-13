@@ -172,7 +172,7 @@ function Inner() {
           <CoverPreview advisor={advisor} household={client.householdName ?? client.fullName} />
           <p className="text-2xs text-ink-500">
             Live preview of the proposal cover and a page header. See the full document in{" "}
-            <Link href="/pdf-preview" className="text-navy-700 hover:underline">PDF Preview</Link>.
+            <Link href="/engagement/deliver/documents" className="text-navy-700 hover:underline">PDF Preview</Link>.
           </p>
         </div>
       </div>

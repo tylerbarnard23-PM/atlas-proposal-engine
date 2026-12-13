@@ -43,7 +43,7 @@ export function EngagementStart() {
         <Link href="/onboarding" className={primary} data-testid="start-upload">
           <FileUp className="h-4 w-4" aria-hidden /> Upload client statements
         </Link>
-        <Link href="/accounts-assets" className={secondary} data-testid="start-manual">
+        <Link href="/engagement/portfolio/accounts" className={secondary} data-testid="start-manual">
           <PenLine className="h-4 w-4" aria-hidden /> Enter holdings manually
         </Link>
         {!SAMPLE_MODE && (

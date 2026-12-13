@@ -11,7 +11,7 @@ const secondary = "inline-flex items-center justify-center gap-2 rounded-md bg-w
 
 /** A blank engagement first (a saved one is never replaced: /sample/start-own), then the statement upload or manual entry. */
 export const UPLOAD_START = "/sample/start-own?next=/onboarding";
-export const MANUAL_START = "/sample/start-own?next=/accounts-assets";
+export const MANUAL_START = "/sample/start-own?next=/engagement/portfolio/accounts";
 
 /**
  * The landing page's actions. Statement-first onboarding (docs/roadmap/STATEMENT_FIRST_ONBOARDING.md): a new advisor's

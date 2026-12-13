@@ -74,7 +74,7 @@ describe("hosted mode on the page", () => {
   it("every mode badge on a page passes the hosted status (the header badge once didn't)", () => {
     const src = path.join(__dirname, "..", "src");
     // Settings renders its badge only for the non-hosted modes, so it needs no hosted status.
-    for (const f of ["app/copilot/page.tsx", "components/copilot/CopilotWorkspace.tsx"]) {
+    for (const f of ["components/copilot/CopilotWorkspace.tsx"]) { // Task 9: the /copilot page file is removed
       const uses = [...fs.readFileSync(path.join(src, f), "utf8").matchAll(/<ModeBadge\b[^>]*\/>/g)].map((m) => m[0]);
       expect(uses.length, f).toBeGreaterThan(0);
       for (const u of uses) expect(u, f).toContain("hosted={mode.hosted}");

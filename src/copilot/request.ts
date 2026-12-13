@@ -77,10 +77,10 @@ export function previewPhase(drafts: Pick<Recommendation, "id">[], existingIds: 
 }
 
 /** Where to review actions just added: Recommendations, on the current draft, with them highlighted. */
-export const reviewHref = (ids: string[]) => `/recommendations?view=draft&focus=${ids.map(encodeURIComponent).join(",")}`;
+export const reviewHref = (ids: string[]) => `/engagement/proposal?step=review&view=draft&focus=${ids.map(encodeURIComponent).join(",")}`;
 
 /** On the allocation desk, with them highlighted and the first one focused (from outside the desk). */
-export const deskHref = (ids: string[]) => `/allocation-desk?focus=${ids.map(encodeURIComponent).join(",")}`;
+export const deskHref = (ids: string[]) => `/engagement/proposal/allocation?focus=${ids.map(encodeURIComponent).join(",")}`;
 
 export const ADDED_EARLIER = "Added from this answer earlier — it has changed since.";
 

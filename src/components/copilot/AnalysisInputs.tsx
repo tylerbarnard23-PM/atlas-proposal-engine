@@ -46,7 +46,7 @@ export function AnalysisInputs({ hostedOrLive }: { hostedOrLive: boolean }) {
             {unknown ? ` · ${unknown} not discussed (sent as unknown)` : ""}
             {brief.conflicts.length ? ` · ${brief.conflicts.length} possible conflict${brief.conflicts.length === 1 ? "" : "s"}` : ""}
             {brief.analysisNote ? " · with your note for the analysis" : ""}.{" "}
-            <Link className="font-medium text-navy-700 hover:underline" href="/client-objectives#client-discovery">
+            <Link className="font-medium text-navy-700 hover:underline" href="/engagement/client/goals#client-discovery">
               Edit client objectives
             </Link>
           </dd>
@@ -61,7 +61,7 @@ export function AnalysisInputs({ hostedOrLive }: { hostedOrLive: boolean }) {
           <dt className="inline text-ink-500">Advisor-set allocation targets: </dt>
           <dd className="inline" data-testid="inputs-targets">
             {targets.length ? targets.join(" · ") : "none set (optional)"}. Your own targets for this alternative, not Claude&apos;s recommendations; a target never creates a trade.{" "}
-            <Link className="font-medium text-navy-700 hover:underline" href="/allocation-desk">
+            <Link className="font-medium text-navy-700 hover:underline" href="/engagement/proposal/allocation">
               {targets.length ? "Change on the allocation desk" : "Set on the allocation desk"}
             </Link>
           </dd>

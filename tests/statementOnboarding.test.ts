@@ -256,6 +256,6 @@ describe("where the journey starts", () => {
     expect(html).toMatch(/class="[^"]*bg-gold-400[^"]*"[^>]*data-testid="upload-statements"/);
     expect(html).not.toContain('data-testid="resume-engagement"');
     expect(UPLOAD_START).toBe("/sample/start-own?next=/onboarding");
-    expect(MANUAL_START).toBe("/sample/start-own?next=/accounts-assets");
+    expect(MANUAL_START).toBe("/sample/start-own?next=/engagement/portfolio/accounts");
   });
 });

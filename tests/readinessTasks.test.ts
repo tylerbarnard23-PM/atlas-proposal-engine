@@ -74,7 +74,7 @@ describe("readinessTasks: one count from the shared evaluator, grouped by stage"
   it("required items are labelled required and link to a page that resolves them", () => {
     const v = readinessTasks([check("unverified_holdings", false), check("disclosures_included", false)], brief());
     expect(v.required.every((i) => i.kind === "required")).toBe(true);
-    expect(v.required.find((i) => i.code === "unverified_holdings")!.href).toBe("/accounts-assets?review=1#holdings-review");
+    expect(v.required.find((i) => i.code === "unverified_holdings")!.href).toBe("/engagement/portfolio/accounts?review=1#holdings-review");
     expect(v.required.find((i) => i.code === "disclosures_included")!.href).toBe("/assumptions-disclosures");
   });
 });

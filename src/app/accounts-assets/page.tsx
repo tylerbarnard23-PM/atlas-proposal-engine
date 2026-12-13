@@ -131,7 +131,7 @@ function Inner() {
               <Button onClick={() => setAddAccountOpen(true)} iconLeft={<Plus className="h-4 w-4" />}>
                 Add your first account
               </Button>
-              <Link href="/import-center">
+              <Link href="/engagement/portfolio/statements">
                 <Button variant="secondary" iconLeft={<FilePlus2 className="h-4 w-4" />}>
                   Import from CSV / statement
                 </Button>
@@ -212,7 +212,7 @@ function Inner() {
                   <Button onClick={() => setAddHoldingOpen(true)} iconLeft={<Plus className="h-4 w-4" />}>
                     Add a holding
                   </Button>
-                  <Link href="/import-center">
+                  <Link href="/engagement/portfolio/statements">
                     <Button variant="secondary">Open Import Center</Button>
                   </Link>
                 </div>
@@ -356,7 +356,7 @@ function HoldingDetail({
             ) : (
               <>
                 <span>All holding values confirmed.</span>
-                <Link href="/pdf-preview" className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
+                <Link href="/engagement/deliver/documents" className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
                   Back to PDF Preview <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </>

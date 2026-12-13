@@ -39,28 +39,3 @@ export function SectionDivider({ children }: { children?: React.ReactNode }) {
     </div>
   );
 }
-
-export function StatPill({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: React.ReactNode;
-  tone?: "default" | "positive" | "warning" | "negative";
-}) {
-  const toneClass =
-    tone === "positive"
-      ? "text-positive-600"
-      : tone === "warning"
-      ? "text-warning-600"
-      : tone === "negative"
-      ? "text-negative-600"
-      : "text-ink-900";
-  return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-2xs uppercase tracking-widest text-ink-500 font-medium">{label}</span>
-      <span className={cn("font-serif text-xl tabular leading-none", toneClass)}>{value}</span>
-    </div>
-  );
-}

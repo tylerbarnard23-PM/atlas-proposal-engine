@@ -69,7 +69,7 @@ export default function LeaveSamplePage() {
                   Start your own engagement
                 </button>
               )}
-              <Link href="/pdf-preview" className={secondary}>
+              <Link href="/engagement/deliver/documents" className={secondary}>
                 Keep exploring the sample
               </Link>
             </div>

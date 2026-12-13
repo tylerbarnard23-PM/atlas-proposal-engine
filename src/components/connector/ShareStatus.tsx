@@ -138,7 +138,7 @@ export function ShareStatus(p: ShareStatusProps) {
       )}
 
       {status.state === "returned" && (
-        <Link href={`/copilot?share=${encodeURIComponent(v.id)}`} className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
+        <Link href={`/engagement/proposal?share=${encodeURIComponent(v.id)}`} className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
           <ArrowRight className="h-4 w-4" aria-hidden />
           {status.action?.label ?? "Review the proposal"}
         </Link>
@@ -238,12 +238,12 @@ export function ShareChecks({ checks }: { checks: ShareCheck[] }) {
 
 const TIMINGS = Object.entries(TIMING_LABEL) as [keyof typeof TIMING_LABEL, string][];
 const FIX_LINK: Partial<Record<ShareCheck["fix"]["kind"], (id?: string) => { href: string; label: string }>> = {
-  discovery: (id) => ({ href: `/client-objectives${id ? `#dq-${id}` : ""}`, label: "Open in Client objectives" }),
-  withdrawal_amount: () => ({ href: "/client-objectives#dq-liquidity", label: "Enter in Client objectives" }),
-  holdings: () => ({ href: "/accounts-assets", label: "Open Accounts & Assets" }),
-  imports: () => ({ href: "/import-center", label: "Open the import" }),
+  discovery: (id) => ({ href: `/engagement/client/goals${id ? `#dq-${id}` : ""}`, label: "Open in Client objectives" }),
+  withdrawal_amount: () => ({ href: "/engagement/client/goals#dq-liquidity", label: "Enter in Client objectives" }),
+  holdings: () => ({ href: "/engagement/portfolio/accounts", label: "Open Accounts & Assets" }),
+  imports: () => ({ href: "/engagement/portfolio/statements", label: "Open the import" }),
   fx: () => ({ href: "/market-data", label: "Open exchange rates" }),
-  cost_basis: () => ({ href: "/accounts-assets", label: "Enter amounts" }),
+  cost_basis: () => ({ href: "/engagement/portfolio/accounts", label: "Enter amounts" }),
 };
 
 function CheckItem({ c }: { c: ShareCheck }) {

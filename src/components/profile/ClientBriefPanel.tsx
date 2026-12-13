@@ -35,7 +35,7 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
           <div className="space-y-1.5 text-ink-700" data-testid="client-brief-summary">
             <p>
               Stratovell AI relates its analysis to this brief and asks about what wasn’t discussed.{" "}
-              <Link href="/client-objectives#client-discovery" className="text-navy-700 underline underline-offset-2">
+              <Link href="/engagement/client/goals#client-discovery" className="text-navy-700 underline underline-offset-2">
                 Edit client objectives
               </Link>
             </p>

@@ -40,7 +40,7 @@ export function ReadinessPill() {
   if (view.ready) {
     return (
       <Link
-        href={stageHref("/review")}
+        href="/engagement/deliver/review"
         data-testid="readiness-pill"
         className="inline-flex items-center gap-1.5 rounded-full bg-positive-50 text-positive-600 ring-1 ring-positive-500/50 px-3 h-7 text-[12px] font-semibold"
       >

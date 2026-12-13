@@ -25,7 +25,7 @@ import { hasMoneyAmounts, newRecommendation } from "@/engines/recommendationAmou
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
-import { draftMembership, restatementMessage } from "@/engines/allocationDesk";
+import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
@@ -151,6 +151,7 @@ function Inner() {
   // D5 usability slice: the active alternative's recommendations, or all of them. A view only filters the list.
   const draft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
+  const setDraftMember = useAtlasStore((s) => s.setDraftMember);
   const membership = React.useMemo(() => draftMembership(recs, draft, alternatives), [recs, draft, alternatives]);
   const inDraft = React.useMemo(() => new Set(membership.current.map((r) => r.id)), [membership]);
   // From a link such as Copilot's "Review and approve on Recommendations": ?view=draft&focus=id1,id2.
@@ -448,7 +449,7 @@ function Inner() {
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
             {!embedded && (
-              <Link href="/copilot">
+              <Link href="/engagement/proposal">
                 <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
                   Analyze with Stratovell AI
                 </Button>
@@ -491,7 +492,7 @@ function Inner() {
             <CheckCircle2 className="h-4 w-4" />
             Approved {approvedNotice} recommendation{approvedNotice === 1 ? "" : "s"} and included {approvedNotice === 1 ? "it" : "them"} in the PDF.
           </span>
-          <Link href="/pdf-preview" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
+          <Link href="/engagement/deliver/documents" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
         </div>
       )}
 
@@ -657,7 +658,10 @@ function Inner() {
             onSave={() => {
               // A Keep current is approved only with its reason.
               const unreasoned = isKeepCurrent(editing!) && !hasReason(editing!);
+              const joins = joinsOpenDraft(editing!.id, recs, alternatives);
               upsert({ ...editing!, ...(unreasoned ? { approvedByAdvisor: false, status: editing!.status === "approved" ? "draft" : editing!.status } : {}), updatedAt: todayIso() });
+              // Task 9: a recommendation written here is part of the working proposal (not approved by joining it).
+              if (joins) setDraftMember(editing!.id, true);
               rememberSaved(editing!.id);
               setEditing(null);
             }}

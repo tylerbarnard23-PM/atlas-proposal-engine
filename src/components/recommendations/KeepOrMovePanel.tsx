@@ -93,7 +93,7 @@ export function KeepOrMovePanel({ data, approvedNow, onKeepCurrent }: { data: Ke
         <Button variant="secondary" onClick={onKeepCurrent} data-testid="kom-keep-current">
           Keep current holdings
         </Button>
-        <Link href="/allocation-desk" className="text-[13px] font-medium text-navy-700 underline underline-offset-2" data-testid="kom-open-desk">
+        <Link href="/engagement/proposal/allocation" className="text-[13px] font-medium text-navy-700 underline underline-offset-2" data-testid="kom-open-desk">
           Open the Allocation desk
         </Link>
         <span className="text-[12px] text-ink-600" data-testid="kom-approved-now">{approvedNow}</span>

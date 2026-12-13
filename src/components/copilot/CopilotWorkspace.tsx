@@ -803,7 +803,7 @@ export function CopilotWorkspace({
 }
 
 function ShareNotice({ share, shareId, stale, onSwitch, onUpdate, onCheckAgain }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void; onUpdate: () => void; onCheckAgain: () => void }) {
-  const back = `/copilot?share=${encodeURIComponent(shareId)}`;
+  const back = `/engagement/proposal?share=${encodeURIComponent(shareId)}`;
   const link = "font-medium text-navy-700 underline underline-offset-2";
   const body =
     share.state === "loading" ? (
@@ -914,7 +914,7 @@ function BriefLine() {
     <p className="text-2xs text-ink-600" data-testid="client-brief-line">
       Client brief: {b.counts.answered} of {b.counts.total} answered, {b.counts.reviewed} reviewed
       {b.conflicts.length ? `, ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}.{" "}
-      <Link href="/client-objectives#client-brief" className="text-navy-700 underline underline-offset-2">
+      <Link href="/engagement/client/goals#client-brief" className="text-navy-700 underline underline-offset-2">
         Review the brief
       </Link>
     </p>

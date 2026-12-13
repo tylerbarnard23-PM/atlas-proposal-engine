@@ -52,7 +52,7 @@ describe("legacy routes", () => {
   });
 
   it("leaves Home, Firm, onboarding, the sample, the consent page and the PDF routes alone", () => {
-    for (const p of ["/", "/dashboard", "/firm-branding", "/assumptions-disclosures", "/market-data", "/settings", "/onboarding", "/onboarding/goals", "/sample/leave", "/oauth/consent", "/proposal-pdf", "/meeting/v1", "/insights", "/engagement/client/goals"]) {
+    for (const p of ["/", "/dashboard", "/firm-branding", "/assumptions-disclosures", "/market-data", "/settings", "/onboarding", "/onboarding/goals", "/sample/leave", "/oauth/consent", "/proposal-pdf", "/meeting/v1", "/engagement/client/goals"]) {
       expect(legacyTarget(p, "?x=1"), p).toBe(`${p}?x=1`);
     }
     expect(FIRM_PAGES.map((p) => p.href)).toEqual(["/firm-branding", "/assumptions-disclosures", "/market-data", "/settings"]);

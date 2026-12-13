@@ -115,7 +115,7 @@ export function PortfolioChecks({ onAnalyze }: { /** Called with the finding whe
                             <Badge tone={i.severity === "critical" ? "negative" : i.severity === "warning" ? "warning" : "neutral"}>{i.severity}</Badge>
                             {isDataQuality ? (
                               // A data problem is fixed in the data, not proposed to the client.
-                              <Link href="/accounts-assets?review=1">
+                              <Link href="/engagement/portfolio/accounts?review=1">
                                 <Button size="sm" variant="secondary">
                                   Open the value check
                                 </Button>
