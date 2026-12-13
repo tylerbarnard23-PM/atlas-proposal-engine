@@ -341,9 +341,10 @@ export function questionRows(
   text: string,
   about: QuestionAbout | null | undefined,
   ws: { accounts: Account[]; holdings: Holding[] },
-  scopeAccountIds: string[] | null
+  scopeAccountIds: string[] | null,
+  /** Task 6: the facts Claude named (question.fields), when it named them; otherwise read from the wording. */
+  kinds: QuestionFactKind[] = questionFactKinds(text)
 ): QuestionRows {
-  const kinds = questionFactKinds(text);
   const asksBrief = questionAsksBrief(text);
   const none = (unresolved: UnresolvedReference[]): QuestionRows => ({ kinds, accounts: [], holdings: [], named: true, unresolved, asksBrief });
   if (about?.unresolved?.length) return none(about.unresolved);

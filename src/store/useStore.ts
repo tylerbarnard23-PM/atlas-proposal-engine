@@ -241,6 +241,10 @@ export interface AtlasActions {
   setDiscoveryClarification: (question: Exclude<DiscoveryQuestionId, "otherConstraints">, note: string) => void;
   /** The advisor's review of every answered question, dated now. */
   recordDiscoveryReview: () => void;
+  /** Task 6: the advisor's review of these questions only (a recorded answer confirmed on Claude's question card). */
+  reviewDiscoveryAnswers: (questions: DiscoveryQuestionId[]) => void;
+  /** Task 6: an answer the advisor gives on Claude's question card: recorded and reviewed by them, that question only. */
+  answerReviewed: <Q extends DiscoveryQuestionId>(question: Q, value: DiscoveryValues[Q]) => void;
   /** The advisor's note for the analysis (part of the client brief; unlike the private discovery notes, it is sent with a live question). */
   setAnalysisNote: (note: string) => void;
   setAdvisor: (patch: Partial<AdvisorProfile>) => void;
@@ -622,6 +626,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
       setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
       recordDiscoveryReview: () => set((s) => ({ client: recordReview(s.client, new Date().toISOString()) })),
+      reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
+      answerReviewed: (question, value) =>
+        set((s) => {
+          const now = new Date().toISOString();
+          return { client: recordReview(recordAnswer(s.client, question, value, now), now, [question]) };
+        }),
       setAnalysisNote: (note) => set((s) => ({ client: setAnalysisNote(s.client, note) })),
       setAdvisor: (patch) => set((s) => ({ advisor: { ...s.advisor, ...patch } })),
       upsertAccount: (account) =>

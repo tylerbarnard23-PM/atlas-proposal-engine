@@ -688,7 +688,7 @@ describe("Codex's review of 54743d3", () => {
       expect(store(m).holdings.find((h) => h.id === AAPL)!.costBasisUnknown).toBeUndefined();
       store(m).recordHoldingCostBasis(NVDA, "unknown");
       expect(store(m).holdings.find((h) => h.id === NVDA)!.costBasis).toBeUndefined();
-      const src = (await import("node:fs")).readFileSync("src/components/copilot/QuestionAnswers.tsx", "utf8");
+      const src = (await import("node:fs")).readFileSync("src/components/engagement/FactRows.tsx", "utf8");
       expect(src).toMatch(/parseCostBasisInput\(entry\)/);
       expect(src).not.toMatch(/Number\(text/);
     });

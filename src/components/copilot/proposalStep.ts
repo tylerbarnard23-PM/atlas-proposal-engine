@@ -72,8 +72,9 @@ export interface AfterResult {
    * about facts Stratovell records (`answerHere`). `answered`: it was answered there after coming through Use in
    * Claude, so the next step is sharing the answer through that share. `unclear` (Codex's review of 54743d3): it names
    * an account or holding that couldn't be resolved, so nothing is offered to edit until Claude says which it means.
+   * `card` (Task 6): the question card is on the page with the share's controls, so it carries the one next action.
    */
-  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean };
+  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean; card?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -87,6 +88,8 @@ export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): st
 /** The step a result on this page leads to, if any: review a current draft, answer its question, or approve what was added. */
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
+  // Task 6: the card answers, shares and shows the answer's status, so nothing above it repeats its action.
+  if (r.question?.card) return { key: "answer", label: null, note: "Claude needs one more answer before it proposes. Answer it below and share it from there." };
   // Task 5: the answer is shared from the one share control, which shows it as a change not yet shared.
   if (r.question?.answered && r.question.viaConnector) return { key: "share", label: null, note: "" };
   if (r.question?.answerHere && r.question.unclear)

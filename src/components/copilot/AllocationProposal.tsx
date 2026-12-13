@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, Eye, HelpCircle, X } from "lucide-react";
+import { Check, CircleAlert, CircleCheck, Eye, X } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
@@ -15,8 +15,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { formatCurrency } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
-import { questionFactKinds } from "@/copilot/questionFacts";
-import { QuestionAnswers, type QuestionAnswersProps } from "./QuestionAnswers";
+import { questionFields } from "@/copilot/questionFields";
+import { QuestionCard, type QuestionCardProps } from "@/components/engagement/QuestionCard";
 
 // #119 — Prepare allocation proposal, as the advisor reviews it: the reviewed
 // inputs, the decision (a proposed mix, a justified hold or a question), the
@@ -37,8 +37,8 @@ export function AllocationProposal(props: {
   onAdd: (ids: string[]) => void;
   onDiscard: () => void;
   note: { tone: "info" | "error"; text: string } | null;
-  /** Advisor UX phase 1: how a question's answer is shared back or run again (the card itself reads the workspace). */
-  answers?: Pick<QuestionAnswersProps, "share" | "onShareOpen" | "onPrepareAgain">;
+  /** Task 6: how a question's answer is shared back (the card shares it itself) or run again; the card reads the workspace. */
+  answers?: Pick<QuestionCardProps, "share" | "onPrepareAgain">;
 }) {
   const { result, stale, existing, addedHere } = props;
   const a = result.allocation;
@@ -92,7 +92,7 @@ export function AllocationProposal(props: {
         )}
         <FigureFlags figures={result.figures} />
         {/* A question answered on its card names its rows there, so a share label it uses isn't an action to edit. */}
-        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && !(a.outcome === "ask" && a.question?.about && questionFactKinds(a.question.text).length > 0) && (
+        {result.unresolvedReferences && result.unresolvedReferences.length > 0 && !(a.outcome === "ask" && a.question?.about && questionFields(a.question).length > 0) && (
           <div role="alert" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-[13px] text-ink-800" data-testid="allocation-unresolved-refs">
             <span className="font-medium">{referenceWarning(result.unresolvedReferences).lead}</span> {referenceWarning(result.unresolvedReferences).detail}
           </div>
@@ -100,37 +100,17 @@ export function AllocationProposal(props: {
 
         {a.outcome === "ask" ? (
           <div className="space-y-2" data-testid="allocation-question">
-            <div className="flex items-start gap-2 text-ink-900">
-              <HelpCircle className="h-4 w-4 mt-1 shrink-0 text-warning-600" />
-              <div>
-                <p className="font-serif text-lg">{a.question?.text}</p>
-                <p className="text-[13px] text-ink-700 mt-1">
-                  <span className="text-ink-500">What the answer decides: </span>
-                  {a.question?.decides}
-                </p>
-              </div>
-            </div>
+            {/* Task 6: the card carries the question, what it decides, the answer fields and the share; nothing above it repeats them. */}
+            {a.question && <QuestionCard question={a.question} scopeAccountIds={result.context.scopeAccountIds} share={props.answers?.share ?? null} onPrepareAgain={props.answers?.onPrepareAgain} />}
             {a.briefIssues.length > 0 && (
-              <ul className="list-disc pl-5 text-[13px] text-ink-700">
-                {a.briefIssues.map((x) => (
-                  <li key={x}>{x}</li>
-                ))}
-              </ul>
-            )}
-            {a.question && questionFactKinds(a.question.text).length > 0 ? (
-              <>
-                <p className="text-[13px] text-ink-700">No mix is proposed and nothing is ready to approve until the question is answered.</p>
-                <QuestionAnswers
-                  question={a.question}
-                  scopeAccountIds={result.context.scopeAccountIds}
-                  stale={stale}
-                  share={props.answers?.share ?? null}
-                  onShareOpen={props.answers?.onShareOpen ?? (() => {})}
-                  onPrepareAgain={props.answers?.onPrepareAgain}
-                />
-              </>
-            ) : (
-              <p className="text-[13px] text-ink-700">No mix is proposed and nothing is ready to approve. Record and review the answer in Client objectives, then prepare the proposal again.</p>
+              <details className="text-[13px] text-ink-700" data-testid="allocation-question-issues">
+                <summary className="cursor-pointer">What else the brief is missing ({a.briefIssues.length})</summary>
+                <ul className="mt-1 list-disc pl-5">
+                  {a.briefIssues.map((x) => (
+                    <li key={x}>{x}</li>
+                  ))}
+                </ul>
+              </details>
             )}
           </div>
         ) : (

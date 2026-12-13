@@ -34,7 +34,8 @@ import { unmaskShareResult } from "@/copilot/connectorMask";
 import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState, type ShownResult } from "@/components/connector/shareState";
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { aiWorkFacts, connectorBadge, questionHref } from "./proposalStep";
-import { answeredRows, factsOf, questionFactKinds, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
+import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
+import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -350,8 +351,8 @@ export function CopilotWorkspace({
   const [fromShare, setFromShare] = React.useState<string | null>(null);
   // Codex's review of 58c81df, finding 6: where the opened draft came from (the update it was returned for, or before tracking).
   const [provenance, setProvenance] = React.useState<string | null>(null);
-  // Task 6: the share's latest update as the last lookup read it, so the question card can tell asked from answered.
-  const [shareRevision, setShareRevision] = React.useState<number | null>(null);
+  // Task 6: the update Claude's question on the page was asked about; an update after it carries the answer.
+  const [askedRevision, setAskedRevision] = React.useState(0);
   // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
   // grant it names: the share's draft (Task 6: its share and the update it was returned for), "run" for an analysis the
   // advisor started here afterwards, or null.
@@ -414,10 +415,8 @@ export function CopilotWorkspace({
         });
         if (step === "ignore") return;
         if (step === "clear") clearShareResult();
-        if (step === "keep_answered") {
-          setShareRevision(r?.revision ?? null);
-          return setShare({ state: "ok" });
-        }
+        // The answered question stays on the page, as answered, while Claude works on the next update.
+        if (step === "keep_answered") return setShare({ state: "ok" });
         if (next.state !== "ok" || !r?.result) return setShare(next);
         // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
         // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
@@ -427,11 +426,12 @@ export function CopilotWorkspace({
           return setShare({ state: "unmatched" });
         }
         setShare(next);
-        setShareRevision(r.revision ?? null);
         // A refresh of the same draft keeps what the advisor is working on (its Add state); a new draft replaces it.
         if (step !== "show") return;
         const found = mapped.result;
         resultFrom.current = { key: key!, shareId, revision: r.decision?.revision ?? 0, question: found.allocation?.outcome === "ask" };
+        // A question returned before update tracking is taken as asked about the update the share is at now.
+        setAskedRevision(r.decision?.revision || r.revision || 1);
         setProvenance(draftProvenanceLine(r));
         setFromShare(shareId);
         setResult(found);
@@ -484,11 +484,15 @@ export function CopilotWorkspace({
   // question that came through Use in Claude leads to sharing the answer through that share. Codex's review of
   // 54743d3 (finding 4): "answered" means a fact the card shows now differs from the one Claude had when it asked; an
   // unrelated edit makes the result stale but answers nothing.
-  const answerHere = !!asking && questionFactKinds(asking.text).length > 0;
+  // Task 6: the card answers any question whose fields Stratovell records (withdrawal, retain, objectives, tax facts).
+  const answerHere = !!asking && questionFields(asking).length > 0;
   const askingRows = answerHere ? questionRows(asking!.text, asking!.about, state, result?.context.scopeAccountIds ?? null) : null;
   const answeredHere = !!askingRows && answeredRows(askingRows, asking!.about?.factsWhenAsked).length > 0;
   const answeredForShare = answeredHere && !!fromShare;
-  const askNow = asking && (!stale || answeredForShare) ? asking : null;
+  // Task 6: a question that came through a share is answered and shared on its card, with the share's confirmed status.
+  const fromView = fromShare ? (shares?.find((x) => x.id === fromShare) ?? null) : null;
+  const cardShare = asking && fromShare && fromView ? { view: fromView, askedRevision, grantHours: connector?.grantHours ?? 24, refresh: refreshShares, onEnded: () => refreshShares(), unchecked: sharesFailed } : null;
+  const askNow = asking && (!stale || answeredForShare || !!cardShare) ? asking : null;
   function toAnswerCard() {
     const go = () => {
       const target = document.getElementById("question-answers");
@@ -507,6 +511,7 @@ export function CopilotWorkspace({
             href: questionHref(askNow.text, result?.allocation?.objectiveRefs),
             viaConnector: !!fromShare,
             ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard() } : {}),
+            ...(cardShare ? { card: true } : {}),
           },
         }
       : {}),
@@ -526,11 +531,11 @@ export function CopilotWorkspace({
 
   return (
     <div className="space-y-3">
-      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0 && !answeredForShare)) && (
+      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0 && !answeredForShare && !cardShare)) && (
         <ShareNotice
           share={share}
           shareId={shareId}
-          stale={share.state === "ok" && !!result && stale && addedHere.size === 0}
+          stale={share.state === "ok" && !!result && stale && addedHere.size === 0 && !cardShare}
           onUpdate={() => setUpdating(shareId)}
           onCheckAgain={() => lookAgain.current()}
           onSwitch={(id) => {
@@ -712,9 +717,8 @@ export function CopilotWorkspace({
               }}
               note={note}
               answers={{
-                share: fromShare ? { id: fromShare, grantHours: connector?.grantHours ?? 24 } : null,
-                // Task 5: the one share control checks and shares the answer.
-                onShareOpen: () => setUpdating(current?.id ?? fromShare),
+                // Task 6: the card answers, checks and shares through the share the question came from.
+                share: cardShare,
                 onPrepareAgain: !fromShare && run && run.runAs !== "scripted_example" ? () => ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal") : undefined,
               }}
             />

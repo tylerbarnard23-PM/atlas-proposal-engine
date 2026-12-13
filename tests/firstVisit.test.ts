@@ -182,7 +182,8 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     // Codex's review of 54743d3 (finding 4): sharing the answer follows an actual answer to the displayed question, not staleness.
     expect(page).toMatch(/const answeredHere = !!askingRows && answeredRows\(askingRows, asking!\.about\?\.factsWhenAsked\)\.length > 0;/);
     expect(page).toMatch(/const answeredForShare = answeredHere && !!fromShare;/);
-    expect(page).toMatch(/const askNow = asking && \(!stale \|\| answeredForShare\) \? asking : null;/);
+    // Task 6: a question that came through a share stays while its card handles the answer and its sharing.
+    expect(page).toMatch(/const askNow = asking && \(!stale \|\| answeredForShare \|\| !!cardShare\) \? asking : null;/);
     expect(page).toMatch(/href: reviewHref\(addedPendingIds\)/);
     // The stale rule itself is unchanged: any change of client, alternative or input revision.
     expect(page).toMatch(/const stale = result \? result\.context\.inputRevision !== context\.inputRevision \|\| result\.context\.alternativeId !== context\.alternativeId \|\| result\.context\.clientId !== context\.clientId : false;/);

@@ -119,8 +119,9 @@ export function ProposalStart(p: ProposalStartProps) {
   }
 
   const linkClass = "inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800";
+  // Task 6: while Claude's question card is on the page, its action is the only one; nothing here repeats it.
   const primary =
-    step.key === "claude" ? (
+    step.key === "answer" && step.label === null ? null : step.key === "claude" ? (
       <Button
         size="lg"
         iconLeft={<ExternalLink className="h-4 w-4" />}

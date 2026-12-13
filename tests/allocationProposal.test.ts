@@ -424,7 +424,8 @@ describe("#119 the advisor's screen", () => {
     const text = await render(m, await prepare(m));
     expect(text).toMatch(/Question first/);
     expect(text).toMatch(/Please discuss "Ability to absorb losses" with the client/);
-    expect(text).toMatch(/No mix is proposed and nothing is ready to approve/);
+    // Task 6: the question card replaces the old no-mix text; it asks on the page and offers nothing to add.
+    expect(text).toMatch(/Additional information required/);
     expect(text).not.toMatch(/Add the strategy/);
   });
 });

@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Input";
 import { CURRENCIES } from "@/domain/currencyConfigs";
-import { OBJECTIVES, answerValue, clientBrief, questionStatus, type QuestionStatus } from "@/engines/clientDiscovery";
+import { OBJECTIVES, QUESTIONS, answerValue, clientBrief, questionStatus, type QuestionStatus } from "@/engines/clientDiscovery";
 import type { ClientProfile, DiscoveryLevel, DiscoveryObjective, DiscoveryQuestionId } from "@/domain/types";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
 
@@ -24,6 +24,55 @@ const LEVELS: Choice<DiscoveryLevel>[] = [
   { value: "high", label: "High" },
 ];
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+
+/**
+ * Task 6: where the editors are used. On Client objectives (the default) an answer is recorded and reviewed later; on
+ * Claude's question card it is the advisor's reviewed answer to that question (answerReviewed), under its own IDs.
+ */
+export interface DiscoveryEditing {
+  prefix: string;
+  reviewed: boolean;
+}
+const Editing = React.createContext<DiscoveryEditing>({ prefix: "dq", reviewed: false });
+export const DiscoveryEditingProvider = Editing.Provider;
+function useEditing() {
+  const e = React.useContext(Editing);
+  const record = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const reviewed = useAtlasStore((s) => s.answerReviewed);
+  return { P: e.prefix, setAnswer: e.reviewed ? reviewed : record };
+}
+
+const LEVEL_TEXT: Record<"lossWillingness" | "lossAbility" | "taxSensitivity", { title: string; help: string }> = {
+  lossWillingness: { title: "Willingness to accept losses", help: "How large a decline the client says they would accept." },
+  lossAbility: { title: "Ability to absorb losses", help: "How large a decline the client’s finances could absorb without changing their plans. Separate from willingness." },
+  taxSensitivity: { title: "Tax sensitivity", help: "How much taxes on gains or income matter to this client." },
+};
+const LIST_TEXT: Record<"securitiesToRetain" | "restrictedInvestments", { title: string; help: string }> = {
+  securitiesToRetain: { title: "Securities to retain", help: "Holdings the client wants to keep (for example, inherited or sentimental positions)." },
+  restrictedInvestments: { title: "Restricted investments", help: "Securities or kinds of investment the client won’t hold." },
+};
+
+/** One discovery question's editor, as Client objectives shows it (Task 6: also on Claude's question card). */
+export function DiscoveryField({ q, client }: { q: DiscoveryQuestionId; client: ClientProfile }) {
+  switch (q) {
+    case "objectives":
+      return <Objectives client={client} />;
+    case "timeHorizon":
+      return <TimeHorizon client={client} />;
+    case "liquidity":
+    case "income":
+      return <MoneyNeed q={q} client={client} />;
+    case "lossWillingness":
+    case "lossAbility":
+    case "taxSensitivity":
+      return <LevelQuestion q={q} client={client} {...LEVEL_TEXT[q]} />;
+    case "securitiesToRetain":
+    case "restrictedInvestments":
+      return <ListQuestion q={q} client={client} {...LIST_TEXT[q]} />;
+    case "otherConstraints":
+      return <OtherConstraints client={client} />;
+  }
+}
 
 export function StatusBadge({ status, reviewedAt }: { status: QuestionStatus; reviewedAt?: string }) {
   if (status === "not_discussed") return <Badge tone="neutral">Not discussed yet</Badge>;
@@ -47,16 +96,9 @@ export function DiscoveryQuestionnaire() {
         </CardSubtitle>
       </CardHeader>
       <CardBody className="space-y-6">
-        <Objectives client={client} />
-        <TimeHorizon client={client} />
-        <MoneyNeed q="liquidity" client={client} />
-        <MoneyNeed q="income" client={client} />
-        <LevelQuestion q="lossWillingness" client={client} title="Willingness to accept losses" help="How large a decline the client says they would accept." />
-        <LevelQuestion q="lossAbility" client={client} title="Ability to absorb losses" help="How large a decline the client’s finances could absorb without changing their plans. Separate from willingness." />
-        <LevelQuestion q="taxSensitivity" client={client} title="Tax sensitivity" help="How much taxes on gains or income matter to this client." />
-        <ListQuestion q="securitiesToRetain" client={client} title="Securities to retain" help="Holdings the client wants to keep (for example, inherited or sentimental positions)." />
-        <ListQuestion q="restrictedInvestments" client={client} title="Restricted investments" help="Securities or kinds of investment the client won’t hold." />
-        <OtherConstraints client={client} />
+        {QUESTIONS.map((q) => (
+          <DiscoveryField key={q.id} q={q.id} client={client} />
+        ))}
       </CardBody>
       <CardFooter className="flex flex-wrap items-center gap-3">
         <span className="text-[13px] text-ink-700" data-testid="discovery-summary">
@@ -76,12 +118,13 @@ export function DiscoveryQuestionnaire() {
 }
 
 function Question({ q, client, title, help, children }: { q: DiscoveryQuestionId; client: ClientProfile; title: string; help?: string; children: React.ReactNode }) {
+  const { P } = useEditing();
   const status = questionStatus(client, q);
   const reviewedAt = client.discovery?.answers[q]?.review?.reviewedAt;
   return (
-    <section aria-labelledby={`dq-${q}`} className="space-y-2 scroll-mt-24" data-question={q} data-status={status}>
+    <section aria-labelledby={`${P}-${q}`} className="space-y-2 scroll-mt-24" data-question={q} data-status={status}>
       <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`dq-${q}`} className="text-sm font-semibold text-ink-900">
+        <h3 id={`${P}-${q}`} className="text-sm font-semibold text-ink-900">
           {title}
         </h3>
         <StatusBadge status={status} reviewedAt={status === "reviewed" ? reviewedAt : undefined} />
@@ -94,17 +137,18 @@ function Question({ q, client, title, help, children }: { q: DiscoveryQuestionId
 
 function Clarification({ q, client }: { q: Exclude<DiscoveryQuestionId, "otherConstraints">; client: ClientProfile }) {
   const set = useAtlasStore((s) => s.setDiscoveryClarification);
+  const { P } = useEditing();
   if (answerValue(client, q) == null) return null;
   return (
     <div>
-      <Label htmlFor={`dq-${q}-note`}>Clarification (optional)</Label>
-      <Input id={`dq-${q}-note`} value={client.discovery?.answers[q]?.note ?? ""} onChange={(e) => set(q, e.target.value)} />
+      <Label htmlFor={`${P}-${q}-note`}>Clarification (optional)</Label>
+      <Input id={`${P}-${q}-note`} value={client.discovery?.answers[q]?.note ?? ""} onChange={(e) => set(q, e.target.value)} />
     </div>
   );
 }
 
 function Objectives({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const v = answerValue(client, "objectives");
   const choices: Choice<DiscoveryObjective | Not>[] = [notChoice, ...OBJECTIVES.map((o) => ({ value: o.id, label: o.label }))];
@@ -112,18 +156,18 @@ function Objectives({ client }: { client: ClientProfile }) {
   return (
     <Question q="objectives" client={client} title="Primary objective">
       <ChoiceButtons
-        labelledBy="dq-objectives"
+        labelledBy={`${P}-objectives`}
         choices={choices}
         selected={[v ? v.primary : NOT]}
         onSelect={(o) => (o === NOT ? notDiscussed("objectives") : record(o, v?.secondary ?? []))}
       />
       {v && (
         <>
-          <p id="dq-objectives-secondary" className="text-2xs font-medium text-ink-700">
+          <p id={`${P}-objectives-secondary`} className="text-2xs font-medium text-ink-700">
             Secondary priorities (optional)
           </p>
           <ChoiceButtons
-            labelledBy="dq-objectives-secondary"
+            labelledBy={`${P}-objectives-secondary`}
             multiple
             choices={OBJECTIVES.filter((o) => o.id !== v.primary).map((o) => ({ value: o.id, label: o.label }))}
             selected={v.secondary}
@@ -192,15 +236,15 @@ function NumberField({ id, label, value, onValue, min = 0 }: { id: string; label
 }
 
 function TimeHorizon({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const v = answerValue(client, "timeHorizon");
   return (
     <Question q="timeHorizon" client={client} title="Time horizon" help="Years until the client expects to need most of this money. Typing a number records the answer.">
       <div className="flex flex-wrap items-end gap-3">
-        <ChoiceButtons labelledBy="dq-timeHorizon" choices={[notChoice]} selected={v ? [] : [NOT]} onSelect={() => notDiscussed("timeHorizon")} />
+        <ChoiceButtons labelledBy={`${P}-timeHorizon`} choices={[notChoice]} selected={v ? [] : [NOT]} onSelect={() => notDiscussed("timeHorizon")} />
         <div className="w-32">
-          <NumberField id="dq-timeHorizon-years" label="Years" value={v?.years} onValue={(n) => (n == null ? notDiscussed("timeHorizon") : setAnswer("timeHorizon", { years: n }))} />
+          <NumberField id={`${P}-timeHorizon-years`} label="Years" value={v?.years} onValue={(n) => (n == null ? notDiscussed("timeHorizon") : setAnswer("timeHorizon", { years: n }))} />
         </div>
       </div>
       <Clarification q="timeHorizon" client={client} />
@@ -209,7 +253,7 @@ function TimeHorizon({ client }: { client: ClientProfile }) {
 }
 
 function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const liquidity = q === "liquidity";
   const v = answerValue(client, q);
@@ -228,13 +272,13 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
           : "Regular income the client needs from the portfolio, with its currency and frequency when known. A client instruction, not a reserve."
       }
     >
-      <ChoiceButtons labelledBy={`dq-${q}`} choices={choices} selected={[current ? current.need : NOT]} onSelect={(c) => (c === NOT ? notDiscussed(q) : setAnswer(q, { need: c } as never))} />
+      <ChoiceButtons labelledBy={`${P}-${q}`} choices={choices} selected={[current ? current.need : NOT]} onSelect={(c) => (c === NOT ? notDiscussed(q) : setAnswer(q, { need: c } as never))} />
       {current && current.need === needed && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <NumberField id={`dq-${q}-amount`} label="Amount (if known)" value={current.amount} onValue={(n) => record({ amount: n })} />
+          <NumberField id={`${P}-${q}-amount`} label="Amount (if known)" value={current.amount} onValue={(n) => record({ amount: n })} />
           <div>
-            <Label htmlFor={`dq-${q}-currency`}>Currency</Label>
-            <Select id={`dq-${q}-currency`} value={current.currency ?? ""} onChange={(e) => record({ currency: e.target.value || undefined })}>
+            <Label htmlFor={`${P}-${q}-currency`}>Currency</Label>
+            <Select id={`${P}-${q}-currency`} value={current.currency ?? ""} onChange={(e) => record({ currency: e.target.value || undefined })}>
               <option value="">Not recorded</option>
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -244,12 +288,12 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
             </Select>
           </div>
           <div>
-            <p id={`dq-${q}-period`} className="text-2xs font-medium text-ink-700 mb-1">
+            <p id={`${P}-${q}-period`} className="text-2xs font-medium text-ink-700 mb-1">
               {liquidity ? "Timing" : "Frequency"}
             </p>
             {liquidity ? (
               <ChoiceButtons
-                labelledBy={`dq-${q}-period`}
+                labelledBy={`${P}-${q}-period`}
                 choices={[
                   { value: "within_1_year", label: "Within 1 year" },
                   { value: "1_to_3_years", label: "1–3 years" },
@@ -260,7 +304,7 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
               />
             ) : (
               <ChoiceButtons
-                labelledBy={`dq-${q}-period`}
+                labelledBy={`${P}-${q}-period`}
                 choices={[
                   { value: "monthly", label: "Monthly" },
                   { value: "quarterly", label: "Quarterly" },
@@ -279,13 +323,13 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
 }
 
 function LevelQuestion({ q, client, title, help }: { q: "lossWillingness" | "lossAbility" | "taxSensitivity"; client: ClientProfile; title: string; help: string }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const v = answerValue(client, q);
   return (
     <Question q={q} client={client} title={title} help={help}>
       <ChoiceButtons
-        labelledBy={`dq-${q}`}
+        labelledBy={`${P}-${q}`}
         choices={[notChoice, ...LEVELS] as Choice<DiscoveryLevel | Not>[]}
         selected={[v ? v.level : NOT]}
         onSelect={(l) => (l === NOT ? notDiscussed(q) : setAnswer(q, { level: l }))}
@@ -296,7 +340,7 @@ function LevelQuestion({ q, client, title, help }: { q: "lossWillingness" | "los
 }
 
 function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "restrictedInvestments"; client: ClientProfile; title: string; help: string }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const v = answerValue(client, q);
   const onFile = q === "restrictedInvestments" ? client.restrictedSecurities ?? [] : [];
@@ -314,7 +358,7 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
   return (
     <Question q={q} client={client} title={title} help={help}>
       <ChoiceButtons
-        labelledBy={`dq-${q}`}
+        labelledBy={`${P}-${q}`}
         choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
         selected={[v ? (v.securities.length === 0 ? "none" : "") : NOT]}
         onSelect={(c) => {
@@ -325,8 +369,8 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
       />
       {!v && onFile.length > 0 && <p className="text-2xs text-warning-600">On file before discovery, not confirmed with the client: {onFile.join(", ")}. Still treated as restricted.</p>}
       <div>
-        <Label htmlFor={`dq-${q}-list`}>{v ? "Securities (comma-separated)" : onFile.length ? "Edit the list to record the client’s answer" : "Or type them (comma-separated) to record the answer"}</Label>
-        <Input id={`dq-${q}-list`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+        <Label htmlFor={`${P}-${q}-list`}>{v ? "Securities (comma-separated)" : onFile.length ? "Edit the list to record the client’s answer" : "Or type them (comma-separated) to record the answer"}</Label>
+        <Input id={`${P}-${q}-list`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
       </div>
       <Clarification q={q} client={client} />
     </Question>
@@ -334,13 +378,13 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
 }
 
 function OtherConstraints({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
+  const { P, setAnswer } = useEditing();
   const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
   const v = answerValue(client, "otherConstraints");
   return (
     <Question q="otherConstraints" client={client} title="Other constraints" help="Anything else that limits the proposal (for example, a lock-up, an employer’s trading window or an ESG preference).">
       <ChoiceButtons
-        labelledBy="dq-otherConstraints"
+        labelledBy={`${P}-otherConstraints`}
         choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
         selected={[v ? (v.text.trim() ? "" : "none") : NOT]}
         onSelect={(c) => {
@@ -349,8 +393,8 @@ function OtherConstraints({ client }: { client: ClientProfile }) {
         }}
       />
       <div>
-        <Label htmlFor="dq-otherConstraints-text">{v ? "Constraints" : "Or type them to record the answer"}</Label>
-        <Textarea id="dq-otherConstraints-text" rows={2} value={v ? v.text : ""} onChange={(e) => setAnswer("otherConstraints", { text: e.target.value })} />
+        <Label htmlFor={`${P}-otherConstraints-text`}>{v ? "Constraints" : "Or type them to record the answer"}</Label>
+        <Textarea id={`${P}-otherConstraints-text`} rows={2} value={v ? v.text : ""} onChange={(e) => setAnswer("otherConstraints", { text: e.target.value })} />
       </div>
     </Question>
   );
