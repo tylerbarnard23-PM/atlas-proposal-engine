@@ -1,0 +1,126 @@
+import type { ComplianceCheck } from "@/domain/types";
+
+// Task 2 (docs/roadmap/UNIFIED_READINESS.md): one readiness experience. This module adds no rule. It groups the shared
+// evaluator's checks (evaluateWorkspaceReadiness) by the stage that resolves them, says what to do and why in a few
+// words, and links to the page that resolves each. The count is the failing checks, nothing more and nothing less:
+// every code has an entry, and an unknown one falls back to Proposal rather than being dropped. Optional improvements
+// and information (from the client brief) are kept apart and never add to the count or gate anything.
+
+export const READINESS_STAGES = ["client", "portfolio", "proposal", "deliver"] as const;
+export type ReadinessStage = (typeof READINESS_STAGES)[number];
+export const STAGE_LABEL: Record<ReadinessStage, string> = { client: "Client", portfolio: "Portfolio", proposal: "Proposal", deliver: "Deliver" };
+
+/** required: gates the final PDF (a failing readiness check). optional: improves the proposal. info: nothing to do. */
+export type ReadinessKind = "required" | "optional" | "info";
+
+export interface ReadinessItem {
+  /** The readiness check's code, or a brief item's own key. */
+  code: string;
+  kind: ReadinessKind;
+  stage: ReadinessStage;
+  /** What to do, in 25 words or fewer. */
+  todo: string;
+  /** Why it matters, in 25 words or fewer. */
+  why: string;
+  /** The check's own detail, shown on demand. */
+  detail?: string;
+  /** The page (and anchor) that resolves it. */
+  href: string;
+  /** The page's name, for the link. */
+  place: string;
+}
+
+interface Entry {
+  stage: ReadinessStage;
+  todo: string;
+  why: string;
+  href: string;
+  place: string;
+}
+
+const ACCOUNTS = { href: "/accounts-assets?review=1", place: "Accounts & Assets" };
+const RECS = { href: "/recommendations", place: "Recommendations" };
+const FX = { href: "/market-data", place: "Exchange rates" };
+
+export const READINESS_TABLE: Record<string, Entry> = {
+  client_profile: { stage: "client", todo: "Complete the client profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/client-profile", place: "Client Profile" },
+  output_currency: { stage: "client", todo: "Choose the proposal's output currency", why: "Every total in the proposal is stated in it.", href: "/client-profile", place: "Client Profile" },
+  accounts_present: { stage: "portfolio", todo: "Add at least one account", why: "A proposal needs the accounts it covers.", ...ACCOUNTS, href: "/accounts-assets" },
+  holdings_present: { stage: "portfolio", todo: "Add or import holdings", why: "The proposal starts from what the client holds today.", href: "/import-center", place: "Import Center" },
+  holdings_valued: { stage: "portfolio", todo: "Value every holding in the reporting currency", why: "A holding with no exchange rate is left out of every total.", ...FX },
+  imports_complete: { stage: "portfolio", todo: "Account for every imported statement", why: "A statement whose rows don't reach its own total can't be presented as the client's holdings.", ...ACCOUNTS },
+  unverified_holdings: { stage: "portfolio", todo: "Confirm holding values", why: "The proposal states these values as the client's holdings.", ...ACCOUNTS },
+  stale_valuations: { stage: "portfolio", todo: "Review out-of-date values", why: "An old value can misstate today's holdings; update it or confirm it.", ...ACCOUNTS },
+  market_data: { stage: "portfolio", todo: "Review placeholder values", why: "Placeholder prices aren't the client's real values.", ...ACCOUNTS },
+  fx_current: { stage: "portfolio", todo: "Refresh or confirm the exchange rates in use", why: "A rate older than the 7-day policy, or unverified, can misstate converted values.", ...FX },
+  fx_available: { stage: "portfolio", todo: "Add exchange rates for proposed trades", why: "A trade with no rate to the reporting currency isn't applied.", ...FX },
+  approved_recs: { stage: "proposal", todo: "Approve a recommendation and include it in the PDF", why: "The client proposal presents only what you approved.", ...RECS },
+  keep_current: { stage: "proposal", todo: "Give the reason for keeping current holdings", why: "Keeping the holdings is advice too; the proposal states why, without changes beside it.", ...RECS },
+  trades_funded: { stage: "proposal", todo: "Fund proposed purchases", why: "A purchase larger than its account's cash can't be carried out.", ...RECS },
+  recommendation_currency: { stage: "proposal", todo: "Confirm recommendation currencies", why: "An older recommendation's currency label differs from the currency of its amounts.", ...RECS },
+  recommendation_links: { stage: "proposal", todo: "Relink, reject or delete recommendations for holdings that are gone", why: "A recommendation must refer to a holding and account in this engagement.", ...RECS },
+  funding_reserves: { stage: "proposal", todo: "Apply linked replacements whole and keep cash reserves", why: "Part of a linked replacement, or a breached reserve, misstates the proposal.", ...RECS },
+  approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
+  actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
+  allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", why: "An allocation action must still fit the facts being issued.", ...RECS },
+  allocation_current: { stage: "proposal", todo: "Re-review allocation strategies whose facts changed", why: "The facts changed after the strategy was decided.", ...RECS },
+  strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/allocation-desk", place: "Allocation desk" },
+  advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm & Branding" },
+  disclosures_included: { stage: "deliver", todo: "Include the required disclosures", why: "The final PDF must carry every required disclosure.", href: "/assumptions-disclosures", place: "Assumptions & Disclosures" },
+};
+
+const FALLBACK: Omit<Entry, "todo" | "why"> = { stage: "proposal", href: "/review", place: "Review & present" };
+
+/** The check's count, where its detail leads with one ("3 holding value(s) not yet confirmed"). */
+const countIn = (c: ComplianceCheck) => {
+  const n = c.detail?.match(/^(\d[\d,]*)\s/)?.[1];
+  return n ? Number(n.replace(/,/g, "")) : null;
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const COUNTED: Record<string, (n: number) => string> = {
+  unverified_holdings: (n) => `Confirm values for ${plural(n, "holding")}`,
+  stale_valuations: (n) => `Review ${plural(n, "out-of-date value")}`,
+  market_data: (n) => `Review ${plural(n, "placeholder value")}`,
+};
+
+function itemOf(c: ComplianceCheck): ReadinessItem {
+  const e = READINESS_TABLE[c.code];
+  const n = countIn(c);
+  if (!e) return { code: c.code, kind: "required", ...FALLBACK, todo: c.label, why: c.detail ?? c.label, ...(c.detail ? { detail: c.detail } : {}) };
+  return { code: c.code, kind: "required", ...e, todo: n != null && COUNTED[c.code] ? COUNTED[c.code](n) : e.todo, ...(c.detail ? { detail: c.detail } : {}) };
+}
+
+/** What the client brief says, as counts (from clientBrief): never a readiness gate. */
+export interface BriefFacts {
+  notDiscussed: number;
+  unreviewed: number;
+  conflicts: string[];
+}
+
+const BRIEF = { href: "/client-objectives#client-discovery", place: "Client objectives" };
+
+export interface ReadinessView {
+  /** Failing readiness checks: the only items that gate the final PDF. */
+  required: ReadinessItem[];
+  optional: ReadinessItem[];
+  info: ReadinessItem[];
+  /** Required items by stage. */
+  byStage: Record<ReadinessStage, ReadinessItem[]>;
+  /** The one count: required items, which equals the failing checks. */
+  count: number;
+  ready: boolean;
+}
+
+export function readinessTasks(checks: ComplianceCheck[], brief: BriefFacts): ReadinessView {
+  const required = checks.filter((c) => !c.passed).map(itemOf);
+  const byStage = Object.fromEntries(READINESS_STAGES.map((s) => [s, required.filter((i) => i.stage === s)])) as Record<ReadinessStage, ReadinessItem[]>;
+  const optional: ReadinessItem[] = [];
+  if (brief.notDiscussed > 0)
+    optional.push({ code: "brief_not_discussed", kind: "optional", stage: "client", todo: `Discuss ${plural(brief.notDiscussed, "open discovery question")}`, why: "Claude and the proposal can rely only on what the client told you.", ...BRIEF });
+  if (brief.unreviewed > 0)
+    optional.push({ code: "brief_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(brief.unreviewed, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF });
+  const info: ReadinessItem[] = brief.conflicts.length
+    ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/client-objectives#client-brief", place: "Client objectives" }]
+    : [];
+  return { required, optional, info, byStage, count: required.length, ready: required.length === 0 };
+}

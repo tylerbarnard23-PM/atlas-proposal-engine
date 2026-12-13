@@ -10,8 +10,8 @@ import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Label, Textarea } from "@/components/ui/Input";
-import { ReadinessChecklist } from "@/components/proposal/ReadinessChecklist";
-import { ReadinessBanner, nudgeReadiness } from "@/components/proposal/ReadinessBanner";
+import { ReadinessPanel, countLine } from "@/components/proposal/ReadinessPanel";
+import { nudgeReadiness } from "@/components/proposal/readinessNudge";
 import { requestPdf } from "@/components/proposal/requestPdf";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { useFxNow } from "@/hooks/useFxNow";
@@ -38,7 +38,7 @@ export default function ReviewPage() {
 
 function Inner() {
   const state = useAtlasStore();
-  const { checks, failing, ready } = useWorkspaceReadiness();
+  const { ready, view } = useWorkspaceReadiness();
   const now = useFxNow();
   const [note, setNote] = React.useState("");
   const [message, setMessage] = React.useState<{ tone: "positive" | "negative"; text: string } | null>(null);
@@ -81,7 +81,7 @@ function Inner() {
         description="Approve a version of the economic package once every readiness check passes, present it read-only, and issue the final PDF from that version. Approving a version doesn't change action approvals or drafts, and later edits never change an approved version."
       />
 
-      <ReadinessBanner checks={checks} className="mb-5" readyAction={<span className="text-[13px] text-ink-600">Approve a version below.</span>} />
+      <ReadinessPanel className="mb-5" readyAction={<span className="text-[13px] text-ink-600">Approve a version below.</span>} />
 
       {message && (
         <div
@@ -130,7 +130,7 @@ function Inner() {
               </Button>
               {!ready && (
                 <p className="text-[12px] text-warning-600">
-                  {failing.length} readiness item{failing.length === 1 ? "" : "s"} to resolve first. A watermarked draft is always available from{" "}
+                  {countLine(view.count)}, listed above. A watermarked draft is always available from{" "}
                   <Link href="/pdf-preview" className="font-medium text-navy-700 hover:underline">PDF Preview</Link>.
                 </p>
               )}
@@ -218,19 +218,6 @@ function Inner() {
         </div>
 
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Readiness now</CardTitle>
-                <Badge tone={ready ? "positive" : "warning"}>
-                  {checks.filter((c) => c.passed).length}/{checks.length}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardBody>
-              <ReadinessChecklist checks={checks} />
-            </CardBody>
-          </Card>
           <Card>
             <CardHeader>
               <CardTitle>Viewing and issuing</CardTitle>

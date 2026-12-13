@@ -11,10 +11,8 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Input";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
-import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
 import { sectionLabel } from "@/engines/proposalEngine";
-import { ReadinessChecklist } from "@/components/proposal/ReadinessChecklist";
-import { ReadinessBanner } from "@/components/proposal/ReadinessBanner";
+import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
 import { ChevronRight } from "lucide-react";
 
 export default function ProposalBuilderPage() {
@@ -28,23 +26,11 @@ export default function ProposalBuilderPage() {
 function Inner() {
   const client = useAtlasStore((s) => s.client);
   const advisor = useAtlasStore((s) => s.advisor);
-  const accounts = useAtlasStore((s) => s.accounts);
   const recs = useAtlasStore((s) => s.recommendations);
   const proposal = useAtlasStore((s) => s.proposal);
   const sections = useAtlasStore((s) => s.proposalSections);
   const toggleSection = useAtlasStore((s) => s.toggleSection);
   const setProposalNotes = useAtlasStore((s) => s.setProposalNotes);
-  const disclosures = useAtlasStore((s) => s.disclosures);
-  const fxRates = useAtlasStore((s) => s.fxRates);
-  const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
-  const fxConfirmation = useAtlasStore((s) => s.fxConfirmation);
-  const workingDraft = useAtlasStore((s) => s.workingDraft);
-  const alternatives = useAtlasStore((s) => s.alternatives);
-  const drafts = React.useMemo(() => [workingDraft, ...alternatives], [workingDraft, alternatives]);
-  const now = useFxNow();
-  const { holdings } = useNormalizedHoldings();
-
-  const readiness = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations: recs, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
 
   return (
     <>
@@ -61,7 +47,7 @@ function Inner() {
         }
       />
 
-      <ReadinessBanner checks={readiness} className="mb-5" />
+      <ReadinessPanel className="mb-5" />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
@@ -122,13 +108,6 @@ function Inner() {
         </div>
 
         <div className="space-y-5">
-          <Card>
-            <CardHeader><CardTitle>Readiness Checklist</CardTitle></CardHeader>
-            <CardBody>
-              <ReadinessChecklist checks={readiness} />
-            </CardBody>
-          </Card>
-
           <Card>
             <CardHeader><CardTitle>Output</CardTitle></CardHeader>
             <CardBody className="space-y-2 text-[13px]">

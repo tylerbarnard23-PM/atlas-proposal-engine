@@ -10,9 +10,9 @@ import { Badge } from "@/components/ui/Badge";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { forReadiness } from "@/engines/importCompleteness";
-import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
-import { ReadinessChecklist } from "@/components/proposal/ReadinessChecklist";
-import { ReadinessBanner, nudgeReadiness } from "@/components/proposal/ReadinessBanner";
+import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
+import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { nudgeReadiness } from "@/components/proposal/readinessNudge";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
@@ -48,9 +48,8 @@ function Inner() {
   const recordPdfJob = useAtlasStore((s) => s.recordPdfJob);
   const { holdings } = useNormalizedHoldings();
 
-  const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations: recs, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
-  const ready = readinessOk(checks);
-  const failing = checks.filter((c) => !c.passed);
+  // Task 2: the one readiness reading (the same hook as the top bar and the side menu).
+  const { ready, view } = useWorkspaceReadiness();
 
   const [busy, setBusy] = React.useState<null | "draft">(null);
 
@@ -108,11 +107,7 @@ function Inner() {
         description="Preview the live workspace and generate a watermarked draft PDF. Final client-ready PDFs are issued from an approved version on Review & present, so the document can't drift from what was approved."
       />
 
-      <ReadinessBanner
-        checks={checks}
-        className="mb-5"
-        readyAction={toReview}
-      />
+      <ReadinessPanel className="mb-5" readyAction={toReview} />
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
         <Card>
@@ -139,20 +134,6 @@ function Inner() {
         </Card>
 
         <div className="space-y-4">
-          <Card>
-            <CardHeader>
-              <div className="flex items-center justify-between">
-                <CardTitle>Readiness</CardTitle>
-                <Badge tone={ready ? "positive" : "warning"}>
-                  {checks.filter((c) => c.passed).length}/{checks.length}
-                </Badge>
-              </div>
-            </CardHeader>
-            <CardBody>
-              <ReadinessChecklist checks={checks} />
-            </CardBody>
-          </Card>
-
           <Card className={cn(ready && "ring-2 ring-positive-500/50")}>
             <CardHeader><CardTitle>Generate</CardTitle></CardHeader>
             <CardBody className="space-y-2.5">
@@ -182,13 +163,9 @@ function Inner() {
                 <div className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2.5 text-[12px] text-ink-800">
                   <div className="flex items-center gap-1.5 font-semibold text-warning-600">
                     <Lock className="h-3.5 w-3.5" />
-                    Final PDF locked: {failing.length} item{failing.length === 1 ? "" : "s"} to resolve
+                    Final PDF locked: {view.count} to resolve
                   </div>
-                  <p className="mt-1 text-ink-600">
-                    Each item is done on another page: use the <span className="font-medium">Fix in…</span> links above or the
-                    highlighted items in the left menu. Click the locked button to see where to go. You can generate a
-                    watermarked draft at any time.
-                  </p>
+                  <p className="mt-1 text-ink-600">Each item above links to where it&apos;s fixed. A watermarked draft is available at any time.</p>
                 </div>
               )}
             </CardBody>
