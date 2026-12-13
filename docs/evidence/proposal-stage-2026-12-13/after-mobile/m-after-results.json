@@ -1,0 +1,110 @@
+[
+  {
+    "device": "mobile",
+    "name": "0. Proposal is one screen: no section tabs; status Not started; a way to write recommendations without Claude",
+    "pass": true,
+    "detail": "{\"status\":\"NOT STARTED\",\"strip\":{\"prepare\":\"current\",\"claude\":\"todo\",\"review\":\"todo\",\"approve\":\"todo\"},\"manual\":\"Or write the recommendations yourself\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "1. on Accounts, Show me adds ?review=1 and focuses the control that confirms the values",
+    "pass": true,
+    "detail": "{\"label1\":\"Confirm values for 8 holdings\",\"button1\":\"Show me\",\"focused1\":\"BUTTON:Confirm all without flags (8)\",\"url\":\"/engagement/portfolio/accounts?review=1#holdings-review\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "2a. shared, nothing back: Awaiting Claude, Continue in Claude",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING CLAUDE\",\"next\":\"Continue in Claude\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "2. with Claude's question open, the next step is to answer it",
+    "pass": true,
+    "detail": "Answer Claude's question"
+  },
+  {
+    "device": "mobile",
+    "name": "3. from the rail, the Proposal screen shows Claude's question; status Additional information required; Claude is the current step",
+    "pass": true,
+    "detail": "{\"status\":\"ADDITIONAL INFORMATION REQUIRED\",\"strip\":{\"prepare\":\"done\",\"claude\":\"current\",\"review\":\"todo\",\"approve\":\"todo\"}}"
+  },
+  {
+    "device": "mobile",
+    "name": "3b. the next step's Show me focuses the question card",
+    "pass": true,
+    "detail": "SECTION#question-answers[question-card]:Additional information requiredClaude asked about "
+  },
+  {
+    "device": "mobile",
+    "name": "4. after a reload, the screen says Claude asked about update 1 and that update 2 is shared; never that it was answered",
+    "pass": true,
+    "detail": "[\"Claude asked a question about update 1\",\"\",\"You've shared update 2 since. Claude hasn't read it yet.\",\"\",\"Its wording isn't kept after saving. Your Claude conversation has it.\"]"
+  },
+  {
+    "device": "mobile",
+    "name": "4b. status and next step agree: Awaiting Claude, Continue in Claude",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING CLAUDE\",\"next\":\"Continue in Claude\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "5a. a change not yet shared: Share the update with Claude",
+    "pass": true,
+    "detail": "Share the update with Claude"
+  },
+  {
+    "device": "mobile",
+    "name": "5. after a failed share, the next step elsewhere is Retry",
+    "pass": true,
+    "detail": "Retry sharing the update"
+  },
+  {
+    "device": "mobile",
+    "name": "5b. Open Proposal lands on the share control with Retry",
+    "pass": true,
+    "detail": "SECTION#share-control[share-control]:Update failed. RetryClaude has update 2The last up"
+  },
+  {
+    "device": "mobile",
+    "name": "6. from the rail, the returned proposal is on the Proposal screen; Draft ready for review; Review Claude's draft",
+    "pass": true,
+    "detail": "{\"status\":\"DRAFT READY FOR REVIEW\",\"label6\":\"Review Claude's draft\",\"strip\":{\"prepare\":\"done\",\"claude\":\"done\",\"review\":\"current\",\"approve\":\"todo\"}}"
+  },
+  {
+    "device": "mobile",
+    "name": "6b. after a reload it is still there",
+    "pass": true,
+    "detail": "DRAFT READY FOR REVIEW"
+  },
+  {
+    "device": "mobile",
+    "name": "7a. added: Awaiting advisor approval; approve on the Proposal screen",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING ADVISOR APPROVAL\",\"next\":\"Approve a recommendation and include it in the PDF\",\"pending\":\"1\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "7b. Show me moves to the Review step",
+    "pass": true,
+    "detail": "{\"url\":\"http://proposal.localhost:3979/engagement/proposal?step=review\",\"active\":\"SECTION#review:2Review and compareCurrent against proposed, Keep \"}"
+  },
+  {
+    "device": "mobile",
+    "name": "7c. approved by the advisor: Approved; the Proposal stage shows done; Continue to Deliver",
+    "pass": true,
+    "detail": "{\"status\":\"APPROVED\",\"approved\":\"1\",\"next\":\"Approve version 1\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "7d. Deliver opens with Approve version 1 as the next step",
+    "pass": true,
+    "detail": "Approve version 1"
+  },
+  {
+    "device": "mobile",
+    "name": "8. Home shows the same proposal status",
+    "pass": true,
+    "detail": "Proposal\nAPPROVED"
+  }
+]
