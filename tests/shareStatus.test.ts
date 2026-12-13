@@ -61,7 +61,12 @@ describe("the one share status, from the server's records only", () => {
       [{ ...base, view: null, known: false }, "ready", "Ready to share", "connect"],
       [{ ...base, view: view() }, "saved", "Update 2 saved in Stratovell at 4:28 PM", "continue"],
       [{ ...base, view: view({ retrieved: { revision: 2, at } }) }, "retrieved", "Claude retrieved update 2 at 4:29 PM", "continue"],
-      [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: { revision: 2, at, verified: true }, draftProvenance: "verified" }) }, "returned", "Proposal returned for update 2", "review"],
+      [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: { revision: 2, at, verified: true, kind: "proposal" }, draftProvenance: "verified" }) }, "returned", "Proposal returned for update 2", "review"],
+      // The review of 47512c3: a returned question is named as one; a decision saved before types were recorded, neutrally.
+      [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: { revision: 2, at, verified: true, kind: "question" }, draftProvenance: "verified" }) }, "returned", "Question returned for update 2", "review"],
+      [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: { revision: 2, at, verified: true }, draftProvenance: "verified" }) }, "returned", "Claude responded to update 2", "review"],
+      // A draft for an earlier update isn't Claude's response to this one: the status is the current update's.
+      [{ ...base, view: view({ retrieved: { revision: 2, at }, hasDraft: true, decision: null, draftProvenance: "verified" }) }, "retrieved", "Claude retrieved update 2 at 4:29 PM", "continue"],
       [{ ...base, view: view(), inputRevision: "rev-B" }, "changed", "Changes not yet shared", "share"],
       [{ ...base, view: null, ended: true }, "expired", "Sharing stopped or expired", "reconnect"],
       [{ ...base, view: null, known: true }, "expired", "Sharing stopped or expired", "reconnect"],
@@ -81,14 +86,15 @@ describe("the one share status, from the server's records only", () => {
   it("labels a draft saved before update tracking as historical, never as the current update's decision", async () => {
     const { shareStatus } = await S();
     const s = shareStatus({ ...base, view: view({ revisionMode: "legacy", sharedAt: null, revision: 1, hasDraft: true, decision: null, draftProvenance: "historical" }) });
-    expect([s.state, s.headline, s.action?.kind]).toEqual(["returned", "Proposal returned before update tracking", "review"]);
+    // The review of 47512c3: it may be a question or a proposal, so it is named neutrally.
+    expect([s.state, s.headline, s.action?.kind, s.action?.label]).toEqual(["returned", "Response returned before update tracking", "review", "Open Claude's response"]);
   });
 
   it("gives the recovery when Claude's proposal for an older update was refused", async () => {
     const { shareStatus } = await S();
     const s = shareStatus({ ...base, view: view({ retrieved: { revision: 2, at: "2026-12-12T16:29:00.000Z" }, timeline: [{ kind: "refused", revision: 2, at: "2026-12-12T16:30:00.000Z", detail: "stale" }] }) });
     expect(s.state).toBe("retrieved");
-    expect(s.notice).toBe("Claude's proposal was for an older update, so it wasn't saved. Ask Claude to read update 2 and propose again.");
+    expect(s.notice).toBe("Claude's response was for an older update, so it wasn't saved. Ask Claude to read update 2 and try again.");
     expect(s.action?.kind).toBe("continue");
   });
 
@@ -115,17 +121,23 @@ describe("the one share status, from the server's records only", () => {
       { kind: "refused", revision: 1, at: "2026-12-12T16:02:00.000Z", detail: "invalid" },
       { kind: "updated", revision: 2, at: "2026-12-12T16:28:00.000Z" },
       { kind: "retrieved", revision: 2, at: "2026-12-12T16:29:00.000Z" },
-      { kind: "decided", revision: 2, at: "2026-12-12T16:30:00.000Z", verified: true },
+      { kind: "decided", revision: 2, at: "2026-12-12T16:30:00.000Z", verified: true, detail: "proposal" },
       { kind: "updated", revision: 3, at: "2026-12-12T16:40:00.000Z", detail: "untracked" },
+      { kind: "decided", revision: 3, at: "2026-12-12T16:41:00.000Z", verified: true, detail: "question" },
+      { kind: "decided", revision: 3, at: "2026-12-12T16:42:00.000Z", verified: true },
+      { kind: "decided", revision: 3, at: "2026-12-12T16:43:00.000Z", verified: false },
     ]);
     expect(lines.map((l) => l.text)).toEqual([
       "Shared with Claude as update 1",
       "Claude retrieved update 1",
-      "Claude's proposal for update 1 didn't pass the checks",
+      "Claude's response for update 1 didn't pass the checks",
       "Update 2 saved",
       "Claude retrieved update 2",
       "Proposal returned for update 2",
       "Update 3 saved from an older Stratovell page",
+      "Question returned for update 3",
+      "Claude responded to update 3",
+      "Claude responded without naming an update",
     ]);
   });
 });
@@ -370,7 +382,7 @@ describe("sharing an update through the real connector", () => {
     expect(refused.isError).toBe(true);
     const [s] = await list(h, owner);
     const status = shareStatus({ ...base, view: s, inputRevision: s.engagement.inputRevision });
-    expect(status.notice).toBe("Claude's proposal was for an older update, so it wasn't saved. Ask Claude to read update 2 and propose again.");
+    expect(status.notice).toBe("Claude's response was for an older update, so it wasn't saved. Ask Claude to read update 2 and try again.");
     expect(s.hasDraft).toBe(false);
     // Claude reads update 2 and proposes again: the proposal is returned for update 2.
     expect((await propose(h, token)).isError).toBe(false);

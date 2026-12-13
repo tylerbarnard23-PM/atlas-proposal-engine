@@ -155,7 +155,7 @@ export interface OpenedShare {
   index?: ShareIndex;
   /** The share's latest revision, and the update the returned draft was for (Task 4). */
   revision?: number;
-  decision?: { revision: number; at: string; verified: boolean } | null;
+  decision?: { revision: number; at: string; verified: boolean; kind?: "question" | "proposal" } | null;
   /** "historical": returned before Stratovell tracked updates, so not tied to one. */
   draftProvenance?: "verified" | "historical" | null;
 }

@@ -9,6 +9,7 @@ import { ownerKey } from "@/components/connector/useConnector";
 import { ShareChecks } from "@/components/connector/ShareStatus";
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { shareBlocked, shareChecks } from "@/engines/shareChecks";
+import { receiptFromBody, recordReceipt } from "@/components/connector/shareReceipts";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
 // so this is where the advisor sees which app is asking, chooses the engagement (the one held here, or the fictional
@@ -66,8 +67,19 @@ function Consent() {
         credentials: "same-origin",
         body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, ...build.body } : {}) }),
       });
-      const data = (await res.json()) as { redirect?: string; error?: string };
+      const data = (await res.json()) as { redirect?: string; error?: string; grantId?: string; revision?: number; contentHash?: string };
       if (!res.ok || !data.redirect) throw new Error(data.error ?? "That didn't work. Nothing was shared.");
+      // The review of 47512c3: what update 1 contained, as the server acknowledged it, so a question Claude asks about it
+      // can be compared with what is shared after it.
+      if (decision === "approve" && data.grantId && Number.isInteger(data.revision) && data.contentHash) {
+        let storage: Storage | null = null;
+        try {
+          storage = window.localStorage;
+        } catch {
+          storage = null;
+        }
+        recordReceipt(storage, receiptFromBody(data.grantId, build.body, data.revision!, data.contentHash));
+      }
       window.location.assign(data.redirect);
     } catch (e) {
       setError((e as Error).message);

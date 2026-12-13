@@ -368,7 +368,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
   });
 
   it("a returned draft, a changed engagement and an issued proposal each lead to their own step", async () => {
-    const decided = { hasDraft: true, decision: { revision: 1, at: later, verified: true }, draftProvenance: "verified" };
+    const decided = { hasDraft: true, decision: { revision: 1, at: later, verified: true, kind: "proposal" }, draftProvenance: "verified" };
     const review = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
     expect(text(review)).toMatch(/Proposal returned for update 1/);
     expect(review.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/copilot?share=grant_1"');

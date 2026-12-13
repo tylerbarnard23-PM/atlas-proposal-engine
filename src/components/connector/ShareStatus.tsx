@@ -57,7 +57,7 @@ export function ShareStatus(p: ShareStatusProps) {
   }, [p.focus, p]);
 
   const prompt = (v.revision ?? 1) > 1 ? CONTINUE_PROMPT : p.firstPrompt;
-  const share = a.share;
+  const share = () => void a.share();
   const retry = a.retry;
 
   return (
@@ -140,7 +140,7 @@ export function ShareStatus(p: ShareStatusProps) {
       {status.state === "returned" && (
         <Link href={`/copilot?share=${encodeURIComponent(v.id)}`} className="inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800" data-testid="proposal-primary">
           <ArrowRight className="h-4 w-4" aria-hidden />
-          Review the proposal
+          {status.action?.label ?? "Review the proposal"}
         </Link>
       )}
 

@@ -371,7 +371,7 @@ describe("the status says only what was confirmed", () => {
     const cases: [Parameters<typeof shareStatus>[0], string, string, string | null][] = [
       [{ ...base, view: view() }, "saved", "Update 2 saved in Stratovell at 4:28 PM", "continue"],
       [{ ...base, view: view({ retrieved: { revision: 2, at } }) }, "retrieved", "Claude retrieved update 2 at 4:29 PM", "continue"],
-      [{ ...base, view: view({ hasDraft: true, decision: { revision: 2, at, verified: true }, draftProvenance: "verified" }) }, "returned", "Proposal returned for update 2", "review"],
+      [{ ...base, view: view({ hasDraft: true, decision: { revision: 2, at, verified: true, kind: "proposal" }, draftProvenance: "verified" }) }, "returned", "Proposal returned for update 2", "review"],
       [{ ...base, view: view(), inputRevision: "rev-B" }, "changed", "Changes not yet shared", "share"],
       [{ ...base, view: view(), unchecked: true }, "unchecked", "Unable to check sharing status", "check"],
       [{ ...base, view: null, unchecked: true }, "unchecked", "Unable to check sharing status", "check"],

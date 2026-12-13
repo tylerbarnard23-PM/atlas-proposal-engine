@@ -165,7 +165,7 @@ function journey(name: string, open: (start: Date) => Promise<Harness>) {
     /** The share as the owner list reports it, and the status line and timeline the page builds from it. */
     async function listed(grantId: string) {
       const res = await h.fetch("/api/connector", { method: "POST", body: JSON.stringify({ action: "list", owner_key: owner }) });
-      const v = ((await res.json()) as { shares: import("@/components/connector/useConnector").ShareView[] }).shares.find((x) => x.id === grantId)!;
+      const v = ((await res.json()) as { shares: import("@/server/connector/connector").ShareView[] }).shares.find((x) => x.id === grantId)!;
       const { shareStatus, timelineLines } = await import("@/components/connector/shareStatus");
       const status = shareStatus({ view: v, known: true, ended: false, sending: null, pending: null, failure: null, inputRevision: v.engagement.inputRevision, seenRevision: 0 });
       return { v, status, lines: timelineLines(v.timeline ?? []).map((l) => l.text) };
@@ -201,7 +201,8 @@ function journey(name: string, open: (start: Date) => Promise<Harness>) {
       void payloadParts;
       const answerIn = (r: { parts: import("@/components/engagement/payloadAnswers").PayloadParts; salt: string } | null) =>
         r ? payloadAnswers(r.parts, r.salt, ["securitiesToRetain"], { accounts: store(m).accounts, holdings: store(m).holdings }, store(m))[0].value : undefined;
-      const a = authorizeShare(grantId, await shareBody(m, salt), 1);
+      // Shared from the question card: the copy records that it answers the question asked at update 1.
+      const a = authorizeShare(grantId, await shareBody(m, salt), 1, new Date(), 1);
       // The server saves the update, but the page never hears back (the tab is closed or the network drops).
       const lost = async (url: string, init?: RequestInit): Promise<Response> => {
         await h.fetch(url, init);
@@ -215,6 +216,7 @@ function journey(name: string, open: (start: Date) => Promise<Harness>) {
       // After a reload, the waiting copy is retried: the server answers as a duplicate with the saved copy's hash.
       expect(await retryShare(grantId, a.key, { fetch: h.fetch, storage: local, session, ownerKey: owner })).toMatchObject({ kind: "saved", revision: 2, duplicate: true, contentHash: v2.contentHash });
       expect(answerIn(receiptFor(local, grantId, 2, v2.contentHash ?? null))).toMatch(/Apple/);
+      expect(receiptFor(local, grantId, 2, v2.contentHash ?? null)?.answers).toBe(1);
 
       // Another tab of this browser (same storage) shares an unrelated update: its receipt is revision 3's, with the answer.
       store(m).setDiscoveryAnswer("otherConstraints", { text: "Prefers fewer, larger trades." });

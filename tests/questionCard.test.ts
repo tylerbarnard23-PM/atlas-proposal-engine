@@ -76,20 +76,23 @@ describe("an answer on the card is the advisor's reviewed answer, in the one can
 
 describe("the card's state, from the share's confirmed status and the revision Claude asked about", () => {
   const status = (state: string, revision = 1) => ({ state, revision, headline: "", notice: null, action: null }) as never;
-  it("open until an update after the question is saved; then saved, retrieved or changed", async () => {
+  it("open until an update after the question is saved; then what that update's receipt shows", async () => {
     const { questionCardState } = await import("@/components/engagement/questionCardState");
+    const has = (changed = false, retrieved = false) => ({ kind: "has" as const, changed, retrieved });
     // Answering changes the engagement: still open (the answer isn't shared yet), never "changed since sharing".
-    expect(questionCardState(status("changed", 1), 1)).toBe("open");
-    expect(questionCardState(status("returned", 1), 1)).toBe("open");
-    expect(questionCardState(status("sending", 1), 1)).toBe("sending");
-    expect(questionCardState(status("failed", 1), 1)).toBe("failed");
-    expect(questionCardState(status("saved", 2), 1)).toBe("saved");
-    expect(questionCardState(status("retrieved", 2), 1)).toBe("retrieved");
-    expect(questionCardState(status("changed", 2), 1)).toBe("changed");
+    expect(questionCardState(status("changed", 1), 1, has())).toBe("open");
+    expect(questionCardState(status("returned", 1), 1, has())).toBe("open");
+    expect(questionCardState(status("sending", 1), 1, has())).toBe("sending");
+    expect(questionCardState(status("failed", 1), 1, has())).toBe("failed");
+    expect(questionCardState(status("saved", 2), 1, has())).toBe("saved");
+    expect(questionCardState(status("retrieved", 2), 1, has(false, true))).toBe("retrieved");
+    expect(questionCardState(status("changed", 2), 1, has(true))).toBe("changed");
+    // Something else changed since, but not the answer: the answer was still shared.
+    expect(questionCardState(status("changed", 2), 1, has(false))).toBe("saved");
     // A newer proposal replaces the card on the page; until it does, the answer reads as retrieved.
-    expect(questionCardState(status("returned", 2), 1)).toBe("retrieved");
-    expect(questionCardState(status("unchecked", 2), 1)).toBe("unchecked");
-    expect(questionCardState(status("expired", 2), 1)).toBe("ended");
+    expect(questionCardState(status("returned", 2), 1, has(false, true))).toBe("retrieved");
+    expect(questionCardState(status("unchecked", 2), 1, has())).toBe("unchecked");
+    expect(questionCardState(status("expired", 2), 1, has())).toBe("ended");
   });
 });
 
@@ -169,17 +172,19 @@ describe("the card as rendered", () => {
     expect(textOf(unclear)).toMatch(/Return to the same Claude conversation and ask/);
   });
 
-  it("shared at a later update: Answer shared, with Continue in Claude as the one action", async () => {
+  it("shared at a later update this browser has no receipt for: it can't confirm the answer was shared, and offers Share", async () => {
     okafor(m);
     const { useAtlasStore } = await import("@/store/useStore");
     const { buildShare } = await import("@/components/connector/shareBuild");
     const rev = buildShare(useAtlasStore.getState(), "s", false).engagement.inputRevision;
     const v = { ...(view(2) as object), hasDraft: false, sharedAt: T0.toISOString(), engagement: { inputRevision: rev, shareSalt: "s", clientId: "c", alternativeId: "a" } };
     const html = await card({ text: "Should any holdings be kept whatever the mix?", fields: ["securitiesToRetain"] }, { view: v, askedRevision: 1, grantHours: 24, refresh: () => {}, onEnded: () => {} });
-    expect(html).toMatch(/data-state="saved"/);
-    expect(textOf(html)).toContain("Answer shared");
-    expect(textOf(html)).toContain("Continue in Claude");
-    expect(html).not.toContain('data-testid="question-share"');
+    // The review of 47512c3: a later revision alone doesn't show the answer was in it (Answer shared and Continue in
+    // Claude come only from that revision's receipt: questionReceipt.test.ts and the acceptance run).
+    expect(html).toMatch(/data-state="unconfirmed"/);
+    expect(textOf(html)).not.toContain("Answer shared");
+    expect(textOf(html)).toContain("Update 2 was saved after Claude asked, but this browser has no record of what it contained");
+    expect(html).toContain('data-testid="question-share"');
   });
 
   it("without a share (a run on this page): the answer fields and Prepare again, nothing about Claude", async () => {

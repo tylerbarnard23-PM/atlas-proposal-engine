@@ -144,7 +144,7 @@ describe("the share control", () => {
     settled(m);
     const html = await render(m, false, { timeline: [...view(m).timeline, { kind: "refused", revision: 2, at: NOW.toISOString(), detail: "stale" }] });
     expect(html).toContain('data-testid="share-notice"');
-    expect(html).toMatch(/Ask Claude to read update 2 and propose again/);
+    expect(html).toMatch(/Ask Claude to read update 2 and try again/);
   });
 
   it("the first share's consent page lists the same required items (ShareChecks)", async () => {

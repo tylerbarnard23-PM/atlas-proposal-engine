@@ -128,11 +128,15 @@ export interface ShareEvent {
   verified?: boolean;
   /**
    * Refused events: "missing", "invalid", "stale", "already_decided" or "unverified". A share or update the released
-   * code wrote while it overlapped this one (a deploy, a rollback): "untracked".
+   * code wrote while it overlapped this one (a deploy, a rollback): "untracked". Decided events (the review of 47512c3):
+   * "question" or "proposal"; none on an event saved before that.
    */
   detail?: string;
 }
 type GrantRevision = { revision: number; revision_mode: "legacy" | "tracked"; has_draft: boolean; draft_revision: number | null; events: EventRow[] | string };
+/** The review of 47512c3: what Claude returned, when the server recorded it. Events saved before that have no type. */
+export type DecisionKind = "question" | "proposal";
+const decisionKind = (detail: string | null | undefined): DecisionKind | null => (detail === "question" || detail === "proposal" ? detail : null);
 /** The share's current revision and what the server has confirmed about it, from its row and its events (one snapshot). */
 function revisionView(g: GrantRevision) {
   const revision = Number(g.revision);
@@ -150,7 +154,7 @@ function revisionView(g: GrantRevision) {
     sharedAt: saved ? iso(saved.at) : null,
     contentHash: saved?.content_hash ?? null,
     retrieved: retrieved ? { revision, at: iso(retrieved.at) } : null,
-    decision: decided ? { revision, at: iso(decided.at), verified: decided.verified === true } : null,
+    decision: decided ? { revision, at: iso(decided.at), verified: decided.verified === true, ...(decisionKind(decided.detail) ? { kind: decisionKind(decided.detail)! } : {}) } : null,
     draftProvenance: !g.has_draft ? null : draftRevision === null ? ("historical" as const) : ("verified" as const),
     timeline: events.map((e): ShareEvent => ({ kind: e.kind, revision: e.revision, at: iso(e.at), ...(e.kind === "decided" ? { verified: e.verified === true } : {}), ...(e.detail ? { detail: e.detail } : {}) })),
   };
@@ -462,7 +466,7 @@ export interface ShareView {
   /** Claude read the current revision's client brief through the share. */
   retrieved: { revision: number; at: string } | null;
   /** The draft returned for the current revision: it named the revision, and its reads were recorded at it. */
-  decision: { revision: number; at: string; verified: boolean } | null;
+  decision: { revision: number; at: string; verified: boolean; kind?: DecisionKind } | null;
   /** "verified": the draft is the current revision's decision. "historical": saved before revisions, none claimed. */
   draftProvenance: "verified" | "historical" | null;
   /** Every confirmed event of the share, oldest first. */
@@ -711,7 +715,8 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           if (!engagement) return rpcError(m.id, -32603, "Stratovell couldn't read this share. Ask the advisor to share it again.");
           const result = connectorResult(r.ctx, { claude: isClaudeCallback(g.redirect_uri), engagement });
           await tx.query("update stratovell_connector_grants set draft = $1, draft_revision = $2 where id = $3", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), revision, grantId]);
-          await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: true });
+          // The review of 47512c3: the event records whether Claude asked a question or returned a proposal.
+          await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: true, detail: result.allocation?.outcome === "ask" ? "question" : "proposal" });
           content.push({
             type: "text",
             text: `Saved for the advisor's review in Stratovell: ${reviewUrl(c.cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,

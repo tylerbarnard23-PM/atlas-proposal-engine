@@ -20,13 +20,18 @@ import { CLAUDE_NEW_CHAT_URL, CONTINUE_PROMPT, copyText } from "@/components/con
 import { useShareAction } from "@/components/connector/useShareAction";
 import { questionHref } from "@/components/copilot/proposalStep";
 import { CostBasisRow, TaxTreatmentRow } from "./FactRows";
-import { allRecorded, answerSummary, questionCardState, type QuestionCardState, type RecordedAnswer } from "./questionCardState";
+import { RECEIPT_EVENT, RECEIPTS_KEPT, matchReceipt, parseReceipt, receiptName, type ShareReceipt } from "@/components/connector/shareReceipts";
+import { allRecorded, answerEvidence, answerSummary, questionCardState, type QuestionCardState, type RecordedAnswer } from "./questionCardState";
+import { carriesAll, payloadAnswers, payloadParts, type PayloadAnswer } from "./payloadAnswers";
 
 // Task 6 (prototype revision 3, QuestionCard and AnsweredCard): Claude's question on the proposal screen. The advisor
 // answers or confirms it in the fields the rest of Stratovell uses, sees what is required before Claude can use it,
 // reviews what Claude will receive, ticks and shares, all here, through the same sending path as the share control
 // (useShareAction). The card then says whether the answer was saved, retrieved or changed since, with one next action.
 // A question naming an account or holding Stratovell can't match exactly offers nothing to edit or share (#126).
+// The review of 47512c3: the answer is ready only when the copy Claude would receive carries it (the share withholds an
+// answer not reviewed), and "Answer shared" is shown only from the receipt of the confirmed revision (shareReceipts):
+// what the server acknowledged, read from that copy. Without one, the card says it can't tell.
 
 export interface QuestionCardShare {
   /** The share the question came through, as the server last listed it. */
@@ -49,9 +54,30 @@ export interface QuestionCardProps {
   onPrepareAgain?: () => void;
 }
 
-/** What Claude received for each answered question, kept in memory from the copy the advisor authorized. */
-const received = new Map<string, RecordedAnswer[]>();
-const receivedKey = (shareId: string, revision: number) => `${shareId}@${revision}`;
+/** The revisions whose receipts the card reads: the one Claude asked about, and the latest few up to the confirmed one. */
+const receiptRevisions = (asked: number, n: number) => [...new Set([asked, ...Array.from({ length: Math.max(0, n - Math.max(asked, n - RECEIPTS_KEPT)) }, (_, i) => n - i)])];
+
+/** This browser's stored receipts for those revisions, as written, in one stable string (empty during server rendering). */
+function useReceiptsText(shareId: string, revisions: number[]): string {
+  const subscribe = React.useCallback((cb: () => void) => {
+    window.addEventListener("storage", cb);
+    window.addEventListener(RECEIPT_EVENT, cb);
+    return () => {
+      window.removeEventListener("storage", cb);
+      window.removeEventListener(RECEIPT_EVENT, cb);
+    };
+  }, []);
+  const read = () => {
+    try {
+      return JSON.stringify(revisions.map((r) => window.localStorage.getItem(receiptName(shareId, r))));
+    } catch {
+      return "[]";
+    }
+  };
+  return React.useSyncExternalStore(subscribe, read, () => "[]");
+}
+
+const shown = (answers: PayloadAnswer[], missing: string): RecordedAnswer[] => answers.map((x) => ({ field: x.field, label: x.label, value: x.value ?? missing }));
 
 function useQuestion(p: QuestionCardProps) {
   const client = useAtlasStore((s) => s.client);
@@ -246,28 +272,36 @@ function LocalQuestion({ p, q }: { p: QuestionCardProps; q: Q }) {
 
 function SharedQuestion({ p, share, q }: { p: QuestionCardProps; share: QuestionCardShare; q: Q }) {
   const v = share.view;
-  const authorized = React.useRef<RecordedAnswer[] | null>(null);
-  const a = useShareAction(v, {
-    refresh: share.refresh,
-    onEnded: share.onEnded,
-    unchecked: share.unchecked,
-    onSaved: (copy) => {
-      if (authorized.current) received.set(receivedKey(v.id, copy.baseRevision + 1), authorized.current);
-    },
-  });
-  const state = questionCardState(a.status, share.askedRevision);
+  const holdings = useAtlasStore((s) => s.holdings);
+  const a = useShareAction(v, { refresh: share.refresh, onEnded: share.onEnded, unchecked: share.unchecked });
+  // The confirmed revision and the receipts this browser holds for it and the revisions since the question. The
+  // confirmed revision's must match the hash the server lists for it (or, while the listing hasn't reached a revision
+  // this tab just saw acknowledged, the acknowledgement itself); earlier ones are what the server acknowledged here.
+  const n = a.status.revision ?? 0;
+  const revisions = React.useMemo(() => receiptRevisions(share.askedRevision, n), [share.askedRevision, n]);
+  const text = useReceiptsText(v.id, revisions);
+  const salt = v.engagement.shareSalt ?? a.build.body.share_salt;
+  const receipts = React.useMemo(() => {
+    const raw = JSON.parse(text) as (string | null)[];
+    return revisions
+      .map((r, i) => {
+        const parsed = parseReceipt(raw[i] ?? null, v.id, r);
+        return r === n ? matchReceipt(parsed, v.revision === n ? (v.contentHash ?? null) : undefined) : parsed;
+      })
+      .filter((r): r is ShareReceipt => !!r)
+      .map((r) => ({ revision: r.revision, answers: r.answers, got: payloadAnswers(r.parts, r.salt, q.fields, q.rows, { holdings }) }));
+  }, [text, revisions, v.id, n, v.revision, v.contentHash, q.fields, q.rows, holdings]);
+  const now = React.useMemo(() => payloadAnswers(payloadParts(a.build.inputs), salt, q.fields, q.rows, { holdings }), [a.build.inputs, salt, q.fields, q.rows, holdings]);
+  const got = receipts.find((r) => r.revision === n)?.got ?? null;
+  const evidence = answerEvidence({ fields: q.fields, askedRevision: share.askedRevision, revision: n, receipts, now, retrieved: v.retrieved?.revision === n });
+  const state = questionCardState(a.status, share.askedRevision, evidence);
   const [copied, setCopied] = React.useState(false);
-  const shareNow = () => {
-    authorized.current = q.summary;
-    void a.share();
-  };
   const sentAs = a.sending ? a.sending.baseRevision + 1 : (v.revision ?? 1) + 1;
-  const got = received.get(receivedKey(v.id, v.revision ?? 0)) ?? null;
 
   if (state === "saved" || state === "retrieved")
     return (
       <Frame state={state} pill={<Pill tone="ok">Answer shared</Pill>} meta={a.status.headline} text={p.question.text} accent="plain">
-        <AnswerList title="Your answer" answers={got ?? q.summary} testId="answer-received" />
+        <AnswerList title="Your answer" answers={shown(got ?? [], "Not included")} testId="answer-received" />
         <div className="space-y-2">
           <Button size="lg" iconLeft={copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} onClick={() => copyText(CONTINUE_PROMPT).then(setCopied)} data-testid="question-continue">
             {copied ? "Copied: paste it in Claude" : "Continue in Claude"}
@@ -298,28 +332,49 @@ function SharedQuestion({ p, share, q }: { p: QuestionCardProps; share: Question
 
   const changed = state === "changed";
   const required = a.checks.filter((c) => c.level === "required");
-  const ready = allRecorded(q.summary) || q.fields.length === 0;
-  const differs = got ? q.summary.filter((x, i) => got[i]?.value !== x.value) : [];
+  // Ready only when the copy Claude would receive carries the answer: an answer recorded but not reviewed is withheld.
+  const ready = q.fields.length === 0 || carriesAll(now);
+  const differs = got ? now.map((x, i) => i).filter((i) => got[i]?.value !== now[i].value || got[i]?.label !== now[i].label) : [];
+  const pill = changed ? (
+    <Pill tone="warn">Changed since sharing</Pill>
+  ) : state === "failed" ? (
+    <Pill tone="err">Not shared yet</Pill>
+  ) : state === "unconfirmed" ? (
+    <Pill tone="warn">Can&apos;t confirm it was shared</Pill>
+  ) : (
+    <Pill tone="open">Additional information required</Pill>
+  );
+  const after = changed || state === "unconfirmed" || state === "not_included";
   return (
     <Frame
       state={state}
-      pill={changed ? <Pill tone="warn">Changed since sharing</Pill> : state === "failed" ? <Pill tone="err">Not shared yet</Pill> : <Pill tone="open">Additional information required</Pill>}
-      meta={changed ? `Claude has update ${v.revision}` : `Claude asked about update ${share.askedRevision}`}
+      pill={pill}
+      meta={after ? `Claude has update ${n}` : `Claude asked about update ${share.askedRevision}`}
       text={p.question.text}
       decides={changed ? undefined : p.question.decides}
-      accent={changed ? "gold" : "navy"}
+      accent={changed || state === "unconfirmed" ? "gold" : "navy"}
     >
-      {changed &&
-        (got && differs.length ? (
-          <div className="space-y-1 text-[14px]">
-            <AnswerList title="Claude received" answers={got.filter((x, i) => q.summary[i]?.value !== x.value)} testId="answer-received" />
-            <AnswerList title="Changed since, not shared" answers={differs} testId="answer-unshared" />
-          </div>
-        ) : (
-          <p className="text-[14px] text-ink-700" data-testid="answer-unshared">
-            You changed the engagement after update {v.revision}. Claude still has the earlier version.
-          </p>
-        ))}
+      {changed && got && (
+        <div className="space-y-1 text-[14px]">
+          <AnswerList title="Claude received" answers={shown(differs.map((i) => got[i]), "Not included")} testId="answer-received" />
+          <AnswerList title="Changed since, not shared" answers={shown(differs.map((i) => now[i]), "Not included yet")} testId="answer-unshared" />
+        </div>
+      )}
+      {state === "unconfirmed" && (
+        <p className="text-[14px] text-ink-800" data-testid="answer-unconfirmed">
+          {evidence.kind === "unproven"
+            ? `Update ${n} carries an answer, but it wasn't shared from this question and this browser has no record of what Claude had when it asked, so Stratovell can't show that it answers the question.`
+            : `Update ${n} was saved after Claude asked, but this browser has no record of what it contained, so Stratovell can't show whether it included your answer.`}{" "}
+          Share the answer to be sure Claude has it.
+        </p>
+      )}
+      {state === "not_included" && (
+        <p className="text-[14px] text-ink-800" data-testid="answer-not-included">
+          {evidence.kind === "same"
+            ? `Update ${n} didn't answer this question: it has the same answer Claude had when it asked. Confirm or change it below and share it.`
+            : `Update ${n} didn't include this answer. Answer it below and share it with Claude.`}
+        </p>
+      )}
 
       <Fields p={p} q={q} />
       {required.length > 0 && (
@@ -361,7 +416,7 @@ function SharedQuestion({ p, share, q }: { p: QuestionCardProps; share: Question
             <input type="checkbox" className="mt-1 h-4 w-4 accent-navy-800" checked={a.confirmed} disabled={a.blocked || !ready} onChange={(e) => a.tick(e.target.checked)} data-testid="question-consent" />
             <span>I&apos;ve checked the answer and what Claude will receive</span>
           </label>
-          <Button size="lg" onClick={shareNow} disabled={a.blocked || !ready || !a.confirmed || a.build.preview.emptyScope} iconLeft={<Send className="h-4 w-4" />} data-testid="question-share">
+          <Button size="lg" onClick={() => void a.share(share.askedRevision)} disabled={a.blocked || !ready || !a.confirmed || a.build.preview.emptyScope} iconLeft={<Send className="h-4 w-4" />} data-testid="question-share">
             {changed ? "Share the change with Claude" : "Share answer with Claude"}
           </Button>
           {a.reconfirm && (
@@ -369,7 +424,14 @@ function SharedQuestion({ p, share, q }: { p: QuestionCardProps; share: Question
               The answer or what Claude would receive changed after you checked it. Review it and confirm again.
             </p>
           )}
-          {!ready && <p className="text-[13px] text-ink-600">Answer the question first{q.fields.some((f) => !briefField(f)) ? ", or choose Unknown where it isn't known" : ""}.</p>}
+          {!ready &&
+            (allRecorded(q.summary) ? (
+              <p className="text-[13px] text-ink-600" data-testid="question-confirm-first">
+                Confirm the answer so Claude receives it.
+              </p>
+            ) : (
+              <p className="text-[13px] text-ink-600">Answer the question first{q.fields.some((f) => !briefField(f)) ? ", or choose Unknown where it isn't known" : ""}.</p>
+            ))}
         </div>
       )}
     </Frame>

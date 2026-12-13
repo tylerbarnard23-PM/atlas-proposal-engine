@@ -34,8 +34,6 @@ export interface ShareActionOptions {
   onEnded: (id: string) => void;
   /** The latest status request failed: the view shown is the last confirmed one. */
   unchecked?: boolean;
-  /** Called with the copy the server saved (the question card remembers what Claude received). */
-  onSaved?: (copy: AuthorizedShare) => void;
 }
 
 export function useShareAction(v: ShareView, o: ShareActionOptions) {
@@ -83,7 +81,6 @@ export function useShareAction(v: ShareView, o: ShareActionOptions) {
       seen.current = Math.max(seen.current, outcome.latestRevision);
       setPending(null);
       setConsent(null);
-      opts.current.onSaved?.(copy);
     } else if (outcome.kind === "retry") {
       setPending(copy);
       setFailure(outcome.reason);
@@ -110,11 +107,14 @@ export function useShareAction(v: ShareView, o: ShareActionOptions) {
     tick(on: boolean) {
       setConsent(on ? consentFor(v.id, build.body, base) : null);
     },
-    /** Shares exactly the copy the advisor confirmed; nothing is sent when it changed after they ticked. */
-    async share() {
+    /**
+     * Shares exactly the copy the advisor confirmed; nothing is sent when it changed after they ticked. `answers`: shared
+     * from the question card, the revision of the question it answers (kept on the copy and its receipt).
+     */
+    async share(answers?: number) {
       setMessage(null);
       setFailure(null);
-      const copy = authorizeConsented(consent, v.id, build.body, base);
+      const copy = authorizeConsented(consent, v.id, build.body, base, new Date(), answers);
       if (!copy) return;
       setSending(copy);
       settle(copy, await submitShare(copy, deps()));

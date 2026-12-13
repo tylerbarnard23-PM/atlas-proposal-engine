@@ -86,7 +86,7 @@ describe("answers read from a payload", () => {
     okafor(m);
     store(m).setDiscoveryAnswer("securitiesToRetain", { securities: ["Apple Inc."] });
     const unreviewed = payloadAnswers(payloadParts((await built()).inputs), SALT, ["securitiesToRetain"], await rows(), store(m));
-    expect(unreviewed).toEqual([{ field: "securitiesToRetain", label: "Investments to retain", value: null }]);
+    expect(unreviewed).toEqual([{ field: "securitiesToRetain", label: "Securities to retain", value: null }]);
     expect(carriesAll(unreviewed)).toBe(false);
     store(m).reviewDiscoveryAnswers(["securitiesToRetain"]);
     const reviewed = payloadAnswers(payloadParts((await built()).inputs), SALT, ["securitiesToRetain"], await rows(), store(m));
@@ -165,5 +165,40 @@ describe("the card's state from the confirmed revision and its receipt", () => {
     expect(questionCardState(status("saved", 2), 1, { kind: "has", changed: false, retrieved: false })).toBe("saved");
     expect(questionCardState(status("changed", 2), 1, { kind: "has", changed: true, retrieved: true })).toBe("changed");
     expect(questionCardState(status("failed", 2), 1, { kind: "has", changed: true, retrieved: true })).toBe("failed");
+  });
+});
+
+describe("whether a later revision answers the question (an unrelated update doesn't)", () => {
+  const ans = (value: string | null) => [{ field: "securitiesToRetain" as const, label: "Securities to retain", value }];
+  const r = (revision: number, value: string | null, answers?: number) => ({ revision, got: ans(value), ...(answers ? { answers } : {}) });
+  const ev = async (receipts: ReturnType<typeof r>[], revision: number, now = ans("Apple Inc.")) => {
+    const { answerEvidence } = await import("@/components/engagement/questionCardState");
+    return answerEvidence({ fields: ["securitiesToRetain"], askedRevision: 1, revision, receipts, now, retrieved: false }).kind;
+  };
+  it("no receipt for the confirmed revision: none; one without the answer: lacks", async () => {
+    expect(await ev([r(1, "None")], 2)).toBe("none");
+    expect(await ev([r(1, "None"), r(2, null)], 2)).toBe("lacks");
+  });
+  it("an unrelated update carrying the answer Claude already had, not shared from the card: same", async () => {
+    expect(await ev([r(1, "None"), r(2, "None")], 2, ans("None"))).toBe("same");
+  });
+  it("shared from the card (sharing there confirms an unchanged answer), or changed since the question: has", async () => {
+    expect(await ev([r(1, "None"), r(2, "None", 1)], 2, ans("None"))).toBe("has");
+    expect(await ev([r(1, "None"), r(2, "Apple Inc.")], 2)).toBe("has");
+    // An unrelated update after the answer keeps it answered: revision 2 answered, and 3 carries the same answer.
+    expect(await ev([r(1, "None"), r(2, "None", 1), r(3, "None")], 3, ans("None"))).toBe("has");
+    // The answer changed again after the card's share: what revision 3 carries isn't what was confirmed, and isn't new.
+    expect(await ev([r(1, "None"), r(2, "Apple Inc.", 1), r(3, "None")], 3, ans("None"))).toBe("same");
+  });
+  it("no record of what Claude had when it asked, and not shared from the card: unproven", async () => {
+    expect(await ev([r(2, "Apple Inc.")], 2)).toBe("unproven");
+    expect(await ev([r(2, "Apple Inc.", 1)], 2)).toBe("has");
+  });
+  it("a planned withdrawal still missing its currency isn't an answer", async () => {
+    const { payloadParts, payloadAnswers } = await import("@/components/engagement/payloadAnswers");
+    okafor(m, (st) => st.setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, timing: "within_1_year" }));
+    store(m).reviewDiscoveryAnswers(["liquidity"]);
+    const a = payloadAnswers(payloadParts((await built()).inputs), SALT, ["liquidity"], await rows(), store(m));
+    expect(a[0].value).toBeNull();
   });
 });
