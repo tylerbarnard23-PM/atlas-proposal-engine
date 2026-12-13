@@ -1,5 +1,17 @@
 # Handoff
 
+## 13 December 2026 (later): product completion before Video 2
+
+- **Owner direction:** don't record Video 2 until the product is functionally complete and has passed an integrated acceptance review. Priorities and stop points are in [ROADMAP.md](../ROADMAP.md#remaining-product-roadmap--13-december-2026).
+- **Redesign stack, all draft:**
+  - #149 (Task 7), #150 (Task 7b) and #151 (Task 8);
+  - #152, the review corrections: pinned stop, lost acknowledgements, one connection or all access, one status, issued versus working;
+  - #153, the Task 9 cleanup on `claude/redesign-cleanup` ([REDESIGN_CLEANUP.md](roadmap/REDESIGN_CLEANUP.md)).
+- **Waiting for the owner, docs only** (PR from `claude/product-designs`):
+  - [MULTI_CLIENT_MANAGEMENT.md](roadmap/MULTI_CLIENT_MANAGEMENT.md): design, impact note and migration design. Decisions D1–D4. **No persisted change until approved.**
+  - [RISK_PROFILE_DESIGN.md](roadmap/RISK_PROFILE_DESIGN.md): methodology for independent review. Decisions R1–R5. **No scoring engine until reviewed.** Its F0 is an open defect: the PDF prints a default "Moderate" risk tolerance for a new client.
+- **Next once approved:** multiple-client slice 1 (the registry and tab-binding engine, TDD), then the F0 fix.
+
 ## 13 December 2026: Claude sharing redesign (Tasks 4 to 6) in review
 
 - **Task 4 accepted by Codex** at `711e7d0` (#143, draft, not merged): revision-aware share updates (`base_revision`, `idempotency_key`), migration `0003_share_revision`, required `share_revision` on `propose_allocation`.

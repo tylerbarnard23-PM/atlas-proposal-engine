@@ -5,7 +5,29 @@ Tracking epic: [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/
 
 **This is the accepted implementation direction and detailed backlog, not a claim that the features are built.** Each item below has its own plan and acceptance checks. The current save changes documentation and issue tracking only.
 
+## Remaining product roadmap — 13 December 2026
+
+**Goal: a complete, intuitive advisor proposal product, not a demonstration of today's capabilities.** Video 2 is not recorded until the product is functionally complete and the full advisor experience has passed an integrated acceptance review (owner, 13 December 2026). The redesign (four stages, unified readiness, the Proposal and Deliver stages, revision-aware Claude sharing, Stop sharing and the cleanup) is in stacked draft PRs #143–#152 and the Task 9 cleanup, [#153](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/153); none is merged.
+
+Priorities, in order. Each is its own draft PR, and nothing merges, migrates or deploys without the owner's approval.
+
+| # | Priority | Status | Plan |
+|---|---|---|---|
+| 1 | **Multiple-client management**: client and household list as home; create, resume, rename, archive and delete engagements; per-client isolation of accounts, discovery, recommendations, versions, PDFs and Claude shares; safe migration of the existing workspace | Design, impact note and migration design ready for the owner's approval. **No persisted change before approval** | [MULTI_CLIENT_MANAGEMENT.md](docs/roadmap/MULTI_CLIENT_MANAGEMENT.md) (R23b, [#55](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/55)) |
+| 2 | **Risk profiling and expanded discovery**: transparent scored questionnaire; willingness and capacity measured separately; external profiles; advisor-documented override; comparison against measured composition only; age, retirement, income, expenses, liabilities, outside assets, liquidity and tax facts with Unknown and Not discussed states | Methodology and high-fidelity designs ready for independent review. **No scoring engine before review.** Includes F0: the PDF prints a default "Moderate" risk tolerance nobody recorded | [RISK_PROFILE_DESIGN.md](docs/roadmap/RISK_PROFILE_DESIGN.md) (R15, R12, [#12](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/12)) |
+| 3 | **Investment policy statement generation**: an IPS drafted from the adopted risk profile, objectives, constraints and the approved version, edited and approved by the advisor, versioned like proposals | Not started; depends on 2 | To plan after 2's review |
+| 4 | **Client acknowledgment and sign-off**: the client acknowledges a specific issued version (and IPS), recorded with date and method; a changed proposal needs a new acknowledgment | Not started; depends on 1 for per-client records, and on server storage for remote sign-off | R21 (client presentation and sharing) |
+| 5 | **CRM and custodian integrations**: import households and accounts from CRM; custodian positions as statement sources with the same review safeguards | Not started; needs server-backed storage and credentials policy | R09, R10; PII_PROTECTION gate #59 |
+| 6 | **Implementation handoff**: an approved version becomes an implementation package (trade list per account, funding order, tax notes) for the advisor's own systems. No order is ever placed by Stratovell | Not started | R04–R06 contracts; R17 (tax transition) |
+| 7 | **Final integrated product acceptance**: the full advisor journey across several fictional households, desktop and phone, with Claude sharing, versions, PDFs, backup and restore. It gates Video 2 | Not started; after 1–6 | Acceptance script to be written with 1 |
+
+**Server-backed storage** is the path from 1 to 4 and 5: authenticated advisors, an engagements table with revision checks, shares bound to engagements, and encryption and access control before any real client data (see section 10 of the multiple-client design). It is an architecture decision for the owner, not started.
+
+**Claude trade limit.** Raising the per-request limit (5 records: one strategy record plus up to 4 trade legs) stays a **separate approval decision**. Until then, Claude's tool descriptions state the limits the engine enforces (Task 9, `TOOLS_VERSION` `claude-led-2026-12-13-stated-limits`). Known gap, recorded for that decision: `propose_allocation` checks its own decision's records against the limit but doesn't count drafts made earlier in the same request by `draft_recommendation`, so one request can return more than 5 records in total. No change is made until the owner decides the limit.
+
 ## Next up: advisor proposal workflow — 7 December 2026
+
+*Delivered: all three items below were built and released (import review #129, recommendation builder #130, proposal delivery #135). Kept for reference.*
 
 **Build before recording.** The owner decided on 7 December 2026 to build these three improvements now, before recording. Video 2, including its rehearsal and recording, is paused until the owner resumes it.
 
