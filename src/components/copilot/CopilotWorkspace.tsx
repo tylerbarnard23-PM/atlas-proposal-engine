@@ -814,7 +814,7 @@ function ShareNotice({ share, shareId, stale, onSwitch, onUpdate, onCheckAgain }
       </>
     ) : share.state === "stopped" ? (
       <>
-        You stopped sharing this proposal with Claude. Its draft was cleared from this page; actions you already added stay in the working draft. Other shares are listed under Claude connection below.
+        You stopped sharing this proposal with Claude. Claude can&apos;t read this engagement, and its draft was cleared from this page. Recommendations you added and versions you approved are unchanged. To work with Claude again, share again; the Claude conversation will need to sign in first.
       </>
     ) : share.state === "waiting" ? (
       <>

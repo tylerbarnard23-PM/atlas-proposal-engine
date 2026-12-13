@@ -153,9 +153,11 @@ describe("finding 1: a review link binds the page to the share it opens", () => 
     expect(fn).toMatch(/if \(id !== viewing\) return;\s*if \(fromId\(\) === id\) clearShareResult\(\);\s*setShare\(\{ state: "stopped" \}\);/);
     // A later refresh of a share stopped here keeps it stopped (it isn't re-read as gone or reloaded).
     expect(src).toMatch(/if \(stoppedShares\.current\.has\(shareId\)\) \{\s*if \(fromId\(\) === shareId\) clearShareResult\(\);\s*return setShare\(\{ state: "stopped" \}\);/);
-    // Both Stop buttons report a confirmed stop to the page: the main one and each row's.
-    expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/if \(ok\) p\.claude\.onStopped\(id\);/);
-    expect(fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8")).toMatch(/else p\.onStopped\?\.\(id\);/);
+    // Both Stop buttons report a confirmed stop to the page: the main one and each row's. Task 8: both go through the one
+    // Stop sharing confirmation, which reports a stop only once the server confirmed it.
+    expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/<StopSharingButton[\s\S]*?onStopped=\{\(\) => \{\s*p\.claude\.onStopped\(p\.claude\.current!\.id\);/);
+    expect(fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8")).toMatch(/<StopSharingButton[\s\S]*?onStopped=\{\(\) => \{\s*p\.onStopped\?\.\(s\.id\);/);
+    expect(fs.readFileSync("src/components/connector/StopSharingDialog.tsx", "utf8")).toMatch(/if \(!r\.ok\) return setError\(r\.error\);\s*setOpen\(false\);\s*onStopped\(r\.at\);/);
   });
 
   it("the page clears the previous grant's result, selection and Add state when the link changes, and shows loading", () => {

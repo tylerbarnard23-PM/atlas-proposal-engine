@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/Button";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction, usd } from "./HostedConnection";
 import { CONNECT_NOTE, proposalStep, type AiWorkFacts, type ClaudeShareFacts } from "./proposalStep";
-import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, stopSharing, type ConnectorStatus } from "@/components/connector/useConnector";
+import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, type ConnectorStatus } from "@/components/connector/useConnector";
+import { StopSharingButton } from "@/components/connector/StopSharingDialog";
 import { ClaudeConnection, addressCopyText, openClaudeConnectors, type AddressCopy } from "@/components/connector/ClaudeConnection";
 import { Headline, ShareStatus } from "@/components/connector/ShareStatus";
 import { shareStatus } from "@/components/connector/shareStatus";
@@ -80,8 +81,6 @@ export function ProposalStart(p: ProposalStartProps) {
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
   const [tabOpened, setTabOpened] = React.useState(true);
   const [promptCopied, setPromptCopied] = React.useState(false);
-  const [stopping, setStopping] = React.useState(false);
-  const [stopError, setStopError] = React.useState<string | null>(null);
   const info = p.info;
   const s = info?.session;
   const prompt = claudePrompt(p.question);
@@ -104,18 +103,6 @@ export function ProposalStart(p: ProposalStartProps) {
     // GitHub alone: one click, straight to sign-in. Where the local test sign-in exists, show the choices in place.
     if (info.signIn.github && !info.signIn.dev) window.location.assign("/api/auth/github/start");
     else setConnectOpen(true);
-  }
-
-  async function stopCurrent() {
-    const id = p.claude.current?.id;
-    if (!id) return;
-    setStopping(true);
-    setStopError(null);
-    const ok = await stopSharing(id);
-    setStopping(false);
-    if (ok) p.claude.onStopped(id);
-    else setStopError("Stratovell couldn't stop that share. Try again.");
-    p.claude.refresh();
   }
 
   const linkClass = "inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800";
@@ -151,10 +138,18 @@ export function ProposalStart(p: ProposalStartProps) {
         }}
         unchecked={failed}
       />
-    ) : step.key === "stop_sharing" ? (
-      <Button size="lg" iconLeft={<Square className="h-4 w-4" />} onClick={stopCurrent} loading={stopping} disabled={stopping} data-testid="proposal-primary">
-        {step.label}
-      </Button>
+    ) : step.key === "stop_sharing" && p.claude.current ? (
+      <StopSharingButton
+        shareId={p.claude.current.id}
+        label={step.label ?? "Stop sharing with Claude"}
+        size="lg"
+        variant="primary"
+        testId="proposal-primary"
+        onStopped={() => {
+          p.claude.onStopped(p.claude.current!.id);
+          p.claude.refresh();
+        }}
+      />
     ) : step.key === "connect" ? (
       <Button size="lg" onClick={connect} data-testid="proposal-primary">
         {step.label}
@@ -213,11 +208,6 @@ export function ProposalStart(p: ProposalStartProps) {
         {step.key !== "share" && (
           <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
             {step.note}
-          </p>
-        )}
-        {stopError && (
-          <p role="alert" className="text-[13px] text-negative-600" data-testid="proposal-stop-error">
-            {stopError}
           </p>
         )}
         {step.key === "claude" && addressCopy !== "idle" && (

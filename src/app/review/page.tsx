@@ -19,6 +19,8 @@ import { reviewedAlternative, snapshotStatus } from "@/engines/approvedSnapshot"
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { findRevision } from "@/engines/strategyProposals";
 import { documentLabel, issueState } from "@/engines/pdfDocuments";
+import { useProposalShare } from "@/components/proposal/ProposalShare";
+import { StopSharingButton, stoppedLine } from "@/components/connector/StopSharingDialog";
 import { cn } from "@/utils/cn";
 import { formatDateTime } from "@/utils/formatting";
 import { versionOrigins, versionOriginsText } from "@/engines/recommendationOrigin";
@@ -189,6 +191,7 @@ function Inner() {
         </div>
 
         <div className="space-y-4">
+          <ClaudeAccess />
           <Card>
             <CardHeader>
               <CardTitle>What each state means</CardTitle>
@@ -332,5 +335,35 @@ function VersionEntry({
         {busy === `${s.id}:draft` ? "Preparing the draft copy…" : "Watermarked draft copy"}
       </button>
     </div>
+  );
+}
+
+/** Task 8: while Claude can read this engagement, Deliver says so and offers Stop sharing (with its explanation). */
+function ClaudeAccess() {
+  const share = useProposalShare();
+  const [stoppedAt, setStoppedAt] = React.useState<Date | null>(null);
+  const current = share?.current ?? null;
+  if (stoppedAt && !current)
+    return (
+      <p role="status" className="rounded-md bg-slatey-50 px-4 py-3 text-[13px] text-ink-700 ring-1 ring-inset ring-ink-100" data-testid="deliver-stopped">
+        {stoppedLine(stoppedAt)}
+      </p>
+    );
+  if (!current) return null;
+  return (
+    <Card data-testid="deliver-claude-access">
+      <CardBody className="space-y-2">
+        <p className="text-[14px] font-medium text-ink-900">Claude can still read this engagement</p>
+        <p className="text-[12px] text-ink-600">Stop sharing when you no longer need Claude for it. Nothing you approved changes.</p>
+        <StopSharingButton
+          shareId={current.id}
+          testId="deliver-stop-sharing"
+          onStopped={(at) => {
+            setStoppedAt(at);
+            share?.list.refresh();
+          }}
+        />
+      </CardBody>
+    </Card>
   );
 }

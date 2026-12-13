@@ -8,7 +8,8 @@ import { cn } from "@/utils/cn";
 import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
-import { CLAUDE_CONNECTORS_URL, copyText, stopSharing, type ConnectorStatus } from "./useConnector";
+import { CLAUDE_CONNECTORS_URL, copyText, type ConnectorStatus } from "./useConnector";
+import { StopSharingButton } from "./StopSharingDialog";
 import { shareStatus } from "@/components/connector/shareStatus";
 
 // #123: Use in Claude, folded into Stratovell AI. How to connect Claude (one action copies the connector's address and
@@ -95,20 +96,8 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
   const [promptCopied, setPromptCopied] = React.useState(false);
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
   const [tabOpened, setTabOpened] = React.useState(true);
-  const [stopping, setStopping] = React.useState<string | null>(null);
-  const [stopError, setStopError] = React.useState<string | null>(null);
   const userToggle = React.useRef(false);
   const address = p.status.mcpUrl ?? "";
-
-  async function stop(id: string) {
-    setStopping(id);
-    setStopError(null);
-    const ok = await stopSharing(id);
-    setStopping(null);
-    if (!ok) setStopError("Stratovell couldn't stop that share. Try again.");
-    else p.onStopped?.(id);
-    p.refresh();
-  }
 
   return (
     <section className="rounded-md ring-1 ring-inset ring-ink-100 px-3 py-3 space-y-3" aria-labelledby="claude-connection-h" data-testid="claude-connection">
@@ -154,19 +143,18 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
                       Review
                     </Link>
                   )}
-                  <Button size="sm" variant="secondary" onClick={() => stop(s.id)} loading={stopping === s.id} disabled={stopping === s.id} data-testid="use-in-claude-stop">
-                    Stop sharing
-                  </Button>
+                  <StopSharingButton
+                    shareId={s.id}
+                    onStopped={() => {
+                      p.onStopped?.(s.id);
+                      p.refresh();
+                    }}
+                  />
                 </span>
               </li>
             );
           })}
         </ul>
-      )}
-      {stopError && (
-        <p role="alert" className="text-[13px] text-negative-600">
-          {stopError}
-        </p>
       )}
 
       <details
