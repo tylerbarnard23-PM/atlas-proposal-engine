@@ -155,7 +155,7 @@ describe("finding 1: a review link binds the page to the share it opens", () => 
     expect(src).toMatch(/if \(stoppedShares\.current\.has\(shareId\)\) \{\s*if \(fromId\(\) === shareId\) clearShareResult\(\);\s*return setShare\(\{ state: "stopped" \}\);/);
     // Both Stop buttons report a confirmed stop to the page: the main one and each row's. Task 8: both go through the one
     // Stop sharing confirmation, which reports a stop only once the server confirmed it.
-    expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/<StopSharingButton[\s\S]*?onStopped=\{\(\) => \{\s*p\.claude\.onStopped\(p\.claude\.current!\.id\);/);
+    expect(fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8")).toMatch(/<StopSharingButton\s+shareId=\{stopId\}[\s\S]*?onStopped=\{\(\) => \{\s*p\.claude\.onStopped\(stopId\);/);
     expect(fs.readFileSync("src/components/connector/ClaudeConnection.tsx", "utf8")).toMatch(/<StopSharingButton[\s\S]*?onStopped=\{\(\) => \{\s*p\.onStopped\?\.\(s\.id\);/);
     expect(fs.readFileSync("src/components/connector/StopSharingDialog.tsx", "utf8")).toMatch(/if \(!r\.ok\) return setError\(r\.error\);\s*setOpen\(false\);\s*onStopped\(r\.at\);/);
   });

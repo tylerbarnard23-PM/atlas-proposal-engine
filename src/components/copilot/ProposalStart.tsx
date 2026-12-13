@@ -105,6 +105,8 @@ export function ProposalStart(p: ProposalStartProps) {
     else setConnectOpen(true);
   }
 
+  // Task 8: the share the stop step names is fixed when it renders, so a list refresh while the dialog is open can't change it.
+  const stopId = p.claude.current?.id ?? null;
   const linkClass = "inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800";
   // Task 6: while Claude's question card is on the page, its action is the only one; nothing here repeats it.
   const primary =
@@ -138,15 +140,15 @@ export function ProposalStart(p: ProposalStartProps) {
         }}
         unchecked={failed}
       />
-    ) : step.key === "stop_sharing" && p.claude.current ? (
+    ) : step.key === "stop_sharing" && stopId ? (
       <StopSharingButton
-        shareId={p.claude.current.id}
+        shareId={stopId}
         label={step.label ?? "Stop sharing with Claude"}
         size="lg"
         variant="primary"
         testId="proposal-primary"
         onStopped={() => {
-          p.claude.onStopped(p.claude.current!.id);
+          p.claude.onStopped(stopId);
           p.claude.refresh();
         }}
       />
