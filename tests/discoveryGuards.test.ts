@@ -14,6 +14,7 @@ import {
   recordAnswerState,
   recordReview,
   requiredDiscovery,
+  setClarification,
   type DiscoveryFacts,
 } from "@/engines/clientDiscovery";
 import { briefReadiness } from "@/engines/allocationProposal";
@@ -103,6 +104,26 @@ describe("the overall assessment is re-reviewed when what it rests on changes", 
       const again = requiredDiscovery(recordReview(changed, LATER, ["riskAssessment"]), none).items.find((x) => x.question === "riskAssessment")!.issue;
       if (q === "behaviour") expect(again).toBeNull();
       else expect(again).toMatch(/reconciled/);
+    }
+  });
+
+  it("Codex P2 on a398769: changing a rationale it rests on, or the note on an Unknown or Declined decline answer, makes it stale", () => {
+    let c = setClarification(complete(), "lossWillingness", "Said she would hold through a 20% fall.", T);
+    c = setClarification(c, "lossAbility", "Pension covers essential spending.", T);
+    c = recordReview(c, T);
+    expect(questionStatus(c, "riskAssessment")).toBe("reviewed");
+    for (const q of ["lossWillingness", "lossAbility"] as const) {
+      const changed = recordReview(setClarification(c, q, "Revised after the second meeting.", LATER), LATER, [q]);
+      expect(questionStatus(changed, q), q).toBe("reviewed");
+      expect(questionStatus(changed, "riskAssessment"), q).toBe("review_stale");
+      expect(requiredDiscovery(changed, none).ready, q).toBe(false);
+    }
+    for (const state of ["unknown", "declined"] as const) {
+      const base = recordReview(recordAnswerState(c, "behaviour", state, "Client preferred not to say.", T), T);
+      expect(questionStatus(base, "riskAssessment"), state).toBe("reviewed");
+      const changed = recordReview(recordAnswerState(base, "behaviour", state, "Client will think about it before the next meeting.", LATER), LATER, ["behaviour"]);
+      expect(questionStatus(changed, "behaviour"), state).toBe("reviewed");
+      expect(questionStatus(changed, "riskAssessment"), state).toBe("review_stale");
     }
   });
 
