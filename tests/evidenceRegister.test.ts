@@ -165,6 +165,19 @@ describe("PR 5b: get_client_evidence", () => {
     expect(e.restrictions).toEqual([expect.objectContaining({ ref: "restriction.1", kind: "security", value: "Fictional Tobacco Co" })]);
   });
 
+  it("capacity facts carry refs, their formula and their inputs' refs; an input withheld or not discussed can't be calculated", async () => {
+    const { call } = await shared();
+    const e = call<Evidence & { capacity: { ref: string; cite: string; value: number | null; reason: string | null; formula: string; inputs: string[] }[] }>("get_client_evidence").json;
+    const by = Object.fromEntries(e.capacity.map((f) => [f.ref, f]));
+    expect(by["capacity.investable_assets"].value).toBe(500_000);
+    // No withdrawal planned: a recorded zero, citing the liquidity answer and the investable assets.
+    expect(by["capacity.money_needed_3y"]).toMatchObject({ value: 0, reason: null });
+    expect(by["capacity.money_needed_3y"].inputs).toEqual([q(e, "liquidity").cite, by["capacity.investable_assets"].cite]);
+    // Income and expenses was recorded after the review, so it isn't shared: the reserve can't be measured against it.
+    expect(by["capacity.reserve_months"]).toMatchObject({ value: null, reason: "Can't calculate: Income and expenses not recorded." });
+    for (const f of e.capacity) expect(f.cite).toMatch(/^capacity\.[a-z_0-9]+@[0-9a-f]{8}$/);
+  });
+
   it("the in-app path reads the same minimised facts: nothing unshared reaches the model", async () => {
     const s = await setup();
     const T = await import("@/copilot/tools");

@@ -14,7 +14,7 @@ import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
 import { connectorInputs, type ConnectorSource } from "./connectorInputs";
-import { clientEvidenceResult, evidenceRegister, exposureResult, type EvidenceRegister } from "./evidenceRegister";
+import { capacityEvidence, clientEvidenceResult, evidenceRegister, exposureResult, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
 import { redactIdentity } from "./redaction";
@@ -1187,10 +1187,13 @@ const TOOLS: Record<string, ToolSpec> = {
     definition: {
       name: "get_client_evidence",
       description:
-        "The structured discovery evidence, each fact with a reference to cite (cite = ref@hash; the hash changes when the fact changes). For every question shown for this client: its ref (client.<question>), section, requirement (required, recommended or optional), state (reviewed, unknown, declined, not_discussed or withheld_until_reviewed), the structured value only when reviewed (amounts with currency and period, lists, levels), the advisor's note, the review date and item refs for list answers. Also the risk records (risk.willingness, risk.capacity and risk.overall, the advisor's own assessments; nothing is scored), external risk profiles as given, gaps (gap.*, blocking when a required item is open), conflicts (conflict.*) and restrictions (restriction.*). Unknown and declined stay unknown: never assume a value. Ask one targeted question for a blocking gap. Never state suitability.",
+        "The structured discovery evidence, each fact with a reference to cite (cite = ref@hash; the hash changes when the fact changes). For every question shown for this client: its ref (client.<question>), section, requirement (required, recommended or optional), state (reviewed, unknown, declined, not_discussed or withheld_until_reviewed), the structured value only when reviewed (amounts with currency and period, lists, levels), the advisor's note, the review date and item refs for list answers. Also capacity facts (capacity.*: calculated from recorded answers and the investable assets, with formula and input refs; never scored), the risk records (risk.willingness, risk.capacity and risk.overall, the advisor's own assessments; nothing is scored), external risk profiles as given, gaps (gap.*, blocking when a required item is open), conflicts (conflict.*) and restrictions (restriction.*). Unknown and declined stay unknown: never assume a value. Ask one targeted question for a blocking gap. Never state suitability.",
       input_schema: { type: "object", properties: {} },
     },
-    run: (ctx) => clientEvidenceResult(sharedView(ctx).reg, ctx.context.inputRevision),
+    run: (ctx) => {
+      const { reg, view } = sharedView(ctx);
+      return clientEvidenceResult(reg, ctx.context.inputRevision, capacityEvidence(reg, view.desk(), ctx.now));
+    },
   },
   get_exposures: {
     definition: {

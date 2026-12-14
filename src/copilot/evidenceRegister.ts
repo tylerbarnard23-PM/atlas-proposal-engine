@@ -16,6 +16,7 @@ import {
   requirement,
   type DiscoveryFacts,
 } from "@/engines/clientDiscovery";
+import { capacityFacts, type CapacityInput } from "@/engines/capacityFacts";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
 import type { DeskResult } from "@/engines/allocationDesk";
 import { EXPOSURE_DIMENSIONS, evaluateExposure, type IndustryLevel } from "@/engines/exposureEngine";
@@ -229,14 +230,43 @@ function itemsOf(q: DiscoveryQuestionId, value: unknown, refs: Map<string, strin
   return null;
 }
 
+/**
+ * Spec 4.2: the capacity facts (the one engine) as evidence, each with its ref, formula and its inputs' refs. The
+ * investable assets are the shared desk's scope total, or not available while any position in scope is unvalued.
+ */
+export function capacityEvidence(reg: EvidenceRegister, desk: DeskResult, now: Date) {
+  const { inputs, refs } = reg;
+  const investable = desk.unvalued.length || desk.totals.current == null ? null : round2(desk.totals.current);
+  const currency = inputs.client.proposalOutputCurrency || "USD";
+  const scope = { ...name(refs, "capacity.investable_assets", { investable, currency }), label: "Investable assets in scope", unit: "money", currency, value: investable, reason: investable == null ? "Can't calculate: investable assets in scope aren't fully valued." : null };
+  const cites = new Map(reg.client.questions.map((q) => [q.question as CapacityInput, q.cite] as const));
+  cites.set("investable_assets", scope.cite);
+  const facts = capacityFacts({ client: inputs.client, investable, reportingCurrency: currency, fxRates: inputs.fxRates, now }).map((f) => {
+    const value = f.value == null ? null : f.unit === "pct" ? round2(f.value) : Math.round(f.value * 100) / 100;
+    return {
+      ...name(refs, `capacity.${f.id}`, { value, reason: f.reason, rates: f.rates }),
+      label: f.label,
+      unit: f.unit,
+      value,
+      reason: f.reason,
+      formula: f.formula,
+      // A hidden question has no ref in the register; it is named by its own ref, with no hash.
+      inputs: f.inputs.map((i) => cites.get(i) ?? `client.${snakeRef(i)}`),
+      rates: f.rates,
+    };
+  });
+  return [scope, ...facts];
+}
+
 /** The client evidence as `get_client_evidence` returns it. */
-export function clientEvidenceResult(reg: EvidenceRegister, inputRevision: string) {
+export function clientEvidenceResult(reg: EvidenceRegister, inputRevision: string, capacity: ReturnType<typeof capacityEvidence> = []) {
   return {
     evidence_schema: EVIDENCE_SCHEMA,
     input_revision: inputRevision,
     ...reg.client,
+    capacity,
     note:
-      "Cite a fact by its cite value (ref@hash). Only state reviewed carries a value; unknown and declined are the client's or advisor's recorded answer and stay unknown (never a default); not_discussed and withheld_until_reviewed have no value to rely on. Each figure is Stratovell's; nothing here scores risk or states suitability. A blocking gap needs one targeted question, not an assumption.",
+      "Cite a fact by its cite value (ref@hash). Only state reviewed carries a value; unknown and declined are the client's or advisor's recorded answer and stay unknown (never a default); not_discussed and withheld_until_reviewed have no value to rely on. Capacity facts are calculated, never scored: no threshold or band applies, and one that can't be calculated says which input is missing. Each figure is Stratovell's; nothing here scores risk or states suitability. A blocking gap needs one targeted question, not an assumption.",
   };
 }
 

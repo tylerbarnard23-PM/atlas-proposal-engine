@@ -14,3 +14,16 @@ Fictional sample household only. Run in the cloud against a production build of 
 | Errors | None on the page |
 
 Screenshots: `d-*` desktop, `p-*` phone. 1 default, 2 naming chosen, 3 one holding named.
+
+## Capacity facts (R16)
+
+`capacity-accept.cjs <outDir> <origin>`: restores the fictional Okafor v11 backup (`../discovery-screens-2026-12-14/okafor-existing-client-v11.json`) on an isolated `*.localhost` origin against a production build, then opens Client › Goals. **8/8: 4 on desktop (1360×900), 4 on phone (iPhone 13)** (`capacity-results.txt`).
+
+| Check | What it shows |
+|---|---|
+| Panel | Seven facts beside "Ability to absorb losses", headed "calculated, not scored" |
+| Missing input | The v11 backup predates the newer answers: those facts say "Can't calculate" and name the answer, never zero |
+| Recorded answer | The reviewed "no need" answers give 0.0% with the formula and the answers used |
+| Layout | No sideways scroll; no page errors |
+
+Screenshots: `desktop-capacity-facts.png`, `phone-capacity-facts.png`.

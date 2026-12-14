@@ -9,6 +9,7 @@ import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import type { ClientProfile, DiscoveryLevel, DiscoveryObjective, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
+import { CapacityFacts } from "./CapacityFacts";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
 import { Clarification, DiscoveryOverviewProvider, LEVELS, NOT, NumberField, Question, notChoice, useEditing, type Not } from "./discoveryPrimitives";
 import {
@@ -437,6 +438,7 @@ function LevelQuestion({
         onSelect={(l) => (l === NOT ? notDiscussed(q) : setAnswer(q, { level: l }))}
       />
       <Clarification q={q} client={client} label={q === "taxSensitivity" ? undefined : "Rationale (needed before review)"} />
+      {q === "lossAbility" && <CapacityFacts client={client} />}
     </Question>
   );
 }
