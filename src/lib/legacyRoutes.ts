@@ -26,6 +26,7 @@ export const STAGE_SECTIONS: Record<Stage, { id: string; label: string; legacy: 
     { id: "accounts", label: "Accounts", legacy: "/accounts-assets" },
     { id: "statements", label: "Statements", legacy: "/import-center" },
     { id: "workbench", label: "Statement check", legacy: "/statement-workbench" },
+    { id: "exposure", label: "Exposure", legacy: "/exposure" },
   ],
   proposal: [
     { id: "", label: "Proposal", legacy: "/copilot" },

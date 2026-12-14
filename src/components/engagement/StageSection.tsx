@@ -12,6 +12,7 @@ const SECTIONS: Record<string, React.ComponentType> = {
   "portfolio/accounts": dynamic(() => import("@/app/accounts-assets/page")),
   "portfolio/statements": dynamic(() => import("@/app/import-center/page")),
   "portfolio/workbench": dynamic(() => import("@/app/statement-workbench/page")),
+  "portfolio/exposure": dynamic(() => import("@/components/exposure/ExposureSection")),
   "proposal/": dynamic(() => import("@/components/proposal/ProposalStage")),
   "proposal/allocation": dynamic(() => import("@/app/allocation-desk/page")),
   "deliver/review": dynamic(() => import("@/app/review/page")),

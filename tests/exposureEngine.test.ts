@@ -223,6 +223,18 @@ describe("exposure engine (spec 7.3)", () => {
     ]);
   });
 
+  it("names an advisor's own entries as advisor-entered, dated when reviewed", () => {
+    const mine: SecurityClassification = {
+      ...STOCK,
+      industry: { scheme: "advisor_category", label: "Hardware" },
+      provenance: { status: "advisor_entered", source: "advisor", reviewedBy: "advisor", reviewedAt: "2026-12-01T09:00:00Z" },
+    };
+    expect(exposure([mine, FUND, UNKNOWN]).sources).toEqual([
+      { label: "SEC N-PORT, period 2026-09-30", asOf: "2026-09-30" },
+      { label: "Advisor-entered", asOf: "2026-12-01T09:00:00Z" },
+    ]);
+  });
+
   it("is deterministic: the order of classifications does not matter", () => {
     expect(exposure([UNKNOWN, FUND, STOCK])).toEqual(exposure([STOCK, FUND, UNKNOWN]));
   });

@@ -48,10 +48,13 @@ Every amount in a bucket carries one tier:
 - **R1.** The asset-class dimension uses each holding's own asset class, with funds at fund level, so it agrees with the desk to the cent. N-PORT's asset categories (`EC`, `DBT`, …) are a different taxonomy. They are shown as published in the fund's detail, not mapped. Cost if wrong: an advisor wanting look-through asset classes gets the SEC categories one click deeper.
 - **R2.** `holding.country` is not used for geography: importers set it to the household's reporting country. Only a classification's `issuerCountry` (single issuers) or a fund's country weights count. Cost if wrong: geography coverage reads lower until classifications are recorded.
 - **R3.** The industry dimension covers single-company equity (stocks and REIT shares). Funds read "Funds: industry not available" (spec). Bonds, cash and other holdings read "Not a single company" and are outside industry coverage, which is stated as a share of single-company holdings. Cost if wrong: one coverage sentence reads differently.
+- **R5.** When the working draft changes nothing, each bucket shows one bar and one figure, and the positions table drops its draft column. Repeating identical bars and "no change" on every row hid the information. Cost if wrong: an advisor who expects the two-bar view sees it once the draft changes something.
+- **R6.** The shared `Drawer` gains `role="dialog"`, `aria-modal`, a labelled title, Escape to close and focus moved in and back. The Accounts and Recommendations drawers get the same behaviour; nothing else about them changes. Cost if wrong: Escape now closes those drawers too.
 - **R4.** The Proposal stage's exposure card, the PDF exposure table and the exposure view of an approved version use this engine and the frozen records. They ship with the recommendation experience and documents (PRs 7 and 8). Until then the roadmap marks them pending.
 
 ## Progress
-- [ ] Engine with fixtures and tests
-- [ ] Portfolio › Exposure and classification review, desktop and mobile
-- [ ] Versions freeze classifications
-- [ ] Checks, browser evidence, draft PR, review, CI
+- [x] Engine with fixtures and tests (`tests/exposureEngine.test.ts`, 14)
+- [x] Portfolio › Exposure and classification review, desktop and mobile ([evidence](../evidence/exposure-2026-12-14/README.md), 28 of 28 checks)
+- [x] Versions freeze classifications (`tests/approvedSnapshot.test.ts`, backup v13 round trip)
+- [ ] Checks, draft PR, review, CI
+- [ ] Proposal-stage exposure card, PDF exposure table, approved-version exposure view (R4: PRs 7 and 8)

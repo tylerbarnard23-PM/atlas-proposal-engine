@@ -16,7 +16,9 @@ Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor e
 
 PR 3, security intelligence (`claude/security-intel`, stacked on PR 2): the classification store (store and backup v13), the SEC EDGAR, N-PORT and OpenFIGI adapters and `POST /api/security-data` (identifiers only, off unless `STRATOVELL_SECURITY_DATA=live`, SEC only with `STRATOVELL_SEC_USER_AGENT`), on fictional fixtures; `SecEdgarProvider` no longer sends an invented contact. See [SECURITY_INTELLIGENCE.md](roadmap/SECURITY_INTELLIGENCE.md).
 
-**Next:** PR 4, the exposure engine and Portfolio › Exposure, with the advisor's classification review and classifications frozen into approved versions; stacked on `claude/security-intel`.
+PR 4, exposure (`claude/exposure`, stacked on PR 3): the engine over the shared desk evaluator, Portfolio › Exposure with the classification review, and versions freezing classifications ([note](roadmap/EXPOSURE_ANALYSIS.md), [evidence](evidence/exposure-2026-12-14/README.md)). The Proposal-stage card, PDF table and version view are pending (PRs 7 and 8).
+
+**Next:** PR 5, MCP evidence and sharing modes (versioned refs, private versus security-specific sharing, `get_exposures`), stacked on `claude/exposure`.
 
 ## Working agreements
 

@@ -347,7 +347,12 @@ function sourcesOf(lines: Line[]): ExposureResult["sources"] {
   for (const l of lines) {
     const c = l.record;
     if (!c || !recordBasis(c)) continue;
-    const s = c.fund && isFund(l) ? { label: c.fund.source, asOf: c.fund.asOf } : { label: c.provenance.sourceDetail ?? c.provenance.source, asOf: c.provenance.effectiveDate ?? c.provenance.retrievedAt ?? null };
+    const s =
+      c.fund && isFund(l)
+        ? { label: c.fund.source, asOf: c.fund.asOf }
+        : c.provenance.source === "advisor"
+          ? { label: "Advisor-entered", asOf: c.provenance.reviewedAt ?? null }
+          : { label: c.provenance.sourceDetail ?? c.provenance.source, asOf: c.provenance.effectiveDate ?? c.provenance.retrievedAt ?? null };
     seen.set(`${s.label}|${s.asOf}`, s);
   }
   return [...seen.values()].sort((a, b) => (a.asOf ?? "9999").localeCompare(b.asOf ?? "9999") || a.label.localeCompare(b.label));
