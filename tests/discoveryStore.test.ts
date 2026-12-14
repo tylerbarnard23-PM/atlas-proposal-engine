@@ -74,7 +74,7 @@ describe("PR 1 discovery: store, persistence and backups", () => {
     answerNew(m);
     store(m).recordDiscoveryReview();
     const before = json(store(m).client);
-    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(12);
+    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(13);
     expect(m.answerState(store(m).client, "experience")).toBe("declined");
     // Keeping a concentrated position puts it on the one Securities to retain list.
     expect(m.answerValue(store(m).client, "securitiesToRetain")).toEqual({ securities: ["NVDA"] });
@@ -87,7 +87,7 @@ describe("PR 1 discovery: store, persistence and backups", () => {
     const exported = m.exportBackup(store(m), NOW, ids(m));
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    expect(file.workspaceVersion).toBe(12);
+    expect(file.workspaceVersion).toBe(13);
     expect(file.engagement.client.discovery).toEqual(before.discovery);
     store(m).startNewClient();
     const parsed = m.parseBackup(exported.text, ids(m));
@@ -116,9 +116,10 @@ describe("PR 1 discovery: store, persistence and backups", () => {
     const exported = m.exportBackup(store(m), NOW, ids(m));
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const v11 = { ...JSON.parse(exported.text), workspaceVersion: 11 };
+    delete v11.engagement.classifications; // PR 3: a v11 file has none
     const p = m.parseBackup(JSON.stringify(v11), ids(m));
     if (!p.ok) throw new Error(p.errors.join("; "));
-    expect(p.backup.workspaceVersion).toBe(12);
+    expect(p.backup.workspaceVersion).toBe(13);
     const client = p.backup.engagement.client as never;
     expect(m.questionStatus(client, "objectives")).toBe("reviewed");
     expect(m.questionStatus(client, "liquidity")).toBe("reviewed");

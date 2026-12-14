@@ -61,6 +61,8 @@ import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
+import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
+import { acceptSuggestion, classificationProblems, correctClassification, mergeSourceUpdate, recordSuggestion, type SourceConflict } from "@/engines/securityClassification";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
@@ -222,6 +224,8 @@ export interface AtlasState {
   models: ModelRevision[];
   /** D3: the engagement's approved versions, append-only; a later edit never rewrites one. */
   snapshots: ApprovedSnapshot[];
+  /** PR 3: one classification per security (spec 7.1), with source, date, corrections and any AI suggestion apart. */
+  classifications: SecurityClassification[];
   hasHydrated: boolean;
 }
 
@@ -240,6 +244,15 @@ export interface AtlasActions {
   /** The advisor's review of every answered question, dated now. */
   /** Reviews the given answers (a section's), or every recorded answer when no list is given. */
   recordDiscoveryReview: (questions?: DiscoveryQuestionId[]) => void;
+  // PR 3 (spec 7.1): classifications. Each refuses, changing nothing, a record that breaks a rule. Holdings never change.
+  /** Records a sourced classification; a refresh of an existing one keeps the advisor's corrections and reports conflicts. */
+  recordClassification: (record: SecurityClassification) => { ok: true; conflicts: SourceConflict[] } | { ok: false; error: string };
+  /** An advisor correction, with its reason, kept in the record's history. */
+  correctClassificationField: <F extends CorrectableField>(key: string, field: F, to: SecurityClassification[F], reason: string) => { ok: true } | { ok: false; error: string };
+  /** Claude's suggestion, kept apart (unverified, uncounted) until the advisor accepts it. */
+  suggestClassification: (key: string, fields: SuggestedFields) => { ok: true } | { ok: false; error: string };
+  acceptClassificationSuggestion: (key: string, reason: string) => { ok: true } | { ok: false; error: string };
+  removeClassification: (key: string) => void;
   /** Task 6: the advisor's review of these questions only (a recorded answer confirmed on Claude's question card). */
   reviewDiscoveryAnswers: (questions: DiscoveryQuestionId[]) => void;
   /** Task 6: an answer the advisor gives on Claude's question card: recorded and reviewed by them, that question only. */
@@ -436,6 +449,7 @@ const seedState = (): AtlasState => ({
   strategies: [],
   models: [],
   snapshots: [],
+  classifications: [],
   hasHydrated: false,
 });
 
@@ -537,6 +551,10 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   if (version < 10 && state && !Array.isArray(state.snapshots)) {
     state.snapshots = [];
   }
+  // v13 (PR 3): an empty classification list. Nothing existing changes. Idempotent.
+  if (version < 13 && state && !Array.isArray(state.classifications)) {
+    state.classifications = [];
+  }
   // v11 (#109): client discovery. Nothing is added: a profile without a
   // discovery record has every question "Not discussed yet", and its older
   // levels and defaults are never read as the client's answers. Approved
@@ -573,6 +591,25 @@ function guardApproval(prev: Recommendation | undefined, next: Recommendation): 
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
 }
 
+/** PR 3: one classification changed by an engine rule, or nothing changed and the reason. */
+function commitClassification(
+  get: () => AtlasState,
+  set: (patch: Partial<AtlasState>) => void,
+  key: string,
+  change: (c: SecurityClassification) => SecurityClassification
+): { ok: true } | { ok: false; error: string } {
+  const list = get().classifications;
+  const current = list.find((c) => c.key === key);
+  if (!current) return { ok: false, error: "There is no classification for this security." };
+  try {
+    const next = change(structuredClone(current));
+    set({ classifications: list.map((c) => (c.key === key ? next : c)) });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
   persist(
     (set, get) =>
@@ -586,6 +623,28 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
       // only a list of questions narrows the review (an event passed as a handler argument never does)
       recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
+      recordClassification: (record) => {
+        const list = get().classifications;
+        const existing = list.find((c) => c.key === record.key);
+        try {
+          if (!existing) {
+            const problems = classificationProblems(record);
+            if (problems.length) return { ok: false, error: problems.join(" ") };
+            set({ classifications: [...list, structuredClone(record)] });
+            return { ok: true, conflicts: [] };
+          }
+          const merged = mergeSourceUpdate(existing, structuredClone(record));
+          set({ classifications: list.map((c) => (c.key === record.key ? merged.record : c)) });
+          return { ok: true, conflicts: merged.conflicts };
+        } catch (e) {
+          return { ok: false, error: (e as Error).message };
+        }
+      },
+      correctClassificationField: (key, field, to, reason) =>
+        commitClassification(get, set, key, (c) => correctClassification(c, field, to, reason, new Date().toISOString())),
+      suggestClassification: (key, fields) => commitClassification(get, set, key, (c) => recordSuggestion(c, fields, new Date().toISOString())),
+      acceptClassificationSuggestion: (key, reason) => commitClassification(get, set, key, (c) => acceptSuggestion(c, reason, new Date().toISOString())),
+      removeClassification: (key) => set((s) => ({ classifications: s.classifications.filter((c) => c.key !== key) })),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
       answerReviewed: (question, value) =>
         set((s) => {

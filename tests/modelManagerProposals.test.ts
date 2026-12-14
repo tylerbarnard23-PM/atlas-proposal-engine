@@ -351,7 +351,7 @@ describe("Copilot and persistence", () => {
       return { strategies: s.strategies, models: s.models, draft: [s.workingDraft.model, s.workingDraft.memberIds], recs: s.recommendations, accounts: s.accounts, holdings: s.holdings, exposure: pctBy(exposure(mm)) };
     };
     const before = JSON.parse(JSON.stringify(snap(m)));
-    expect(JSON.parse(storage.getItem("atlas-proposal-engine")!).version).toBe(12); // current version (v12: PR 1 discovery)
+    expect(JSON.parse(storage.getItem("atlas-proposal-engine")!).version).toBe(13); // current version (v13: PR 3 classifications)
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();
@@ -361,7 +361,7 @@ describe("Copilot and persistence", () => {
     const exported = m.exportBackup(m.useAtlasStore.getState(), NOW, ids);
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    expect(file.workspaceVersion).toBe(12);
+    expect(file.workspaceVersion).toBe(13);
     const parsed = m.parseBackup(exported.text, ids);
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     m.useAtlasStore.getState().startNewClient();
@@ -385,7 +385,8 @@ describe("Copilot and persistence", () => {
     // A v8 file has no library, pins or sleeve terms; it upgrades with an empty library and can't carry them.
     const plain = (() => {
       const c = structuredClone(file);
-      const { strategies: _s, models: _m, snapshots: _v, ...e8 } = c.engagement;
+      const { strategies: _s, models: _m, snapshots: _v, classifications: _c, ...e8 } = c.engagement;
+      void _c;
       void _v;
       void _s;
       void _m;
@@ -396,7 +397,7 @@ describe("Copilot and persistence", () => {
     })();
     const p8 = m.parseBackup(JSON.stringify(plain), ids);
     if (!p8.ok) throw new Error(p8.errors.join("; "));
-    expect(p8.backup.workspaceVersion).toBe(12);
+    expect(p8.backup.workspaceVersion).toBe(13);
     expect([p8.backup.engagement.strategies, p8.backup.engagement.models]).toEqual([[], []]);
     expect(m.parseBackup(JSON.stringify({ ...plain, engagement: { ...plain.engagement, strategies: [] } }), ids).ok).toBe(false);
     expect(m.parseBackup(JSON.stringify({ ...file, workspaceVersion: 8 }), ids).ok).toBe(false);

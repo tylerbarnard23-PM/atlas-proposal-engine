@@ -178,7 +178,7 @@ describe("#109 persistence and backups", () => {
     store(m).recordDiscoveryReview();
     store(m).setAnalysisNote("Focus on the concentration and the home purchase.");
     const before = json(store(m).client);
-    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(12);
+    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(13);
 
     vi.resetModules();
     m = await load();
@@ -188,7 +188,7 @@ describe("#109 persistence and backups", () => {
     const exported = m.exportBackup(store(m), NOW, ids(m));
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    expect(file.workspaceVersion).toBe(12);
+    expect(file.workspaceVersion).toBe(13);
     expect(file.engagement.client.discovery).toEqual(before.discovery);
     store(m).startNewClient();
     const parsed = m.parseBackup(exported.text, ids(m));
@@ -202,11 +202,12 @@ describe("#109 persistence and backups", () => {
 
     // A v10 file is validated as v10: it can't carry discovery, and restores with every question Not discussed.
     const v10 = { ...file, workspaceVersion: 10, engagement: { ...file.engagement, client: { ...file.engagement.client } } };
+    delete (v10.engagement as Record<string, unknown>).classifications; // PR 3: a v10 file has none
     expect(m.parseBackup(JSON.stringify(v10), ids(m))).toMatchObject({ ok: false });
     delete v10.engagement.client.discovery;
     const p10 = m.parseBackup(JSON.stringify(v10), ids(m));
     if (!p10.ok) throw new Error(p10.errors.join("; "));
-    expect(p10.backup.workspaceVersion).toBe(12);
+    expect(p10.backup.workspaceVersion).toBe(13);
     expect(m.clientBrief(p10.backup.engagement.client as never).counts.answered).toBe(0);
 
     // The export allow-list keeps only known discovery fields, and restore rejects unknown ones.

@@ -367,6 +367,7 @@ describe("legacy approved-and-rejected records (review fix)", () => {
     const v7 = JSON.parse(m.serializeBackup(m.createBackup(m.useAtlasStore.getState(), NOW)));
     const { workingDraft: _d, alternatives: _alt, unresolvedFunding: _uf, strategies: _st, models: _md, snapshots: _sn, ...engagement } = v7.engagement; // a v6 file has none of these (D2 adds alternatives and funding declarations; D2a the library; D3 approved versions)
     void _sn;
+    delete engagement.classifications; // PR 3
     void _alt;
     void _uf;
     void _st;
@@ -487,7 +488,7 @@ describe("store v7 migration", () => {
     st.setDraftTarget("equity", 50);
     st.addDraftEdit(edit(m, "h_story_equity", "reduce", 10_000));
     const draft = m.useAtlasStore.getState().workingDraft;
-    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(12); // v8 (D2), v9 (D2a), v10 (D3), v11 (#109 discovery) and v12 (PR 1 discovery) keep the v7 draft
+    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(13); // v8 (D2), v9 (D2a), v10 (D3), v11 (#109 discovery), v12 (PR 1 discovery) and v13 (PR 3 classifications) keep the v7 draft
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();
@@ -549,6 +550,7 @@ describe("backup and restore", () => {
     const v7 = JSON.parse(m.serializeBackup(m.createBackup(m.useAtlasStore.getState(), NOW)));
     const { workingDraft: _d, alternatives: _alt, unresolvedFunding: _uf, strategies: _st, models: _md, snapshots: _sn, ...engagement } = v7.engagement; // a v6 file has none of these (D2 adds alternatives and funding declarations; D2a the library; D3 approved versions)
     void _sn;
+    delete engagement.classifications; // PR 3
     void _alt;
     void _uf;
     void _st;
@@ -557,7 +559,7 @@ describe("backup and restore", () => {
     const v6 = { ...v7, workspaceVersion: 6, engagement };
     const parsed = m.parseBackup(JSON.stringify(v6), ids(m));
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    expect(parsed.backup.workspaceVersion).toBe(12); // upgraded to the current version (v12: PR 1 discovery)
+    expect(parsed.backup.workspaceVersion).toBe(13); // upgraded to the current version (v13: PR 3 classifications)
     expect(parsed.backup.engagement.workingDraft).toMatchObject({ memberIds: [st.recommendations[0].id], scopeAccountIds: null, targets: {}, inputBasis: null, createdAt: NOW.toISOString() });
     expect(parsed.backup.engagement.recommendations).toEqual(v7.engagement.recommendations);
     // Still strict: a v6 file carrying a draft (or anything unknown) is rejected, and so is v5.

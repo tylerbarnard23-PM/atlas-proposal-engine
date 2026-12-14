@@ -312,6 +312,7 @@ describe("3b. origins in backups and approved versions", () => {
     older.workspaceVersion = 10;
     delete older.engagement.client.discovery;
     older.engagement.snapshots = [];
+    delete older.engagement.classifications;
     expect(m.parseBackup(JSON.stringify(older), { disclosureIds: ids }).ok).toBe(false);
     delete older.engagement.recommendations[0].origin;
     // Without the newer field the same v10 file is accepted (strict, not broken).

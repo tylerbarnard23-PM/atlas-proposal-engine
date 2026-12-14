@@ -8,10 +8,12 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { newWorkingDraft } from "@/engines/allocationDesk";
 
 /** The saved workspace's version (src/store/useStore.ts persists with it). */
-export const STORE_VERSION = 12;
+export const STORE_VERSION = 13;
 /**
  * The oldest saved version whose data the current store reads as is (its migration adds and rewrites nothing). PR 1:
  * v12 only allowed new discovery fields and states, so the client list summarises a v11 workspace without opening it.
+ * PR 3: v13 adds an empty classification list, which the client list never reads, so a v11 or v12 workspace is still
+ * summarised as is.
  */
 export const STORE_READS_AS_IS_SINCE = 11;
 
@@ -68,6 +70,7 @@ export const blankWorkspace = (): AtlasState => {
     strategies: [],
     models: [],
     snapshots: [],
+    classifications: [],
     hasHydrated: true,
   };
 };

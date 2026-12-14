@@ -15,6 +15,8 @@ import { findRevision, modelProblems, strategyProblems } from "./strategyProposa
 import { describeIssues } from "@/server/requestLimits";
 import { localCalendarDay } from "@/utils/formatting";
 import { snapshotIntegrity } from "./snapshotRecord";
+import type { SecurityClassification } from "@/domain/classification";
+import { classificationProblems } from "./securityClassification";
 
 // Workspace backup and restore (R23a, #55)
 // ----------------------------------------
@@ -32,9 +34,9 @@ import { snapshotIntegrity } from "./snapshotRecord";
 export const BACKUP_FORMAT = "atlas-workspace-backup";
 export const BACKUP_SCHEMA_VERSION = 1;
 /** The saved-workspace schema (store version) the records follow. */
-export const BACKUP_WORKSPACE_VERSION = 12;
+export const BACKUP_WORKSPACE_VERSION = 13;
 /** Older workspace versions a backup may have, upgraded on restore. */
-export const SUPPORTED_OLDER_WORKSPACE_VERSIONS = [6, 7, 8, 9, 10, 11] as const;
+export const SUPPORTED_OLDER_WORKSPACE_VERSIONS = [6, 7, 8, 9, 10, 11, 12] as const;
 /** The application's backup limit (UTF-8 bytes of the file); it also bounds a file read before validation. */
 export const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -764,6 +766,51 @@ function schemas(strict: boolean) {
   // validates under v12 unchanged (every new field optional), so it restores byte-identical.
   const snapshotV12 = snapshotOf(clientV12, true);
   const engagementV12 = engagementV11.extend({ client: clientV12, snapshots: z.array(snapshotV12) });
+  // v13 (PR 3): one classification per security (spec 7.1). Each record is checked by the same rules the store applies
+  // (an industry only on single-company equity, fund weights within their coverage, no Claude source), and the industry
+  // scheme is SEC SIC, the advisor's own category or a licensed provider: never GICS.
+  const classificationProvenance = obj({
+    status: z.enum(["verified", "advisor_entered", "ai_suggested", "unknown"]),
+    source: z.enum(["statement", "advisor", "sec_edgar", "sec_nport", "openfigi", "licensed_vendor", "synthetic_fixture", "claude"]),
+    sourceDetail: text().optional(),
+    methodology: text().optional(),
+    effectiveDate: dateText.optional(),
+    retrievedAt: date.optional(),
+    reviewedBy: z.literal("advisor").optional(),
+    reviewedAt: date.optional(),
+  });
+  const industry = obj({ scheme: z.enum(["sec_sic", "advisor_category", "licensed_vendor"]), code: text().optional(), label: text(), division: text().optional(), majorGroup: text().optional() });
+  const fixedIncome = obj({ kind: z.enum(["government", "agency", "municipal", "corporate", "securitized", "mixed"]), issuerCountry: country.optional() });
+  const fund = obj({
+    asOf: dateText,
+    source: text(),
+    method: z.enum(["holdings", "country_weights", "currency_weights"]),
+    coveragePct: finite,
+    weights: z.array(obj({ dimension: z.enum(["asset_class", "country", "currency", "issuer_type"]), bucket: text(), pct: finite })),
+    topHoldings: z.array(obj({ key: text(), name: text(), pct: finite })).optional(),
+    caveat: text().optional(),
+  });
+  const correctable = z.enum(["securityType", "assetClass", "issuerCountry", "currency", "industry", "fixedIncome"]);
+  const suggested = obj({ securityType: assetType.optional(), assetClass: assetClass.optional(), issuerCountry: country.optional(), currency: currency.optional(), industry: industry.optional(), fixedIncome: fixedIncome.optional() });
+  const classification = obj({
+    key: id,
+    securityType: assetType,
+    assetClass,
+    issuerName: text().optional(),
+    identifiers: obj({ figi: text().optional(), compositeFigi: text().optional(), shareClassFigi: text().optional(), cik: text().optional(), seriesId: text().optional(), classId: text().optional() }).optional(),
+    issuerCountry: country.optional(),
+    issuerLocationCode: text().optional(),
+    currency: currency.optional(),
+    industry: industry.optional(),
+    fixedIncome: fixedIncome.optional(),
+    fund: fund.optional(),
+    provenance: classificationProvenance,
+    corrections: z.array(obj({ at: date, field: correctable, from: z.unknown().optional(), to: z.unknown().optional(), reason: text() })),
+    suggestion: obj({ fields: suggested, provenance: obj({ status: z.literal("ai_suggested"), source: z.literal("claude") }), at: date }).optional(),
+  }).superRefine((c, ctx) => {
+    for (const message of classificationProblems(c as SecurityClassification)) ctx.addIssue({ code: "custom", message });
+  });
+  const engagementV13 = engagementV12.extend({ classifications: z.array(classification) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
@@ -780,14 +827,15 @@ function schemas(strict: boolean) {
   const recommendationV7 = recommendation.omit({ destination: true, linked: true });
   const olderEngagement = engagement.extend({ accounts: z.array(accountV7), recommendations: z.array(recommendationV7) });
   return {
-    envelope: envelopeOf(engagementV12, BACKUP_WORKSPACE_VERSION),
+    envelope: envelopeOf(engagementV13, BACKUP_WORKSPACE_VERSION),
+    envelopeV12: envelopeOf(engagementV12, 12),
     envelopeV11: envelopeOf(engagementV11, 11),
     envelopeV10: envelopeOf(engagementV10, 10),
     envelopeV9: envelopeOf(engagementV9, 9),
     envelopeV8: envelopeOf(engagementV8, 8),
     envelopeV7: envelopeOf(olderEngagement.extend({ workingDraft: workingDraftV8 }), 7),
     envelopeV6: envelopeOf(olderEngagement, 6),
-    engagement: engagementV12,
+    engagement: engagementV13,
     advisor,
     snapshot: snapshotV12,
     snapshotInputs: snapshotV12.shape.inputs,
@@ -849,6 +897,8 @@ export interface WorkspaceData {
   models: ModelRevision[];
   /** D3: the engagement's approved versions (append-only). */
   snapshots: ApprovedSnapshot[];
+  /** PR 3: one classification per security. */
+  classifications: SecurityClassification[];
 }
 
 /**
@@ -908,6 +958,7 @@ export function createBackup(state: WorkspaceData, now: Date): WorkspaceBackup {
     strategies: state.strategies,
     models: state.models,
     snapshots: state.snapshots,
+    classifications: state.classifications ?? [],
   };
   return {
     format: BACKUP_FORMAT,
@@ -1024,32 +1075,37 @@ export function parseBackup(text: string, opts: { disclosureIds: string[] }): Pa
     const v6 = STRICT.envelopeV6.safeParse(raw);
     if (!v6.success) return issues(v6.error);
     const e = v6.data.engagement;
-    backup = { ...v6.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...e, workingDraft: legacyWorkingDraft(e.recommendations as Recommendation[], v6.data.exportedAt), alternatives: [], unresolvedFunding: [], strategies: [], models: [], snapshots: [] } } as WorkspaceBackup;
+    backup = { ...v6.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...e, workingDraft: legacyWorkingDraft(e.recommendations as Recommendation[], v6.data.exportedAt), alternatives: [], unresolvedFunding: [], strategies: [], models: [], snapshots: [], classifications: [] } } as WorkspaceBackup;
   } else if (head.workspaceVersion === 7) {
     // v7 → v10: no other alternatives, no funding rules, D2 actions, library or approved versions yet.
     const v7 = STRICT.envelopeV7.safeParse(raw);
     if (!v7.success) return issues(v7.error);
-    backup = { ...v7.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v7.data.engagement, alternatives: [], unresolvedFunding: [], strategies: [], models: [], snapshots: [] } } as WorkspaceBackup;
+    backup = { ...v7.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v7.data.engagement, alternatives: [], unresolvedFunding: [], strategies: [], models: [], snapshots: [], classifications: [] } } as WorkspaceBackup;
   } else if (head.workspaceVersion === 8) {
     // v8 → v10: an empty strategy/model library; no alternative is pinned to a model; no approved versions.
     const v8 = STRICT.envelopeV8.safeParse(raw);
     if (!v8.success) return issues(v8.error);
-    backup = { ...v8.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v8.data.engagement, strategies: [], models: [], snapshots: [] } } as WorkspaceBackup;
+    backup = { ...v8.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v8.data.engagement, strategies: [], models: [], snapshots: [], classifications: [] } } as WorkspaceBackup;
+  } else if (head.workspaceVersion === 12) {
+    // v12 → v13: no classifications yet. Everything else, approved versions included, restores unchanged.
+    const v12 = STRICT.envelopeV12.safeParse(raw);
+    if (!v12.success) return issues(v12.error);
+    backup = { ...v12.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v12.data.engagement, classifications: [] } } as WorkspaceBackup;
   } else if (head.workspaceVersion === 11) {
     // v11 → v12: the new discovery questions are "Not discussed yet"; recorded answers, reviews and versions are unchanged.
     const v11 = STRICT.envelopeV11.safeParse(raw);
     if (!v11.success) return issues(v11.error);
-    backup = { ...v11.data, workspaceVersion: BACKUP_WORKSPACE_VERSION } as WorkspaceBackup;
+    backup = { ...v11.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v11.data.engagement, classifications: [] } } as WorkspaceBackup;
   } else if (head.workspaceVersion === 10) {
     // v10 → v11: no discovery recorded; every question is "Not discussed yet". Approved versions restore unchanged.
     const v10 = STRICT.envelopeV10.safeParse(raw);
     if (!v10.success) return issues(v10.error);
-    backup = { ...v10.data, workspaceVersion: BACKUP_WORKSPACE_VERSION } as WorkspaceBackup;
+    backup = { ...v10.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v10.data.engagement, classifications: [] } } as WorkspaceBackup;
   } else if (head.workspaceVersion === 9) {
     // v9 → v11: no approved versions yet; earlier documents name none.
     const v9 = STRICT.envelopeV9.safeParse(raw);
     if (!v9.success) return issues(v9.error);
-    backup = { ...v9.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v9.data.engagement, snapshots: [] } } as WorkspaceBackup;
+    backup = { ...v9.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v9.data.engagement, snapshots: [], classifications: [] } } as WorkspaceBackup;
   } else {
     const parsed = STRICT.envelope.safeParse(raw);
     if (!parsed.success) return issues(parsed.error);
@@ -1075,6 +1131,7 @@ function referenceErrors(e: BackupEngagement, disclosureIds: Set<string>): strin
   const docs = unique("source document ID", e.sourceDocuments.map((d) => d.id));
   unique("PDF job ID", e.pdfHistory.map((j) => j.id));
   unique("dismissed insight", e.dismissedInsights.map((d) => d.key));
+  unique("security classification for", (e.classifications ?? []).map((c) => c.key));
   for (const h of e.holdings) {
     if (!accounts.has(h.accountId)) errors.push(`Holding ${h.id} refers to account ${h.accountId}, which isn't in the backup.`);
     const doc = h.sourceTrace?.sourceDocumentId;
@@ -1214,6 +1271,7 @@ export function restoredState(
     strategies: e.strategies as StrategyRevision[],
     models: e.models as ModelRevision[],
     snapshots: e.snapshots as ApprovedSnapshot[],
+    classifications: e.classifications as SecurityClassification[],
     disclosures: current.disclosures,
     insights: [],
     marketDataByIdentifier: {},

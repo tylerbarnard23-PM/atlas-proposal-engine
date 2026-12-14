@@ -657,7 +657,7 @@ describe("persistence", () => {
     const v1 = approve(m, "Synthetic note");
     store(m).recordPdfJob({ id: "pdf_v1", proposalId: store(m).proposal.id, variant: "final", startedAt: NOW.toISOString(), completedAt: NOW.toISOString(), status: "succeeded", filename: "x.pdf", snapshotId: v1.id, snapshotVersion: 1 });
     const before = JSON.stringify(store(m).snapshots);
-    expect(JSON.parse(storage.getItem("atlas-proposal-engine")!).version).toBe(12); // current version (v12: PR 1 discovery)
+    expect(JSON.parse(storage.getItem("atlas-proposal-engine")!).version).toBe(13); // current version (v13: PR 3 classifications)
     vi.resetModules();
     m = await load();
     await m.useAtlasStore.persist.rehydrate();
@@ -667,7 +667,7 @@ describe("persistence", () => {
     const exported = m.exportBackup(store(m), NOW, ids);
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    expect(file.workspaceVersion).toBe(12);
+    expect(file.workspaceVersion).toBe(13);
     const parsed = m.parseBackup(exported.text, ids);
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     store(m).startNewClient();
@@ -702,14 +702,15 @@ describe("persistence", () => {
     const exported = m.exportBackup(store(m), NOW, ids);
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    const { snapshots: _s, ...e9 } = file.engagement;
+    const { snapshots: _s, classifications: _c, ...e9 } = file.engagement;
     void _s;
+    void _c;
     // A v9 file predates recommendation origins too.
     e9.recommendations = e9.recommendations.map(withoutOrigin);
     const v9 = { ...file, workspaceVersion: 9, engagement: e9 };
     const p9 = m.parseBackup(JSON.stringify(v9), ids);
     if (!p9.ok) throw new Error(p9.errors.join("; "));
-    expect(p9.backup.workspaceVersion).toBe(12);
+    expect(p9.backup.workspaceVersion).toBe(13);
     expect(p9.backup.engagement.snapshots).toEqual([]);
     expect(m.parseBackup(JSON.stringify({ ...v9, engagement: { ...e9, snapshots: [] } }), ids).ok).toBe(false);
     expect(m.parseBackup(JSON.stringify({ ...v9, engagement: { ...e9, pdfHistory: [{ id: "j", proposalId: e9.proposal.id, variant: "final", startedAt: NOW.toISOString(), status: "succeeded", snapshotId: "ver_x" }] } }), ids).ok).toBe(false);
@@ -865,9 +866,10 @@ describe("PR 1 (v12): a v11 file with an approved version", () => {
     const exported = m.exportBackup(store(m), NOW, ids);
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const v11 = { ...JSON.parse(exported.text), workspaceVersion: 11 };
+    delete v11.engagement.classifications; // PR 3: a v11 file has none
     const parsed = m.parseBackup(JSON.stringify(v11), ids);
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
-    expect(parsed.backup.workspaceVersion).toBe(12);
+    expect(parsed.backup.workspaceVersion).toBe(13);
     const restored = parsed.backup.engagement.snapshots[0] as never;
     expect(JSON.stringify(restored)).toBe(JSON.stringify(v));
     expect(m.snapshotIntegrity(restored)).toBeNull();
