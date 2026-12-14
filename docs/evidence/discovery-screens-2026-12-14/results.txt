@@ -1,0 +1,48 @@
+PASS  incomplete: progress counts required items and nothing is complete: 0 of 12 required items complete 8 recommended not discussed yet (doesn’t block)
+PASS  incomplete: Concentrated positions is required and lists AAPL, NVDA and MSFT, each "Intent not recorded": Apple Inc.25.5% of the portfolioIntent not recorded Intent Keep Reduce gradually Reduce now Undecided | NVIDIA Corporation21.5% of the portfolioIntent not recorded Intent Keep Reduce gradually Reduce now Undecided | Microsoft Corporation19.
+PASS  incomplete: no risk level is preselected
+PASS  incomplete: readiness lists each open required question with a link: Objectives not discussed. Time horizon not discussed. Income needs not discussed. Liquidity needs not discussed. Willingness to accept losses not discussed. Ability to absorb losses not discussed. Response to a market decline not discussed. Overall risk assess
+PASS  incomplete: the readiness link opens Goals at the question: /engagement/client/goals#dq-concentrations
+PASS  incomplete: no horizontal overflow; no page errors
+PASS  migration: the ten core answers reviewed on 10 Dec stay reviewed: {"objectives":"reviewed","timeHorizon":"reviewed","income":"reviewed","liquidity":"reviewed","lossWillingness":"reviewed","lossAbility":"reviewed","taxSensitivity":"reviewed","securitiesToRetain":"reviewed","restrictedInvestments":"reviewed","otherConstraints":"reviewed"}
+PASS  migration: behaviour, assessment and concentrations are required and not yet discussed (nothing invented): {"behaviour":"required/not_discussed","riskAssessment":"required/not_discussed","concentrations":"required/not_discussed"}
+PASS  migration: no assessment or behaviour value was created by the migration: ["answers","objectives","liquidity","income","lossWillingness","lossAbility","securitiesToRetain","otherConstraints"]
+PASS  migration: readiness lists only the new required items: Response to a market decline not discussed. Overall risk assessment not discussed. Concentrated positions not discussed.
+PASS  declined: cash flow shows Declined to share, its note, and no value: Income and expenses Recommended RECORDED · NOT REVIEWED Each income as stated, with its currency and period, and the household’s essential and discretionary spending. Declined to share. No value is re
+PASS  unknown: behaviour shows Unknown, its note, and no value: Response to a market decline Required RECORDED · NOT REVIEWED The client’s own answers, recorded as given. Stratovell doesn’t score them or turn them into a level. Unknown. No value is recorded or ass
+PASS  declined: nothing is saved as a cash-flow or behaviour value: {}
+PASS  unknown: the assessment's "what it rests on" shows decline responses Not recorded: What it rests on Willingness Moderate Capacity High Decline responses Not recorded
+PASS  conflicting: the assessment asks how willingness (Moderate) and capacity (High) were reconciled
+PASS  conflicting: the missing reconciliation is shown as open: Overall risk assessment Required RECORDED · NOT REVIEWED Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. Willingness and capacity differ, so how they were reconciled must be recorded. What it rests on Willingness Moderate Capacity High Decline responses 
+PASS  complete: required discovery is complete after review: {"progress":"Required discovery complete 7 recommended not discussed yet (doesn’t block)","statuses":{"behaviour":"reviewed","riskAssessment":"reviewed","concentrations":"reviewed","cashFlow":"reviewed"}}
+PASS  complete: the declined cash flow is still declined and doesn't block
+PASS  complete: readiness no longer lists discovery questions
+PASS  complete: the preview shows the reviewed assessment: Moderate, documented by your advisor (reviewed Dec 14, 2026)
+PASS  changed-after-review: the assessment needs a new review once capacity changes: {"status":"review_stale","text":"Overall risk assessment Required CHANGED SINCE REVIEW Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. It, or the willingness, capacity or decline answers it rests on, changed since the advisor's"}
+PASS  changed-after-review: required discovery is no longer complete: 10 of 12 required items complete 7 recommended not discussed yet (doesn’t block)
+PASS  changed-after-review: the preview shows Not assessed: Not assessed
+PASS  existing client: no horizontal overflow; no page errors
+PASS  incomplete (phone): progress counts required items and nothing is complete: 0 of 12 required items complete 8 recommended not discussed yet (doesn’t block)
+PASS  incomplete (phone): Concentrated positions is required and lists AAPL, NVDA and MSFT, each "Intent not recorded": Apple Inc.25.5% of the portfolioIntent not recorded Intent Keep Reduce gradually Reduce now Undecided | NVIDIA Corporation21.5% of the portfolioIntent not recorded Intent Keep Reduce gradually Reduce now Undecided | Microsoft Corporation19.
+PASS  incomplete (phone): no risk level is preselected
+PASS  incomplete (phone): readiness lists each open required question with a link: Objectives not discussed. Time horizon not discussed. Income needs not discussed. Liquidity needs not discussed. Willingness to accept losses not discussed. Ability to absorb losses not discussed. Response to a market decline not discussed. Overall risk assess
+PASS  incomplete (phone): the readiness link opens Goals at the question: /engagement/client/goals#dq-concentrations
+PASS  incomplete (phone): no horizontal overflow; no page errors
+PASS  migration (phone): the ten core answers reviewed on 10 Dec stay reviewed: {"objectives":"reviewed","timeHorizon":"reviewed","income":"reviewed","liquidity":"reviewed","lossWillingness":"reviewed","lossAbility":"reviewed","taxSensitivity":"reviewed","securitiesToRetain":"reviewed","restrictedInvestments":"reviewed","otherConstraints":"reviewed"}
+PASS  migration (phone): behaviour, assessment and concentrations are required and not yet discussed (nothing invented): {"behaviour":"required/not_discussed","riskAssessment":"required/not_discussed","concentrations":"required/not_discussed"}
+PASS  migration (phone): no assessment or behaviour value was created by the migration: ["answers","objectives","liquidity","income","lossWillingness","lossAbility","securitiesToRetain","otherConstraints"]
+PASS  migration (phone): readiness lists only the new required items: Response to a market decline not discussed. Overall risk assessment not discussed. Concentrated positions not discussed.
+PASS  declined (phone): cash flow shows Declined to share, its note, and no value: Income and expenses Recommended RECORDED · NOT REVIEWED Each income as stated, with its currency and period, and the household’s essential and discretionary spending. Declined to share. No value is re
+PASS  unknown (phone): behaviour shows Unknown, its note, and no value: Response to a market decline Required RECORDED · NOT REVIEWED The client’s own answers, recorded as given. Stratovell doesn’t score them or turn them into a level. Unknown. No value is recorded or ass
+PASS  declined (phone): nothing is saved as a cash-flow or behaviour value: {}
+PASS  unknown (phone): the assessment's "what it rests on" shows decline responses Not recorded: What it rests on Willingness Moderate Capacity High Decline responses Not recorded
+PASS  conflicting (phone): the assessment asks how willingness (Moderate) and capacity (High) were reconciled
+PASS  conflicting (phone): the missing reconciliation is shown as open: Overall risk assessment Required RECORDED · NOT REVIEWED Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. Willingness and capacity differ, so how they were reconciled must be recorded. What it rests on Willingness Moderate Capacity High Decline responses 
+PASS  complete (phone): required discovery is complete after review: {"progress":"Required discovery complete 7 recommended not discussed yet (doesn’t block)","statuses":{"behaviour":"reviewed","riskAssessment":"reviewed","concentrations":"reviewed","cashFlow":"reviewed"}}
+PASS  complete (phone): the declined cash flow is still declined and doesn't block
+PASS  complete (phone): readiness no longer lists discovery questions
+PASS  complete (phone): the preview shows the reviewed assessment: Moderate, documented by your advisor (reviewed Dec 14, 2026)
+PASS  changed-after-review (phone): the assessment needs a new review once capacity changes: {"status":"review_stale","text":"Overall risk assessment Required CHANGED SINCE REVIEW Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. It, or the willingness, capacity or decline answers it rests on, changed since the advisor's"}
+PASS  changed-after-review (phone): required discovery is no longer complete: 10 of 12 required items complete 7 recommended not discussed yet (doesn’t block)
+PASS  changed-after-review (phone): the preview shows Not assessed: Not assessed
+PASS  existing client (phone): no horizontal overflow; no page errors
