@@ -9,7 +9,7 @@ import { Label, Textarea } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/Section";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { activeShare } from "@/components/connector/useConnector";
-import { DiscoveryQuestionnaire } from "@/components/profile/DiscoveryQuestionnaire";
+import { DiscoveryQuestionnaire, useDiscoveryOverview } from "@/components/profile/DiscoveryQuestionnaire";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { clientBrief } from "@/engines/clientDiscovery";
 
@@ -34,6 +34,7 @@ function Inner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
   const b = clientBrief(client);
+  const discovery = useDiscoveryOverview();
   const [share, setShare] = React.useState<string | null>(null);
   React.useEffect(() => setShare(activeShare()), []);
 
@@ -57,7 +58,7 @@ function Inner() {
       <PageHeader
         eyebrow="Engagement"
         title="Client objectives"
-        description="What the client told you: objectives, time horizon, money needs, attitude to losses, tax sensitivity and constraints. Record each answer, then record your review. Stratovell AI relates its analysis to this brief. Nothing on this page runs an analysis or creates a recommendation."
+        description="What the client told you, in five sections: household and finances, goals, risk, tax and holdings, and preferences. Record each answer, then review it. Stratovell AI relates its analysis to the reviewed brief. Nothing on this page runs an analysis or creates a recommendation."
       />
 
       <div className="max-w-4xl space-y-6">
@@ -66,7 +67,8 @@ function Inner() {
           data-testid="objectives-status"
         >
           <span className="text-[13px] text-ink-700">
-            {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
+            {discovery.overview.ready ? "Required discovery complete" : `Required discovery: ${discovery.requiredDone} of ${discovery.required} complete`} ·
+            Client brief: {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
             {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
           </span>
           {share ? (

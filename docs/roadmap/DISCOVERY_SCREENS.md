@@ -61,6 +61,18 @@ Checklist: [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 - The historical golden (fingerprint `fd732c266b66aa94` and the three recorded render hashes) reconstructs a pre-PR 2 version from the client before those answers, and is unchanged.
 - One scenario can no longer produce a version: a cited objective cleared before approval. That test now asserts the refusal, and keeps the document label covered on a version approved before the gate.
 
+**Slice 2b (screens), done:**
+- Client objectives shows the questionnaire in the five approved sections, with a section rail (horizontal chips on a phone), required progress, and a "Review section" for each section.
+- Each question is labelled Required, Recommended or Optional, from the engine's requirement for this client. Retirement and Concentrated positions appear only when the conditions table applies, with the reason shown.
+- Concentrated positions lists each position Stratovell found at 8% or more, and marks those with no intent recorded.
+- Unknown and Declined sit behind "Client can't or won't answer", only where the question allows them, and need a note. The editor gives way to the state, which records no value; "Record an answer instead" returns to it.
+- Facts already on file are shown read-only, with where to edit them: imported liabilities, tax residency and account tax treatment. They are not asked for again.
+- Willingness and capacity each take a rationale, needed before review.
+- The overall assessment shows what it rests on, preselects no level, and asks for a reconciliation only when willingness and capacity differ.
+- A section's review dates only its ready answers and lists the rest with links. The footer's "Review all ready answers" does the same for every section.
+- Unified readiness lists each open required item with a direct link to its question. Recommended items are listed under Optional, with their own links.
+- Primitives are in `discoveryPrimitives.tsx`, and the thirteen new editors in `DiscoveryExtendedFields.tsx`. Claude's question card keeps the plain editor.
+- Tests: `tests/discoveryScreens.test.ts` (13 tests).
+
 **Not done yet:**
-- **Slice 2b:** the five-section questionnaire screens.
-- **Slice 2c:** Okafor acceptance on desktop and mobile. The capability is not complete until both are done.
+- **Slice 2c:** Okafor acceptance on desktop and mobile, covering the complete, incomplete, conflicting, declined, changed-after-review and existing-client migration scenarios. The capability is not complete until this is done.

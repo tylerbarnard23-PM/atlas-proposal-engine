@@ -18,16 +18,31 @@ export const countLine = (n: number) => `${n} to resolve before the final PDF`;
 function Item({ item }: { item: ReadinessItem }) {
   return (
     <li className="flex items-start gap-3 py-2 border-b border-ink-100 last:border-b-0" data-kind={item.kind} data-code={item.code}>
-      <details className="group/item flex-1 min-w-0">
-        <summary className="cursor-pointer list-none flex items-start gap-1.5 text-[13.5px] text-ink-900">
-          <ChevronRight className="h-3.5 w-3.5 mt-[3px] shrink-0 text-ink-400 transition-transform group-open/item:rotate-90" aria-hidden />
-          <span>{item.todo}</span>
-        </summary>
-        <div className="pl-5 pt-1 text-[12.5px] text-ink-600 space-y-1">
-          <p>{item.why}</p>
-          {item.detail && item.detail !== item.why && <p className="text-ink-500">{item.detail}</p>}
-        </div>
-      </details>
+      <div className="flex-1 min-w-0">
+        <details className="group/item">
+          <summary className="cursor-pointer list-none flex items-start gap-1.5 text-[13.5px] text-ink-900">
+            <ChevronRight className="h-3.5 w-3.5 mt-[3px] shrink-0 text-ink-400 transition-transform group-open/item:rotate-90" aria-hidden />
+            <span>{item.todo}</span>
+          </summary>
+          <div className="pl-5 pt-1 text-[12.5px] text-ink-600 space-y-1">
+            <p>{item.why}</p>
+            {item.detail && item.detail !== item.why && <p className="text-ink-500">{item.detail}</p>}
+          </div>
+        </details>
+        {/* PR 2: each open discovery item links straight to its question, with what keeps it open. */}
+        {item.links && item.links.length > 0 && (
+          <ul className="pl-5 pt-1 space-y-0.5 text-[12.5px]" data-testid={`readiness-links-${item.code}`}>
+            {item.links.map((l) => (
+              <li key={l.href} className="text-ink-600">
+                <Link href={l.href} className="font-medium text-navy-700 underline underline-offset-2 hover:text-navy-900">
+                  {l.label}
+                </Link>
+                <span className="text-ink-500"> {l.issue.startsWith(`${l.label}: `) ? l.issue.slice(l.label.length + 2) : l.issue}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
       <Link
         href={stageHref(item.href)}
         className="shrink-0 inline-flex items-center gap-1 rounded-md bg-paper ring-1 ring-ink-200 px-2.5 h-7 text-[12px] font-medium text-navy-700 hover:ring-navy-300"
