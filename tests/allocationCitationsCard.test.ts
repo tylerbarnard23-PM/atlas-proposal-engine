@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
-import { BONDS, EQUITY, NOW, load, portfolio, runScripted, scripted, store, textOf, type M, type Prepared } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, load, portfolio, runScripted, scripted, store, textOf, type M, type Prepared } from "./support/allocationFixture";
 
 // PR 5c (docs/roadmap/MCP_EVIDENCE.md, R20): the allocation card shows what each group rests on, by its recorded
 // name, apart from Claude's own assumptions, judgement and trade-offs, with the open gaps and the decision's
@@ -104,6 +104,29 @@ describe("PR 5c: the allocation card shows the cited evidence apart from Claude'
     expect(text).not.toMatch(/Rests on[^.]*Cash/);
   });
 
+  it("a decision Claude made over a security-specific share reads current under that sharing mode (#162 P2)", async () => {
+    const m = await load();
+    portfolio(m, "cash_and_caution");
+    store(m).setShareSettings({ mode: "security_specific", named: [BONDS] });
+    const share = store(m).shareSettings!;
+    const client = scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: DECISION }] }), () => ({ text: "Decision returned." })]);
+    // As the connector sees it: the share carries the recorded mode, so the named bond fund's hash includes its name.
+    const { snapshotOf } = await import("./support/allocationFixture");
+    const r = (await m.runAgent({ ...snapshotOf(m), share } as never, "Prepare allocation proposal", { client: client as never, mode: "live", provider: "anthropic", now: NOW, task: "allocation_proposal" })) as Prepared;
+    expect(r.allocation?.citations).toBeTruthy();
+    const html = await card(m, r);
+    expect(html).not.toContain('data-testid="cited-fact-changed"');
+    expect(textOf(html)).toMatch(/Rests on .*Fictional Core Bond Fund/);
+  });
+
+  it("a decision made privately stays current after the engagement names a holding for sharing (#162 P2)", async () => {
+    const { m, r } = await decided();
+    store(m).setShareSettings({ mode: "security_specific", named: [BONDS] });
+    const html = await card(m, r);
+    expect(html).not.toContain('data-testid="cited-fact-changed"');
+    expect(textOf(html)).toMatch(/Rests on .*Fictional Core Bond Fund/);
+  });
+
   it("an unchanged holding whose place moved is still current and named", async () => {
     const { citedFact, citationStatus, citableFacts } = await import("@/copilot/citations");
     const { m, r } = await decided();
@@ -123,5 +146,53 @@ describe("PR 5c: the allocation card shows the cited evidence apart from Claude'
     expect(citedFact(bondBasis, after)?.ref).toBe("holding.H1.cost_basis");
     expect(after.get("holding.H2.cost_basis")!.hash).not.toBe(bondBasis.hash);
     expect(citationStatus({ ...r.allocation.citations!, basis: [{ ...cite, supports: "x" }] }, after).get(cite.ref)).toBe("current");
+  });
+});
+
+describe("#162 P2: no ordinal position inside a hash", () => {
+  const facts = async (m: M) => {
+    const { citableFacts } = await import("@/copilot/citations");
+    const { copilotSnapshot } = await import("@/copilot/request");
+    return citableFacts(copilotSnapshot(store(m)), NOW);
+  };
+
+  it("an account's funding names its cash line by what it is, not where it sits: removing an earlier holding keeps the account current", async () => {
+    const { citedFact } = await import("@/copilot/citations");
+    const { m } = await decided();
+    store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 1_000, reserveCurrency: "USD" });
+    const before = await facts(m);
+    const cite = { ref: "account.A1", hash: before.get("account.A1")!.hash };
+    m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== EQUITY) });
+    expect(citedFact(cite, await facts(m))?.ref).toBe("account.A1");
+  });
+
+  it("a holding names its account by what it is: removing an unrelated earlier account keeps the holding current", async () => {
+    const { citedFact } = await import("@/copilot/citations");
+    const { m } = await decided();
+    // An earlier account (A1) with one holding listed last, both in scope: the bond fund's own account is A2.
+    m.useAtlasStore.setState({
+      accounts: [account("acc_alloc_other", "Fictional Other Account") as never, ...store(m).accounts],
+      holdings: [...store(m).holdings, holding("h_alloc_other_cash", "Fictional Other Cash", "cash", 5_000, {}, "acc_alloc_other") as never],
+    });
+    store(m).setDraftScope(null);
+    const before = await facts(m);
+    expect(before.has("account.A2")).toBe(true);
+    const bond = [...before].find(([ref, f]) => /^holding\.H\d+$/.test(ref) && f.subject?.id === BONDS)!;
+    const cite = { ref: bond[0], hash: bond[1].hash };
+    m.useAtlasStore.setState({ accounts: store(m).accounts.filter((a) => a.id !== "acc_alloc_other"), holdings: store(m).holdings.filter((h) => h.id !== "h_alloc_other_cash") });
+    expect(citedFact(cite, await facts(m))?.ref).toBe(bond[0]);
+  });
+
+  it("a concentration answer about a holding stays current when an earlier holding is removed", async () => {
+    const { citedFact } = await import("@/copilot/citations");
+    const { m } = await decided();
+    store(m).setDiscoveryAnswer("concentrations", { positions: [{ key: "Fictional Core Bond Fund", label: "Fictional Core Bond Fund", intent: "keep", reasons: ["low_cost_basis"] }] });
+    store(m).reviewDiscoveryAnswers(["concentrations"]);
+    const before = await facts(m);
+    const item = [...before].find(([ref]) => ref.startsWith("client.concentrations."));
+    expect(item?.[0]).toBe("client.concentrations.H2");
+    const cite = { ref: item![0], hash: item![1].hash };
+    m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== EQUITY) });
+    expect(citedFact(cite, await facts(m))?.ref).toBe("client.concentrations.H1");
   });
 });

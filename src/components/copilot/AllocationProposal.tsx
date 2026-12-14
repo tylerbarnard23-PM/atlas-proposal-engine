@@ -7,7 +7,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
-import { citableFacts, citationStatus, citedFact, unnamedFact, type CitationState } from "@/copilot/citations";
+import { citableFactViews, citationStatus, citedFact, unnamedFact, type CitationState } from "@/copilot/citations";
 import type { Citable } from "@/copilot/evidenceRegister";
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
@@ -72,15 +72,16 @@ export function AllocationProposal(props: {
   // PR 5c (R20): the facts Claude cited, recomputed from the live workspace, so a changed fact says so in words.
   const cited = React.useMemo(() => {
     if (!a.citations) return null;
-    const facts = citableFacts(copilotSnapshot(s), new Date());
+    // #162: through the engagement's sharing mode (a connector decision was made under it), then private.
+    const facts = citableFactViews(copilotSnapshot(s), s.shareSettings, new Date());
     return { facts, status: citationStatus(a.citations, facts) };
   }, [a.citations, s]);
   // A cited fact by its recorded name. A holding or account that changed isn't named: its place may now hold another.
   const plain = (c: CitedRef): string => {
-    const facts = cited?.facts ?? new Map<string, Citable>();
+    const facts = cited?.facts ?? [];
     const found = citedFact(c, facts);
     if (found) return subjectName(found.fact, s) ?? found.fact.label;
-    const f = facts.get(c.ref);
+    const f = facts[0]?.get(c.ref);
     return unnamedFact(c.ref) ?? (f ? f.label : "a fact no longer in this workspace");
   };
 

@@ -97,14 +97,26 @@ const hashOf = (cite: string) => cite.slice(cite.indexOf("@") + 1);
 /** The register for shared inputs. Deterministic: the same inputs give the same refs and hashes. */
 export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
   const refs = new Map<string, string>();
+  // R19: hashed without the share-scoped ID, so the browser (which holds the real IDs) recomputes the same hash. R22
+  // (#162): a relationship names the related record by its own fields (its base hash), never by its place, so removing
+  // an unrelated record never changes this one's hash. The base leaves the relationship out, so none is circular.
+  const accountOwn = (a: ConnectorInputs["accounts"][number]) => {
+    const { id: _id, funding: _f, ...rest } = a;
+    return { ...rest, name: ownName(a.name) };
+  };
+  const holdingOwn = (h: ConnectorInputs["holdings"][number]) => {
+    const { id: _hid, accountId: _a, ...own } = h;
+    return { ...own, assetName: ownName(h.assetName) };
+  };
+  const accountBase = new Map(inputs.accounts.map((a) => [a.id, hash8(accountOwn(a))]));
+  const holdingBase = new Map(inputs.holdings.map((h) => [h.id, hash8(holdingOwn(h))]));
   const accounts: EvidenceRegister["accounts"] = new Map();
   inputs.accounts.forEach((a, i) => {
     const label = `A${i + 1}`;
     const tax = taxTreatmentStatus(a);
-    // R19: hashed without the share-scoped ID, so the browser (which holds the real IDs) recomputes the same hash.
-    const { id: _id, funding, ...rest } = a;
-    const own = { ...rest, name: ownName(a.name) };
-    const record = funding ? { ...own, funding: { reserve: funding.reserve, reserveCurrency: funding.reserveCurrency, cashHolding: funding.cashHoldingId ? inputs.holdings.findIndex((h) => h.id === funding.cashHoldingId) + 1 : null } } : own;
+    const funding = a.funding;
+    const own = accountOwn(a);
+    const record = funding ? { ...own, funding: { reserve: funding.reserve, reserveCurrency: funding.reserveCurrency, cashHolding: (funding.cashHoldingId && holdingBase.get(funding.cashHoldingId)) || null } } : own;
     const cite = name(refs, `account.${label}`, record).cite;
     // A sub-fact carries its account's hash, so a fact about one account never matches another now at the same place.
     accounts.set(a.id, { label, cite, taxCite: name(refs, `account.${label}.tax`, { of: hashOf(cite), tax }).cite });
@@ -114,9 +126,7 @@ export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
   inputs.holdings.forEach((h, i) => {
     const label = `H${i + 1}`;
     const record = sharedRecord(classifications, h);
-    const { id: _hid, accountId, ...own } = h;
-    const account = accounts.get(accountId)?.label ?? null;
-    const cite = name(refs, `holding.${label}`, { ...own, assetName: ownName(h.assetName), account }).cite;
+    const cite = name(refs, `holding.${label}`, { ...holdingOwn(h), account: accountBase.get(h.accountId) ?? null }).cite;
     // A sub-fact carries its holding's hash, so a fact about one holding never matches another now at the same place.
     const of = hashOf(cite);
     holdings.set(h.id, {
@@ -234,10 +244,19 @@ function byDesign(c: ConnectorInputs["client"]): ConnectorInputs["client"] {
   return { ...c, discovery: { ...c.discovery!, reserve: { ...r, accountId: SHARED_ELSEWHERE } } };
 }
 
+/** An item as hashed: a holding the share names by its place ("Holding 2") is hashed as no name (R22). */
+const placeFree = (x: unknown): unknown => {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return x;
+  const o = x as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...o };
+  for (const k of ["key", "label"]) if (typeof o[k] === "string") out[k] = ownName(o[k] as string);
+  return out;
+};
+
 /** One reference per item of a list answer (spec 5.2): numbered, a concentration by its holding (H) or position (P). */
 function itemsOf(q: DiscoveryQuestionId, value: unknown, refs: Map<string, string>, holdingLabel: (key: string) => string | null): (Named & { value: unknown })[] | null {
   const list = (prefix: string, items: unknown[] | undefined, label: (x: unknown, i: number) => string = (_x, i) => String(i + 1)) =>
-    (items ?? []).map((x, i) => ({ ...name(refs, `${prefix}.${label(x, i)}`, x), value: x }));
+    (items ?? []).map((x, i) => ({ ...name(refs, `${prefix}.${label(x, i)}`, placeFree(x)), value: x }));
   const v = value as Record<string, unknown[] | undefined> | null;
   if (!v) return null;
   if (q === "outsideAssets") return list("client.outside_assets", v.items);

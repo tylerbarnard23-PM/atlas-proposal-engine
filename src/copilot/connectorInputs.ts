@@ -1,6 +1,6 @@
 import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Recommendation, SourceDocument, ValuationSource, WorkingDraft } from "@/domain/types";
 import { scopeAccountIds } from "@/engines/allocationDesk";
-import type { SecurityClassification } from "@/domain/classification";
+import type { CorrectableField, SecurityClassification } from "@/domain/classification";
 import { ALL_QUESTIONS, QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
 import { classificationFor, classificationKey } from "@/engines/securityClassification";
 import { contentHash } from "@/engines/snapshotRecord";
@@ -135,6 +135,49 @@ const EXTENDED_VALUE: Record<string, (d: NonNullable<ClientProfile["discovery"]>
   preferences: (d) => (d.preferences ? ["preferences", defined({ ...pick(d.preferences, ["management", "incomeProducing", "homeCountry", "values"]), vehicles: d.preferences.vehicles && pick(d.preferences.vehicles, ["prefer", "avoid"]) })] : null),
 };
 
+/** A string that matches `form`, or nothing. */
+const token = (v: unknown, form: RegExp): string | undefined => (typeof v === "string" && form.test(v) ? v : undefined);
+/** Each listed key whose value is a string, or nothing when a required one is missing. */
+const stringsOf = (v: unknown, keys: readonly string[], required: readonly string[]): Obj | undefined => {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return undefined;
+  const out: Obj = {};
+  for (const k of keys) if (typeof (v as Obj)[k] === "string") out[k] = (v as Obj)[k];
+  return required.every((k) => k in out) ? out : undefined;
+};
+const CODE = /^[a-z][a-z0-9_]{0,39}$/;
+/**
+ * #162: a correction's before and after values, projected by field. A backup accepts any value there, so only the
+ * shape the record's own field allows crosses: a code for a code, the listed string fields of an industry or a fixed-income
+ * description. Anything else (nested objects, free text, arrays) is shared as null, never copied.
+ */
+function correctionValue(field: CorrectableField, v: unknown): unknown {
+  if (v === undefined) return undefined;
+  let out: unknown;
+  switch (field) {
+    case "securityType":
+    case "assetClass":
+      out = token(v, CODE);
+      break;
+    case "issuerCountry":
+      out = token(v, /^[A-Z]{2}$/);
+      break;
+    case "currency":
+      out = token(v, /^[A-Z]{3}$/);
+      break;
+    case "industry": {
+      const i = stringsOf(v, ["scheme", "code", "label", "division", "majorGroup"], ["scheme", "label"]);
+      out = i && ["sec_sic", "advisor_category", "licensed_vendor"].includes(i.scheme as string) ? i : undefined;
+      break;
+    }
+    case "fixedIncome": {
+      const f = stringsOf(v, ["kind", "issuerCountry"], ["kind"]);
+      out = f && CODE.test(f.kind as string) && (f.issuerCountry === undefined || /^[A-Z]{2}$/.test(f.issuerCountry as string)) ? f : undefined;
+      break;
+    }
+  }
+  return out ?? null;
+}
+
 const PROVENANCE_KEYS = ["status", "source", "effectiveDate", "retrievedAt", "reviewedBy", "reviewedAt"] as const;
 /**
  * PR 5a: a classification as shared, keyed by the holding's shared ID. Never its identifiers, location code, source
@@ -152,7 +195,7 @@ function sharedClassification(c: SecurityClassification, key: string, named: boo
     fixedIncome: c.fixedIncome && pick(c.fixedIncome, ["kind", "issuerCountry"]),
     fund: c.fund && defined({ ...pick(c.fund, ["asOf", "source", "method", "coveragePct", "caveat"]), weights: picks(c.fund.weights, ["dimension", "bucket", "pct"]), topHoldings: named ? picks(c.fund.topHoldings, ["key", "name", "pct"]) : undefined }),
     provenance: pick(c.provenance, PROVENANCE_KEYS),
-    corrections: (c.corrections ?? []).map((x) => ({ ...pick(x, ["at", "field", "from", "to"]), reason: "" })),
+    corrections: (c.corrections ?? []).map((x) => ({ ...defined({ at: x.at, field: x.field, from: correctionValue(x.field, x.from), to: correctionValue(x.field, x.to) }), reason: "" })),
   }) as unknown as SecurityClassification;
 }
 

@@ -122,6 +122,34 @@ describe("PR 5a: classifications and the two sharing modes", () => {
     expect(again).toEqual(inputs);
   });
 
+  it("a correction's values are projected field by field: nested private fields and free text never cross (#162 P1)", async () => {
+    const { C, snapshot } = await setup();
+    const rec = snapshot.classifications!.find((x) => x.key === `ticker:${SECRET.ticker}`)!;
+    const at = "2026-12-01T00:00:00.000Z";
+    // A v13 backup accepts any value here; these are the shapes a tampered or hand-edited one could carry.
+    rec.corrections = [
+      { at, field: "industry", from: { scheme: "sec_sic", code: "3571", label: "Electronic computers", privateNotes: "PRIVNOTE-1" }, to: { scheme: "advisor_category", label: "Hardware", accountNumber: "ACCT-99887766", division: { note: "PRIVNOTE-2" } }, reason: "PRIVATE-REASON" },
+      { at, field: "fixedIncome", from: null, to: { kind: "corporate", issuerCountry: "US", statement: "PRIVATE-STATEMENT" }, reason: "r" },
+      { at, field: "assetClass", from: "equity", to: { value: "fixed_income", privateNotes: "PRIVNOTE-3" }, reason: "r" },
+      { at, field: "issuerCountry", from: "CA", to: "Client lives at 12 Fictional Lane", reason: "r" },
+      { at, field: "currency", from: ["USD", "PRIVNOTE-4"], to: "CAD", reason: "r" },
+    ] as never;
+    const { inputs } = C.connectorShare(snapshot, { salt: "s".repeat(32) });
+    const text = JSON.stringify(inputs);
+    for (const leak of ["PRIVNOTE", "ACCT-99887766", "PRIVATE-STATEMENT", "PRIVATE-REASON", "Fictional Lane", "privateNotes", "accountNumber"]) expect(text).not.toContain(leak);
+    const eq = inputs.holdings.find((h) => h.assetClass === "equity")!;
+    const shared = inputs.classifications!.find((x) => x.key === `holding:${eq.id}`)!.corrections;
+    expect(shared).toEqual([
+      { at, field: "industry", from: { scheme: "sec_sic", code: "3571", label: "Electronic computers" }, to: { scheme: "advisor_category", label: "Hardware" }, reason: "" },
+      { at, field: "fixedIncome", from: null, to: { kind: "corporate", issuerCountry: "US" }, reason: "" },
+      { at, field: "assetClass", from: "equity", to: null, reason: "" },
+      { at, field: "issuerCountry", from: "CA", to: null, reason: "" },
+      { at, field: "currency", from: null, to: "CAD", reason: "" },
+    ]);
+    // The server re-applies the same projection to an upload, and an honest share re-applies unchanged.
+    expect(C.connectorInputs(inputs as never)).toEqual(inputs);
+  });
+
   it("a share made before this change (no mode recorded) reads as private", async () => {
     const { C, snapshot } = await setup();
     const { inputs } = C.connectorShare(snapshot, { salt: "s".repeat(32) });
