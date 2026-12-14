@@ -287,6 +287,10 @@ export function reviewedCandidate(rec: Recommendation | undefined, input: Candid
   if (cls.source === "sec_edgar" && !c.resolution?.sources.some((s) => s.source === "sec_edgar")) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
   if (!(cls.assetClass in ASSET_CLASS_LABELS) || cls.assetClass === "liability") return { ok: false, error: "Choose the asset class." };
   if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
+  // PR 6c-2: an SEC EDGAR classification carries the industry SEC EDGAR returned, never one typed in; the advisor's own
+  // industry is an advisor category, never labelled SEC SIC or a licensed vendor's.
+  if (cls.source === "advisor" && cls.industry && cls.industry.scheme !== "advisor_category") return { ok: false, error: "Your own industry is your own category; it can't be labelled SEC SIC or a vendor's." };
+  const industry = cls.source === "sec_edgar" ? c.resolution?.industry : cls.industry;
   const id = input.identifier ?? c.identifier;
   if (!id) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
   if (!["ticker", "isin", "cusip", "figi"].includes(id.type) || typeof id.value !== "string" || !IDENTIFIER.test(id.value.trim())) return { ok: false, error: "The identifier isn't valid." };
@@ -294,7 +298,7 @@ export function reviewedCandidate(rec: Recommendation | undefined, input: Candid
     identifiedAt: now,
     ...(input.identifier ? { identifier: { type: input.identifier.type, value: input.identifier.value.trim().toUpperCase() } } : {}),
     valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
-    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(cls.industry ? { industry: cls.industry } : {}) },
+    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}) },
     reviewedAt: now,
   };
   const candidate = { ...c, review };

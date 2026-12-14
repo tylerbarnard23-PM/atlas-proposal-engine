@@ -23,3 +23,37 @@ Not shown in the browser, but covered by tests (`tests/exploratoryProposals.test
 - A decision with a missing exchange rate is refused whole.
 - The v13 backup round trip keeps the marker.
 - The connector saves Claude's `incomplete` flag.
+
+# PR 6c-2: the advisor reviews Claude's new candidates
+
+Fictional data only. The run was in the cloud against a production build (`next start`) of `claude/complete-proposals`, on the isolated origin `http://candidates7.localhost:3219`. No `ANTHROPIC_*` variable was set and no Claude call was made.
+
+`candidate-workspace.json` is a fictional v13 backup of the same household. It holds one allocation decision that buys two new candidates:
+- ZZQT, resolved from the committed synthetic recorded responses (OpenFIGI identifiers, and SEC EDGAR's issuer name and SIC).
+- A short-duration Treasury fund that Claude only described.
+
+`candidate-accept.cjs <outDir> <origin>` restores the backup through `/clients` and reviews both candidates on Proposal › Review and compare. **28/28: 14 on desktop (1360×900), 14 on phone (iPhone 13)** (`candidate-results.txt`).
+
+| Check | What it shows |
+|---|---|
+| Panels | Each new candidate has its own review panel, full card width |
+| Evidence | What Claude proposed (identifier, or description) is shown apart from the public record (issuer, "SEC SIC 3571 … not GICS", FIGI and CIK, each source with its retrieval date). Claude's class is labelled a suggestion. "Stratovell supplies no price" |
+| No defaults | The form starts empty: no price, currency, date, source, class or type, and nothing ticked |
+| Described | A described candidate asks for its identifier and offers only the advisor's own classification |
+| Gates | Before review, every record of the decision stays unapprovable; with one candidate still unreviewed, it still does |
+| Refusal | An empty review is refused with what to do |
+| Recorded | The review shows the confirmed identification, the valuation input with its source and date, and the classification with its source |
+| Link | "Review it" in the exploratory note opens the other candidate's panel with focus on its first control |
+| Executable | With both reviewed, the exploratory notes go, bulk approval counts the decision, and Approve all approves it |
+| Re-review | Changing an approved candidate's review warns first, then returns it to review |
+| Layout | No sideways scroll and no page errors |
+
+Screenshots: `desktop-candidate-review.png`, `desktop-candidate-reviewed.png`, `phone-candidate-review.png` and `phone-candidate-reviewed.png`. On the phone, the shot is of the screen, because the next-step bar is fixed to the bottom.
+
+Covered by tests, not by the browser run (`tests/candidateReviewPanel.test.ts`, `tests/candidateProposals.test.ts`):
+- With SEC EDGAR as the source, the review's industry is the one SEC EDGAR returned, whatever the input says.
+- The advisor's own industry can't be labelled SEC SIC or a licensed vendor's.
+- A blank price is never read as zero.
+- The readiness check and the final-PDF route refuse an unreviewed candidate.
+- The v13 backup keeps the review.
+

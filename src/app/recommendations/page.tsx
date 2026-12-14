@@ -38,6 +38,8 @@ import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrig
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
 import { candidateGaps, isExploratory } from "@/engines/allocationProposal";
+import { CandidateReview } from "@/components/recommendations/CandidateReview";
+import { focusAnchor } from "@/components/engagement/StageNav";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
@@ -426,6 +428,8 @@ function Inner() {
               </Button>
             </div>
           </div>
+          {/* PR 6c-2: the advisor's review of a new candidate, the only thing that makes it executable. Full card width. */}
+          {!rejected && r.destination?.candidate && <CandidateReview rec={r} />}
           {rejecting === r.id && !rejected && (
             <ReasonPicker
               className="mt-3"
@@ -896,7 +900,8 @@ function ExploratoryNote({ r }: { r: Recommendation }) {
   const client = useAtlasStore((s) => s.client);
   // PR 6c-1: what each new candidate in the decision still needs (computed; the advisor's review clears it).
   const groups = new Set(strategy?.allocationStrategy?.groupIds ?? (r.allocationLeg ? [r.allocationLeg.groupId] : []));
-  const candidates = recs.filter((c) => c.destination?.candidate && c.allocationLeg && groups.has(c.allocationLeg.groupId)).map((c) => ({ id: c.id, name: c.destination!.name, gaps: candidateGaps(c, client) })).filter((c) => c.gaps.length > 0);
+  // PR 6c-2: a candidate's own card holds its review panel, so only the decision's other candidates are listed here.
+  const candidates = recs.filter((c) => c.id !== r.id && c.destination?.candidate && c.allocationLeg && groups.has(c.allocationLeg.groupId)).map((c) => ({ id: c.id, name: c.destination!.name, gaps: candidateGaps(c, client) })).filter((c) => c.gaps.length > 0);
   return (
     <div role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-exploratory">
       <p>
@@ -908,7 +913,18 @@ function ExploratoryNote({ r }: { r: Recommendation }) {
         <ul className="mt-1 list-disc pl-5 text-ink-700" data-testid="rec-candidate-gaps">
           {candidates.map((c) => (
             <li key={c.id}>
-              New candidate {c.name}: {c.gaps.join(" ")}
+              New candidate {c.name}: {c.gaps.join(" ")}{" "}
+              <a
+                href={`#candidate-review-${c.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  focusAnchor(`candidate-review-${c.id}`);
+                }}
+                className="font-medium text-navy-700 hover:underline"
+                data-testid="rec-candidate-review-link"
+              >
+                Review it
+              </a>
             </li>
           ))}
         </ul>
