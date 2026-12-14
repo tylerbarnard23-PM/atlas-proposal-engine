@@ -13,6 +13,8 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
+import { connectorInputs, type ConnectorSource } from "./connectorInputs";
+import { clientEvidenceResult, evidenceRegister, exposureResult, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
 import { redactIdentity } from "./redaction";
@@ -668,8 +670,31 @@ function scopeSummary(d: DeskResult) {
   };
 }
 
+/**
+ * PR 5b: the evidence register over the shared inputs. A connector run's inputs are already the share (re-applying is
+ * idempotent without the salt); the in-app run's are minimised the same way, so no path reads an unshared field.
+ */
+const SHARED = new WeakMap<CopilotContext, { reg: EvidenceRegister; view: CopilotContext }>();
+function sharedView(ctx: CopilotContext) {
+  let s = SHARED.get(ctx);
+  if (!s) {
+    const inputs = connectorInputs({ ...ctx.snapshot, workingDraft: ctx.draft } as ConnectorSource);
+    s = { reg: evidenceRegister(inputs), view: new CopilotContext(inputs, ctx.now) };
+    SHARED.set(ctx, s);
+  }
+  return s;
+}
+
+const ExposuresInput = z.object({ industry_level: z.enum(["division", "major_group", "industry"]).optional() });
+function getExposures(ctx: CopilotContext, input: z.infer<typeof ExposuresInput>) {
+  const { reg, view } = sharedView(ctx);
+  // A share made before classifications travelled has no list at all.
+  return exposureResult(reg, view.desk(), { inputRevision: ctx.context.inputRevision, classificationsShared: Array.isArray(ctx.snapshot.classifications), industryLevel: input.industry_level });
+}
+
 function scopeOverview(ctx: CopilotContext) {
   const d = ctx.desk();
+  const { reg } = sharedView(ctx);
   return {
     context: {
       alternative: ctx.draft.name,
@@ -677,7 +702,15 @@ function scopeOverview(ctx: CopilotContext) {
       scope: d.scope.chosen ? "selected accounts" : "every investment account",
     },
     reporting_currency: ctx.reportingCurrency,
-    scope_accounts: d.scope.accounts.map((a) => ({ account_id: a.id, name: a.name, tax_treatment: accountTaxTreatment(ctx, a.id), current: money2(a.current), proposed: money2(a.proposed) })),
+    scope_accounts: d.scope.accounts.map((a) => ({
+      account_id: a.id,
+      account_ref: reg.accounts.get(a.id)?.cite ?? null,
+      name: a.name,
+      tax_treatment: accountTaxTreatment(ctx, a.id),
+      tax_ref: reg.accounts.get(a.id)?.taxCite ?? null,
+      current: money2(a.current),
+      proposed: money2(a.proposed),
+    })),
     ...scopeSummary(d),
     // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts.
     targets_note:
@@ -692,6 +725,12 @@ function scopeOverview(ctx: CopilotContext) {
       proposed: money2(p.proposed),
       proposed_only: p.proposedOnly,
       ...holdingCostBasis(p.proposedOnly ? undefined : ctx.holding(p.id)),
+      // PR 5b: the holding's references and its classification record's status (verified, advisor_entered,
+      // ai_suggested, unknown, or none recorded); get_exposures reads the records.
+      holding_ref: reg.holdings.get(p.id)?.cite ?? null,
+      cost_basis_ref: reg.holdings.get(p.id)?.costBasisCite ?? null,
+      classification: reg.holdings.get(p.id)?.classification ?? "none",
+      classification_ref: reg.holdings.get(p.id)?.classCite ?? null,
     })),
     tax_facts_note: TAX_FACTS_NOTE,
     // Outside the scope: shown as context, never in the weights.
@@ -1087,7 +1126,7 @@ const TOOLS: Record<string, ToolSpec> = {
     definition: {
       name: "get_portfolio_overview",
       description:
-        "The client brief (the advisor's discovery records: objectives, time horizon, liquidity and income needs, loss willingness and ability, tax sensitivity and constraints, each with its review status, plus what wasn't discussed and possible conflicts), net worth, allocation by asset class and currency, the ten largest positions and the recommendations already on file, all valued by the Stratovell valuation and FX engines in the proposal's reporting currency. Call this first.",
+        "The client brief (the advisor's discovery records: objectives, time horizon, liquidity and income needs, loss willingness and ability, tax sensitivity and constraints, each with its review status, plus what wasn't discussed and possible conflicts), net worth, allocation by asset class and currency, the ten largest positions and the recommendations already on file, all valued by the Stratovell valuation and FX engines in the proposal's reporting currency. Call this first; get_client_evidence gives each fact's reference (to cite) and its structured value.",
       input_schema: { type: "object", properties: {} },
     },
     run: (ctx) => getPortfolioOverview(ctx),
@@ -1143,6 +1182,24 @@ const TOOLS: Record<string, ToolSpec> = {
       input_schema: { type: "object", properties: {} },
     },
     run: (ctx) => scopeOverview(ctx),
+  },
+  get_client_evidence: {
+    definition: {
+      name: "get_client_evidence",
+      description:
+        "The structured discovery evidence, each fact with a reference to cite (cite = ref@hash; the hash changes when the fact changes). For every question shown for this client: its ref (client.<question>), section, requirement (required, recommended or optional), state (reviewed, unknown, declined, not_discussed or withheld_until_reviewed), the structured value only when reviewed (amounts with currency and period, lists, levels), the advisor's note, the review date and item refs for list answers. Also the risk records (risk.willingness, risk.capacity and risk.overall, the advisor's own assessments; nothing is scored), external risk profiles as given, gaps (gap.*, blocking when a required item is open), conflicts (conflict.*) and restrictions (restriction.*). Unknown and declined stay unknown: never assume a value. Ask one targeted question for a blocking gap. Never state suitability.",
+      input_schema: { type: "object", properties: {} },
+    },
+    run: (ctx) => clientEvidenceResult(sharedView(ctx).reg, ctx.context.inputRevision),
+  },
+  get_exposures: {
+    definition: {
+      name: "get_exposures",
+      description:
+        "Calculated exposures for the investment scope from Stratovell's one exposure engine: asset class, industry (SEC SIC division, major group or industry, or the advisor's category; never GICS), geography (issuer) and currency, current and proposed for the active alternative, each bucket with a ref (exposure.<dimension>.<bucket>), value, percent, basis (verified, advisor_entered, recorded, not_available) and coverage. Single-security concentration lists direct and through-fund figures separately (never added; floor means at least). Unclassified positions are listed, never counted as zero. Cite exposures by ref; every figure is Stratovell's.",
+      input_schema: { type: "object", properties: { industry_level: { type: "string", enum: ["division", "major_group", "industry"], description: "SIC level for the industry dimension (default division)." } } },
+    },
+    run: (ctx, input) => getExposures(ctx, ExposuresInput.parse(input)),
   },
   simulate_scope_change: {
     definition: {

@@ -342,6 +342,20 @@ describe("on PGlite", () => {
       expect(draft.body).toMatchObject({ revision: 1, decision: { revision: 1, verified: true } });
     });
 
+    it("PR 5b: the evidence reads carry the schema and the share revision; a decision after them and the two reads is accepted", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      for (const name of ["get_client_evidence", "get_exposures"]) {
+        const r = await call(s.token, name);
+        expect(r.isError, r.text).toBe(false);
+        expect(JSON.parse(r.first)).toMatchObject({ evidence_schema: "stratovell-evidence-v1" });
+        expect(r.blocks.at(-1)).toBe("Stratovell share revision: 1. When you call propose_allocation, set share_revision to 1.");
+      }
+      const r = await read(s.token);
+      const d = await call(s.token, "propose_allocation", { ...(await decision(r)), share_revision: 1 });
+      expect(d.isError, d.text).toBe(false);
+    });
+
     it("a decision for a revision whose brief and scope weren't read through the share is refused as unverified", async () => {
       const m = await fictional();
       const s = await share(m);

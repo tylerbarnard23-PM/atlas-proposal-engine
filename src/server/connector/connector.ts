@@ -174,6 +174,8 @@ const invalidRevision = (n: number) =>
   `share_revision must be a whole number: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is ${n}. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update ${n}, then call propose_allocation again with share_revision ${n}.`;
 const revisionNote = (n: number) => `Stratovell share revision: ${n}. When you call propose_allocation, set share_revision to ${n}.`;
 const READS = ["get_portfolio_overview", "get_scope_overview"] as const;
+/** PR 5b: the evidence reads carry the revision too, so a cited ref names the update it was read at (not required before a decision). */
+const NOTED = [...READS, "get_client_evidence", "get_exposures"] as const;
 
 // --- Status and metadata -------------------------------------------------------------------------------------------
 
@@ -702,7 +704,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         const r = callTool(inputs, calls, name, args, new Date(g.created_at));
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
         if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision }], grantId, "calls")), grantId]);
-        if (!r.isError && (READS as readonly string[]).includes(name)) {
+        if (!r.isError && (NOTED as readonly string[]).includes(name)) {
           content.push({ type: "text", text: revisionNote(revision) });
           if (name === "get_portfolio_overview")
             await tx.query(
