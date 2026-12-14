@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // Codex's review of 8136cd5 (#125), findings 2 and 3, through the real store: the main action on Stratovell AI reads only
 // the alternative open here, and "issued" only from what a final PDF's approved version holds. Synthetic data only.
@@ -65,6 +66,7 @@ function approvedConnectorWork(m: M) {
   store(m).addDraftEdit(recs.map((r) => ({ ...r, origin: { kind: "connector" as const } })));
   store(m).approveAllRecommendations(store(m).workingDraft.memberIds);
   store(m).recordSleeveReview(store(m).recommendations.find((r) => r.destination?.id === C)!.id, "No published minimum; reviewed with the sponsor's terms (synthetic).");
+  completeRequiredDiscovery(() => store(m));
   const v = store(m).approveVersion("Version 1 (synthetic).");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return v.snapshot;

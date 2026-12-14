@@ -23,8 +23,13 @@ import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
+import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
+import { concentratedPositions } from "./insightEngine";
+import type { NormalizedHolding } from "./normalizationEngine";
 
 export interface ReadinessInputs {
+  /** PR 2: the required discovery set for a live workspace (absent on an approved version's frozen inputs: not checked). */
+  discovery?: ReturnType<typeof requiredDiscovery>;
   /** Recommendation builder: approved Keep current recommendations, any without a reason, and approved changes beside them. Absent: not checked. */
   keepCurrent?: KeepCurrentProblems;
   client: ClientProfile;
@@ -93,6 +98,16 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
     label: "Output currency selected",
     passed: !!inp.client.proposalOutputCurrency,
   });
+  // PR 2 (decision E5): a personal proposal needs every required discovery item reviewed. Recommended items never block.
+  if (inp.discovery) {
+    const open = inp.discovery.items.filter((i) => i.issue != null);
+    checks.push({
+      code: "client_discovery",
+      label: "Required discovery reviewed",
+      passed: open.length === 0,
+      detail: open.length ? `${open.length} required discovery question${open.length === 1 ? "" : "s"} open: ${open.map((i) => i.issue).join(" ")}` : undefined,
+    });
+  }
   const valuation = inp.valuation;
   checks.push({
     code: "holdings_valued",
@@ -335,6 +350,15 @@ export function holdingsNeedingReview(holdings: Holding[]): HoldingNeedingReview
   return out;
 }
 
+/** PR 2: the portfolio facts discovery's conditions read (concentrated positions, by the Insights rule). */
+export function discoveryFactsOfNormalized(holdings: NormalizedHolding[]): DiscoveryFacts {
+  return { concentratedPositions: concentratedPositions(holdings).map(({ key, label, pct }) => ({ key, label, pct })) };
+}
+
+export function discoveryFactsOf(holdings: Holding[], fxRates: FxRate[], reportingCurrency: string): DiscoveryFacts {
+  return discoveryFactsOfNormalized(normalizeHoldings(holdings, fxRates, reportingCurrency));
+}
+
 export interface WorkspaceReadinessInputs {
   client: ClientProfile;
   advisor: AdvisorProfile;
@@ -368,6 +392,8 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   const approvedIds = new Set(approved.map((r) => r.id));
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
   return evaluateReadiness({
+    // PR 2: the live workspace's required discovery; an approved version keeps what it was approved with.
+    discovery: ws.frozenVersion ? undefined : requiredDiscovery(ws.client, discoveryFactsOfNormalized(holdings)),
     // An action that would take an investment below zero is reported by the executability check instead.
     blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),

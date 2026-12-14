@@ -27,7 +27,7 @@ import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
-import { presentedClientBrief } from "./clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -116,6 +116,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     clientBrief: presentedClientBrief(ws.client),
     // Codex's review of 54743d3 (finding 3): this version names accounts by type and recorded tax treatment.
     accountWording: ACCOUNT_WORDING,
+    // PR 2: the overall risk assessment this version presents (the reviewed level and date; approval requires it reviewed).
+    riskAssessment: presentedRiskAssessment(ws.client),
     // Proposal delivery: this version's client PDF leads with Your Proposal; its working record is the advisor record.
     deliveryLayout: DELIVERY_LAYOUT,
     // #137: this version's holdings appendix names the currency of each amount (statement, approved, reporting).
@@ -213,6 +215,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientBrief === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientBrief;
   // Likewise a version approved before the accounts wording marker: its wording isn't a change in the workspace.
   if (s.inputs.accountWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).accountWording;
+  // And one approved before the overall risk assessment was frozen (PR 2): its answer is still in its client profile.
+  if (s.inputs.riskAssessment === undefined) delete (b.inputs as Partial<SnapshotInputs>).riskAssessment;
   // And a version approved before the delivery layout marker.
   if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
   // And one approved before the holding currency labels (#137).
@@ -280,6 +284,8 @@ export function snapshotTemplateProps(
     clientBrief: i.clientBrief,
     // Codex's review of 54743d3 (finding 3): an older version reprints its accounts' wording exactly as approved.
     ...(i.accountWording ? { accountWording: i.accountWording } : {}),
+    // PR 2: only a version approved with it prints the overall risk assessment row; an older one reprints as approved.
+    ...(i.riskAssessment ? { riskAssessment: i.riskAssessment } : {}),
     // Proposal delivery: only a version approved with the marker gets the client-story layout; an older one reprints as approved.
     ...(i.deliveryLayout ? { deliveryLayout: i.deliveryLayout } : {}),
     // #137: only a version approved with the marker gets the labelled holdings appendix; an older one reprints as approved.

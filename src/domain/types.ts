@@ -1106,6 +1106,8 @@ export interface ClientProfile {
 
 export type DiscoveryObjective = "preserve_wealth" | "generate_income" | "grow_wealth" | "reduce_concentration" | "fund_spending";
 export type DiscoveryLevel = "low" | "moderate" | "high";
+/** PR 2: the overall risk assessment a document presents: the advisor's reviewed level and its review date, or none. */
+export type PresentedRiskAssessment = { level: DiscoveryLevel; reviewedAt: string } | { level: null };
 /**
  * The original ten questions: the client brief, the share, the basis fingerprint and Claude's citations use only these
  * until the evidence interface (PR 5) shares the rest.
@@ -1431,6 +1433,12 @@ export interface SnapshotInputs {
    * from then on (type plus the recorded tax treatment), absent on an older one, which reprints as approved.
    */
   accountWording?: "type-and-tax-v1";
+  /**
+   * PR 2 (DISCOVERY_SCREENS.md): the overall risk assessment as this version presents it, frozen at approval: the
+   * advisor's reviewed level and its review date, or not assessed. Absent on a version approved before it, which prints
+   * no such row and renders exactly as approved. Covered by the fingerprint.
+   */
+  riskAssessment?: PresentedRiskAssessment;
   /**
    * Proposal delivery: the client document's layout marker, frozen at approval (domain/deliveryLayout). Present: the
    * client PDF leads with Your Proposal and the version's working record is in the advisor record. Absent (a version

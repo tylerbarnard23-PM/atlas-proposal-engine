@@ -745,6 +745,8 @@ function schemas(strict: boolean) {
             holdingCurrencyLabels: z.literal(HOLDING_CURRENCY_LABELS).optional(),
           }
         : {}),
+      // PR 2 (v12, not yet released): a version approved from then on freezes the overall risk assessment it presents.
+      ...(clientSchema === clientV12 ? { riskAssessment: z.union([obj({ level, reviewedAt: date }), obj({ level: z.null() })]).optional() } : {}),
     }),
     results: obj({ reportingCurrency: currency, current: classTotals, proposed: classTotals, blocked: z.number().int().min(0), unresolved: z.number().int().min(0) }),
     fingerprint: text(),

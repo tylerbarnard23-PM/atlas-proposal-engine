@@ -39,3 +39,28 @@ Checklist: [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 - **Rationale for willingness and capacity is enforced at review, not on entry.** A new or changed willingness or capacity answer can't be reviewed without a rationale (its note); an answer reviewed before this PR stays reviewed (PR 1 ruling). The overall assessment's rationale is required by the engine. Cost if wrong: an advisor sees "add a rationale" when reviewing, not when clicking the level.
 - **Capacity facts (spec 4.2) move to PR 4.** They divide recorded amounts by values from the valuation and FX engines; PR 4 is the deterministic analysis slice and owns that calculation. This PR shows the recorded answers they depend on beside the capacity question, with links, and computes nothing. Not marked complete in the roadmap until PR 4 lands. Cost if wrong: the capacity question shows evidence without ratios for one more PR.
 - **Concentration facts are per holding, using the insight engine's rule.** One rule decides what is concentrated, so the Insights screen and discovery never disagree. Positions are keyed by ticker (or the holding name without one), compared without case. Cost if wrong: the same security held in two accounts, each under 8%, is not flagged (as on the Insights screen today).
+
+## Progress
+
+**Slice 2a (engine wiring), done:**
+- `client_discovery` in the shared evaluator.
+- Per-question links and optional items in unified readiness: `briefFactsOf` is used by the readiness panel and the clients list.
+- Concentration facts from the Insights rule (`concentratedPositions`).
+- `presentedRiskAssessment` and `reviewBlockers`.
+- The section overview.
+- `recordDiscoveryReview(questions?)`. A click event passed as the argument reviews every answer, never none.
+- The PDF risk row:
+  - frozen as `SnapshotInputs.riskAssessment` on new versions;
+  - computed from the current client on workspace drafts;
+  - absent on older versions, which keep their fingerprint and render hashes.
+
+**Existing clients:** a workspace or backup from before this PR shows `client_discovery` failing, with a link to each open question. Its approved versions are unaffected: they still verify, render and issue as approved.
+
+**Tests:**
+- Fixtures written before the required set now record it through `tests/support/requiredDiscovery.ts`.
+- The historical golden (fingerprint `fd732c266b66aa94` and the three recorded render hashes) reconstructs a pre-PR 2 version from the client before those answers, and is unchanged.
+- One scenario can no longer produce a version: a cited objective cleared before approval. That test now asserts the refusal, and keeps the document label covered on a version approved before the gate.
+
+**Not done yet:**
+- **Slice 2b:** the five-section questionnaire screens.
+- **Slice 2c:** Okafor acceptance on desktop and mobile. The capability is not complete until both are done.

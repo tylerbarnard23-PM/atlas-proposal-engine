@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // The Claude-led recommendation workflow (PR #110, 21 November 2026): no
 // rule-to-recommendation path in the normal workflow, Claude as the only
@@ -323,6 +324,7 @@ describe("3b. origins in backups and approved versions", () => {
     const r = await m.runAgent(request(m).snapshot as never, "Review this alternative.", { client: claudeLike(m) as never, mode: "live", provider: "anthropic", now: NOW });
     store(m).acceptAgentDrafts(r.drafts, r.context);
     for (const rec of store(m).recommendations) store(m).upsertRecommendation({ ...rec, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+    completeRequiredDiscovery(() => store(m));
     const v = store(m).approveVersion("Synthetic approval.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     const frozen = v.snapshot.inputs.recommendations.find((x) => x.id === r.drafts[0].id)!;

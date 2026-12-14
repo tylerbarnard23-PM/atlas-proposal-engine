@@ -21,6 +21,7 @@ import type {
   DiscoveryTax,
   ExternalRiskProfile,
   PresentedClientBrief,
+  PresentedRiskAssessment,
   RestrictedCategory,
 } from "@/domain/types";
 import { contentHash } from "./snapshotRecord";
@@ -816,4 +817,91 @@ export function requiredDiscovery(c: ClientProfile, facts: DiscoveryFacts): { re
     return { question: id, label, issue };
   });
   return { ready: items.every((x) => x.issue == null), items };
+}
+
+// ---------------------------------------------------------------------------
+// PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): what the screens, unified readiness and documents read. Nothing here
+// scores, proposes or defaults a level.
+// ---------------------------------------------------------------------------
+
+/** The overall assessment as a document presents it: the reviewed level and its review date, or not assessed. */
+export type { PresentedRiskAssessment };
+
+export function presentedRiskAssessment(c: ClientProfile): PresentedRiskAssessment {
+  const v = answerValue(c, "riskAssessment");
+  const reviewedAt = stateOf(c, "riskAssessment")?.review?.reviewedAt;
+  if (!v || !reviewedAt || questionStatus(c, "riskAssessment") !== "reviewed") return { level: null };
+  return { level: v.level, reviewedAt };
+}
+
+const RATIONALE_AT_REVIEW: DiscoveryQuestionId[] = ["lossWillingness", "lossAbility"];
+
+/**
+ * Answers that can't be reviewed yet, with why: Unknown or Declined without its note, and a new or changed willingness
+ * or capacity assessment without its rationale (the answer's note). An answer already reviewed is never listed, so a
+ * review made before rationales were asked for stands until the answer changes.
+ */
+export function reviewBlockers(c: ClientProfile, questions: DiscoveryQuestionId[]): { question: DiscoveryQuestionId; label: string; reason: string }[] {
+  const out: { question: DiscoveryQuestionId; label: string; reason: string }[] = [];
+  for (const q of questions) {
+    const status = questionStatus(c, q);
+    if (status === "reviewed" || status === "not_discussed") continue;
+    const state = answerState(c, q);
+    const note = stateOf(c, q)?.note?.trim();
+    if (isBeyond(state) && !note) out.push({ question: q, label: questionLabel(q), reason: `${STATE_WORDS[state]} needs a note saying why before it is reviewed.` });
+    else if (state === "answered" && RATIONALE_AT_REVIEW.includes(q) && !note) out.push({ question: q, label: questionLabel(q), reason: "Add the rationale for this assessment before reviewing it." });
+  }
+  return out;
+}
+
+export interface OverviewQuestion {
+  id: DiscoveryQuestionId;
+  label: string;
+  requirement: "required" | "recommended" | "optional";
+  status: QuestionStatus;
+  state: DiscoveryState;
+  /** What keeps a required item open, or null. */
+  issue: string | null;
+  /** Gaps in what was recorded (never blocking for a question that isn't required). */
+  details: string[];
+}
+
+export interface OverviewSection {
+  id: DiscoverySection;
+  label: string;
+  questions: OverviewQuestion[];
+  required: number;
+  requiredDone: number;
+  answered: number;
+  toReview: number;
+}
+
+/**
+ * Discovery by section (spec 3.1): the questions shown for this client (a hidden conditional question is left out,
+ * its recorded answer kept), each with its requirement, status and what blocks it; per-section progress; and the
+ * recommended questions not yet discussed.
+ */
+export function discoveryOverview(c: ClientProfile, facts: DiscoveryFacts): { sections: OverviewSection[]; ready: boolean; recommendedOpen: { question: DiscoveryQuestionId; label: string }[] } {
+  const required = requiredDiscovery(c, facts);
+  const issueOf = new Map(required.items.map((i) => [i.question, i.issue]));
+  const sections = sectionsOf().map(({ id, label, questions }) => {
+    const qs: OverviewQuestion[] = [];
+    for (const q of questions) {
+      const r = requirement(c, q, facts);
+      if (r === "hidden") continue;
+      qs.push({ id: q, label: questionLabel(q), requirement: r, status: questionStatus(c, q), state: answerState(c, q), issue: r === "required" ? issueOf.get(q) ?? null : null, details: detailIssues(c, q) });
+    }
+    const req = qs.filter((q) => q.requirement === "required");
+    return {
+      id,
+      label,
+      questions: qs,
+      required: req.length,
+      requiredDone: req.filter((q) => q.issue == null).length,
+      answered: qs.filter((q) => q.status !== "not_discussed").length,
+      toReview: qs.filter((q) => q.status === "recorded" || q.status === "review_stale").length,
+    };
+  });
+  const recommendedOpen = sections.flatMap((s) => s.questions.filter((q) => q.requirement === "recommended" && q.status === "not_discussed").map((q) => ({ question: q.id, label: q.label })));
+  return { sections, ready: required.ready, recommendedOpen };
 }

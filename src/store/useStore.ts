@@ -238,7 +238,8 @@ export interface AtlasActions {
   setDiscoveryState: (question: DiscoveryQuestionId, state: "unknown" | "declined", note: string) => void;
   setDiscoveryClarification: (question: Exclude<DiscoveryQuestionId, "otherConstraints">, note: string) => void;
   /** The advisor's review of every answered question, dated now. */
-  recordDiscoveryReview: () => void;
+  /** Reviews the given answers (a section's), or every recorded answer when no list is given. */
+  recordDiscoveryReview: (questions?: DiscoveryQuestionId[]) => void;
   /** Task 6: the advisor's review of these questions only (a recorded answer confirmed on Claude's question card). */
   reviewDiscoveryAnswers: (questions: DiscoveryQuestionId[]) => void;
   /** Task 6: an answer the advisor gives on Claude's question card: recorded and reviewed by them, that question only. */
@@ -583,7 +584,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
       setDiscoveryState: (question, state, note) => set((s) => ({ client: recordAnswerState(s.client, question, state, note, new Date().toISOString()) })),
       setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
-      recordDiscoveryReview: () => set((s) => ({ client: recordReview(s.client, new Date().toISOString()) })),
+      // only a list of questions narrows the review (an event passed as a handler argument never does)
+      recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
       answerReviewed: (question, value) =>
         set((s) => {

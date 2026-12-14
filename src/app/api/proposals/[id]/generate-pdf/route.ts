@@ -28,7 +28,7 @@ import { checkSnapshot } from "@/engines/workspaceBackup";
 import { PDF_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
 import { finalIssuanceBlockers, snapshotFileName, snapshotTemplateProps } from "@/engines/approvedSnapshot";
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
-import { presentedClientBrief } from "@/engines/clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { PDF_PRINT_OPTIONS } from "@/pdf/printOptions";
 
 export const runtime = "nodejs";
@@ -179,13 +179,16 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   // #109: a workspace draft presents the current client brief, computed here from the client (never taken from the request).
   let clientBrief: ProposalPdfTemplateProps["clientBrief"];
+  // PR 2: and the current overall risk assessment: the reviewed level and date, or not assessed (never from the request).
+  let riskAssessment: ProposalPdfTemplateProps["riskAssessment"];
   try {
     clientBrief = presentedClientBrief(body.state.client);
+    riskAssessment = presentedRiskAssessment(body.state.client);
   } catch {
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");

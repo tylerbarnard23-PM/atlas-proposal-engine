@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
 import { runScripted, scripted } from "./support/allocationFixture";
+import { answerRequiredDiscovery } from "./support/requiredDiscovery";
 
 // #119 — Prepare allocation proposal. Through the real store, route handler,
 // agent loop (the labelled test provider, not a model), tools, engines, backup
@@ -114,6 +115,7 @@ function portfolio(m: M, brief: Brief, edit?: (s: ReturnType<typeof store>) => v
   s.setDiscoveryAnswer("securitiesToRetain", { securities: [] });
   s.setDiscoveryAnswer("restrictedInvestments", { securities: [] });
   s.setDiscoveryAnswer("otherConstraints", { text: "" });
+  answerRequiredDiscovery(s);
   edit?.(store(m));
   store(m).recordDiscoveryReview();
 }

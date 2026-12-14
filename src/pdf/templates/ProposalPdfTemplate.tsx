@@ -1,6 +1,7 @@
 import * as React from "react";
 import type {
   PresentedClientBrief,
+  PresentedRiskAssessment,
   FxConfirmation,
   Account,
   AdvisorProfile,
@@ -50,6 +51,8 @@ import { accentTint, checkLogoDataUrl, isValidAccentColor, resolveFirmPlaceholde
 
 // Print-safe palette used by both the pie chart and the allocation list. Order
 // is significant — pie slices and bar rows pick by index so colors match.
+const LEVEL_WORD = { low: "Low", moderate: "Moderate", high: "High" } as const;
+
 const PIE_PALETTE = [
   "#172F52", // navy-700
   "#456FAE", // navy-400
@@ -196,6 +199,12 @@ export interface ProposalPdfTemplateProps {
    * before it), it reprints the wording it was approved with.
    */
   accountWording?: AccountWording;
+  /**
+   * PR 2 (DISCOVERY_SCREENS.md): the overall risk assessment to present: a version's frozen one, or the current one for a
+   * workspace draft. Its row shows the advisor's reviewed level and review date, or Not assessed; never a score or a
+   * default. Absent (a version approved before it), no row is printed and the client page renders as approved.
+   */
+  riskAssessment?: PresentedRiskAssessment;
   /**
    * Proposal delivery (PROPOSAL_DELIVERY.md): which document to render from these inputs. "client" (the default) is the
    * client PDF, led by Your Proposal; "advisor_record" is the advisor's internal record of the same approved version.
@@ -1094,6 +1103,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <dt>Tax residency</dt><dd>{client.taxResidency}</dd>
               <dt>Base currency</dt><dd>{client.baseCurrency}</dd>
               <dt>Reporting currency</dt><dd>{client.proposalOutputCurrency}</dd>
+              {props.riskAssessment && (
+                <>
+                  <dt>Overall risk assessment</dt>
+                  <dd data-testid="pdf-risk-assessment">
+                    {props.riskAssessment.level
+                      ? `${LEVEL_WORD[props.riskAssessment.level]}, documented by your advisor (reviewed ${formatTimestampDate(props.riskAssessment.reviewedAt, { timeZone: props.timeZone })})`
+                      : "Not assessed"}
+                  </dd>
+                </>
+              )}
               {!brief && (
                 <>
                   <dt>Risk tolerance</dt><dd style={{ textTransform: "capitalize" }}>{client.riskTolerance}</dd>

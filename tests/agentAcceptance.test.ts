@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account, FxRate, Holding } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // D4 — accepting Copilot drafts through the real store, next to an approved
 // D3 version. The run uses the deterministic test provider through the real
@@ -97,6 +98,7 @@ function approvedStory(m: M) {
     store(m).upsertRecommendation({ ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true });
   }
   store(m).recordSleeveReview(store(m).recommendations.find((r) => r.destination?.id === C)!.id, "No published minimum; reviewed with the sponsor's terms (synthetic).");
+  completeRequiredDiscovery(() => store(m));
   const v = store(m).approveVersion("Approved before asking Copilot (synthetic).");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return v.snapshot;

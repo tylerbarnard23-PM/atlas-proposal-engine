@@ -12,6 +12,7 @@ import { SEED_FX_RATES } from "@/data/seedFxRates";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
+import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 const USD_FX = { reportingCurrency: "USD", rates: SEED_FX_RATES };
 
@@ -160,7 +161,7 @@ describe("compliance readiness", () => {
 
 describe("workspace readiness", () => {
   const ws = () => ({
-    client: SEED_CLIENT,
+    client: withCompleteRequiredDiscovery(SEED_CLIENT, "2026-01-01T00:00:00.000Z"), // PR 2: required discovery reviewed
     advisor: SEED_ADVISOR,
     accounts: SEED_ACCOUNTS,
     holdings: SEED_HOLDINGS,

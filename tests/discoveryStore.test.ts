@@ -157,3 +157,21 @@ describe("PR 1 discovery: store, persistence and backups", () => {
     expect(json(store(m).client)).toEqual(before);
   });
 });
+
+describe("PR 2: a section is reviewed on its own", () => {
+  it("recordDiscoveryReview(questions) reviews only those answers; with no list it reviews every answer, as before", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    store(m).setDiscoveryAnswer("objectives", { primary: "grow_wealth", secondary: [] });
+    store(m).setDiscoveryAnswer("lossAbility", { level: "moderate" });
+    store(m).recordDiscoveryReview(["objectives"]);
+    expect(m.questionStatus(store(m).client, "objectives")).toBe("reviewed");
+    expect(m.questionStatus(store(m).client, "lossAbility")).toBe("recorded");
+    store(m).recordDiscoveryReview();
+    expect(m.questionStatus(store(m).client, "lossAbility")).toBe("reviewed");
+    // a click event passed as the argument (a button wired to the action directly) reviews every answer, never none
+    store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
+    (store(m).recordDiscoveryReview as (x: unknown) => void)({ type: "click", target: {} });
+    expect(m.questionStatus(store(m).client, "timeHorizon")).toBe("reviewed");
+  });
+});

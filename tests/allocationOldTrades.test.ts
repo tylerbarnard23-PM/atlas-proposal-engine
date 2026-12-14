@@ -4,6 +4,7 @@ import * as path from "node:path";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 import { EQUITY, NOW, load, portfolio, store, type M } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -56,10 +57,12 @@ const postWorkspace = (m: M) => {
 };
 const postVersion = (v: ApprovedSnapshot) => post({ snapshot: v, timeZone: "UTC" });
 /** The trade-only backup aa1c1c2 wrote (its strategy deleted, the holding retained), through the real parser and store. */
-async function restore(m: M) {
+async function restore(m: M, opts: { completeDiscovery?: boolean } = {}) {
   const parsed = m.parseBackup(fixture("trade-only-retained.backup.json"), { disclosureIds: ids(m) });
   if (!parsed.ok) throw new Error(parsed.errors.join("; "));
   expect(await store(m).restoreWorkspace(m.restoredState(parsed.backup, { advisor: store(m).advisor, disclosures: store(m).disclosures }, { replaceFirm: true }))).toEqual({ ok: true });
+  // PR 2: the backup predates the required discovery items; the advisor answers them before any approval (decision E5)
+  if (opts.completeDiscovery !== false) completeRequiredDiscovery(() => store(m));
 }
 const onlyTrade = (m: M) => {
   const recs = store(m).recommendations;
@@ -105,7 +108,10 @@ describe("a frozen trade-only version from aa1c1c2", () => {
 describe("a trade-only backup from aa1c1c2, restored", () => {
   it("can't be approved as a version or issued from the workspace", async () => {
     const m = await load();
-    await restore(m);
+    await restore(m, { completeDiscovery: false });
+    // restored as it was: the required discovery it predates is open, and listed with the trade's own blocker
+    expect(failing(m)).toEqual(["Required discovery reviewed", ELIGIBLE]);
+    completeRequiredDiscovery(() => store(m));
     onlyTrade(m);
     expect(approved(m)).toHaveLength(1);
     expect(failing(m)).toEqual([ELIGIBLE]);

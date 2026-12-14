@@ -1,4 +1,7 @@
-import type { ComplianceCheck } from "@/domain/types";
+import type { ClientProfile, ComplianceCheck, DiscoveryQuestionId } from "@/domain/types";
+import type { NormalizedHolding } from "@/engines/normalizationEngine";
+import { clientBrief, discoveryOverview, extendedDiagnostics, type DiscoveryFacts } from "@/engines/clientDiscovery";
+import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 
 // Task 2 (docs/roadmap/UNIFIED_READINESS.md): one readiness experience. This module adds no rule. It groups the shared
 // evaluator's checks (evaluateWorkspaceReadiness) by the stage that resolves them, says what to do and why in a few
@@ -28,6 +31,8 @@ export interface ReadinessItem {
   href: string;
   /** The page's name, for the link. */
   place: string;
+  /** PR 2: a direct link to each question that resolves it, with what is open there. */
+  links?: { label: string; href: string; issue: string }[];
 }
 
 interface Entry {
@@ -43,6 +48,7 @@ const RECS = { href: "/engagement/proposal?step=review", place: "Proposal" };
 const FX = { href: "/market-data", place: "Firm › Exchange rates" };
 
 export const READINESS_TABLE: Record<string, Entry> = {
+  client_discovery: { stage: "client", todo: "Complete required discovery", why: "A personal proposal rests on the client's reviewed answers.", href: "/engagement/client/goals#client-discovery", place: "Client › Goals" },
   client_profile: { stage: "client", todo: "Complete the client profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/engagement/client/profile", place: "Client › Profile" },
   output_currency: { stage: "client", todo: "Choose the proposal's output currency", why: "Every total in the proposal is stated in it.", href: "/engagement/client/profile", place: "Client › Profile" },
   accounts_present: { stage: "portfolio", todo: "Add at least one account", why: "A proposal needs the accounts it covers.", ...ACCOUNTS, href: "/engagement/portfolio/accounts" },
@@ -81,13 +87,42 @@ const COUNTED: Record<string, (n: number) => string> = {
   unverified_holdings: (n) => `Confirm values for ${plural(n, "holding")}`,
   stale_valuations: (n) => `Review ${plural(n, "out-of-date value")}`,
   market_data: (n) => `Review ${plural(n, "placeholder value")}`,
+  client_discovery: (n) => `Complete ${plural(n, "required discovery question")}`,
 };
 
-function itemOf(c: ComplianceCheck): ReadinessItem {
+function itemOf(c: ComplianceCheck, discovery?: DiscoveryTaskFacts): ReadinessItem {
   const e = READINESS_TABLE[c.code];
   const n = countIn(c);
   if (!e) return { code: c.code, kind: "required", ...FALLBACK, todo: c.label, why: c.detail ?? c.label, ...(c.detail ? { detail: c.detail } : {}) };
-  return { code: c.code, kind: "required", ...e, todo: n != null && COUNTED[c.code] ? COUNTED[c.code](n) : e.todo, ...(c.detail ? { detail: c.detail } : {}) };
+  const links = c.code === "client_discovery" && discovery?.blocked.length ? { links: discovery.blocked.map((b) => ({ label: b.label, href: questionHref(b.question), issue: b.issue })) } : {};
+  return { code: c.code, kind: "required", ...e, todo: n != null && COUNTED[c.code] ? COUNTED[c.code](n) : e.todo, ...(c.detail ? { detail: c.detail } : {}), ...links };
+}
+
+const OBJECTIVES = "/engagement/client/goals";
+const questionHref = (q: DiscoveryQuestionId) => `${OBJECTIVES}#dq-${q}`;
+
+/** PR 2: what unified readiness needs from discovery, from the engine (computed once by the caller). */
+export interface DiscoveryTaskFacts {
+  /** Required items open, each with what keeps it open. */
+  blocked: { question: DiscoveryQuestionId; label: string; issue: string }[];
+  /** Recommended questions shown for this client and not yet discussed. */
+  recommendedOpen: { question: DiscoveryQuestionId; label: string }[];
+  /** Answers recorded but not reviewed (or changed since), outside the required set. */
+  unreviewed: { question: DiscoveryQuestionId; label: string }[];
+  /** The new questions' conflicts and missing details: information only. */
+  notes: string[];
+}
+
+export function discoveryTaskFacts(c: ClientProfile, facts: DiscoveryFacts): DiscoveryTaskFacts {
+  const o = discoveryOverview(c, facts);
+  const shown = o.sections.flatMap((s) => s.questions);
+  const d = extendedDiagnostics(c);
+  return {
+    blocked: shown.filter((q) => q.requirement === "required" && q.issue != null).map((q) => ({ question: q.id, label: q.label, issue: q.issue! })),
+    recommendedOpen: o.recommendedOpen,
+    unreviewed: shown.filter((q) => q.requirement !== "required" && (q.status === "recorded" || q.status === "review_stale")).map((q) => ({ question: q.id, label: q.label })),
+    notes: [...d.conflicts, ...d.missingDetails],
+  };
 }
 
 /** What the client brief says, as counts (from clientBrief): never a readiness gate. */
@@ -95,6 +130,8 @@ export interface BriefFacts {
   notDiscussed: number;
   unreviewed: number;
   conflicts: string[];
+  /** PR 2: discovery's required, recommended and informational items; when given, they replace the counts above. */
+  discovery?: DiscoveryTaskFacts;
 }
 
 const BRIEF = { href: "/engagement/client/goals#client-discovery", place: "Client › Goals" };
@@ -111,16 +148,36 @@ export interface ReadinessView {
   ready: boolean;
 }
 
+/**
+ * PR 2: the brief facts every readiness surface passes (the screens' panel and the clients list), from the client and
+ * the same normalized holdings the checks used, so their links and optional items agree.
+ */
+export function briefFactsOf(c: ClientProfile, holdings: NormalizedHolding[]): BriefFacts {
+  const b = clientBrief(c);
+  return { notDiscussed: b.notDiscussed.length, unreviewed: b.counts.answered - b.counts.reviewed, conflicts: b.conflicts, discovery: discoveryTaskFacts(c, discoveryFactsOfNormalized(holdings)) };
+}
+
 export function readinessTasks(checks: ComplianceCheck[], brief: BriefFacts): ReadinessView {
-  const required = checks.filter((c) => !c.passed).map(itemOf);
+  const dq = brief.discovery;
+  const required = checks.filter((c) => !c.passed).map((c) => itemOf(c, dq));
   const byStage = Object.fromEntries(READINESS_STAGES.map((s) => [s, required.filter((i) => i.stage === s)])) as Record<ReadinessStage, ReadinessItem[]>;
   const optional: ReadinessItem[] = [];
-  if (brief.notDiscussed > 0)
+  const links = (qs: { question: DiscoveryQuestionId; label: string }[], issue: string) => qs.map((q) => ({ label: q.label, href: questionHref(q.question), issue }));
+  if (dq) {
+    if (dq.recommendedOpen.length)
+      optional.push({ code: "discovery_recommended", kind: "optional", stage: "client", todo: `Discuss ${plural(dq.recommendedOpen.length, "recommended question")}`, why: "They improve the analysis. Until then they are unknown, never assumed; they don't block.", ...BRIEF, links: links(dq.recommendedOpen, "Not discussed.") });
+    if (dq.unreviewed.length)
+      optional.push({ code: "discovery_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(dq.unreviewed.length, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF, links: links(dq.unreviewed, "Recorded but not reviewed.") });
+  }
+  // Without discovery's items (an older caller), the brief's counts stand in for them.
+  if (!dq && brief.notDiscussed > 0)
     optional.push({ code: "brief_not_discussed", kind: "optional", stage: "client", todo: `Discuss ${plural(brief.notDiscussed, "open discovery question")}`, why: "Claude and the proposal can rely only on what the client told you.", ...BRIEF });
-  if (brief.unreviewed > 0)
+  if (!dq && brief.unreviewed > 0)
     optional.push({ code: "brief_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(brief.unreviewed, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF });
   const info: ReadinessItem[] = brief.conflicts.length
     ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/engagement/client/goals#client-brief", place: "Client › Goals" }]
     : [];
+  if (dq?.notes.length)
+    info.push({ code: "discovery_notes", kind: "info", stage: "client", todo: `${plural(dq.notes.length, "note")} on the recommended answers`, why: "Information for your discussion with the client; nothing is blocked.", detail: dq.notes.join("; "), ...BRIEF });
   return { required, optional, info, byStage, count: required.length, ready: required.length === 0 };
 }

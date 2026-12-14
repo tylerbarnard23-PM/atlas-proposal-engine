@@ -1,4 +1,5 @@
 import type { Recommendation } from "@/domain/types";
+import { answerRequiredDiscovery } from "./requiredDiscovery";
 
 // #119 — the design brief's fictional one-account portfolio and two reviewed
 // briefs, shared by the allocation-proposal tests. Fictional data only. Each
@@ -89,6 +90,7 @@ export function portfolio(m: M, brief: Brief, edit?: (s: S) => void, opts: { val
   s.setDiscoveryAnswer("securitiesToRetain", { securities: [] });
   s.setDiscoveryAnswer("restrictedInvestments", { securities: [] });
   s.setDiscoveryAnswer("otherConstraints", { text: "" });
+  answerRequiredDiscovery(s);
   edit?.(store(m));
   store(m).recordDiscoveryReview();
 }

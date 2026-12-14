@@ -12,6 +12,7 @@ import { SEED_FX_RATES } from "@/data/seedFxRates";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
 import { SEED_RECOMMENDATIONS } from "@/data/seedRecommendations";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
+import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 // R18 slice 2 / R11 (#51, #46): identifiers help identify and match an
 // investment but aren't needed to value it, so a missing one costs no
@@ -23,7 +24,8 @@ const issue = (code: DataQualityIssue["code"], severity: DataQualityIssue["sever
 const approveAll = (recs: Recommendation[]) => recs.map((r) => ({ ...r, approvedByAdvisor: true, includeInPdf: true, status: "approved" as const }));
 const readiness = (patch: Partial<Parameters<typeof evaluateWorkspaceReadiness>[0]> = {}) =>
   evaluateWorkspaceReadiness({
-    client: SEED_CLIENT, advisor: SEED_ADVISOR, accounts: SEED_ACCOUNTS, holdings: SEED_HOLDINGS, recommendations: approveAll(SEED_RECOMMENDATIONS),
+    // PR 2: the required discovery reviewed, so client_discovery passes and the other results are the previous release's
+    client: withCompleteRequiredDiscovery(SEED_CLIENT, "2026-01-01T00:00:00.000Z"), advisor: SEED_ADVISOR, accounts: SEED_ACCOUNTS, holdings: SEED_HOLDINGS, recommendations: approveAll(SEED_RECOMMENDATIONS),
     disclosures: DISCLOSURE_LIBRARY, fxRates: SEED_FX_RATES, sourceDocuments: [], now: NOW, ...patch,
   });
 const gates = (checks: { code: string; passed: boolean }[]) => checks.map((c) => [c.code, c.passed]);
@@ -75,7 +77,7 @@ describe("readiness is reworded, not changed", () => {
   it("codes and pass/fail results are those of the previous release", () => {
     // Recorded from main at 7d5999f before this change.
     expect(gates(readiness())).toEqual([
-      ["client_profile", true], ["advisor_profile", true], ["accounts_present", true], ["holdings_present", true], ["output_currency", true],
+      ["client_profile", true], ["advisor_profile", true], ["accounts_present", true], ["holdings_present", true], ["output_currency", true], ["client_discovery", true], // PR 2 (intended) adds client_discovery
       ["holdings_valued", true], ["imports_complete", true], ["unverified_holdings", false], ["stale_valuations", false], ["market_data", true],
       ["approved_recs", true], ["recommendation_currency", true], ["recommendation_links", true], ["trades_funded", true], ["funding_reserves", true], ["approved_alternative", true], ["actions_executable", true], ["strategy_terms", true], ["fx_current", false], // D2 adds funding_reserves and approved_alternative; #119 (intended) actions_executable
       ["fx_available", true], ["disclosures_included", true],

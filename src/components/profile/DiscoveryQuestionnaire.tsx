@@ -106,7 +106,7 @@ export function DiscoveryQuestionnaire() {
           {brief.counts.stale ? ` · ${brief.counts.stale} changed since review` : ""}
           {brief.lastReviewedAt ? ` · last reviewed ${fmtDate(brief.lastReviewedAt)}` : ""}
         </span>
-        <Button size="sm" onClick={recordReview} disabled={toReview === 0} aria-describedby="discovery-review-help" data-testid="record-review">
+        <Button size="sm" onClick={() => recordReview()} disabled={toReview === 0} aria-describedby="discovery-review-help" data-testid="record-review">
           Record advisor review{toReview > 0 ? ` (${toReview})` : ""}
         </Button>
         <span id="discovery-review-help" className="text-2xs text-ink-500">

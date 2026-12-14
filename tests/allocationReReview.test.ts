@@ -355,8 +355,11 @@ describe("finding 4: material changes, measured on the facts the engines consume
     const frozen = JSON.stringify(v1);
     store(m).setDiscoveryNotDiscussed("objectives");
     store(m).reviewAllocationStrategy(id, "Fictional re-review: the objective is being revisited; the hold stands meanwhile.");
-    const v2 = store(m).approveVersion("After re-review.");
-    if (!v2.ok) throw new Error(v2.failing.join("; "));
+    // PR 2 (decision E5): objectives is required, so no new version can be approved on a cleared objective
+    expect(store(m).approveVersion("After re-review.")).toMatchObject({ ok: false, failing: expect.arrayContaining(["Required discovery reviewed"]) });
+    // a version approved before that gate could hold one: version 1's actions with the cleared brief, as it froze them
+    const base = { ...v1, id: "snap_before_pr2", inputs: { ...v1.inputs, client: store(m).client } };
+    const v2 = { snapshot: { ...base, fingerprint: (await import("@/engines/snapshotRecord")).snapshotFingerprint(base) } };
     for (const presentation of ["issued", "meeting"] as const) {
       const t = pdfText(m, v2.snapshot, presentation);
       expect(t).toMatch(/Objectives: “Primary: Grow wealth” \(when proposed; the client brief now has no recorded answer\)/);

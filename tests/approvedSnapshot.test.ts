@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account, ApprovedSnapshot, FxRate, Holding, Recommendation } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -61,6 +62,7 @@ async function load() {
     ...(await import("@/engines/approvedSnapshot")),
     ...(await import("@/engines/snapshotRecord")),
     ...(await import("@/engines/costIncome")),
+    presentedClientBrief: (await import("@/engines/clientDiscovery")).presentedClientBrief,
     ...(await import("@/engines/proposalEngine")),
     ...(await import("@/pdf/templates/ProposalPdfTemplate")),
     ...(await import("@/data/umaStory")),
@@ -117,9 +119,27 @@ function approvedStory(m: M) {
 }
 
 function approve(m: M, note?: string): ApprovedSnapshot {
+  // PR 2: a version needs the required discovery answered and reviewed (decision E5); these stories predate it
+  completeRequiredDiscovery(() => store(m));
   const r = store(m).approveVersion(note);
   if (!r.ok) throw new Error(r.failing.join("; "));
   return r.snapshot;
+}
+
+/**
+ * A version as approved before the required discovery gated approval (PR 2): its client, and the workspace's, are the
+ * client before this test recorded the answers it needs to approve now, with the fingerprint recomputed over that.
+ */
+function approvedBeforeDiscovery(m: M, note: string): ApprovedSnapshot {
+  const client = store(m).client;
+  const v = approve(m, note);
+  const inputs = { ...v.inputs, client, ...(v.inputs.clientBrief ? { clientBrief: m.presentedClientBrief(client) } : {}) };
+  delete inputs.riskAssessment;
+  // as approval stores them (the allowlist projection)
+  const base = { ...v, inputs: m.projectSnapshotInputs(inputs) };
+  const old = { ...base, fingerprint: m.snapshotFingerprint(base) };
+  m.useAtlasStore.setState({ client, snapshots: [old] });
+  return old;
 }
 
 const render = async (m: M, s: ApprovedSnapshot, presentation: "meeting" | "issued" | "draft_copy" | "advisor_record" = "meeting", issuedAt?: string) => {
@@ -146,6 +166,7 @@ describe("approving a version", () => {
   it("is refused while readiness fails, and creates or changes nothing", async () => {
     const m = await load();
     approvedStory(m);
+    completeRequiredDiscovery(() => store(m));
     const cRec = store(m).recommendations.find((r) => r.destination?.id === C)!;
     // An unreviewed minimum: strategy_terms fails.
     m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => (r.id === cRec.id ? { ...r, destination: { ...r.destination!, strategy: { ...r.destination!.strategy!, review: undefined } } } : r)) });
@@ -494,11 +515,16 @@ describe("issuing a final PDF from a version", () => {
     expect(t).toMatch(/EUR\/USD 1\.1000 2026-10-25 ECB 1 day current/);
   });
 
-  it("the live final-PDF path is unchanged", async () => {
+  it("the live final-PDF path is unchanged once the required discovery is reviewed, and refused before (decision E5)", async () => {
     const m = await load();
     approvedStory(m);
-    const s = store(m);
-    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+    const live = () => {
+      const s = store(m);
+      return { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+    };
+    expect(await post({ state: live() })).toMatchObject({ status: 422 });
+    completeRequiredDiscovery(() => store(m));
+    const state = live();
     expect(await post({ state })).toMatchObject({ status: 200, filename: "SAMPLE_Managed_Story_Household_Wealth_Proposal_2026-10-26.pdf" });
     expect(text(m.fake.html[0])).not.toMatch(/approved version/i);
   });
@@ -700,7 +726,7 @@ describe("#109 client discovery and approved versions", () => {
   it("a version approved after discovery freezes it; both it and an earlier version issue through the final-PDF route; tampering is refused", async () => {
     const m = await load();
     approvedStory(m);
-    const v1 = approve(m, "Before discovery");
+    const v1 = approvedBeforeDiscovery(m, "Before discovery");
     const v1Saved = JSON.stringify(v1);
     store(m).setDiscoveryAnswer("objectives", { primary: "reduce_concentration", secondary: ["preserve_wealth"] });
     store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 50_000, currency: "USD", timing: "within_1_year" });
@@ -724,7 +750,7 @@ describe("#109 client discovery and approved versions", () => {
 describe("PR #110 review: new versions present the frozen client brief; historical versions render as before", () => {
   // A version as the code before this change made it: no frozen brief and no
   // recommendation origins (both newer), fingerprint recomputed over what it holds.
-  const historical = (m: M, v: ApprovedSnapshot): ApprovedSnapshot => {
+  const historical = (m: M, v: ApprovedSnapshot, client?: ApprovedSnapshot["inputs"]["client"]): ApprovedSnapshot => {
     const inputs = { ...v.inputs, recommendations: v.inputs.recommendations.map(withoutOrigin) };
     delete inputs.clientBrief;
     // Nor did it have the accounts wording marker (Codex's review of 54743d3, finding 3), so it reprints "Taxable Brokerage".
@@ -733,6 +759,10 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.deliveryLayout;
     // Nor the holding currency labels marker (#137), so its holdings appendix keeps Currency / Native value.
     delete inputs.holdingCurrencyLabels;
+    // Nor the required discovery (PR 2) or the overall risk assessment it froze: it was approved without them, so its
+    // client is the one before the answers this test records to approve it now.
+    if (client) inputs.client = client;
+    delete inputs.riskAssessment;
     const base = { ...v, inputs };
     return { ...base, fingerprint: m.snapshotFingerprint(base) };
   };
@@ -748,7 +778,8 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     vi.spyOn(Math, "random").mockImplementation(() => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648));
     const m = await load();
     approvedStory(m);
-    const old = historical(m, approve(m, "Golden"));
+    const before = store(m).client;
+    const old = historical(m, approve(m, "Golden"), before);
     expect(m.snapshotIntegrity(old)).toBeNull();
     expect(old.fingerprint).toBe("fd732c266b66aa94");
     expect(await sha(await render(m, old, "meeting"))).toBe("749660db8fa39369f899d1ed46804c04abccc93a52eafcf0014f33a877bce97f");
@@ -757,7 +788,7 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     vi.restoreAllMocks();
     expect(text(await render(m, old, "meeting"))).toMatch(/Risk tolerance/);
     // its match status ignores the brief it doesn't have (in a workspace from before origins were recorded)
-    m.useAtlasStore.setState({ snapshots: [old], recommendations: store(m).recommendations.map(withoutOrigin) });
+    m.useAtlasStore.setState({ snapshots: [old], client: before, recommendations: store(m).recommendations.map(withoutOrigin) });
     expect(m.snapshotStatus(old, store(m), NOW)).toEqual({ kind: "matches" });
     // and it still issues through the route
     expect(await post({ snapshot: json(old), timeZone: "UTC" })).toMatchObject({ status: 200 });
@@ -775,14 +806,15 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     m.useAtlasStore.setState({ client: { ...store(m).client, advisorDiscoveryNotes: "PRIVATE-CANARY" } });
     const v = approve(m, "With the brief");
     const b = v.inputs.clientBrief!;
-    expect(b).toMatchObject({ format: "discovery-brief-v1", counts: { answered: 3, reviewed: 3, total: 10 } });
+    // the rest of the required set is answered with neutral fixture values (decision E5); Other constraints is optional
+    expect(b).toMatchObject({ format: "discovery-brief-v1", counts: { answered: 9, reviewed: 9, total: 10 } });
     expect(JSON.stringify(b)).not.toMatch(/ANALYSIS-NOTE-CANARY|PRIVATE-CANARY/);
     const markups = [await render(m, v, "meeting"), await render(m, v, "issued", "2026-10-26T13:00:00Z"), await render(m, v, "draft_copy")];
     const renders = markups.map(text);
     for (const t of renders) {
-      expect(t).toMatch(/Client Brief As recorded and reviewed by the advisor when this version was approved: 3 of 10 questions answered, 3 reviewed/);
+      expect(t).toMatch(/Client Brief As recorded and reviewed by the advisor when this version was approved: 9 of 10 questions answered, 9 reviewed/);
       expect(t).toMatch(/Liquidity needs Planned withdrawal: USD 50,000, within 1 year — Roof repairs next spring\. Reviewed Oct 26, 2026/);
-      expect(t).toMatch(/Not discussed \(unknown\): Time horizon, Income needs, Willingness to accept losses, Tax sensitivity, Securities to retain, Restricted investments, Other constraints\./);
+      expect(t).toMatch(/Not discussed \(unknown\): Other constraints\./);
       expect(t).not.toMatch(/Risk tolerance|Liquidity needs \(level\)|Income needs Modest/);
       expect(t).not.toMatch(/ANALYSIS-NOTE-CANARY|PRIVATE-CANARY/);
     }
@@ -828,7 +860,7 @@ describe("PR 1 (v12): a v11 file with an approved version", () => {
   it("restores through the v11 path with the version byte-identical and its fingerprint and results verified", async () => {
     const m = await load();
     approvedStory(m);
-    const v = approve(m, "Before v12");
+    const v = approvedBeforeDiscovery(m, "Before v12");
     const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
     const exported = m.exportBackup(store(m), NOW, ids);
     if (!exported.ok) throw new Error(exported.errors.join("; "));
@@ -874,5 +906,56 @@ describe("#141 review: a version approved under #139 with a no-total import save
     // The stored decision changing is still a change.
     m.useAtlasStore.setState({ sourceDocuments: [{ ...(saved139 as object), importCompleteness: { status: "complete", unreadableRows: 0 } } as never] });
     expect(m.snapshotStatus(v139, store(m), NOW)).toEqual({ kind: "changed", parts: ["imports"] });
+  });
+});
+
+describe("PR 2: the overall risk assessment in documents (DISCOVERY_SCREENS.md)", () => {
+  const ROW = /Overall risk assessment Moderate, documented by your advisor \(reviewed Oct 26, 2026\)/;
+
+  it("a new version freezes the reviewed assessment; every presentation shows it; a later change never alters it; tampering is refused", async () => {
+    const m = await load();
+    approvedStory(m);
+    const v = approve(m, "With the assessment");
+    expect(v.inputs.riskAssessment).toEqual({ level: "moderate", reviewedAt: NOW.toISOString() });
+    for (const p of ["meeting", "issued", "draft_copy"] as const) expect(text(await render(m, v, p, p === "issued" ? "2026-10-26T13:00:00Z" : undefined))).toMatch(ROW);
+    // nothing scores or proposes a level: the row is the advisor's reviewed answer, word for word
+    const before = await render(m, v, "meeting");
+    store(m).setDiscoveryAnswer("riskAssessment", { level: "high", rationale: "Fictional: revisited after the meeting.", reconciliation: "Fictional: discussed again." });
+    expect(await render(m, store(m).snapshots[0], "meeting")).toBe(before);
+    expect(await post({ snapshot: json(v), timeZone: "UTC" })).toMatchObject({ status: 200 });
+    const tampered = json(v);
+    tampered.inputs.riskAssessment.level = "low";
+    expect(await post({ snapshot: tampered })).toMatchObject({ status: 422, error: expect.stringMatching(/don't match its fingerprint/) });
+    const invented = json(v);
+    invented.inputs.riskAssessment = { level: "moderate", reviewedAt: NOW.toISOString(), score: 62 };
+    expect(await post({ snapshot: invented })).toMatchObject({ status: 422, error: expect.stringMatching(/Not a valid approved version/) });
+  });
+
+  it("a version approved before it has no row and no profile level change; an older version keeps its Risk tolerance line", async () => {
+    const m = await load();
+    approvedStory(m);
+    const v = approvedBeforeDiscovery(m, "Before PR 2");
+    expect(v.inputs.riskAssessment).toBeUndefined();
+    const t = text(await render(m, v, "meeting"));
+    expect(t).not.toMatch(/Overall risk assessment/);
+    expect(m.snapshotStatus(v, store(m), NOW)).toEqual({ kind: "matches" });
+  });
+
+  it("a workspace draft shows the current reviewed assessment, or Not assessed while it isn't reviewed; never a default level", async () => {
+    const m = await load();
+    approvedStory(m);
+    const draft = async () => {
+      const s = store(m);
+      m.fake.html.length = 0;
+      const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+      expect(await post({ state }, "draft")).toMatchObject({ status: 200 });
+      return text(m.fake.html[0]);
+    };
+    expect(await draft()).toMatch(/Overall risk assessment Not assessed/);
+    store(m).setDiscoveryAnswer("riskAssessment", { level: "moderate", rationale: "Fictional.", reconciliation: "Fictional." });
+    expect(await draft()).toMatch(/Overall risk assessment Not assessed/); // recorded, not reviewed
+    completeRequiredDiscovery(() => store(m));
+    expect(await draft()).toMatch(ROW);
+    expect(await draft()).not.toMatch(/Overall risk assessment (Low|High)/);
   });
 });

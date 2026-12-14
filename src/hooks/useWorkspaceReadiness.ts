@@ -7,8 +7,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
-import { clientBrief } from "@/engines/clientDiscovery";
-import { readinessTasks } from "@/engines/readinessTasks";
+import { briefFactsOf, readinessTasks } from "@/engines/readinessTasks";
 
 // Readiness for the whole workspace, shared by the top bar, sidebar, banners
 // and pages so every surface shows the same status, at the shared FX clock.
@@ -32,8 +31,7 @@ export function useWorkspaceReadiness() {
   return useMemo(() => {
     const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
     const failing = checks.filter((c) => !c.passed);
-    const b = clientBrief(client);
-    const view = readinessTasks(checks, { notDiscussed: b.notDiscussed.length, unreviewed: b.counts.answered - b.counts.reviewed, conflicts: b.conflicts });
+    const view = readinessTasks(checks, briefFactsOf(client, holdings));
     return { checks, failing, ready: readinessOk(checks), view };
   }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts]);
 }

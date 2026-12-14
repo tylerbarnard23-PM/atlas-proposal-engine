@@ -11,8 +11,7 @@ import { blankWorkspace, STORE_READS_AS_IS_SINCE, STORE_VERSION } from "@/store/
 import { DELETED_MARKER_VERSION, isDeletedMarker, type EngagementEntry } from "./engagements";
 import { evaluateWorkspaceReadiness } from "./complianceEngine";
 import { normalizeHoldings } from "./normalizationEngine";
-import { clientBrief } from "./clientDiscovery";
-import { READINESS_STAGES, readinessTasks, type ReadinessStage } from "./readinessTasks";
+import { briefFactsOf, READINESS_STAGES, readinessTasks, type ReadinessStage } from "./readinessTasks";
 import { latestVersionFacts, readinessPillState, stageMarkers } from "./deliverState";
 import { proposalFactsOf, proposalStatus } from "./proposalStatus";
 import { snapshotStatus } from "./approvedSnapshot";
@@ -129,8 +128,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
       fxConfirmation: state.fxConfirmation,
       now: opts.now,
     });
-    const b = clientBrief(state.client);
-    const view = readinessTasks(checks, { notDiscussed: b.notDiscussed.length, unreviewed: b.counts.answered - b.counts.reviewed, conflicts: b.conflicts });
+    const view = readinessTasks(checks, briefFactsOf(state.client, holdings));
     const latest = latestVersionFacts(state.snapshots ?? [], state.pdfHistory ?? [], (v) => snapshotStatus(v, state, opts.now).kind === "matches");
     const proposal = proposalFactsOf({
       share: null,

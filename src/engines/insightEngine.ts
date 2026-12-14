@@ -48,6 +48,26 @@ const SOURCE = "Built-in Stratovell rule" as const;
 const DEFAULT = "a Stratovell product default, not a regulatory limit or the client's investment policy";
 const HOUSEHOLD = "Every account in the household: investible assets, liabilities excluded";
 
+/**
+ * PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the one single-issuer concentration rule, shared by the Insights screen and
+ * the discovery facts, so the two never disagree. Positions at or above the review level, once every holding is valued
+ * (otherwise the denominator is unknown and nothing is flagged). Keyed by the holding's identifier, else its name.
+ */
+export function concentratedPositions(holdings: NormalizedHolding[]): { key: string; label: string; pct: number; holdingId: string; kind: "issuer" | "asset" }[] {
+  const investible = holdings.filter((h) => !h.isLiability);
+  const valued = valuationTotal(investible);
+  const total = valued.value ?? 0;
+  if (!(holdings.every((h) => reportingValue(h) != null) && valued.status === "complete" && total > 0)) return [];
+  const out: { key: string; label: string; pct: number; holdingId: string; kind: "issuer" | "asset" }[] = [];
+  for (const h of investible) {
+    const kind = concentrationKind(h);
+    if (!kind) continue;
+    const pct = (reportingValue(h)! / total) * 100;
+    if (pct >= CONCENTRATION_PCT) out.push({ key: (h.identifier?.value ?? h.assetName).trim(), label: h.assetName, pct, holdingId: h.id, kind });
+  }
+  return out;
+}
+
 /** The source valuation date, or the earliest to latest date across these holdings. */
 function datesOf(hs: Pick<Holding, "valuationDate">[]): string | undefined {
   const days = hs.map((h) => calendarDay(h.valuationDate)).filter((d): d is string => !!d).sort();
@@ -91,12 +111,10 @@ export function generateInsights({ holdings, reportingCurrency, fx }: InsightInp
   // Concentration. Only positions with a single issuer or a single asset
   // behind them: not cash, not diversified funds, not a balance-only account
   // whose contents are unknown, not the client's own home.
-  for (const h of investible) {
-    const kind = concentrationKind(h);
-    if (!kind) continue;
+  for (const { holdingId, kind, pct } of concentratedPositions(holdings)) {
+    const h = investible.find((x) => x.id === holdingId)!;
     const v = rv(h);
-    const pct = (v / total) * 100;
-    if (pct >= CONCENTRATION_PCT) {
+    {
       out.push({
         id: safeId("insight"),
         category: "concentration",

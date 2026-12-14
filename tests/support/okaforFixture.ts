@@ -1,4 +1,5 @@
 import { account, holding, store, type M } from "./allocationFixture";
+import { answerRequiredDiscovery } from "./requiredDiscovery";
 
 // Advisor UX phase 1: the fictional Okafor engagement from the owner's live test on 4 December 2026, as Stratovell held
 // it after its PDF import: one joint brokerage account and the eight holdings read from its 30 November 2026 statement
@@ -57,6 +58,7 @@ export function okafor(m: M, edit?: (s: ReturnType<typeof store>) => void) {
   s.setDiscoveryAnswer("securitiesToRetain", { securities: [] });
   s.setDiscoveryAnswer("restrictedInvestments", { securities: [] });
   s.setDiscoveryAnswer("otherConstraints", { text: "" });
+  answerRequiredDiscovery(s);
   edit?.(store(m));
   store(m).recordDiscoveryReview();
 }
