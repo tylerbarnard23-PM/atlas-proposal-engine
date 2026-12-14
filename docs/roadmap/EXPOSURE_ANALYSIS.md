@@ -59,5 +59,5 @@ Every amount in a bucket carries one tier:
 - [x] Engine with fixtures and tests (`tests/exposureEngine.test.ts`, 14)
 - [x] Portfolio › Exposure and classification review, desktop and mobile ([evidence](../evidence/exposure-2026-12-14/README.md), 28 of 28 checks)
 - [x] Versions freeze classifications (`tests/approvedSnapshot.test.ts`, backup v13 round trip)
-- [ ] Checks, draft PR, review, CI (Codex round 1 on 0867fe5: three findings, fixed under R7 to R9)
+- [x] Checks, draft PR [#161](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/161), review, CI (Codex round 1 on 0867fe5: three findings, fixed under R7 to R9; CI green and Codex found no major issues at dcf5eb4)
 - [ ] Proposal-stage exposure card, PDF exposure table, approved-version exposure view (R4: PRs 7 and 8)

@@ -12,13 +12,15 @@
 
 Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor end-to-end acceptance (section 11.7) passes.
 
-**Progress:** PR 1, the discovery engine ([#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158), `claude/discovery-engine`): CI green, Codex cleared after the readiness correction. PR 2, the discovery screens (`claude/discovery-screens`, stacked on #158): five sections, readiness links, the PDF risk row and the Okafor desktop and phone acceptance ([evidence](evidence/discovery-screens-2026-12-14/README.md)); draft, in review.
+**Progress:** PR 1, the discovery engine ([#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158), `claude/discovery-engine`): CI green, Codex cleared after the readiness correction. PR 2, the discovery screens (`claude/discovery-screens`, stacked on #158): five sections, readiness links, the PDF risk row and the Okafor desktop and phone acceptance ([evidence](evidence/discovery-screens-2026-12-14/README.md)); [#159](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/159), CI green, Codex found no major issues.
 
-PR 3, security intelligence (`claude/security-intel`, stacked on PR 2): the classification store (store and backup v13), the SEC EDGAR, N-PORT and OpenFIGI adapters and `POST /api/security-data` (identifiers only, off unless `STRATOVELL_SECURITY_DATA=live`, SEC only with `STRATOVELL_SEC_USER_AGENT`), on fictional fixtures; `SecEdgarProvider` no longer sends an invented contact. See [SECURITY_INTELLIGENCE.md](roadmap/SECURITY_INTELLIGENCE.md).
+PR 3, security intelligence ([#160](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/160), `claude/security-intel`, stacked on PR 2; CI green, Codex cleared): the classification store (store and backup v13), the SEC EDGAR, N-PORT and OpenFIGI adapters and `POST /api/security-data` (identifiers only, off unless `STRATOVELL_SECURITY_DATA=live`, SEC only with `STRATOVELL_SEC_USER_AGENT`), on fictional fixtures; `SecEdgarProvider` no longer sends an invented contact. See [SECURITY_INTELLIGENCE.md](roadmap/SECURITY_INTELLIGENCE.md).
 
-PR 4, exposure (`claude/exposure`, stacked on PR 3): the engine over the shared desk evaluator, Portfolio › Exposure with the classification review, and versions freezing classifications ([note](roadmap/EXPOSURE_ANALYSIS.md), [evidence](evidence/exposure-2026-12-14/README.md)). The Proposal-stage card, PDF table and version view are pending (PRs 7 and 8).
+PR 4, exposure ([#161](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/161), `claude/exposure`, stacked on PR 3; CI green, Codex found no major issues at `dcf5eb4`): the engine over the shared desk evaluator, Portfolio › Exposure with the classification review, and versions freezing classifications ([note](roadmap/EXPOSURE_ANALYSIS.md), [evidence](evidence/exposure-2026-12-14/README.md)). The Proposal-stage card, PDF table and version view are pending (PRs 7 and 8).
 
-**Next:** PR 5, MCP evidence and sharing modes (versioned refs, private versus security-specific sharing, `get_exposures`), stacked on `claude/exposure`.
+PR 5, MCP evidence ([#162](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/162), `claude/mcp-evidence`, stacked on PR 4): sharing modes, the evidence register and read tools, capacity facts, citations by reference with refusals and "Changed since Claude saw it", and the exposure change on `simulate_scope_change`. Rulings R1 to R23 are in [MCP_EVIDENCE.md](roadmap/MCP_EVIDENCE.md). Draft; Codex review requested.
+
+**Next:** PR 6, complete multi-account proposals: the 12, 6 and 40 limits validated atomically, reviewed new investment candidates, and exploratory versus executable proposals.
 
 ## Working agreements
 
