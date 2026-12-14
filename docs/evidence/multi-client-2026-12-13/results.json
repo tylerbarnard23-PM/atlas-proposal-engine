@@ -1,0 +1,446 @@
+[
+  {
+    "device": "desktop",
+    "name": "empty state on first visit",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "Upload a statement opens onboarding bound to a new engagement",
+    "pass": true,
+    "detail": "http://proposal.localhost:3979/onboarding?e=eng_fwehxbpkyrnn58qp"
+  },
+  {
+    "device": "desktop",
+    "name": "three clients listed",
+    "pass": true,
+    "detail": "3"
+  },
+  {
+    "device": "desktop",
+    "name": "unnamed client shows its placeholder",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "named client shows household",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "distinct engagement ids",
+    "pass": true,
+    "detail": "[\"eng_1vfkznt5fs8p22ut\",\"eng_fwehxbpkyrnn58qp\",\"eng_ldqnfuiqqnafcmhf\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "search finds one client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "rename shows the new name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "archived client leaves the Active list",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "Undo brings the client back",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "Archived filter shows only the archived client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "moved back to active",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "tab 1 edit saved to client A only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "tab 2 edit saved to client B only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "tab 1 stays on client A without ?e=",
+    "pass": true,
+    "detail": "Ingrid Halvorsen (fictional)"
+  },
+  {
+    "device": "desktop",
+    "name": "tab 2 stays on client B without ?e=",
+    "pass": true,
+    "detail": "Tomas Varga (fictional)"
+  },
+  {
+    "device": "desktop",
+    "name": "backup download contains client A",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "restoring A's backup offers to replace A",
+    "pass": true,
+    "detail": "replace"
+  },
+  {
+    "device": "desktop",
+    "name": "replace restored A's saved state",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "shared client is tagged Shared with Claude",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "delete is blocked while the client is shared",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "blocker names the share",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "Stop sharing revoked the share",
+    "pass": true,
+    "detail": "1"
+  },
+  {
+    "device": "desktop",
+    "name": "delete enabled after stopping and typing the name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "Download a backup first is on by default",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "deleted client leaves the list",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "deleted workspace is a deleted marker",
+    "pass": true,
+    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_1vfkznt5fs8p22ut\",\"deletedAt\":\"2026-12"
+  },
+  {
+    "device": "desktop",
+    "name": "old tab's edit does not recreate the deleted client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "restoring a deleted client's backup makes a new client",
+    "pass": true,
+    "detail": "new"
+  },
+  {
+    "device": "desktop",
+    "name": "restored client gets a new engagement",
+    "pass": true,
+    "detail": "[\"eng_y3bqdo2y7k1xvs3h\",\"eng_fwehxbpkyrnn58qp\",\"eng_ldqnfuiqqnafcmhf\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "restored client is listed by name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "legacy workspace adopted as engagement #1",
+    "pass": true,
+    "detail": "[\"eng_0000000000000001\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "adopted client listed",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "legacy key still holds the workspace",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1: another client's backup is refused at preview",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1 keeps its own client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1's entry keeps its client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "empty state on first visit",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "Upload a statement opens onboarding bound to a new engagement",
+    "pass": true,
+    "detail": "http://proposal.localhost:3979/onboarding?e=eng_footrp4iexyospku"
+  },
+  {
+    "device": "phone",
+    "name": "three clients listed",
+    "pass": true,
+    "detail": "3"
+  },
+  {
+    "device": "phone",
+    "name": "unnamed client shows its placeholder",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "named client shows household",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "distinct engagement ids",
+    "pass": true,
+    "detail": "[\"eng_637dn8dfpsqib9bp\",\"eng_footrp4iexyospku\",\"eng_wz71l7dha2y7psa4\"]"
+  },
+  {
+    "device": "phone",
+    "name": "search finds one client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "rename shows the new name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "archived client leaves the Active list",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "Undo brings the client back",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "Archived filter shows only the archived client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "moved back to active",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "tab 1 edit saved to client A only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "tab 2 edit saved to client B only",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "tab 1 stays on client A without ?e=",
+    "pass": true,
+    "detail": "Ingrid Halvorsen (fictional)"
+  },
+  {
+    "device": "phone",
+    "name": "tab 2 stays on client B without ?e=",
+    "pass": true,
+    "detail": "Tomas Varga (fictional)"
+  },
+  {
+    "device": "phone",
+    "name": "backup download contains client A",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "restoring A's backup offers to replace A",
+    "pass": true,
+    "detail": "replace"
+  },
+  {
+    "device": "phone",
+    "name": "replace restored A's saved state",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "shared client is tagged Shared with Claude",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "delete is blocked while the client is shared",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "blocker names the share",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "Stop sharing revoked the share",
+    "pass": true,
+    "detail": "1"
+  },
+  {
+    "device": "phone",
+    "name": "delete enabled after stopping and typing the name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "Download a backup first is on by default",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "deleted client leaves the list",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "deleted workspace is a deleted marker",
+    "pass": true,
+    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_637dn8dfpsqib9bp\",\"deletedAt\":\"2026-12"
+  },
+  {
+    "device": "phone",
+    "name": "old tab's edit does not recreate the deleted client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "restoring a deleted client's backup makes a new client",
+    "pass": true,
+    "detail": "new"
+  },
+  {
+    "device": "phone",
+    "name": "restored client gets a new engagement",
+    "pass": true,
+    "detail": "[\"eng_oer4j2ksy33ojefj\",\"eng_footrp4iexyospku\",\"eng_wz71l7dha2y7psa4\"]"
+  },
+  {
+    "device": "phone",
+    "name": "restored client is listed by name",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "legacy workspace adopted as engagement #1",
+    "pass": true,
+    "detail": "[\"eng_0000000000000001\"]"
+  },
+  {
+    "device": "phone",
+    "name": "adopted client listed",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "legacy key still holds the workspace",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1: another client's backup is refused at preview",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1 keeps its own client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1's entry keeps its client",
+    "pass": true,
+    "detail": ""
+  }
+]

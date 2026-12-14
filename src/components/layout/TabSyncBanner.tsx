@@ -19,7 +19,9 @@ export function TabSyncBanner() {
       ? "This tab now shows changes saved in another Stratovell tab. If you had something open for editing here, check it before saving."
       : notice.kind === "refused"
         ? "Another Stratovell tab saved changes first, so your last change in this tab wasn't saved. This tab now shows the latest saved work: make that change again if you still need it."
-        : "A newer version of Stratovell saved this workspace in another tab. Changes made in this tab aren't saved. Reload this tab to keep working.";
+        : notice.kind === "deleted"
+          ? "This client's engagement was deleted in this browser, or isn't in it. Nothing in this tab is saved."
+          : "A newer version of Stratovell saved this workspace in another tab. Changes made in this tab aren't saved. Reload this tab to keep working.";
   return (
     <div
       role={alert ? "alert" : "status"}
@@ -34,7 +36,11 @@ export function TabSyncBanner() {
       <div className="max-w-[1500px] mx-auto flex items-start gap-2">
         {alert ? <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0 text-warning-600" aria-hidden /> : <RefreshCw className="h-4 w-4 mt-0.5 shrink-0 text-navy-700" aria-hidden />}
         <p className="flex-1">{text}</p>
-        {notice.kind === "newer" ? (
+        {notice.kind === "deleted" ? (
+          <a href="/clients" className="font-medium text-navy-700 underline underline-offset-2" data-testid="tab-sync-clients">
+            Open your clients
+          </a>
+        ) : notice.kind === "newer" ? (
           <button type="button" className="font-medium text-navy-700 underline underline-offset-2" onClick={() => window.location.reload()} data-testid="tab-sync-reload">
             Reload this tab
           </button>

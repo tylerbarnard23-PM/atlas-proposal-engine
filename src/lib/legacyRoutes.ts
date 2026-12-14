@@ -46,7 +46,9 @@ export const FIRM_PAGES: { href: string; label: string }[] = [
   { href: "/settings", label: "Settings" },
 ];
 
-export const HOME = "/dashboard";
+export const HOME = "/clients";
+/** One engagement's overview (it was the home before multiple clients); reached from a client's row. */
+export const ENGAGEMENT_OVERVIEW = "/dashboard";
 
 type Target = { stage: Stage; section: string; query?: string };
 

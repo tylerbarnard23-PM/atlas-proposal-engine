@@ -58,27 +58,16 @@ import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
+import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID } from "./binding";
+import { engagementForClient, readRegistry } from "@/engines/engagements";
+import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
-export const STORE_VERSION = 11;
+export { STORE_VERSION };
 
-/**
- * #123: whether this tab loaded in the fictional sample. Decided once, when the tab loads: a sample tab saves only to
- * the sample's own key for as long as it stays open, even if the advisor leaves the sample in another tab, so it can
- * never write over the advisor's workspace (src/engines/sampleSession.ts).
- */
-export const SAMPLE_MODE: boolean = (() => {
-  if (typeof window === "undefined") return false;
-  try {
-    return workspaceKeyFor(window.localStorage) === SAMPLE_WORKSPACE_KEY;
-  } catch {
-    return false;
-  }
-})();
-/** The key this tab's workspace saves to. */
-export const ACTIVE_STORAGE_KEY = SAMPLE_MODE ? SAMPLE_WORKSPACE_KEY : STORAGE_KEY;
+export { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID };
 /**
  * #123 (Codex re-review of #124): whether this tab's key held a saved workspace when the tab loaded, read before the
  * store hydrates (hydration saves the seeded state when nothing was saved). "Start your own engagement" uses it to tell a
@@ -101,6 +90,8 @@ export const tabSync = createTabSync<AtlasState>({
   key: ACTIVE_STORAGE_KEY,
   version: STORE_VERSION,
   area: () => window.localStorage,
+  // An engagement's key is created only by New engagement or a restore, never by a save (a deleted or missing one).
+  seedWhenMissing: ENGAGEMENT_BINDING.kind !== "engagement",
   // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
   locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
 });
@@ -116,7 +107,7 @@ export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getStat
 export type StartOwnOutcome =
   | { ok: true }
   | { ok: false; why: "saved" }
-  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed" | "deleted"; error?: string };
 
 /**
  * #123 / #127: Start your own engagement. Starts a blank client only when no engagement is saved (none at load, and
@@ -155,7 +146,7 @@ export async function startOwnEngagement(): Promise<StartOwnOutcome> {
 export type StatementSaveOutcome =
   | { ok: true; added: number; updated: number }
   | { ok: false; why: "invalid"; error: string }
-  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error: string };
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed" | "deleted"; error: string };
 
 /**
  * The review of 95a80e2: adds a reviewed statement to the engagement and resolves once it is actually saved, with the
@@ -190,7 +181,9 @@ export async function saveStatementImport(imported: ImportedWorkspace, decisions
     tabSync.release(mark);
   }
 
-  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" }): StatementSaveOutcome {
+  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" | "deleted" }): StatementSaveOutcome {
+    if (r.why === "deleted")
+      return { ok: false, why: "deleted", error: "This client was deleted in this browser, so the statement wasn't added. Open your clients to choose another engagement." };
     if (r.why === "newer")
       return { ok: false, why: "newer", error: "A newer version of Stratovell saved this workspace in another tab, so the statement wasn't added. Reload this tab, then add the statement again." };
     return {
@@ -440,61 +433,17 @@ const seedState = (): AtlasState => ({
   hasHydrated: false,
 });
 
-const blankState = (): AtlasState => {
-  const now = new Date().toISOString();
-  const clientId = `cli_${Math.random().toString(36).slice(2, 10)}`;
-  const advisorId = `adv_${Math.random().toString(36).slice(2, 10)}`;
-  return {
-    client: {
-      id: clientId,
-      fullName: "",
-      countryOfResidence: "US",
-      taxResidency: "US",
-      reportingCountry: "US",
-      baseCurrency: "USD",
-      proposalOutputCurrency: "USD",
-      locale: "en-US",
-      riskTolerance: "moderate",
-      investmentObjective: "",
-      timeHorizonYears: 10,
-      liquidityNeeds: "moderate",
-      incomeNeeds: "modest",
-      taxSensitivity: "moderate",
-    },
-    advisor: { id: advisorId, name: "", email: "", firmName: "" },
-    accounts: [],
-    holdings: [],
-    fxRates: SEED_FX_RATES, // reference rates remain useful on a blank slate
-    recommendations: [],
-    insights: [],
-    dismissedInsights: [],
-    sourceDocuments: [],
-    marketDataByIdentifier: {},
-    proposalSections: DEFAULT_PROPOSAL_SECTIONS,
-    proposal: {
-      id: `prop_${Math.random().toString(36).slice(2, 10)}`,
-      clientId,
-      advisorId,
-      title: "Wealth Proposal",
-      createdAt: now,
-      updatedAt: now,
-      approvalStatus: "draft",
-      sections: DEFAULT_PROPOSAL_SECTIONS,
-      recommendationIds: [],
-      assumptionIds: [],
-      disclosureIds: DISCLOSURE_LIBRARY.filter((d) => d.required).map((d) => d.id),
-    },
-    disclosures: DISCLOSURE_LIBRARY,
-    pdfHistory: [],
-    fxRefresh: null,
-    fxConfirmation: null,
-    workingDraft: newWorkingDraft(now),
-    alternatives: [],
-    strategies: [],
-    models: [],
-    snapshots: [],
-    hasHydrated: true,
-  };
+const blankState = (): AtlasState => blankWorkspace();
+/**
+ * Multiple clients (owner, 14 Dec): an engagement keeps one client identity. Inside an engagement tab, starting over or
+ * loading a document resets this engagement's client (a blank workspace that keeps its client id); a different client
+ * is added from the clients list. Before the list exists, a blank workspace gets a new client as before.
+ */
+const blankForThisEngagement = (current: AtlasState): AtlasState => {
+  const fresh = blankState();
+  if (!ACTIVE_ENGAGEMENT_ID) return fresh;
+  const id = current.client.id;
+  return { ...fresh, client: { ...fresh.client, id }, proposal: { ...fresh.proposal, clientId: id } };
 };
 
 // Upgrades a workspace saved by an earlier version of the app. Exported so
@@ -831,7 +780,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       resetSeed: () => set({ ...seedState(), hasHydrated: true }),
       startNewClient: () =>
         set((s) => {
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           // The strategy/model library is the advisor's reference data, kept like the firm.
           return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
         }),
@@ -840,7 +789,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           // The review of bad7482: a document whose rows can't be attributed to its accounts is never saved (the Import
           // Center disables its Save too); one account statement at a time.
           if (attributionProblem(imported)) return {};
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           const name = imported.clientName?.trim() || "Imported client";
           return {
             ...fresh,
@@ -1092,6 +1041,19 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
+        // Multiple clients (section 4.5, D4; owner, 14 Dec): once the client list is active, restoring here replaces this
+        // client only, in every engagement including #1. Another client's backup is restored from the client list, as a
+        // new client, so each engagement keeps one client identity and shares and approved versions never meet another
+        // client's work. Before the list exists (first visit, no registry) the released restore is unchanged.
+        if (ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id) {
+          const name = next.client.householdName || next.client.fullName || "unnamed";
+          const read = readRegistry(window.localStorage);
+          const holder = read.ok && read.registry ? engagementForClient(read.registry, next.client.id) : null;
+          if (holder && holder.id !== ACTIVE_ENGAGEMENT_ID) {
+            return { ok: false, error: `This backup is another client's (${name}), which already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
+          }
+          return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
+        }
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
         // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
@@ -1112,6 +1074,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
           case "refused":
             return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "deleted":
+            return { ok: false, error: "This client was deleted in this browser, so the backup wasn't restored here. Restore it from the client list instead. Nothing was changed." };
           case "changed":
             return { ok: false, changed: true, error: "This workspace changed after the restore preview was made, so the backup wasn't restored. The preview now shows the workspace it would replace; confirm again if you still want to." };
           case "kept":

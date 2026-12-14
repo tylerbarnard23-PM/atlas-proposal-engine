@@ -14,6 +14,7 @@
 // Nothing is added to what is saved: the envelope stays `{ state, version }`.
 
 import type { PersistStorage, StorageValue } from "zustand/middleware";
+import { isDeletedMarker, workspaceLockName } from "@/engines/engagements";
 
 export interface StorageArea {
   getItem(key: string): string | null;
@@ -36,17 +37,19 @@ export type ReplaceOutcome =
        * failed: the browser refused the write, or applying it failed and it was rolled back. kept: applying it failed and
        * another writer had saved meanwhile, so that save was kept rather than rolled back over. changed: the workspace
        * this tab shows is no longer the one the advisor confirmed replacing.
+       * deleted: the engagement was deleted in this browser (its key holds the deleted marker).
        */
-      why: "newer" | "refused" | "failed" | "kept" | "changed";
+      why: "newer" | "refused" | "failed" | "kept" | "changed" | "deleted";
       error?: string;
     };
 
 /**
  * How a save of this tab's workspace ended (the review of d18b736). refused: another tab saved first, and this tab now
  * shows that save. dropped: this tab adopted another tab's save, or a restore, before it landed. newer: a newer version
- * saved this workspace. failed: the browser refused the write, or there is no storage.
+ * saved this workspace. failed: the browser refused the write, or there is no storage. deleted: this tab's engagement
+ * was deleted in this browser, or isn't in it (multiple clients, section 4.7): nothing is ever written for it again.
  */
-export type SaveOutcome = { ok: true } | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+export type SaveOutcome = { ok: true } | { ok: false; why: "refused" | "dropped" | "newer" | "failed" | "deleted"; error?: string };
 
 /** The saves made after `TabSync.mark()`; `settled` waits for them. */
 export interface SaveMark {
@@ -60,7 +63,9 @@ export type TabSyncNotice =
   /** Another tab saved first, so this tab's last change wasn't saved; this tab now shows the latest save. */
   | { kind: "refused"; at: string }
   /** A newer version of Stratovell saved this workspace; this tab saves nothing until it is reloaded. */
-  | { kind: "newer"; at: string; version: number };
+  | { kind: "newer"; at: string; version: number }
+  /** This tab's engagement was deleted in this browser, or isn't in it: nothing here is saved. */
+  | { kind: "deleted"; at: string };
 
 /** The store version a saved text was written with, read without parsing the whole workspace when possible. */
 export function savedVersionOf(raw: string): number | null {
@@ -129,9 +134,17 @@ export function createTabSync<S>(opts: {
   /** The browser's Web Locks (the window's `navigator.locks`); none means each write runs at once. */
   locks?: () => LockManagerLike | undefined;
   now?: () => Date;
+  /**
+   * Multiple clients: an engagement's key is never created by a save. False for a tab bound to an engagement, so a tab
+   * whose engagement is missing (another browser's link, or deleted) saves nothing. True for today's single workspace.
+   */
+  seedWhenMissing?: boolean;
 }): TabSync<S> {
   const now = opts.now ?? (() => new Date());
-  const lockName = `stratovell-workspace:${opts.key}`;
+  const lockName = workspaceLockName(opts.key);
+  const seedWhenMissing = opts.seedWhenMissing ?? true;
+  /** Set once this tab finds its engagement deleted or missing; it never saves again. */
+  let deleted = false;
   /** Bumped whenever this tab adopts another tab's save: a save queued before it carries discarded state. */
   let epoch = 0;
   /** This tab's saves waiting for the lock, and how many of them carry the advisor's own changes. */
@@ -183,8 +196,17 @@ export function createTabSync<S>(opts: {
     current = n;
     listeners.forEach((cb) => cb());
   };
+  /** True (and the notice shown) when the saved copy says this engagement is deleted, or it's missing and mustn't be seeded. */
+  const isGone = (raw: string | null | undefined): boolean => {
+    if (deleted) return true;
+    if (raw === undefined) return false;
+    if (!isDeletedMarker(raw) && !(raw === null && !seedWhenMissing)) return false;
+    deleted = true;
+    show({ kind: "deleted", at: now().toISOString() });
+    return true;
+  };
   const isNewer = (raw: string | null | undefined): boolean => {
-    if (raw == null) return false;
+    if (raw == null || isDeletedMarker(raw)) return false;
     const v = savedVersionOf(raw);
     if (v == null || v <= opts.version) return false;
     newer = v;
@@ -211,6 +233,7 @@ export function createTabSync<S>(opts: {
     getItem: (name) => {
       const raw = area()?.getItem(name) ?? null;
       lastKnown = raw;
+      if (isGone(raw)) return null;
       if (raw == null) return null;
       isNewer(raw);
       return JSON.parse(raw) as StorageValue<S>;
@@ -219,6 +242,10 @@ export function createTabSync<S>(opts: {
       if (replacing) return; // the replacement writes the saved copy itself, and reports its own outcome
       if (!area()) {
         noted(Promise.resolve({ ok: false, why: "failed", error: "this browser has no storage for Stratovell" }));
+        return;
+      }
+      if (deleted) {
+        noted(Promise.resolve({ ok: false, why: "deleted" }));
         return;
       }
       if (newer != null) {
@@ -245,6 +272,7 @@ export function createTabSync<S>(opts: {
           // This tab adopted another tab's save after this one was made: its state was discarded (already reported).
           if (made !== epoch) return void (outcome = { ok: false, why: "dropped" });
           const saved = s.getItem(name);
+          if (isGone(saved)) return void (outcome = { ok: false, why: "deleted" });
           if (isNewer(saved)) return void (outcome = { ok: false, why: "newer" });
           if (lastKnown !== undefined && saved !== lastKnown) {
             // Another tab saved since this tab last read or wrote: never write over it. A refused background save of
@@ -282,9 +310,10 @@ export function createTabSync<S>(opts: {
   };
 
   const freshen = (): boolean => {
-    if (adopting || replacing || lastKnown === undefined || newer != null) return false;
+    if (adopting || replacing || lastKnown === undefined || newer != null || deleted) return false;
     const raw = read();
     if (raw === undefined || raw === lastKnown) return false;
+    if (isGone(raw)) return false;
     // Changes this tab made that are still waiting to be saved are discarded by adopting: they weren't saved.
     adoptLatest(waitingByAdvisor > 0 ? "refused" : "updated");
     return true;
@@ -312,6 +341,7 @@ export function createTabSync<S>(opts: {
           }
         }
         const before = s.getItem(opts.key);
+        if (isGone(before)) return { ok: false, why: "deleted" };
         if (isNewer(before)) return { ok: false, why: "newer" };
         const changed = lastKnown !== undefined && before !== lastKnown;
         if (changed || made !== epoch) {
@@ -431,7 +461,7 @@ export function createTabSync<S>(opts: {
       marks.delete(m);
     },
     revert: () => {
-      if (!rehydrate || isNewer(read())) return;
+      if (!rehydrate || deleted || isNewer(read())) return;
       epoch += 1; // a save still queued from the discarded state is dropped
       adopting = true;
       try {
