@@ -8,7 +8,12 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { newWorkingDraft } from "@/engines/allocationDesk";
 
 /** The saved workspace's version (src/store/useStore.ts persists with it). */
-export const STORE_VERSION = 11;
+export const STORE_VERSION = 12;
+/**
+ * The oldest saved version whose data the current store reads as is (its migration adds and rewrites nothing). PR 1:
+ * v12 only allowed new discovery fields and states, so the client list summarises a v11 workspace without opening it.
+ */
+export const STORE_READS_AS_IS_SINCE = 11;
 
 export const blankWorkspace = (): AtlasState => {
   const now = new Date().toISOString();

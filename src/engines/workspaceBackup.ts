@@ -32,9 +32,9 @@ import { snapshotIntegrity } from "./snapshotRecord";
 export const BACKUP_FORMAT = "atlas-workspace-backup";
 export const BACKUP_SCHEMA_VERSION = 1;
 /** The saved-workspace schema (store version) the records follow. */
-export const BACKUP_WORKSPACE_VERSION = 11;
+export const BACKUP_WORKSPACE_VERSION = 12;
 /** Older workspace versions a backup may have, upgraded on restore. */
-export const SUPPORTED_OLDER_WORKSPACE_VERSIONS = [6, 7, 8, 9, 10] as const;
+export const SUPPORTED_OLDER_WORKSPACE_VERSIONS = [6, 7, 8, 9, 10, 11] as const;
 /** The application's backup limit (UTF-8 bytes of the file); it also bounds a file read before validation. */
 export const BACKUP_MAX_BYTES = 20 * 1024 * 1024;
 
@@ -251,6 +251,109 @@ function schemas(strict: boolean) {
     analysisNote: text().optional(),
   });
   const client = clientV10.extend({ discovery: discovery.optional() });
+  // v12 (PR 1, docs/roadmap/DISCOVERY_ENGINE.md): Unknown and Declined states, and the new discovery questions.
+  // Every new field is optional, so a v11 discovery validates unchanged; a v11 file still can't carry them.
+  const answerStateV12 = answerState.extend({ status: z.enum(["answered", "not_discussed", "unknown", "declined"]) });
+  const frequency = z.enum(["monthly", "quarterly", "annually"]);
+  const relationship = z.enum(["client", "spouse_partner", "child", "parent", "other"]);
+  const vehicle = z.enum(["individual_stocks", "etfs", "mutual_funds", "bonds_to_maturity"]);
+  const stated = obj({ amount: finite.min(0).optional(), currency: currency.optional(), frequency: frequency.optional() });
+  const stateFor = (keys: readonly string[]) => obj(Object.fromEntries(keys.map((k) => [k, answerStateV12.optional()])) as Record<string, z.ZodOptional<typeof answerStateV12>>);
+  const discoveryV12 = discovery.extend({
+    answers: stateFor([
+      "objectives", "timeHorizon", "liquidity", "income", "lossWillingness", "lossAbility", "taxSensitivity", "securitiesToRetain",
+      "restrictedInvestments", "otherConstraints", "household", "cashFlow", "reserve", "otherLiabilities", "outsideAssets", "retirement",
+      "behaviour", "experience", "externalProfiles", "riskAssessment", "taxCircumstances", "concentrations", "preferences",
+    ]),
+    restrictedCategories: z.array(obj({
+      kind: z.enum(["asset_class", "security_type", "industry"]),
+      scheme: z.enum(["sec_sic", "advisor_category"]).optional(),
+      value: text(),
+      label: text(),
+      appliesTo: z.enum(["new_purchases", "all_holdings"]),
+    })).optional(),
+    household: obj({ members: z.array(obj({
+      relationship,
+      age: z.number().int().min(0).max(130).optional(),
+      dependant: z.boolean().optional(),
+      employment: z.enum(["employed", "self_employed", "retired", "not_working", "other"]).optional(),
+    })) }).optional(),
+    cashFlow: obj({
+      incomes: z.array(obj({
+        source: z.enum(["employment", "business", "pension", "government_benefit", "rental", "other"]),
+        amount: finite.min(0).optional(),
+        currency: currency.optional(),
+        frequency: frequency.optional(),
+        stability: z.enum(["stable", "variable", "ends"]).optional(),
+        endsOn: dateText.optional(),
+        typicalLowYear: finite.min(0).optional(),
+      })),
+      essentialSpending: stated.optional(),
+      discretionarySpending: stated.optional(),
+    }).optional(),
+    reserve: obj({ amount: finite.min(0).optional(), currency: currency.optional(), location: z.enum(["stratovell_account", "elsewhere"]).optional(), accountId: id.optional(), targetMonths: finite.min(0).optional() }).optional(),
+    otherLiabilities: obj({ items: z.array(obj({
+      type: z.enum(["mortgage", "loan", "credit_line", "other"]),
+      balance: finite.min(0).optional(),
+      currency: currency.optional(),
+      payment: finite.min(0).optional(),
+      paymentFrequency: frequency.optional(),
+      rate: finite.optional(),
+      rateType: z.enum(["fixed", "variable"]).optional(),
+      resetDate: dateText.optional(),
+      endDate: dateText.optional(),
+    })) }).optional(),
+    outsideAssets: obj({ items: z.array(obj({
+      type: z.enum(["held_away_account", "property", "business_interest", "pension", "insurance_cash_value", "other"]),
+      description: text().optional(),
+      value: finite.optional(),
+      currency: currency.optional(),
+      asOf: dateText.optional(),
+      source: z.enum(["statement", "client_estimate"]),
+    })) }).optional(),
+    retirement: obj({
+      earners: z.array(obj({ relationship, retired: z.boolean().optional(), targetYear: z.number().int().optional() })),
+      spendingGoal: stated.optional(),
+      benefits: z.array(obj({ type: z.enum(["pension", "government"]), amount: finite.min(0).optional(), currency: currency.optional(), frequency: frequency.optional(), startYear: z.number().int().optional() })).optional(),
+    }).optional(),
+    behaviour: obj({
+      declineResponse: z.enum(["sell_most", "sell_some", "wait", "invest_more", "not_sure"]).optional(),
+      feeling: z.enum(["steady", "balance", "growth"]).optional(),
+      tolerableFall: z.enum(["under_5", "5_10", "10_20", "20_30", "over_30", "not_sure"]).optional(),
+      pastDecline: z.enum(["sold_most", "sold_some", "held", "bought_more", "no_experience"]).optional(),
+      pastDeclineWhen: text().optional(),
+    }).optional(),
+    experience: obj({
+      years: finite.min(0).optional(),
+      products: z.array(z.enum(["individual_stocks", "funds", "bonds", "alternatives", "options_leverage"])),
+      decisions: z.enum(["client", "client_with_advisor", "delegated"]).optional(),
+    }).optional(),
+    externalProfiles: z.array(obj({ provider: text(), date: dateText.optional(), result: text(), scale: text().optional(), documentRef: text().optional() })).optional(),
+    riskAssessment: obj({ level, rationale: text(), reconciliation: text().optional() }).optional(),
+    tax: obj({
+      filingStatus: z.enum(["single", "joint", "separate", "head_of_household", "other"]).optional(),
+      marginalRate: finite.min(0).max(100).optional(),
+      expectedGains: obj({ amount: finite, currency: currency.optional() }).optional(),
+      lossCarryForward: obj({ amount: finite, currency: currency.optional() }).optional(),
+      charitableIntent: z.boolean().optional(),
+      giftAppreciated: z.boolean().optional(),
+    }).optional(),
+    concentrations: obj({ positions: z.array(obj({
+      key: text(),
+      label: text(),
+      intent: z.enum(["keep", "reduce_gradually", "reduce_now", "undecided"]),
+      reasons: z.array(z.enum(["low_cost_basis", "employer_stock", "lock_up", "attachment", "other"])),
+      constraints: text().optional(),
+    })) }).optional(),
+    preferences: obj({
+      vehicles: obj({ prefer: z.array(vehicle), avoid: z.array(vehicle) }).optional(),
+      management: z.enum(["passive", "active", "either"]).optional(),
+      incomeProducing: z.boolean().optional(),
+      homeCountry: z.boolean().optional(),
+      values: text().optional(),
+    }).optional(),
+  });
+  const clientV12 = clientV10.extend({ discovery: discoveryV12.optional() });
   const advisor = obj({
     id,
     name: text(),
@@ -603,7 +706,7 @@ function schemas(strict: boolean) {
     counts: obj({ answered: count, reviewed: count, stale: count, total: count }),
     lastReviewedAt: date.nullable(),
   });
-  const snapshotOf = (clientSchema: typeof clientV10 | typeof client, withBrief = false) => obj({
+  const snapshotOf = (clientSchema: typeof clientV10 | typeof client | typeof clientV12, withBrief = false) => obj({
     id,
     version: z.number().int().min(1),
     approvedAt: date,
@@ -655,6 +758,10 @@ function schemas(strict: boolean) {
   // Task 7b: a document records which kind it is, so a version's issued client proposal no longer depends on its filename.
   const pdfJobV11 = pdfJobV10.extend({ documentType: z.enum(["client_proposal", "advisor_record"]).optional() });
   const engagementV11 = engagementV10.extend({ client, pdfHistory: z.array(pdfJobV11), accounts: z.array(accountV11), holdings: z.array(holdingV11), recommendations: z.array(recommendationV11), snapshots: z.array(snapshot), sourceDocuments: z.array(sourceDocumentV11) });
+  // v12 (PR 1): the discovery questions and states; versions approved from now on freeze them too. A v11 version
+  // validates under v12 unchanged (every new field optional), so it restores byte-identical.
+  const snapshotV12 = snapshotOf(clientV12, true);
+  const engagementV12 = engagementV11.extend({ client: clientV12, snapshots: z.array(snapshotV12) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
@@ -671,16 +778,17 @@ function schemas(strict: boolean) {
   const recommendationV7 = recommendation.omit({ destination: true, linked: true });
   const olderEngagement = engagement.extend({ accounts: z.array(accountV7), recommendations: z.array(recommendationV7) });
   return {
-    envelope: envelopeOf(engagementV11, BACKUP_WORKSPACE_VERSION),
+    envelope: envelopeOf(engagementV12, BACKUP_WORKSPACE_VERSION),
+    envelopeV11: envelopeOf(engagementV11, 11),
     envelopeV10: envelopeOf(engagementV10, 10),
     envelopeV9: envelopeOf(engagementV9, 9),
     envelopeV8: envelopeOf(engagementV8, 8),
     envelopeV7: envelopeOf(olderEngagement.extend({ workingDraft: workingDraftV8 }), 7),
     envelopeV6: envelopeOf(olderEngagement, 6),
-    engagement: engagementV11,
+    engagement: engagementV12,
     advisor,
-    snapshot,
-    snapshotInputs: snapshot.shape.inputs,
+    snapshot: snapshotV12,
+    snapshotInputs: snapshotV12.shape.inputs,
   };
 }
 
@@ -925,6 +1033,11 @@ export function parseBackup(text: string, opts: { disclosureIds: string[] }): Pa
     const v8 = STRICT.envelopeV8.safeParse(raw);
     if (!v8.success) return issues(v8.error);
     backup = { ...v8.data, workspaceVersion: BACKUP_WORKSPACE_VERSION, engagement: { ...v8.data.engagement, strategies: [], models: [], snapshots: [] } } as WorkspaceBackup;
+  } else if (head.workspaceVersion === 11) {
+    // v11 → v12: the new discovery questions are "Not discussed yet"; recorded answers, reviews and versions are unchanged.
+    const v11 = STRICT.envelopeV11.safeParse(raw);
+    if (!v11.success) return issues(v11.error);
+    backup = { ...v11.data, workspaceVersion: BACKUP_WORKSPACE_VERSION } as WorkspaceBackup;
   } else if (head.workspaceVersion === 10) {
     // v10 → v11: no discovery recorded; every question is "Not discussed yet". Approved versions restore unchanged.
     const v10 = STRICT.envelopeV10.safeParse(raw);

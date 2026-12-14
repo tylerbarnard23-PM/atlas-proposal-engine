@@ -56,7 +56,7 @@ import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/e
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { engagementForClient, readRegistry } from "@/engines/engagements";
@@ -231,6 +231,11 @@ export interface AtlasActions {
   setDiscoveryAnswer: <Q extends DiscoveryQuestionId>(question: Q, value: DiscoveryValues[Q]) => void;
   /** "Not discussed yet": the question is unknown again (an existing profile field keeps its value but isn't read as the answer). */
   setDiscoveryNotDiscussed: (question: DiscoveryQuestionId) => void;
+  /**
+   * PR 1: the client doesn't know (Unknown) or chose not to say (Declined), with a note. Only where the question
+   * allows that state; otherwise nothing changes. Either one clears the question's own recorded answer.
+   */
+  setDiscoveryState: (question: DiscoveryQuestionId, state: "unknown" | "declined", note: string) => void;
   setDiscoveryClarification: (question: Exclude<DiscoveryQuestionId, "otherConstraints">, note: string) => void;
   /** The advisor's review of every answered question, dated now. */
   recordDiscoveryReview: () => void;
@@ -535,6 +540,9 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   // discovery record has every question "Not discussed yet", and its older
   // levels and defaults are never read as the client's answers. Approved
   // versions are untouched. Idempotent.
+  // v12 (PR 1): the new discovery questions and the Unknown and Declined
+  // states. Nothing is added or rewritten: a new question with no state is
+  // "Not discussed yet", and every recorded answer and review hash is kept.
   return state;
 }
 
@@ -573,6 +581,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
+      setDiscoveryState: (question, state, note) => set((s) => ({ client: recordAnswerState(s.client, question, state, note, new Date().toISOString()) })),
       setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
       recordDiscoveryReview: () => set((s) => ({ client: recordReview(s.client, new Date().toISOString()) })),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),

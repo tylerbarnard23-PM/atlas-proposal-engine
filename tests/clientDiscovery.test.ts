@@ -170,7 +170,7 @@ describe("#109 recording, reviewing and editing answers", () => {
 });
 
 describe("#109 persistence and backups", () => {
-  it("survives a reload; a v11 backup round trip restores it exactly; a v10 file restores without it and can't carry it", async () => {
+  it("survives a reload; a current (v12) backup round trip restores it exactly; a v10 file restores without it and can't carry it", async () => {
     let m = await load();
     store(m).startNewClient();
     m.useAtlasStore.setState({ client: { ...store(m).client, fullName: NAME } });
@@ -178,7 +178,7 @@ describe("#109 persistence and backups", () => {
     store(m).recordDiscoveryReview();
     store(m).setAnalysisNote("Focus on the concentration and the home purchase.");
     const before = json(store(m).client);
-    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(11);
+    expect(JSON.parse(storage.getItem(KEY)!).version).toBe(12);
 
     vi.resetModules();
     m = await load();
@@ -188,7 +188,7 @@ describe("#109 persistence and backups", () => {
     const exported = m.exportBackup(store(m), NOW, ids(m));
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     const file = JSON.parse(exported.text);
-    expect(file.workspaceVersion).toBe(11);
+    expect(file.workspaceVersion).toBe(12);
     expect(file.engagement.client.discovery).toEqual(before.discovery);
     store(m).startNewClient();
     const parsed = m.parseBackup(exported.text, ids(m));
@@ -206,7 +206,7 @@ describe("#109 persistence and backups", () => {
     delete v10.engagement.client.discovery;
     const p10 = m.parseBackup(JSON.stringify(v10), ids(m));
     if (!p10.ok) throw new Error(p10.errors.join("; "));
-    expect(p10.backup.workspaceVersion).toBe(11);
+    expect(p10.backup.workspaceVersion).toBe(12);
     expect(m.clientBrief(p10.backup.engagement.client as never).counts.answered).toBe(0);
 
     // The export allow-list keeps only known discovery fields, and restore rejects unknown ones.

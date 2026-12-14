@@ -7,7 +7,7 @@
 // a separate "Shared with Claude" tag comes from this browser's share list.
 
 import type { AtlasState } from "@/store/useStore";
-import { blankWorkspace, STORE_VERSION } from "@/store/blankWorkspace";
+import { blankWorkspace, STORE_READS_AS_IS_SINCE, STORE_VERSION } from "@/store/blankWorkspace";
 import { DELETED_MARKER_VERSION, isDeletedMarker, type EngagementEntry } from "./engagements";
 import { evaluateWorkspaceReadiness } from "./complianceEngine";
 import { normalizeHoldings } from "./normalizationEngine";
@@ -111,7 +111,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
   const version = typeof saved.version === "number" ? saved.version : 0;
   if (version > STORE_VERSION && version < DELETED_MARKER_VERSION) return { ...named, condition: "newer" };
   // An older workspace is updated by the store when it opens; its status isn't guessed here.
-  if (version < STORE_VERSION) return { ...named, condition: "older", next: { label: "Open to update", href: inEngagement("/dashboard", entry.id) } };
+  if (version < STORE_READS_AS_IS_SINCE) return { ...named, condition: "older", next: { label: "Open to update", href: inEngagement("/dashboard", entry.id) } };
 
   try {
     const state = s as AtlasState;
@@ -187,7 +187,7 @@ export function newEngagementText(from: string | null, now: Date): { text: strin
   if (from && !isDeletedMarker(from)) {
     try {
       const v = JSON.parse(from) as Saved;
-      if (v?.version === STORE_VERSION && v.state && typeof v.state === "object") source = v.state;
+      if (typeof v?.version === "number" && v.version >= STORE_READS_AS_IS_SINCE && v.version <= STORE_VERSION && v.state && typeof v.state === "object") source = v.state;
     } catch {
       source = null;
     }

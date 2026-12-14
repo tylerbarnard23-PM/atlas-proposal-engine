@@ -37,6 +37,12 @@ Versions freeze the client brief, which stays on the original ten questions in t
 - **Objective priority rank is deferred.** It is optional in the spec and nothing reads it yet.
 - **Age, not date of birth.** A household member's age is recorded with the answer's date. A birth year is not stored, to keep one representation.
 
+Made during implementation:
+
+- **Claude's citations stay on the original ten questions in the types.** `CoreDiscoveryQuestionId` names them; a strategy's `objectiveRefs` and `clientBasis`, and the tool enum, use it. The persisted strategy schema already allowed only those ten, so the type now says what the schema enforces. PR 5 widens both together. Cost if wrong: a type to widen later.
+- **The model-bound brief explains Unknown and Declined only when one is recorded.** The added sentence would otherwise change every existing share's payload and mark every live share as changed. Cost if wrong: none for existing shares; Claude sees the explanation only where it applies.
+- **The client list reads a v11 workspace as current** (`STORE_READS_AS_IS_SINCE = 11`). v12 rewrites nothing, so without this every existing client would show *Open to update* and a new engagement couldn't copy the firm from a v11 one. A v10 workspace is still shown as older. Cost if wrong: a later version that does rewrite data must move the constant, or the list would summarise unmigrated data; the constant's comment says so.
+
 ## Questions and states
 
 | Section | Question (id) | Requirement | States beyond Answered and Not discussed |

@@ -1,4 +1,4 @@
-import type { Account, AllocationStrategy, AssetClass, ClassWeight, ClientProfile, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
+import type { Account, AllocationStrategy, AssetClass, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { NormalizedHolding } from "./normalizationEngine";
 import type { FxContext } from "./proposalEngine";
@@ -44,7 +44,7 @@ export interface DecisionInput {
   outcome: AllocationOutcome;
   headline: string;
   rationale: string;
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   proposedWeights?: ClassWeight[];
   alternative?: { summary: string; weights?: ClassWeight[] };
   question?: { text: string; decides: string };

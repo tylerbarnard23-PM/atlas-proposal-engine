@@ -20,7 +20,7 @@ import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, 
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
+import type { AssetClass, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
 import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
 import {
   briefReadiness,
@@ -68,9 +68,9 @@ export interface AllocationRunView {
   outcome: AllocationOutcome;
   headline: string;
   rationale: string;
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   /** What the client said (the recorded answer, quoted by Stratovell) and how it supports the decision (the model's words). */
-  clientBasis: { question: DiscoveryQuestionId; label: string; said: string; supports: string }[];
+  clientBasis: { question: CoreDiscoveryQuestionId; label: string; said: string; supports: string }[];
   /**
    * The question, when the outcome is ask. `about` (advisor UX phase 1): the accounts and holdings it names, as this
    * workspace's IDs, read in the browser from a Use in Claude draft before its labels are translated; never sent.
@@ -866,7 +866,7 @@ function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInp
 // ---------------------------------------------------------------------------
 
 const ALLOCATION_CLASSES = (Object.keys(ASSET_CLASS_LABELS) as AssetClass[]).filter((c) => c !== "liability") as [AssetClass, ...AssetClass[]];
-const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [DiscoveryQuestionId, ...DiscoveryQuestionId[]];
+const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [CoreDiscoveryQuestionId, ...CoreDiscoveryQuestionId[]];
 /** Task 6: a field an answer to Claude's question is recorded in: a client-brief answer, or a fact on the accounts or holdings. */
 export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
 const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];

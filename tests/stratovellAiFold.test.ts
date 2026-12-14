@@ -34,7 +34,7 @@ describe("the fictional sample's client brief", () => {
     const store = fs.readFileSync("src/store/useStore.ts", "utf8");
     expect(store).toMatch(/client: SAMPLE_MODE \? sampleClient\(new Date\(\)\.toISOString\(\)\) : SEED_CLIENT,/);
     // Nothing persisted changes shape (the version moved to the store's side-effect-free module for multiple clients).
-    expect(fs.readFileSync("src/store/blankWorkspace.ts", "utf8")).toMatch(/export const STORE_VERSION = 11;/);
+    expect(fs.readFileSync("src/store/blankWorkspace.ts", "utf8")).toMatch(/export const STORE_VERSION = 12;/);
   });
 
   it("Try a fictional sample opens Stratovell AI", async () => {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deletedMarker, type EngagementEntry } from "@/engines/engagements";
 import { filterRows, foldText, newEngagementText, summarizeEngagement, type EngagementRow } from "@/engines/engagementSummary";
-import { blankWorkspace } from "@/store/blankWorkspace";
+import { blankWorkspace, STORE_VERSION } from "@/store/blankWorkspace";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_HOLDINGS } from "@/data/seedHoldings";
 
@@ -21,7 +21,7 @@ const entry = (over: Partial<EngagementEntry> = {}): EngagementEntry => ({
   ...over,
 });
 
-function saved(change: (s: ReturnType<typeof blankWorkspace>) => void = () => undefined, version = 11) {
+function saved(change: (s: ReturnType<typeof blankWorkspace>) => void = () => undefined, version: number = STORE_VERSION) {
   const s = blankWorkspace();
   change(s);
   return JSON.stringify({ state: s, version });
@@ -60,7 +60,15 @@ describe("a row from a saved workspace", () => {
     expect(summarizeEngagement(entry(), deletedMarker("eng_aaaaaaaaaaaaaaa1", NOW.toISOString()), { now: NOW })).toMatchObject({ condition: "deleted", pill: null });
     expect(summarizeEngagement(entry(), "{oops", { now: NOW })).toMatchObject({ condition: "unreadable", pill: null });
     expect(summarizeEngagement(entry(), saved(undefined, 9), { now: NOW })).toMatchObject({ condition: "older", pill: null, next: { href: "/dashboard?e=eng_aaaaaaaaaaaaaaa1" } });
-    expect(summarizeEngagement(entry(), saved(undefined, 12), { now: NOW })).toMatchObject({ condition: "newer", pill: null, next: null });
+    expect(summarizeEngagement(entry(), saved(undefined, 10), { now: NOW })).toMatchObject({ condition: "older", pill: null });
+    expect(summarizeEngagement(entry(), saved(undefined, STORE_VERSION + 1), { now: NOW })).toMatchObject({ condition: "newer", pill: null, next: null });
+  });
+
+  it("PR 1: a v11 workspace is read as current, because v12 rewrote nothing, so existing clients keep their status", () => {
+    const v11 = summarizeEngagement(entry(), saved((s) => { s.accounts = SEED_ACCOUNTS; s.holdings = SEED_HOLDINGS; }, 11), { now: NOW });
+    const v12 = summarizeEngagement(entry(), saved((s) => { s.accounts = SEED_ACCOUNTS; s.holdings = SEED_HOLDINGS; }, 12), { now: NOW });
+    expect(v11.condition).toBe("ok");
+    expect({ ...v11, searchText: "" }).toEqual({ ...v12, searchText: "" });
   });
 
   it("marks an archived engagement", () => {
@@ -109,7 +117,7 @@ describe("a new engagement's workspace", () => {
     });
     const made = newEngagementText(from, NOW);
     const state = JSON.parse(made.text) as { state: ReturnType<typeof blankWorkspace>; version: number };
-    expect(state.version).toBe(11);
+    expect(state.version).toBe(STORE_VERSION);
     expect(made.clientId).toBe(state.state.client.id);
     expect(made.clientId).not.toBe("cli_okafor");
     expect(state.state).toMatchObject({ advisor: { id: "adv_fict", firmName: "Example Wealth Partners" }, holdings: [], accounts: [], strategies: [{ id: "str_1" }], models: [{ id: "mdl_1" }], client: { fullName: "" } });
@@ -119,7 +127,13 @@ describe("a new engagement's workspace", () => {
   it("starts from defaults when there is nothing to copy, or the source can't be read", () => {
     for (const from of [null, "{oops", deletedMarker("eng_aaaaaaaaaaaaaaa1", NOW.toISOString())]) {
       const made = newEngagementText(from, NOW);
-      expect(JSON.parse(made.text)).toMatchObject({ version: 11, state: { holdings: [], client: { id: made.clientId } } });
+      expect(JSON.parse(made.text)).toMatchObject({ version: STORE_VERSION, state: { holdings: [], client: { id: made.clientId } } });
     }
+  });
+
+  it("PR 1: a v11 engagement still lends its advisor, firm, strategies and models; a v10 one doesn't", () => {
+    const from = (v: number) => saved((s) => { s.advisor = { id: "adv_fict", name: "Avery Fictional", email: "avery@example.test", firmName: "Example Wealth Partners" }; }, v);
+    expect(JSON.parse(newEngagementText(from(11), NOW).text).state.advisor.id).toBe("adv_fict");
+    expect(JSON.parse(newEngagementText(from(10), NOW).text).state.advisor.id).not.toBe("adv_fict");
   });
 });

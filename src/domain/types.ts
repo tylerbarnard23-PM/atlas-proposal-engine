@@ -564,9 +564,9 @@ export interface AllocationStrategy {
   /** The in-scope weights the engine reported when it was proposed. */
   currentWeights: ClassWeight[];
   /** The client-brief questions the rationale relies on. */
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   /** What the client said (the recorded answer, quoted by Stratovell) and how it supports the decision (the AI's words). */
-  clientBasis?: { question: DiscoveryQuestionId; said: string; supports: string }[];
+  clientBasis?: { question: CoreDiscoveryQuestionId; said: string; supports: string }[];
   /** A plausible alternative the AI considered, and why it wasn't chosen. */
   alternative?: { summary: string; weights?: ClassWeight[] };
   /** The implementation groups prepared with it (each group's legs are separate recommendations). */
@@ -1106,7 +1106,11 @@ export interface ClientProfile {
 
 export type DiscoveryObjective = "preserve_wealth" | "generate_income" | "grow_wealth" | "reduce_concentration" | "fund_spending";
 export type DiscoveryLevel = "low" | "moderate" | "high";
-export type DiscoveryQuestionId =
+/**
+ * The original ten questions: the client brief, the share, the basis fingerprint and Claude's citations use only these
+ * until the evidence interface (PR 5) shares the rest.
+ */
+export type CoreDiscoveryQuestionId =
   | "objectives"
   | "timeHorizon"
   | "liquidity"
@@ -1117,10 +1121,131 @@ export type DiscoveryQuestionId =
   | "securitiesToRetain"
   | "restrictedInvestments"
   | "otherConstraints";
+export type DiscoveryQuestionId =
+  | CoreDiscoveryQuestionId
+  // PR 1 of the evidence-based proposals plan (docs/roadmap/EVIDENCE_BASED_PROPOSALS.md section 3.2).
+  | "household"
+  | "cashFlow"
+  | "reserve"
+  | "otherLiabilities"
+  | "outsideAssets"
+  | "retirement"
+  | "behaviour"
+  | "experience"
+  | "externalProfiles"
+  | "riskAssessment"
+  | "taxCircumstances"
+  | "concentrations"
+  | "preferences";
+
+/**
+ * Answer states. Unknown (the client doesn't know, or the figure isn't available yet) and Declined (the client chose
+ * not to say) are answers about the information, never values; each question allows only the states the spec lists.
+ */
+export type DiscoveryState = "answered" | "not_discussed" | "unknown" | "declined";
+export type DiscoveryFrequency = "monthly" | "quarterly" | "annually";
+/** An amount as the client stated it: its own currency and period, never defaulted or converted. */
+export interface StatedAmount {
+  amount?: number;
+  currency?: CurrencyCode;
+  frequency?: DiscoveryFrequency;
+}
+export type HouseholdRelationship = "client" | "spouse_partner" | "child" | "parent" | "other";
+export type DiscoveryVehicle = "individual_stocks" | "etfs" | "mutual_funds" | "bonds_to_maturity";
+
+/** Restriction by category (spec 3.2 D): never official GICS; an industry names its scheme. */
+export interface RestrictedCategory {
+  kind: "asset_class" | "security_type" | "industry";
+  /** For an industry: SEC SIC as published, or the advisor's own category. */
+  scheme?: "sec_sic" | "advisor_category";
+  value: string;
+  label: string;
+  appliesTo: "new_purchases" | "all_holdings";
+}
+
+export interface DiscoveryHousehold {
+  /** By relationship and age in years as of the answer's date; never a name or date of birth. */
+  members: { relationship: HouseholdRelationship; age?: number; dependant?: boolean; employment?: "employed" | "self_employed" | "retired" | "not_working" | "other" }[];
+}
+export interface DiscoveryCashFlow {
+  incomes: { source: "employment" | "business" | "pension" | "government_benefit" | "rental" | "other"; amount?: number; currency?: CurrencyCode; frequency?: DiscoveryFrequency; stability?: "stable" | "variable" | "ends"; endsOn?: string; typicalLowYear?: number }[];
+  essentialSpending?: StatedAmount;
+  discretionarySpending?: StatedAmount;
+}
+export interface DiscoveryReserve {
+  amount?: number;
+  currency?: CurrencyCode;
+  /** Held in an account in Stratovell (information only; no engine reserve), or elsewhere. */
+  location?: "stratovell_account" | "elsewhere";
+  accountId?: string;
+  targetMonths?: number;
+}
+export interface DiscoveryLiabilities {
+  /** Liabilities not imported; imported liability accounts are read from Accounts and never copied here. */
+  items: { type: "mortgage" | "loan" | "credit_line" | "other"; balance?: number; currency?: CurrencyCode; payment?: number; paymentFrequency?: DiscoveryFrequency; rate?: number; rateType?: "fixed" | "variable"; resetDate?: string; endDate?: string }[];
+}
+export interface DiscoveryOutsideAssets {
+  /** Held away and never included in the proposal. */
+  items: { type: "held_away_account" | "property" | "business_interest" | "pension" | "insurance_cash_value" | "other"; description?: string; value?: number; currency?: CurrencyCode; asOf?: string; source: "statement" | "client_estimate" }[];
+}
+export interface DiscoveryRetirement {
+  earners: { relationship: HouseholdRelationship; retired?: boolean; targetYear?: number }[];
+  spendingGoal?: StatedAmount;
+  benefits?: { type: "pension" | "government"; amount?: number; currency?: CurrencyCode; frequency?: DiscoveryFrequency; startYear?: number }[];
+}
+/** The client's own answers to the behavioural questions (spec 3.2.1), as given; never scored or mapped to a level. */
+export interface DiscoveryBehaviour {
+  declineResponse?: "sell_most" | "sell_some" | "wait" | "invest_more" | "not_sure";
+  feeling?: "steady" | "balance" | "growth";
+  tolerableFall?: "under_5" | "5_10" | "10_20" | "20_30" | "over_30" | "not_sure";
+  pastDecline?: "sold_most" | "sold_some" | "held" | "bought_more" | "no_experience";
+  /** When, in the client's words. */
+  pastDeclineWhen?: string;
+}
+export interface DiscoveryExperience {
+  years?: number;
+  products: ("individual_stocks" | "funds" | "bonds" | "alternatives" | "options_leverage")[];
+  decisions?: "client" | "client_with_advisor" | "delegated";
+}
+/** A risk profile from another tool or document, recorded exactly as given: never converted, mapped or re-scored. */
+export interface ExternalRiskProfile {
+  provider: string;
+  date?: string;
+  result: string;
+  scale?: string;
+  documentRef?: string;
+}
+/** The level the advisor adopts, with the rationale; the reconciliation when willingness and capacity differ. */
+export interface DiscoveryRiskAssessment {
+  level: DiscoveryLevel;
+  rationale: string;
+  reconciliation?: string;
+}
+export interface DiscoveryTax {
+  filingStatus?: "single" | "joint" | "separate" | "head_of_household" | "other";
+  /** The client's marginal rate as stated, in percent. */
+  marginalRate?: number;
+  /** Expected realised gains (or losses, negative) this year, as stated. */
+  expectedGains?: { amount: number; currency?: CurrencyCode };
+  lossCarryForward?: { amount: number; currency?: CurrencyCode };
+  charitableIntent?: boolean;
+  giftAppreciated?: boolean;
+}
+export interface DiscoveryConcentrations {
+  positions: { key: string; label: string; intent: "keep" | "reduce_gradually" | "reduce_now" | "undecided"; reasons: ("low_cost_basis" | "employer_stock" | "lock_up" | "attachment" | "other")[]; constraints?: string }[];
+}
+export interface DiscoveryPreferences {
+  vehicles?: { prefer: DiscoveryVehicle[]; avoid: DiscoveryVehicle[] };
+  management?: "passive" | "active" | "either";
+  incomeProducing?: boolean;
+  homeCountry?: boolean;
+  /** Values-based preferences: a preference, never an enforced restriction. */
+  values?: string;
+}
 
 /** One question's state. A question with no state is "Not discussed yet". */
 export interface DiscoveryAnswerState {
-  status: "answered" | "not_discussed";
+  status: DiscoveryState;
   /** Optional clarification recorded with the answer; part of the client brief. */
   note?: string;
   updatedAt: string;
@@ -1139,6 +1264,20 @@ export interface ClientDiscovery {
   lossAbility?: DiscoveryLevel;
   securitiesToRetain?: string[];
   otherConstraints?: string;
+  restrictedCategories?: RestrictedCategory[];
+  household?: DiscoveryHousehold;
+  cashFlow?: DiscoveryCashFlow;
+  reserve?: DiscoveryReserve;
+  otherLiabilities?: DiscoveryLiabilities;
+  outsideAssets?: DiscoveryOutsideAssets;
+  retirement?: DiscoveryRetirement;
+  behaviour?: DiscoveryBehaviour;
+  experience?: DiscoveryExperience;
+  externalProfiles?: ExternalRiskProfile[];
+  riskAssessment?: DiscoveryRiskAssessment;
+  tax?: DiscoveryTax;
+  concentrations?: DiscoveryConcentrations;
+  preferences?: DiscoveryPreferences;
   /** The advisor's note for the analysis. Part of the client brief sent with a live question (unlike advisorDiscoveryNotes). */
   analysisNote?: string;
   /**

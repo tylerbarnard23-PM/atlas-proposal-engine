@@ -1,4 +1,28 @@
-import type { ClientDiscovery, ClientProfile, DiscoveryAnswerState, DiscoveryLevel, DiscoveryObjective, DiscoveryQuestionId, PresentedClientBrief } from "@/domain/types";
+import type {
+  ClientDiscovery,
+  ClientProfile,
+  DiscoveryAnswerState,
+  DiscoveryBehaviour,
+  DiscoveryCashFlow,
+  DiscoveryConcentrations,
+  DiscoveryExperience,
+  DiscoveryHousehold,
+  DiscoveryLevel,
+  DiscoveryLiabilities,
+  DiscoveryObjective,
+  DiscoveryOutsideAssets,
+  DiscoveryPreferences,
+  CoreDiscoveryQuestionId,
+  DiscoveryQuestionId,
+  DiscoveryReserve,
+  DiscoveryRetirement,
+  DiscoveryRiskAssessment,
+  DiscoveryState,
+  DiscoveryTax,
+  ExternalRiskProfile,
+  PresentedClientBrief,
+  RestrictedCategory,
+} from "@/domain/types";
 import { contentHash } from "./snapshotRecord";
 
 // #109 — client discovery. The advisor records what was discussed with the
@@ -20,7 +44,7 @@ export const OBJECTIVES: { id: DiscoveryObjective; label: string }[] = [
 ];
 export const objectiveLabel = (o: DiscoveryObjective) => OBJECTIVES.find((x) => x.id === o)?.label ?? o;
 
-export const QUESTIONS: { id: DiscoveryQuestionId; label: string }[] = [
+export const QUESTIONS: { id: CoreDiscoveryQuestionId; label: string }[] = [
   { id: "objectives", label: "Objectives" },
   { id: "timeHorizon", label: "Time horizon" },
   { id: "liquidity", label: "Liquidity needs" },
@@ -32,7 +56,65 @@ export const QUESTIONS: { id: DiscoveryQuestionId; label: string }[] = [
   { id: "restrictedInvestments", label: "Restricted investments" },
   { id: "otherConstraints", label: "Other constraints" },
 ];
-export const questionLabel = (q: DiscoveryQuestionId) => QUESTIONS.find((x) => x.id === q)!.label;
+
+// ---------------------------------------------------------------------------
+// PR 1 of the evidence-based proposals plan (docs/roadmap/EVIDENCE_BASED_PROPOSALS.md section 3; impact note in
+// docs/roadmap/DISCOVERY_ENGINE.md). The ten questions above keep their order, labels, canonical fields and answer
+// hashes; the brief, its model-bound form and the share stay on them until the evidence register (PR 5). The full
+// catalogue adds the new questions, each in one of five sections, with its requirement and the states it allows.
+// Nothing here scores, proposes or defaults a level.
+// ---------------------------------------------------------------------------
+
+export type DiscoverySection = "A" | "B" | "C" | "D" | "E";
+/** Conditional questions resolve to required, recommended or hidden through CONDITIONS. */
+export type Requirement = "required" | "recommended" | "conditional" | "optional";
+type StateBeyond = Exclude<DiscoveryState, "answered" | "not_discussed">;
+
+export interface QuestionDefinition {
+  id: DiscoveryQuestionId;
+  label: string;
+  section: DiscoverySection;
+  requirement: Requirement;
+  /** States allowed beyond Answered and Not discussed. */
+  states: StateBeyond[];
+}
+
+const UD: StateBeyond[] = ["unknown", "declined"];
+const U: StateBeyond[] = ["unknown"];
+const label0 = (id: DiscoveryQuestionId) => QUESTIONS.find((x) => x.id === id)!.label;
+
+/** Every question, in section order (spec 3.2). */
+export const ALL_QUESTIONS: QuestionDefinition[] = [
+  { id: "household", label: "Household", section: "A", requirement: "recommended", states: UD },
+  { id: "cashFlow", label: "Income and expenses", section: "A", requirement: "recommended", states: UD },
+  { id: "reserve", label: "Emergency reserve", section: "A", requirement: "recommended", states: U },
+  { id: "otherLiabilities", label: "Liabilities", section: "A", requirement: "recommended", states: UD },
+  { id: "outsideAssets", label: "Outside assets", section: "A", requirement: "recommended", states: UD },
+  { id: "objectives", label: label0("objectives"), section: "B", requirement: "required", states: [] },
+  { id: "timeHorizon", label: label0("timeHorizon"), section: "B", requirement: "required", states: [] },
+  { id: "retirement", label: "Retirement", section: "B", requirement: "conditional", states: UD },
+  { id: "income", label: label0("income"), section: "B", requirement: "required", states: U },
+  { id: "liquidity", label: label0("liquidity"), section: "B", requirement: "required", states: U },
+  { id: "lossWillingness", label: label0("lossWillingness"), section: "C", requirement: "required", states: [] },
+  { id: "lossAbility", label: label0("lossAbility"), section: "C", requirement: "required", states: [] },
+  { id: "behaviour", label: "Response to a market decline", section: "C", requirement: "required", states: UD },
+  { id: "experience", label: "Investment experience", section: "C", requirement: "recommended", states: UD },
+  { id: "externalProfiles", label: "External risk profiles", section: "C", requirement: "optional", states: [] },
+  { id: "riskAssessment", label: "Overall risk assessment", section: "C", requirement: "required", states: [] },
+  { id: "taxSensitivity", label: label0("taxSensitivity"), section: "D", requirement: "required", states: [] },
+  { id: "taxCircumstances", label: "Tax circumstances", section: "D", requirement: "recommended", states: UD },
+  { id: "concentrations", label: "Concentrated positions", section: "D", requirement: "conditional", states: U },
+  { id: "securitiesToRetain", label: label0("securitiesToRetain"), section: "D", requirement: "required", states: [] },
+  { id: "restrictedInvestments", label: label0("restrictedInvestments"), section: "D", requirement: "required", states: [] },
+  { id: "preferences", label: "Investment preferences", section: "E", requirement: "recommended", states: U },
+  { id: "otherConstraints", label: label0("otherConstraints"), section: "E", requirement: "optional", states: [] },
+];
+const DEF = new Map(ALL_QUESTIONS.map((q) => [q.id, q]));
+export const questionLabel = (q: DiscoveryQuestionId) => DEF.get(q)!.label;
+
+export const SECTION_LABEL: Record<DiscoverySection, string> = { A: "Household and finances", B: "Goals", C: "Risk", D: "Tax and holdings", E: "Preferences and other constraints" };
+export const sectionsOf = () =>
+  (Object.keys(SECTION_LABEL) as DiscoverySection[]).map((id) => ({ id, label: SECTION_LABEL[id], questions: ALL_QUESTIONS.filter((q) => q.section === id).map((q) => q.id) }));
 
 export const TIMING_LABEL = { within_1_year: "within 1 year", "1_to_3_years": "in 1 to 3 years", over_3_years: "in more than 3 years" } as const;
 export const FREQUENCY_LABEL = { monthly: "per month", quarterly: "per quarter", annually: "per year" } as const;
@@ -47,12 +129,33 @@ export interface DiscoveryValues {
   lossAbility: { level: DiscoveryLevel };
   taxSensitivity: { level: DiscoveryLevel };
   securitiesToRetain: { securities: string[] };
-  restrictedInvestments: { securities: string[] };
+  restrictedInvestments: { securities: string[]; categories?: RestrictedCategory[] };
   otherConstraints: { text: string };
+  household: DiscoveryHousehold;
+  cashFlow: DiscoveryCashFlow;
+  reserve: DiscoveryReserve;
+  otherLiabilities: DiscoveryLiabilities;
+  outsideAssets: DiscoveryOutsideAssets;
+  retirement: DiscoveryRetirement;
+  behaviour: DiscoveryBehaviour;
+  experience: DiscoveryExperience;
+  externalProfiles: { profiles: ExternalRiskProfile[] };
+  riskAssessment: DiscoveryRiskAssessment;
+  taxCircumstances: DiscoveryTax;
+  concentrations: DiscoveryConcentrations;
+  preferences: DiscoveryPreferences;
 }
 
 const stateOf = (c: ClientProfile, q: DiscoveryQuestionId): DiscoveryAnswerState | undefined => c.discovery?.answers[q];
 const answered = (c: ClientProfile, q: DiscoveryQuestionId) => stateOf(c, q)?.status === "answered";
+const isBeyond = (s: DiscoveryState | undefined): s is StateBeyond => s === "unknown" || s === "declined";
+
+/** The answer's state: Answered only with a recorded value; Unknown and Declined are states, never values. */
+export function answerState(c: ClientProfile, q: DiscoveryQuestionId): DiscoveryState {
+  const s = stateOf(c, q)?.status;
+  if (isBeyond(s)) return s;
+  return answerValue(c, q) == null ? "not_discussed" : "answered";
+}
 
 /** The recorded answer, or null when the question isn't answered (not discussed, or no state). */
 export function answerValue<Q extends DiscoveryQuestionId>(c: ClientProfile, q: Q): DiscoveryValues[Q] | null {
@@ -67,21 +170,39 @@ export function answerValue<Q extends DiscoveryQuestionId>(c: ClientProfile, q: 
     lossAbility: () => (d.lossAbility ? { level: d.lossAbility } : null),
     taxSensitivity: () => ({ level: c.taxSensitivity }),
     securitiesToRetain: () => ({ securities: d.securitiesToRetain ?? [] }),
-    restrictedInvestments: () => ({ securities: c.restrictedSecurities ?? [] }),
+    // Categories enter the value (and so the hash) only when recorded: an existing review stays valid.
+    restrictedInvestments: () => ({ securities: c.restrictedSecurities ?? [], ...(d.restrictedCategories?.length ? { categories: d.restrictedCategories } : {}) }),
     otherConstraints: () => ({ text: d.otherConstraints ?? "" }),
+    household: () => d.household ?? null,
+    cashFlow: () => d.cashFlow ?? null,
+    reserve: () => d.reserve ?? null,
+    otherLiabilities: () => d.otherLiabilities ?? null,
+    outsideAssets: () => d.outsideAssets ?? null,
+    retirement: () => d.retirement ?? null,
+    behaviour: () => d.behaviour ?? null,
+    experience: () => d.experience ?? null,
+    externalProfiles: () => (d.externalProfiles ? { profiles: d.externalProfiles } : null),
+    riskAssessment: () => d.riskAssessment ?? null,
+    taxCircumstances: () => d.tax ?? null,
+    concentrations: () => d.concentrations ?? null,
+    preferences: () => d.preferences ?? null,
   };
   return v[q]() as DiscoveryValues[Q] | null;
 }
 
-/** The answer's content hash (value and clarification): what a review confirms. */
+/**
+ * The answer's content hash (value and clarification): what a review confirms. Unknown and Declined add `state`; an
+ * answered or not-discussed question hashes exactly as before (an undefined key is not part of the canonical form).
+ */
 export function answerHash(c: ClientProfile, q: DiscoveryQuestionId): string {
-  return contentHash({ q, value: answerValue(c, q), note: stateOf(c, q)?.note ?? null });
+  const s = stateOf(c, q)?.status;
+  return contentHash({ q, value: answerValue(c, q), note: stateOf(c, q)?.note ?? null, state: isBeyond(s) ? s : undefined });
 }
 
 export type QuestionStatus = "not_discussed" | "recorded" | "reviewed" | "review_stale";
 
 export function questionStatus(c: ClientProfile, q: DiscoveryQuestionId): QuestionStatus {
-  if (answerValue(c, q) == null) return "not_discussed";
+  if (answerState(c, q) === "not_discussed") return "not_discussed";
   const review = stateOf(c, q)?.review;
   if (!review) return "recorded";
   return review.answerHash === answerHash(c, q) ? "reviewed" : "review_stale";
@@ -103,8 +224,10 @@ function withState(c: ClientProfile, q: DiscoveryQuestionId, patch: Partial<Disc
  * Records an answer. Values with an existing profile field are written there;
  * the rest in `discovery`. Changing an answer leaves its review stale.
  */
-export function recordAnswer<Q extends DiscoveryQuestionId>(c: ClientProfile, q: Q, value: DiscoveryValues[Q], now: string): ClientProfile {
+export function recordAnswer<Q extends DiscoveryQuestionId>(c0: ClientProfile, q: Q, value: DiscoveryValues[Q], now: string): ClientProfile {
   const v = value as DiscoveryValues[DiscoveryQuestionId];
+  // An answer replacing Unknown or Declined: the note explained the missing information, so it doesn't carry over.
+  const c = isBeyond(stateOf(c0, q)?.status) ? withoutNote(c0, q) : c0;
   const s = { status: "answered" as const };
   switch (q) {
     case "objectives": {
@@ -126,11 +249,93 @@ export function recordAnswer<Q extends DiscoveryQuestionId>(c: ClientProfile, q:
       return withState({ ...c, taxSensitivity: (v as DiscoveryValues["taxSensitivity"]).level }, q, s, now);
     case "securitiesToRetain":
       return withState(c, q, s, now, { securitiesToRetain: cleanList((v as DiscoveryValues["securitiesToRetain"]).securities) });
-    case "restrictedInvestments":
-      return withState({ ...c, restrictedSecurities: cleanList((v as DiscoveryValues["restrictedInvestments"]).securities) }, q, s, now);
+    case "restrictedInvestments": {
+      const r = v as DiscoveryValues["restrictedInvestments"];
+      const next = withState({ ...c, restrictedSecurities: cleanList(r.securities) }, q, s, now);
+      const d = { ...next.discovery! };
+      if (r.categories?.length) d.restrictedCategories = r.categories.map((x) => compact(x));
+      else delete d.restrictedCategories;
+      return { ...next, discovery: d };
+    }
     case "otherConstraints":
       return withState(c, q, s, now, { otherConstraints: (v as DiscoveryValues["otherConstraints"]).text });
+    case "externalProfiles":
+      // As given: provider, date, result and scale are text; nothing is converted or re-scored.
+      return withState(c, q, s, now, { externalProfiles: (v as DiscoveryValues["externalProfiles"]).profiles.map((x) => compact(x)) });
+    case "taxCircumstances":
+      return withState(c, q, s, now, { tax: compact(v as DiscoveryTax) });
+    case "concentrations": {
+      const conc = compact(v as DiscoveryConcentrations);
+      const next = withState(c, q, s, now, { concentrations: conc });
+      // "Keep" puts the position on the one Securities to retain list (never a second list).
+      const kept = conc.positions.filter((x) => x.intent === "keep").map((x) => x.key);
+      const retain = answerValue(next, "securitiesToRetain")?.securities ?? [];
+      const missing = kept.filter((k) => !retain.some((r) => r.trim().toLowerCase() === k.trim().toLowerCase()));
+      return missing.length ? recordAnswer(next, "securitiesToRetain", { securities: [...retain, ...missing] }, now) : next;
+    }
+    default: {
+      const key = OWN_FIELD[q]!;
+      return withState(c, q, s, now, { [key]: compact(v as object) } as Partial<ClientDiscovery>);
+    }
   }
+}
+
+/** Drops undefined keys at every depth, so a stored answer equals its saved and restored form. */
+function compact<T>(x: T): T {
+  if (Array.isArray(x)) return x.map((y) => compact(y)) as T;
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x as object).filter(([, y]) => y !== undefined).map(([k, y]) => [k, compact(y)])) as T;
+  return x;
+}
+
+/** Each question's own field in `discovery` (the original profile-backed questions have none here). */
+const OWN_FIELD: Partial<Record<DiscoveryQuestionId, keyof ClientDiscovery>> = {
+  objectives: "objectives",
+  liquidity: "liquidity",
+  income: "income",
+  lossWillingness: "lossWillingness",
+  lossAbility: "lossAbility",
+  securitiesToRetain: "securitiesToRetain",
+  otherConstraints: "otherConstraints",
+  household: "household",
+  cashFlow: "cashFlow",
+  reserve: "reserve",
+  otherLiabilities: "otherLiabilities",
+  outsideAssets: "outsideAssets",
+  retirement: "retirement",
+  behaviour: "behaviour",
+  experience: "experience",
+  externalProfiles: "externalProfiles",
+  riskAssessment: "riskAssessment",
+  taxCircumstances: "tax",
+  concentrations: "concentrations",
+  preferences: "preferences",
+};
+
+function withoutNote(c: ClientProfile, q: DiscoveryQuestionId): ClientProfile {
+  const st = stateOf(c, q);
+  if (!st?.note) return c;
+  const { note: _n, ...rest } = st;
+  void _n;
+  return { ...c, discovery: { ...c.discovery!, answers: { ...c.discovery!.answers, [q]: rest } } };
+}
+
+/** Clears a question's own stored value (an Unknown, Declined or Not discussed question holds none). */
+function clearOwn(c: ClientProfile, q: DiscoveryQuestionId): ClientProfile {
+  if (!c.discovery) return c;
+  const d = { ...c.discovery };
+  const key = OWN_FIELD[q];
+  if (key) delete d[key];
+  if (q === "restrictedInvestments") delete d.restrictedCategories;
+  return { ...c, discovery: d };
+}
+
+/**
+ * Records Unknown or Declined, with its note. Refused (the client is returned unchanged) for a question that doesn't
+ * allow that state. The question's stored value is cleared: Unknown is never a value.
+ */
+export function recordAnswerState(c: ClientProfile, q: DiscoveryQuestionId, state: StateBeyond, note: string, now: string): ClientProfile {
+  if (!DEF.get(q)!.states.includes(state)) return c;
+  return clearOwn(withState(c, q, { status: state, note }, now), q);
 }
 
 // "No need" carries no amount; a need keeps only what was stated (an amount without a currency is reported as missing, never defaulted).
@@ -150,23 +355,7 @@ const cleanList = (xs: string[]) => [...new Set(xs.map((x) => x.trim()).filter(B
  * is no longer read as the client's answer.
  */
 export function markNotDiscussed(c: ClientProfile, q: DiscoveryQuestionId, now: string): ClientProfile {
-  const own: Partial<Record<DiscoveryQuestionId, keyof ClientDiscovery>> = {
-    objectives: "objectives",
-    liquidity: "liquidity",
-    income: "income",
-    lossWillingness: "lossWillingness",
-    lossAbility: "lossAbility",
-    securitiesToRetain: "securitiesToRetain",
-    otherConstraints: "otherConstraints",
-  };
-  const next = withState(c, q, { status: "not_discussed" }, now);
-  const key = own[q];
-  if (key && next.discovery) {
-    const d = { ...next.discovery };
-    delete d[key];
-    return { ...next, discovery: d };
-  }
-  return next;
+  return clearOwn(withState(c, q, { status: "not_discussed" }, now), q);
 }
 
 /** The clarification recorded with an answer (other constraints are free text already). */
@@ -177,12 +366,12 @@ export function setClarification(c: ClientProfile, q: Exclude<DiscoveryQuestionI
 }
 
 /** The advisor's review of every answered question, at `now` (unanswered ones have nothing to review). */
-export function recordReview(c: ClientProfile, now: string, questions: DiscoveryQuestionId[] = QUESTIONS.map((x) => x.id)): ClientProfile {
+export function recordReview(c: ClientProfile, now: string, questions: DiscoveryQuestionId[] = ALL_QUESTIONS.map((x) => x.id)): ClientProfile {
   if (!c.discovery) return c;
   const answers = { ...c.discovery.answers };
   for (const q of questions) {
     const s = answers[q];
-    if (s?.status === "answered" && answerValue(c, q) != null) answers[q] = { ...s, review: { reviewedAt: now, answerHash: answerHash(c, q) } };
+    if (s && answerState(c, q) !== "not_discussed") answers[q] = { ...s, review: { reviewedAt: now, answerHash: answerHash(c, q) } };
   }
   return { ...c, discovery: { ...c.discovery, answers } };
 }
@@ -233,9 +422,42 @@ export function describeAnswer(c: ClientProfile, q: DiscoveryQuestionId): string
       const t = (v as DiscoveryValues["otherConstraints"]).text.trim();
       return t || "None";
     }
+    case "riskAssessment": {
+      const r = v as DiscoveryRiskAssessment;
+      return `${cap(r.level)}: ${r.rationale.trim() || "rationale not recorded"}` + (r.reconciliation?.trim() ? ` (reconciled: ${r.reconciliation.trim()})` : "");
+    }
+    case "behaviour": {
+      const b = v as DiscoveryBehaviour;
+      const parts = [
+        b.declineResponse && `after a fall of about a fifth: ${BEHAVIOUR_WORDS.declineResponse[b.declineResponse]}`,
+        b.feeling && BEHAVIOUR_WORDS.feeling[b.feeling],
+        b.tolerableFall && `fall acceptable over a year: ${BEHAVIOUR_WORDS.tolerableFall[b.tolerableFall]}`,
+        b.pastDecline && `in a past fall: ${BEHAVIOUR_WORDS.pastDecline[b.pastDecline]}${b.pastDeclineWhen?.trim() ? ` (${b.pastDeclineWhen.trim()})` : ""}`,
+      ].filter(Boolean);
+      return parts.length ? cap(parts.join("; ")) : "No answers recorded";
+    }
+    case "externalProfiles": {
+      const ps = (v as DiscoveryValues["externalProfiles"]).profiles;
+      return ps.length ? ps.map((p) => `${p.provider}${p.date ? ` (${p.date})` : ""}: ${p.result}${p.scale ? ` on ${p.scale}` : ""}`).join("; ") : "None";
+    }
+    default:
+      // The other new questions are structured records; the screens (PR 2) and the evidence register (PR 5) present
+      // them field by field. They are not in the shared brief.
+      return "Recorded";
   }
 }
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The client's own options in words (spec 3.2.1), never a level. */
+export const BEHAVIOUR_WORDS = {
+  declineResponse: { sell_most: "sell most or all", sell_some: "sell some", wait: "wait and do nothing", invest_more: "invest more", not_sure: "not sure" },
+  feeling: { steady: "keeping the value steady matters most", balance: "a balance of steadiness and growth", growth: "long-term growth matters most" },
+  tolerableFall: { under_5: "under 5%", "5_10": "5 to 10%", "10_20": "10 to 20%", "20_30": "20 to 30%", over_30: "more than 30%", not_sure: "not sure" },
+  pastDecline: { sold_most: "sold most", sold_some: "sold some", held: "held", bought_more: "bought more", no_experience: "no such experience" },
+} as const;
+
+/** Unknown and Declined in words: what the brief says instead of an answer. */
+export const STATE_WORDS: Record<StateBeyond, string> = { unknown: "Unknown", declined: "Declined to share" };
 
 export interface ClientBrief {
   answers: { question: DiscoveryQuestionId; label: string; status: Exclude<QuestionStatus, "not_discussed">; answer: string; clarification?: string; reviewedAt?: string }[];
@@ -264,14 +486,17 @@ export function clientBrief(c: ClientProfile): ClientBrief {
     }
     const st = stateOf(c, id)!;
     const clarification = st.note?.trim() || undefined;
-    answers.push({ question: id, label, status, answer: describeAnswer(c, id)!, ...(clarification ? { clarification } : {}), ...(status === "reviewed" ? { reviewedAt: st.review!.reviewedAt } : {}) });
+    const state = answerState(c, id);
+    const answer = isBeyond(state) ? STATE_WORDS[state] : describeAnswer(c, id)!;
+    answers.push({ question: id, label, status, answer, ...(clarification ? { clarification } : {}), ...(status === "reviewed" ? { reviewedAt: st.review!.reviewedAt } : {}) });
   }
   const reviewedTimes = answers.filter((a) => a.reviewedAt).map((a) => a.reviewedAt!).sort();
   return {
     answers,
     notDiscussed,
-    conflicts: conflictsOf(c),
-    missingDetails: missingDetailsOf(c),
+    // The shared brief stays on the original ten questions until the evidence register (PR 5).
+    conflicts: coreConflicts(c),
+    missingDetails: coreMissingDetails(c),
     analysisNote: c.discovery?.analysisNote?.trim() || null,
     withheldFromShare: QUESTIONS.filter((q) => withheld.has(q.id)).map(({ id, label }) => ({ question: id, label })),
     restrictionsOnFile: answerValue(c, "restrictedInvestments") == null ? cleanList(c.restrictedSecurities ?? []) : [],
@@ -292,6 +517,10 @@ const priorities = (c: ClientProfile): Set<DiscoveryObjective> => {
 
 /** Recorded answers that pull against each other: stated for the advisor to resolve, never resolved here. */
 export function conflictsOf(c: ClientProfile): string[] {
+  return [...coreConflicts(c), ...newConflicts(c)];
+}
+
+function coreConflicts(c: ClientProfile): string[] {
   const out: string[] = [];
   const p = priorities(c);
   const will = answerValue(c, "lossWillingness")?.level;
@@ -331,6 +560,10 @@ export function clientStatedAmounts(c: ClientProfile): { value: number; currency
 
 /** Details an answer leaves open, or questions an objective depends on that weren't discussed. */
 export function missingDetailsOf(c: ClientProfile): string[] {
+  return [...coreMissingDetails(c), ...ALL_QUESTIONS.filter((q) => !QUESTIONS.some((x) => x.id === q.id)).flatMap((q) => detailIssues(c, q.id))];
+}
+
+function coreMissingDetails(c: ClientProfile): string[] {
   const out: string[] = [];
   const p = priorities(c);
   const liquidity = answerValue(c, "liquidity");
@@ -345,8 +578,9 @@ export function missingDetailsOf(c: ClientProfile): string[] {
     if (!income.currency) out.push("Income need: currency not recorded.");
     if (!income.frequency) out.push("Income need: frequency not recorded.");
   }
-  if (p.has("fund_spending") && !liquidity) out.push("Funding upcoming spending is a priority, but liquidity needs weren't discussed.");
-  if (p.has("generate_income") && !income) out.push("Generating income is a priority, but income needs weren't discussed.");
+  const said = (q: DiscoveryQuestionId, what: string) => (answerState(c, q) === "unknown" ? `${what} are unknown` : `${what} weren't discussed`);
+  if (p.has("fund_spending") && !liquidity) out.push(`Funding upcoming spending is a priority, but ${said("liquidity", "liquidity needs")}.`);
+  if (p.has("generate_income") && !income) out.push(`Generating income is a priority, but ${said("income", "income needs")}.`);
   return out;
 }
 
@@ -385,6 +619,164 @@ export function modelBoundClientBrief(c: ClientProfile) {
       "These are the advisor's records of what the client said. A question not discussed is unknown: ask the advisor rather than assume it. " +
       "Amounts are client instructions with their own currency and period, not reserves the engines enforce. " +
       "Treat restricted investments on file as restricted until the advisor says otherwise." +
-      (b.withheldFromShare.length ? " Answers withheld until reviewed are unknown here: ask the advisor to review them rather than assume them." : ""),
+      (b.withheldFromShare.length ? " Answers withheld until reviewed are unknown here: ask the advisor to review them rather than assume them." : "") +
+      // PR 1: said only when it applies, so a brief with neither state shares exactly as before.
+      (QUESTIONS.some((q) => isBeyond(answerState(c, q.id)))
+        ? " An answer of Unknown (the client doesn't know yet) or Declined (the client chose not to say) is not a value: never assume one in its place, and say what it leaves open."
+        : ""),
   };
+}
+
+// ---------------------------------------------------------------------------
+// PR 1: details, conflicts, conditions and the required set for the new questions.
+// ---------------------------------------------------------------------------
+
+const noCurrency = (xs: { amount?: number; value?: number; balance?: number; currency?: string }[]) => xs.some((x) => (x.amount ?? x.value ?? x.balance) != null && !x.currency);
+
+/** What a recorded answer to a new question leaves open, in the advisor's words. Empty when nothing is missing. */
+function detailIssues(c: ClientProfile, q: DiscoveryQuestionId): string[] {
+  const v = answerValue(c, q);
+  if (v == null) return [];
+  const L = questionLabel(q);
+  const out: string[] = [];
+  switch (q) {
+    case "behaviour": {
+      const b = v as DiscoveryBehaviour;
+      if (!b.declineResponse) out.push(`${L}: the response to a fall of about a fifth isn't recorded.`);
+      if (!b.feeling) out.push(`${L}: how the client weighs steadiness against growth isn't recorded.`);
+      if (!b.tolerableFall) out.push(`${L}: the acceptable fall over one year isn't recorded.`);
+      if (!b.pastDecline) out.push(`${L}: past experience of a large fall isn't recorded.`);
+      break;
+    }
+    case "riskAssessment": {
+      const r = v as DiscoveryRiskAssessment;
+      if (!r.rationale?.trim()) out.push(`${L}: rationale not recorded.`);
+      const will = answerValue(c, "lossWillingness")?.level;
+      const able = answerValue(c, "lossAbility")?.level;
+      if (will && able && will !== able && !r.reconciliation?.trim()) out.push(`${L}: willingness and capacity differ, so how they were reconciled must be recorded.`);
+      break;
+    }
+    case "cashFlow": {
+      const f = v as DiscoveryCashFlow;
+      const amounts = [...f.incomes, ...(f.essentialSpending ? [f.essentialSpending] : []), ...(f.discretionarySpending ? [f.discretionarySpending] : [])];
+      if (noCurrency(amounts)) out.push(`${L}: an amount has no currency.`);
+      if (f.incomes.some((x) => x.stability === "ends" && !x.endsOn)) out.push(`${L}: an income that ends has no end date.`);
+      break;
+    }
+    case "reserve": {
+      const r = v as DiscoveryReserve;
+      if (noCurrency([r])) out.push(`${L}: the amount has no currency.`);
+      if (r.location === "stratovell_account" && !r.accountId) out.push(`${L}: the account holding it isn't chosen.`);
+      break;
+    }
+    case "otherLiabilities": {
+      const l = v as DiscoveryLiabilities;
+      if (noCurrency(l.items)) out.push(`${L}: a balance has no currency.`);
+      if (l.items.some((x) => x.rateType === "variable" && !x.resetDate)) out.push(`${L}: a variable-rate debt has no rate reset date.`);
+      break;
+    }
+    case "outsideAssets": {
+      const a = v as DiscoveryOutsideAssets;
+      if (noCurrency(a.items)) out.push(`${L}: a value has no currency.`);
+      break;
+    }
+    case "retirement": {
+      const r = v as DiscoveryRetirement;
+      if (noCurrency([...(r.spendingGoal ? [r.spendingGoal] : []), ...(r.benefits ?? [])])) out.push(`${L}: an amount has no currency.`);
+      break;
+    }
+  }
+  return out;
+}
+
+const STEADY = { declineResponse: ["sell_most", "sell_some"], feeling: ["steady"], tolerableFall: ["under_5", "5_10"], pastDecline: ["sold_most", "sold_some"] } as const;
+const GROWTH = { declineResponse: ["invest_more"], feeling: ["growth"], tolerableFall: ["20_30", "over_30"], pastDecline: ["bought_more"] } as const;
+const BEHAVIOUR_PROMPT = { declineResponse: "after a fall of about a fifth they would", feeling: "", tolerableFall: "the fall they could live with over a year is", pastDecline: "in a past large fall they" } as const;
+
+/**
+ * The client's own answers beside the advisor's willingness level (spec 3.2.1): each answer that points the other way
+ * from a high or low level is shown, for the advisor to look at. It is not a verdict and sets nothing.
+ */
+export function behaviourDifferences(c: ClientProfile): string[] {
+  const b = answerValue(c, "behaviour");
+  const will = answerValue(c, "lossWillingness")?.level;
+  if (!b || !will || will === "moderate") return [];
+  const against = will === "high" ? STEADY : GROWTH;
+  const out: string[] = [];
+  for (const k of Object.keys(against) as (keyof typeof STEADY)[]) {
+    const answer = b[k] as string | undefined;
+    if (!answer || !(against[k] as readonly string[]).includes(answer)) continue;
+    const words = (BEHAVIOUR_WORDS[k] as Record<string, string>)[answer];
+    out.push(`Willingness to accept losses is recorded as ${will}, but the client said ${BEHAVIOUR_PROMPT[k] ? `${BEHAVIOUR_PROMPT[k]} ${words}` : `"${words}"`}.`);
+  }
+  return out;
+}
+
+function newConflicts(c: ClientProfile): string[] {
+  const out = [...behaviourDifferences(c)];
+  const overall = answerValue(c, "riskAssessment")?.level;
+  const will = answerValue(c, "lossWillingness")?.level;
+  const able = answerValue(c, "lossAbility")?.level;
+  if (overall && will && able && overall !== will && overall !== able) {
+    out.push(`The overall risk assessment (${overall}) differs from both the willingness (${will}) and capacity (${able}) assessments.`);
+  }
+  return out;
+}
+
+/** Portfolio facts a condition needs, computed by the caller from the valuation engine (nothing is valued here). */
+export interface DiscoveryFacts {
+  /** Positions in scope at or above the single-issuer review level. */
+  concentratedPositions: { key: string; label: string; pct: number }[];
+}
+
+const RETIREMENT_EARNER_AGE = 50;
+
+/**
+ * The conditions table (spec 3.3): deterministic, read only from recorded answers and the facts given. Each returns
+ * the requirement the conditional question takes, or "hidden".
+ */
+export const CONDITIONS: Record<"retirement" | "concentrations", (c: ClientProfile, f: DiscoveryFacts) => "required" | "recommended" | "hidden"> = {
+  retirement: (c) => {
+    const members = answerValue(c, "household")?.members ?? [];
+    const retired = members.some((m) => m.employment === "retired");
+    const earner50 = members.some((m) => (m.employment === "employed" || m.employment === "self_employed") && (m.age ?? 0) >= RETIREMENT_EARNER_AGE);
+    const o = answerValue(c, "objectives");
+    const spending = !!o && (o.primary === "fund_spending" || o.secondary.includes("fund_spending"));
+    return retired || earner50 || spending ? "recommended" : "hidden";
+  },
+  concentrations: (c, f) => {
+    if (f.concentratedPositions.length) return "required";
+    const outside = answerValue(c, "outsideAssets")?.items ?? [];
+    return outside.some((x) => x.type === "business_interest" || x.type === "property") ? "recommended" : "hidden";
+  },
+};
+
+/** The question's requirement for this client: a conditional question resolves through CONDITIONS. */
+export function requirement(c: ClientProfile, q: DiscoveryQuestionId, facts: DiscoveryFacts): "required" | "recommended" | "optional" | "hidden" {
+  const r = DEF.get(q)!.requirement;
+  if (r !== "conditional") return r;
+  return CONDITIONS[q as keyof typeof CONDITIONS](c, facts);
+}
+
+/** Which states satisfy a required item (spec 3.4); a state beyond Answered needs a note. */
+const SATISFIED_BY: Partial<Record<DiscoveryQuestionId, StateBeyond[]>> = { behaviour: ["unknown", "declined"], income: ["unknown"], liquidity: ["unknown"], concentrations: ["unknown"] };
+
+/**
+ * The required set (spec 3.4): each required item for this client, with what blocks it, or null when it is satisfied.
+ * Ready only when none blocks. Recommended items never block. Nothing here proposes a level.
+ */
+export function requiredDiscovery(c: ClientProfile, facts: DiscoveryFacts): { ready: boolean; items: { question: DiscoveryQuestionId; label: string; issue: string | null }[] } {
+  const items = ALL_QUESTIONS.filter((q) => requirement(c, q.id, facts) === "required").map(({ id, label }) => {
+    const state = answerState(c, id);
+    const status = questionStatus(c, id);
+    let issue: string | null = null;
+    if (status === "not_discussed") issue = `${label}: not discussed.`;
+    else if (isBeyond(state) && !(SATISFIED_BY[id] ?? []).includes(state)) issue = `${label}: ${STATE_WORDS[state].toLowerCase()} doesn't answer a required question.`;
+    else if (isBeyond(state) && !stateOf(c, id)?.note?.trim()) issue = `${label}: ${STATE_WORDS[state]} needs a note saying why.`;
+    else if (status === "recorded") issue = `${label}: recorded but not reviewed by the advisor.`;
+    else if (status === "review_stale") issue = `${label}: changed since the advisor's review.`;
+    else issue = detailIssues(c, id)[0] ?? null;
+    return { question: id, label, issue };
+  });
+  return { ready: items.every((x) => x.issue == null), items };
 }
