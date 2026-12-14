@@ -8,11 +8,13 @@
 
 **Tech stack:** Next.js, TypeScript, Zustand (persisted), Vitest, the existing connector on PostgreSQL.
 
-**Spec:** [docs/roadmap/EVIDENCE_BASED_PROPOSALS.md](../../roadmap/EVIDENCE_BASED_PROPOSALS.md). Each slice starts only once the decisions it depends on (spec section 10) are approved.
+**Spec:** [docs/roadmap/EVIDENCE_BASED_PROPOSALS.md](../../roadmap/EVIDENCE_BASED_PROPOSALS.md). The owner approved it on 14 December 2026 with the changes in its section 0, which win over anything below. Revised 14 December: slices regrouped into independently reviewable draft PRs, each stacked on the previous, toward the Okafor end-to-end acceptance.
 
 ## Global constraints
 
-- Fictional households only. No real Claude call, no paid data, no production migration or deploy. Every PR is a draft, stacked on the previous one.
+- Fictional households only. No real Claude call, no paid data, no production migration or deploy. Every PR is a draft, stacked on the previous one. Cloud only.
+- No GICS name, code, hierarchy or dataset anywhere; industry is SEC SIC as published or the advisor's own category, labelled with its methodology.
+- No proprietary risk score, automatic level or silent default.
 - One shared evaluator (`evaluateDesk`), one valuation and FX path, one exposure engine. No calculation in pages, hooks, routes or the Copilot.
 - Every existing `answerHash` is byte-identical after each migration. Each slice that touches discovery adds or extends the hash-invariant test.
 - Unknown is never zero, never "Other", and never a default level.
@@ -27,7 +29,7 @@
 2. **A share made before the tools change, retrieved after it.** It still works, and its draft's question-id citations are still recognised. Tested in slice 5.
 3. **A holding's classification edited between Claude's read and the draft's return.** The citation shows "changed since Claude saw it". Tested in slice 6.
 4. **A fund with partial look-through weights, in a proposal that sells part of it.** Proposed exposure scales the weights, never adds a holding, and keeps "not available" proportional. Tested in slice 8.
-5. **A category restriction against an AI-suggested sector.** The check reads "Can't check", never "no conflict". Tested in slice 9.
+5. **A category restriction against an AI-suggested industry.** The check reads "Can't check", never "no conflict". Tested in slice 9.
 
 ---
 
@@ -36,170 +38,56 @@
 - [x] F0 (Client › Goals "Not assessed") and the aggregate tool-limit count: draft [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156).
 - [x] Multiple-client management: draft [#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155).
 
-## Slice 1: answer states and the hash invariant (E3)
+## PR 1: discovery engine (slices 1 and 3 of the earlier plan)
 
-**Files:**
-- Modify: `src/domain/types.ts`, `src/engines/clientDiscovery.ts`, `src/store/useStore.ts` (store version and migration), `src/engines/workspaceBackup.ts`
-- Test: `tests/discoveryStates.test.ts` (new), `tests/clientDiscovery*.test.ts`, backup tests
+- Answer states Unknown and Declined, with the hash invariant (every existing `answerHash` byte-identical; a test over all ten questions).
+- New questions: the client's response to a market decline (behavioural, client's own answers), investment experience, overall risk assessment (level, rationale, reconciliation), external risk profiles (stored as given), and the household, cash-flow, reserve, outside assets and liabilities, retirement (conditional), tax circumstances, concentrated positions (conditional), restriction categories and preferences.
+- Sections A–E, `requirement(q, c)`, the conditions table and the required set in brief readiness and unified readiness. No level is ever proposed.
+- Store version, additive migration, backup schema range, model-bound brief (unknown and declined are never values).
+- Tests: `tests/discoveryStates.test.ts`, `tests/discoveryConditions.test.ts`, `tests/discoveryRequired.test.ts`, `tests/riskAssessment.test.ts`, existing discovery and backup suites.
 
-**Interfaces:**
-- Produces: `markUnknown(c, q, note, now)`, `markDeclined(c, q, note, now)`; `QuestionStatus` gains `"unknown" | "declined"`; `answerHash(c, q)` includes `state` only for those two states.
+## PR 2: discovery screens and the PDF risk row
 
-**Steps:**
-- [ ] Write `existing answers keep their hash`: fixtures for all ten questions captured at base, hashed before and after migration, and expected to be equal.
-- [ ] Write `unknown and declined are reviewable and go stale on edit`, and `Claude's brief lists them as unknown or declined, never as a value`.
-- [ ] Run, and watch them fail.
-- [ ] Implement the states, the migration (additive, no rewrite) and the backup schema range.
-- [ ] Run the focused tests, then the full suite.
-- [ ] Commit.
+- Client › Discovery by section with per-section progress and review; follow-ups only when needed; read-only facts linked, never asked again.
+- The PDF risk row: the reviewed overall assessment, "documented by your advisor" and its date, or "Not assessed". Approved versions reprint unchanged.
+- Browser check on desktop and phone: the Okafor required pass in one sitting.
 
-## Slice 2: discovery sections and new questions (E5, E6 for fields)
+## PR 3: security intelligence (classification store and public sources)
 
-**Files:**
-- Modify: `src/engines/clientDiscovery.ts` (questions, sections, conditions table, required tiers), `src/engines/allocationProposal.ts` (`MATERIAL_QUESTIONS`), `src/engines/readinessTasks.ts`
-- Create: `src/components/discovery/` (section pages, follow-ups)
-- Test: `tests/discoveryConditions.test.ts`, `tests/discoveryRequired.test.ts`, `tests/discoveryNoDuplicates.test.ts`
+- `SecurityClassification` with `IndustryClassification` (SEC SIC, advisor category, licensed vendor), `FundExposure`, `Provenance`; per engagement, frozen with versions; corrections with history; AI-suggested as its own unverified tier.
+- Server adapters behind one interface: SEC EDGAR (ticker or fund ticker to CIK; SIC, issuer, business address country), OpenFIGI (FIGIs stored; descriptions only to match and suggest a type for the advisor to confirm), SEC N-PORT (latest public filing per fund: asset category, issuer country, currency, issuer type, top holdings, report date). Fair-access rate limit and a configured User-Agent; no SEC call without it.
+- Tests run on **recorded responses** for representative US stocks, ETFs and bonds (public SEC data, cited); live calls only behind a flag. A coverage and accuracy report for the representative set before any expansion.
+- Enrichment from the browser sends identifiers only (ticker, ISIN, CUSIP as on the statement), never client data.
+- Tests: `tests/classification.test.ts`, `tests/securityData*.test.ts`.
 
-**Interfaces:**
-- Produces: `SECTIONS: { id; label; questions: DiscoveryQuestionId[] }[]`; `visibleQuestions(c, holdingsInScope): DiscoveryQuestionId[]`; `requirement(q, c): "required" | "recommended" | "conditional_required" | "optional"`.
+## PR 4: exposure engine and Portfolio › Exposure
 
-**Steps:**
-- [ ] Write the condition tests, one per row of the spec's conditions:
-  - Retirement appears with a retired member or an earner aged 50 or over.
-  - Concentrations appear at the review level.
-- [ ] Write `hiding a question keeps its answer`.
-- [ ] Write `keep on a concentrated position adds it to Securities to retain once`.
-- [ ] Write `read-only facts are never stored twice`, for tax residency, account tax treatment, cost basis and imported liabilities.
-- [ ] Write the required-set readiness tests: what blocks, and that recommended items never block.
-- [ ] Implement, then build the section UI.
-- [ ] Browser check on desktop and phone: a fictional household completes the required pass.
-- [ ] Commit.
+- `src/engines/exposureEngine.ts`, the one path for asset class, industry (SIC), issuer geography, fund holdings' country, currency denomination versus underlying, single-security concentration (direct and through funds, never double-counted), coverage, missing and freshness; current versus proposed from the shared evaluator.
+- Portfolio › Exposure and the Proposal-stage comparison card.
+- Tests as in the Review focus, plus `get_exposures` equals the screen.
 
-## Slice 3: risk assessment (E1, E2, R1)
+## PR 5: MCP evidence and sharing modes
 
-**Files:**
-- Modify: `src/engines/clientDiscovery.ts` (rationale rules, `riskAssessment`, external profiles, `conflictsOf` for willingness versus capacity), `src/pdf/templates/ProposalPdfTemplate.tsx` (risk row), `src/engines/approvedSnapshot.ts` (freezing)
-- Create: `src/engines/capacityFacts.ts`
-- Test: `tests/riskAssessment.test.ts`, `tests/capacityFacts.test.ts`, `tests/pdfRiskRow.test.ts`
+- Evidence register (`src/copilot/evidenceRegister.ts`): stable refs with content hashes from the shared revision; `get_client_evidence`, `get_exposures`, refs in scope and simulation results; `TOOLS_VERSION`.
+- Two sharing modes on the consent page, recorded per revision and re-applied by the server: private (default) and security-specific (named securities only as ticked).
+- Citations by ref, with `evidence`, `assumptions`, `judgement`, `trade_offs`, `unresolved`, `uncertainties`; refusal of withheld, unknown or changed refs; "changed since Claude saw it" on returned drafts. Targeted clarification through the existing answer card.
+- Never shared (tested on the browser projection and an over-full server upload): client names, account numbers, addresses, dates of birth, original statements, private advisor notes.
+- Connector suites on real PostgreSQL.
 
-**Interfaces:**
-- Produces: `capacityFacts(c, scopeTotal, fx): { id; label; value: number | null; unit: "pct" | "months" | "years"; inputs: EvidenceRef[]; missing?: string }[]`.
+## PR 6: complete proposals and new candidates
 
-**Steps:**
-- [ ] Write `no level is ever proposed`, `rationale required`, and `reconciliation required when willingness differs from capacity`.
-- [ ] Write `capacity fact with a missing input is null with a reason`.
-- [ ] Write `amounts in other currencies use the FX engine, or read can't calculate`.
-- [ ] Write `external profile stored as given`.
-- [ ] Write the PDF tests: `reviewed assessment printed`, `otherwise Not assessed`, `earlier versions reprint unchanged`.
-- [ ] Implement.
-- [ ] Browser check, plus a scratch PDF render.
-- [ ] Commit.
+- Limits 12 groups, 6 legs per group, 40 legs, validated atomically; payload and timing tests at the limit; one decision per share revision (an identical retry returns the first, a different one is refused).
+- Exploratory versus executable: incomplete or unevaluable proposals are shown but can't be approved as complete.
+- Advisor-approved universe (holdings, model securities, an approved list) and research-assisted candidates: identifier resolved or refused; identification, valuation input, currency, classification, funding and restriction checks before a candidate is executable. Claude supplies no price, fee, performance or tax figure.
 
-## Slice 4: evidence register (E7)
+## PR 7: recommendation experience and documents
 
-**Files:**
-- Create: `src/copilot/evidenceRegister.ts`
-- Modify: `src/copilot/connectorInputs.ts` (allowlists for the new facts), `src/copilot/connectorMask.ts`, consent-page copy, `CONNECTOR_NEVER_SHARED`
-- Test: `tests/evidenceRegister.test.ts`, `tests/connectorInputs*.test.ts`
+- Per group: what, why, supporting answers and facts, current versus proposed, funding and tax, trade-offs, uncertainties, restriction conflicts (named and category; "can't check" when unclassified), the advisor's decision. Default view without refs, hashes or validation codes; evidence on demand.
+- Client PDF: the strategy in plain language. Advisor record: evidence, sources, calculations, approvals and uncertainties, frozen with the version.
 
-**Interfaces:**
-- Produces: `type EvidenceRef = string` (for example `client.liquidity`); `evidenceRegister(snapshot): { ref; hash8; kind; value; state; reviewedAt? }[]`; `refStatus(register, "ref@hash8"): "current" | "changed" | "unknown" | "withheld"`.
+## PR 8: Okafor end-to-end acceptance
 
-**Steps:**
-- [ ] Write `refs are stable while the fact is unchanged, and the hash changes on edit`.
-- [ ] Write `masked labels only`.
-- [ ] Write `never shared: names, birth dates, employer, addresses, outside institutions, outside account numbers, document names`, for both the browser projection and the server re-projection of an over-full upload.
-- [ ] Write `ages in whole years as of the share date`.
-- [ ] Implement.
-- [ ] Commit.
-
-## Slice 5: evidence tools and ref citations (E7)
-
-**Files:**
-- Modify: `src/copilot/tools.ts` (`get_client_evidence`; refs in `get_scope_overview`; `client_basis` and group `evidence`, `objective`, `trade_offs`, `unresolved`, `uncertainties` in `propose_allocation`; `TOOLS_VERSION`), `src/engines/allocationProposal.ts` (stored citations), `src/copilot/demo.ts` and `testProvider.ts` (scripted runs)
-- Test: `tests/allocationProposalReview.test.ts`, `tests/evidenceCitations.test.ts`, connector PostgreSQL suites
-
-**Steps:**
-- [ ] Write the refusal tests: a citation that is unreviewed, withheld, unknown or changed is refused, with guidance.
-- [ ] Write `a group without a client or risk ref is refused`.
-- [ ] Write `a share made before the tools change still works, and its question-id citations still resolve`.
-- [ ] Write `with a required fact missing, the scripted decision asks, and the card opens that question`.
-- [ ] Implement.
-- [ ] Run the connector suites on PostgreSQL.
-- [ ] Run the eval (scripted only).
-- [ ] Commit.
-
-## Slice 6: returned-draft citation status
-
-**Files:**
-- Modify: the Proposal-stage draft review components and the share result handling (`payloadAnswers.ts`, `shareReceipts.ts` as needed)
-- Test: `tests/citationStaleness.test.ts`
-
-**Steps:**
-- [ ] Write `a fact edited after the share shows changed since Claude saw it, and the draft isn't re-based`.
-- [ ] Implement.
-- [ ] Browser check.
-- [ ] Commit.
-
-## Slice 7: classification layer (L1, M1, M2)
-
-**Files:**
-- Modify: `src/domain/types.ts` (`SecurityClassification`, `SectorPath`, `FundExposure`, `Provenance`), the store (classifications per engagement, migration), backup
-- Create: `src/engines/classification.ts` (validation, corrections, precedence), the classification review UI, `tests/fixtures/classifications/` (fictional and labelled)
-- Test: `tests/classification.test.ts`
-
-**Steps:**
-- [ ] Write `a fund, ETF, bond or cash holding can't hold a sector path`.
-- [ ] Write `an AI suggestion is stored unverified, and becomes advisor-entered only through a correction with a reason`.
-- [ ] Write `a correction keeps its history and wins until the source changes, then the conflict is shown`.
-- [ ] Write `every fixture is labelled synthetic_fixture`, and `no real ticker has a sector in fixtures`.
-- [ ] Implement.
-- [ ] Commit.
-
-## Slice 8: exposure engine, `get_exposures` and the Exposure screen (M3)
-
-**Files:**
-- Create: `src/engines/exposureEngine.ts`, Portfolio › Exposure, the Proposal-stage comparison card
-- Modify: `src/copilot/tools.ts` (`get_exposures`, the simulation exposure block)
-- Test: `tests/exposureEngine.test.ts`
-
-**Interfaces:**
-- Produces: `exposures(input: { holdings; classifications; valuation; proposed?: DeskResult }): Record<Dimension, { buckets: { key; label; current; proposed?; delta?; basis: Tier }[]; coverage: { current; proposed? } }>`.
-
-**Steps:**
-- [ ] Write the following tests:
-  - partial look-through scales, and keeps "not available" proportional;
-  - denomination versus underlying currency labels;
-  - an unvalued holding is "not valued", never zero;
-  - estimates never add to net worth;
-  - AI-suggested is its own tier;
-  - `get_exposures` equals the screen's numbers;
-  - look-through concentration shows direct and through-fund parts separately.
-- [ ] Implement.
-- [ ] Browser check on desktop and phone.
-- [ ] Commit.
-
-## Slice 9: recommendation evidence view and restriction categories (E4)
-
-**Files:**
-- Create: the group evidence panel (spec section 6)
-- Modify: `src/engines/recommendationLinks.ts` or a new `restrictionCheck.ts` (category conflicts), the advisor record template (frozen citations and uncertainties)
-- Test: `tests/restrictionCheck.test.ts`, `tests/recommendationEvidence.test.ts`
-
-**Steps:**
-- [ ] Write `a named and a category restriction conflict are flagged before accept`.
-- [ ] Write `an unclassified or AI-suggested security reads Can't check`.
-- [ ] Write `every figure in the panel comes from Stratovell`.
-- [ ] Write `approval controls are unchanged`.
-- [ ] Implement.
-- [ ] Browser check, plus the advisor-record PDF.
-- [ ] Commit.
-
-## Slice 10: trade-limit policy (T1, only after the decision)
-
-**Files:**
-- Modify: `src/engines/allocationProposal.ts` (constants), `src/copilot/tools.ts` (`incomplete`, follow-up on the same revision), the connector session (same-revision follow-up), the review grouping by account
-- Test: boundary tests for each limit; `incomplete` lists what was left out; a follow-up on another revision is refused (PostgreSQL)
+- The twelve steps of spec 11.7 through the scripted test client on the real connector, desktop and phone, on an isolated `*.localhost` origin with a fresh PostgreSQL database. Full suite, eval, PostgreSQL suites and build.
 
 ## Later, in roadmap order
 
@@ -210,4 +98,4 @@ Each gets its own spec and plan, built on slices 1–9.
 
 ## Execution handoff
 
-The plan is saved. Execution starts slice by slice, after the owner approves the decisions each slice depends on (spec section 10). The recommended method is subagent-driven: the slices share interfaces (refs, register, exposure types) that benefit from a review gate.
+Approved by the owner on 14 December 2026; execution proceeds PR by PR without further approval of these decisions. Each PR gets CI and a focused Codex review. Merges and deploys still need the owner's separate approval.
