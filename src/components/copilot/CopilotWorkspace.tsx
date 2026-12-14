@@ -6,7 +6,9 @@ import { Bot, Check, CircleAlert, CircleCheck, Eye, Send, Square, X } from "luci
 import { candidateProblems, evaluateDesk } from "@/engines/allocationDesk";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel, staleShareNotice } from "@/copilot/request";
-import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
+import { ACTIVE_ENGAGEMENT_ID, SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
+import { readRegistry } from "@/engines/engagements";
+import { reviewLinkRoute } from "@/engines/engagementShares";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -403,6 +405,18 @@ export function CopilotWorkspace({
       openShare(shareId).then((lookup) => {
         if (ignored() || seq < lookups.current.applied) return;
         lookups.current.applied = seq;
+        // Multiple clients (4.3): a review link opens the engagement its share was made from. Checked before anything
+        // else, so another client's share (even one still waiting for Claude) is never shown, kept or acted on here.
+        if (lookup.kind === "ok" && !!lookup.share.engagement.fromSample === SAMPLE_MODE) {
+          const reg = readRegistry(window.localStorage);
+          const route = reviewLinkRoute(reg.ok ? reg.registry : null, lookup.share.engagement, { clientId, engagementId: ACTIVE_ENGAGEMENT_ID });
+          if (route.kind === "open") {
+            const u = new URL(window.location.href);
+            u.searchParams.set("e", route.engagementId);
+            return void window.location.assign(u.toString());
+          }
+          if (route.kind === "absent") return setShare({ state: "other_engagement" });
+        }
         const next = shareStateFor(lookup, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
         // Task 6 (Codex): a failed lookup proves nothing about the share. What the page shows stays, with Check again.
         if (next.state === "unchecked") return setShare(next);
@@ -848,7 +862,9 @@ function ShareNotice({ share, shareId, stale, onSwitch, onUpdate, onCheckAgain }
         This proposal was prepared from your own engagement, not the sample. <Link href="/sample/return" className={link}>Leave the sample</Link>, then open this link again.
       </>
     ) : share.state === "other_engagement" ? (
-      "This proposal is for another engagement than the one open in this browser now, so nothing was loaded."
+      <>
+        This proposal is for a client who isn&apos;t in this browser (the engagement may have been deleted, or the share was made in another browser), so nothing was loaded. <Link href="/clients" className={link}>Open your clients</Link>
+      </>
     ) : share.state === "other_alternative" ? (
       share.exists ? (
         <>

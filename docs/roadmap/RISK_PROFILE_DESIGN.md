@@ -15,11 +15,17 @@ Today the engagement records two discovery levels, "willingness to accept losses
 - Software deciding suitability. The score informs the advisor; the advisor decides and documents why.
 - Claiming the questionnaire is externally validated, psychometrically tested or compliant with any rule.
 
-## 2. Pre-existing defect found while preparing this (F0)
+## 2. Pre-existing defect found while preparing this (F0), corrected 13 December 2026
 
-`src/pdf/templates/ProposalPdfTemplate.tsx` prints `client.riskTolerance` under "Risk tolerance". A blank client is created with `riskTolerance: "moderate"` (`src/store/useStore.ts` `blankState`), and nothing in today's flow asks the advisor to set it. **So the final PDF for a new client states a risk tolerance of "Moderate" that no one recorded.** The discovery design (#109) already says legacy levels are "never read as the client's answers", but the PDF still reads this one. The Client Goals page also shows it as "Risk level (earlier)".
+A blank client is created with default levels it never asked about: `riskTolerance: "moderate"`, `liquidityNeeds: "moderate"`, `incomeNeeds: "modest"` (`src/store/blankWorkspace.ts`).
 
-Proposed fix, as the first slice of this work (it needs no scoring engine): the PDF's risk row shows the **advisor-adopted profile** (section 5) when one exists, and otherwise "Not assessed". It never shows the legacy default. The sample keeps its seeded, labelled fictional profile. This changes client-document output, so it waits for the owner's approval with the rest of this design (decision R1).
+**Where the default appeared.** The earlier version of this section said the final PDF for a new client prints "Risk tolerance: Moderate". That was wrong. `ProposalPdfTemplate.tsx` prints those levels only when the document has no client brief, and every workspace draft and every version approved since #109 carries one. A render of a new client's draft PDF shows no risk tolerance row and no "moderate" (test `F0: a new client's draft PDF…`, which fails if the brief guard is removed). The levels print only for versions approved before discovery existed, and those must keep printing exactly as approved.
+
+The unsupported value did appear on screen: the Client Goals page's *Earlier profile fields* showed "Risk level (earlier): moderate" (and the liquidity and income defaults) for every new client.
+
+**Fix (safe-fixes draft PR, no data-model change).** The *Earlier profile fields* show the levels only where a version approved before discovery prints them (a stored version without a frozen client brief). Otherwise each level reads **Not assessed**. Stored values, backups and historical versions are unchanged.
+
+**Still for decision (R1).** When the advisor-adopted risk assessment of section 5 exists, client documents present it; until then they say nothing about risk tolerance unless the discovery brief records the client's answers.
 
 ## 3. Methodology
 

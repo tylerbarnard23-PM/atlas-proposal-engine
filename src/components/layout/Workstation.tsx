@@ -7,9 +7,11 @@ import { SampleBanner } from "./SampleBanner";
 import { TabSyncBanner } from "./TabSyncBanner";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
 import { NextStep, SectionTabs, StageRail } from "@/components/engagement/StageNav";
-import { HOME, stageOfPath } from "@/lib/legacyRoutes";
+import { ENGAGEMENT_OVERVIEW, stageOfPath } from "@/lib/legacyRoutes";
 import { ProposalShareProvider } from "@/components/proposal/ProposalShare";
 import { cn } from "@/utils/cn";
+import { ENGAGEMENT_BINDING } from "@/store/binding";
+import { recordOpened } from "@/engines/engagements";
 
 /**
  * The app's workstation chrome around a page (loaded by AppShell only where it is shown). Task 3: the top bar holds
@@ -18,7 +20,17 @@ import { cn } from "@/utils/cn";
  */
 export default function Workstation({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() ?? "";
-  const showNext = pathname === HOME || (pathname.startsWith("/engagement/") && !!stageOfPath(pathname));
+  const showNext = pathname === ENGAGEMENT_OVERVIEW || (pathname.startsWith("/engagement/") && !!stageOfPath(pathname));
+  // The client list's "Last opened": recorded when an engagement's screens open (informational; never decides anything).
+  React.useEffect(() => {
+    const b = ENGAGEMENT_BINDING;
+    if (b.kind !== "engagement" || (b.status !== "live" && b.status !== "archived")) return;
+    try {
+      recordOpened(window.localStorage, b.engagementId, new Date());
+    } catch {
+      /* not recorded */
+    }
+  }, []);
   return (
     <ProposalShareProvider>
     <div className="flex min-h-screen flex-col bg-canvas text-ink-900">

@@ -139,6 +139,34 @@ describe("finding 1: a decision only after the model received the brief and the 
     expect(r.drafts).toEqual([]);
     expect(r.allocation).toBeUndefined();
   });
+
+  it("the five-record limit counts records already saved in the request: a decision that fits alone is refused whole after an earlier draft", async () => {
+    const m = await load();
+    portfolio(m, "cash_and_caution");
+    const g = (n: number) => group(`Shift ${n}`, [reduce(EQUITY, 5_000), increase(BONDS, 5_000)]);
+    const fresh = () => {
+      const ctx = new m.CopilotContext(snapshotOf(m) as never, NOW);
+      ctx.task = "allocation_proposal";
+      m.executeTool(ctx, "get_portfolio_overview", {});
+      m.executeTool(ctx, "get_scope_overview", {});
+      ctx.turn = 1; // the decision comes on a later turn than the reads
+      return ctx;
+    };
+    // control: a strategy plus four legs fits the limit on its own
+    const alone = fresh();
+    const ok = m.executeTool(alone, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
+    expect(ok.isError).toBe(false);
+    expect(alone.drafts).toHaveLength(5);
+    // the same decision after a record already saved in the request would make six
+    const after = fresh();
+    after.drafts.push({ ...alone.drafts[0], id: "rec_saved_earlier_in_request" });
+    const r = m.executeTool(after, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
+    expect(r.isError).toBe(true);
+    expect(r.content).toMatch(/at most 5 records/);
+    expect(r.content).toMatch(/1 already saved/);
+    expect(after.allocation).toBeNull();
+    expect(after.drafts.map((d) => d.id)).toEqual(["rec_saved_earlier_in_request"]);
+  });
 });
 
 describe("finding 2: only instructions the engine can carry out", () => {

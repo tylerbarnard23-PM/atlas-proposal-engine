@@ -207,9 +207,14 @@ describe("with the real store: tabs, edits and reloads", () => {
     const restored = await sample.useAtlasStore.getState().restoreWorkspace({ client: { ...sample.useAtlasStore.getState().client, fullName: "Fictional Backup" } } as never);
     expect(restored).toMatchObject({ ok: false, error: expect.stringMatching(/Leave the sample first/) });
     expect(ls.getItem(STORAGE_KEY)).toBe(saved);
-    // The UI leads out of the sample before either action runs.
+    // Multiple clients: the UI no longer starts a new client in place at all; a new client starts from the client list
+    // (which leaves the sample first).
     const fs = await import("node:fs");
-    for (const page of ["src/app/settings/page.tsx", "src/app/client-profile/page.tsx"]) expect(fs.readFileSync(page, "utf8"), page).toMatch(/if \(leaveSampleFirst\("Starting a new client"\)\) return;/);
+    for (const page of ["src/app/settings/page.tsx", "src/app/client-profile/page.tsx"]) {
+      const src = fs.readFileSync(page, "utf8");
+      expect(src, page).not.toMatch(/startNewClient|resetSeed/);
+      expect(src, page).toMatch(/href="\/clients"/);
+    }
   });
 
   it("Codex finding 2: a sample tab still open after Return in another tab can't overwrite the engagement; a reload opens the engagement", async () => {
