@@ -51,7 +51,7 @@ import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
 import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
-import type { RestoredWorkspace } from "@/engines/workspaceBackup";
+import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
@@ -610,6 +610,11 @@ function commitClassification(
   }
 }
 
+/** The edited client, unless the edit takes a valid discovery outside the persisted schema (#159 review). */
+function withinSchema(before: ClientProfile, after: ClientProfile): Partial<AtlasState> {
+  return discoveryProblem(after.discovery) && !discoveryProblem(before.discovery) ? {} : { client: after };
+}
+
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
   persist(
     (set, get) =>
@@ -617,10 +622,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       freshBeforeActions({
       ...seedState(),
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
-      setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
+      // #159 review: an answer that backups and approved versions would refuse (a fractional age, a rate over 100%) is
+      // not recorded; the form shows why. A discovery already outside the schema isn't locked by this.
+      setDiscoveryAnswer: (question, value) => set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString()))),
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
-      setDiscoveryState: (question, state, note) => set((s) => ({ client: recordAnswerState(s.client, question, state, note, new Date().toISOString()) })),
-      setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
+      setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
+      setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
       // only a list of questions narrows the review (an event passed as a handler argument never does)
       recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
       recordClassification: (record) => {
