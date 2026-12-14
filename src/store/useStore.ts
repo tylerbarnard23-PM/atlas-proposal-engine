@@ -1055,6 +1055,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           const groupIds = new Map<string, string>();
           // #119: a copy of an allocation action is still one (records saved before the marker gain it here).
           const allocationLegs = allocationLegGroups(s.recommendations);
+          // Codex review of ccf33ad: a copy of an exploratory decision's leg stays exploratory (its own marker, or its strategy's).
+          const exploratoryGroups = new Set(s.recommendations.flatMap((x) => (x.allocationStrategy?.exploratory ? x.allocationStrategy.groupIds : [])));
           const copies = source.map((r) => {
             const linked = r.linked ? { ...r.linked, groupId: groupIds.get(r.linked.groupId) ?? (groupIds.set(r.linked.groupId, safeId("grp")), groupIds.get(r.linked.groupId)!) } : undefined;
             // D2a: a sleeve's recorded minimum review is this alternative's decision, like approval; the copy starts without it.
@@ -1064,7 +1066,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             const origin = knownOrigin(r);
             const copy: Recommendation = { ...r, ...(origin ? { origin } : {}), id: safeId("rec"), status: "draft", approvedByAdvisor: false, includeInPdf: false, rejectionReason: undefined, rejectedAt: undefined, createdAt: now, updatedAt: now, ...(linked ? { linked } : {}), ...(destination ? { destination } : {}) };
             const allocationGroup = allocationLegs.get(r.id);
-            if (allocationGroup) copy.allocationLeg = { groupId: allocationGroup };
+            if (allocationGroup) copy.allocationLeg = { groupId: allocationGroup, ...(r.allocationLeg?.exploratory || exploratoryGroups.has(allocationGroup) ? { exploratory: true as const } : {}) };
             return copy;
           });
           const copy: WorkingDraft = { ...s.workingDraft, id: safeId("draft"), name: name.trim() || `Alternative ${s.alternatives.length + 2}`, memberIds: copies.map((r) => r.id), createdAt: now, updatedAt: now };

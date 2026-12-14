@@ -173,6 +173,18 @@ describe("PR 6b: an exploratory record is never approved", () => {
     expect(store(m).recommendations.find((r) => r.id === leg.id)!.approvedByAdvisor).toBe(false);
   });
 
+  it("Codex review of ccf33ad: Duplicate as a new alternative keeps the copies exploratory, so neither approval path approves them", async () => {
+    const { m, ids } = await added();
+    store(m).duplicateDraft("Copy");
+    const copies = store(m).recommendations.filter((r) => !ids.includes(r.id) && r.allocationLeg);
+    expect(copies.length).toBeGreaterThan(0);
+    expect(copies.every((r) => r.allocationLeg!.exploratory === true)).toBe(true);
+    const copyIds = store(m).workingDraft.memberIds;
+    expect(store(m).approveAllRecommendations(copyIds)).toBe(0);
+    store(m).addDraftEdit({ ...copies[0], approvedByAdvisor: true, status: "approved", includeInPdf: true } as never);
+    expect(store(m).recommendations.find((r) => r.id === copies[0].id)!.approvedByAdvisor).toBe(false);
+  });
+
   it("readiness (the browser and the final-PDF route) fails while one is approved, for example from a restored backup", async () => {
     const { m, ids } = await added();
     m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => (ids.includes(r.id) ? { ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true } : r)) as never });
