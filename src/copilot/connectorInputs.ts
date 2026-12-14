@@ -2,7 +2,7 @@ import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Reco
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import type { SecurityClassification } from "@/domain/classification";
 import { ALL_QUESTIONS, QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
-import { classificationKey } from "@/engines/securityClassification";
+import { classificationFor, classificationKey } from "@/engines/securityClassification";
 import { contentHash } from "@/engines/snapshotRecord";
 import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
@@ -258,11 +258,11 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
       return { ...pick(p, ["intent", "reasons", "constraints"]), key: h ? (sharedTicker(h) ?? sharedName(h)).trim() : `position:${i + 1}`, label: h ? sharedName(h) : `Position ${i + 1}` };
     }),
   });
-  // A classification for a holding in scope, as the exposure engine finds it (by identifier, else by holding); once
-  // shared, by the holding's shared ID.
-  const byKey = new Map((ws.classifications ?? []).map((c) => [c.key, c]));
+  // A classification for a holding in scope, as the exposure engine finds it (the one key rule: by identifier, else by
+  // holding); once shared, by the holding's shared ID, which is how the server finds it again.
+  const records = ws.classifications ?? [];
   const classifications = holdings.flatMap((h) => {
-    const c = byKey.get(classificationKey(h)) ?? byKey.get(`holding:${h.id}`);
+    const c = classificationFor(records, classificationKey(h)) ?? classificationFor(records, `holding:${h.id}`);
     return c ? [sharedClassification(c, `holding:${m("h", h.id)}`, named.has(h.id))] : [];
   });
 

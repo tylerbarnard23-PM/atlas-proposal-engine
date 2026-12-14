@@ -142,6 +142,15 @@ describe("PR 5a: classifications and the two sharing modes", () => {
     expect(fund.fund!.topHoldings).toBeUndefined();
   });
 
+  it("finds a holding's record under the one key rule, as exposure does, whatever its key's casing (#161)", async () => {
+    const { C, snapshot } = await setup();
+    const rec = snapshot.classifications!.find((x) => x.key === `ticker:${SECRET.ticker}`)!;
+    rec.key = `TICKER:${SECRET.ticker.toLowerCase()}`;
+    const { inputs } = C.connectorShare(snapshot, { salt: "s".repeat(32) });
+    const eq = inputs.holdings.find((h) => h.assetClass === "equity")!;
+    expect(inputs.classifications!.find((x) => x.key === `holding:${eq.id}`)).toMatchObject({ securityType: "stock", issuerCountry: "US" });
+  });
+
   it("security-specific: only the ticked holding keeps its name, its ticker and its issuer's name", async () => {
     const { C, snapshot } = await setup();
     const { inputs } = C.connectorShare(snapshot, { salt: "s".repeat(32), share: { mode: "security_specific", named: [EQUITY] } });
