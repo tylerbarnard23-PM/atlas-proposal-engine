@@ -828,9 +828,37 @@ function simulateScopeChange(ctx: CopilotContext, input: z.infer<typeof ScopeCha
     drafts_already_included: prior.map((d) => d.title),
     scope_before: scopeSummary(start),
     scope_after: scopeSummary(after),
+    exposure: simulatedExposure(ctx, prior, candidate),
     draftable: reason == null,
     not_draftable_reason: reason,
     note: "Simulated in the active alternative with the shared evaluator; nothing was saved.",
+  };
+}
+
+/**
+ * R13, R23: how one simulated change moves the active alternative's proposed exposures, from the engine get_exposures
+ * reads (the same share view, so the same classifications and coverage). Only the buckets that move are listed.
+ */
+function simulatedExposure(ctx: CopilotContext, prior: Recommendation[], candidate: Recommendation) {
+  const { reg, view } = sharedView(ctx);
+  const o = { inputRevision: ctx.context.inputRevision, classificationsShared: Array.isArray(ctx.snapshot.classifications) };
+  const before = exposureResult(reg, view.desk(prior), o);
+  const after = exposureResult(reg, view.desk([...prior, candidate]), o);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const changes = after.dimensions.flatMap((d) => {
+    const was = new Map((before.dimensions.find((x) => x.dimension === d.dimension)?.buckets ?? []).map((b) => [b.label, b.proposed_pct] as const));
+    const now = new Map(d.buckets.map((b) => [b.label, b.proposed_pct] as const));
+    return [...new Set([...was.keys(), ...now.keys()])].flatMap((label) => {
+      const b = was.get(label) ?? null;
+      const a = now.get(label) ?? null;
+      const delta = a != null && b != null ? r1(a - b) : null;
+      return delta === 0 || (a == null && b == null) ? [] : [{ dimension: d.dimension, label, before_pct: b, after_pct: a, delta_pts: delta }];
+    });
+  });
+  return {
+    basis: "The proposed mix of the active alternative (its actions, the drafts already included and this change), before and after this change; percentages of the in-scope portfolio. Unclassified value stays unclassified, never spread.",
+    coverage_after: Object.fromEntries(after.dimensions.map((d) => [d.dimension, d.coverage.proposed_pct])),
+    changes,
   };
 }
 
@@ -1293,7 +1321,7 @@ const TOOLS: Record<string, ToolSpec> = {
     definition: {
       name: "simulate_scope_change",
       description:
-        "Evaluate one position change (reduce or increase by an amount in the reporting currency, or exit) in the active alternative with the shared desk evaluator: the position and cash before and after, any blocked unit or new shortfall, and the scope's totals and weights before and after. Only in-scope, valued, non-cash positions. Changes nothing. Returns a simulation_id; a position-changing draft must cite one that is draftable.",
+        "Evaluate one position change (reduce or increase by an amount in the reporting currency, or exit) in the active alternative with the shared desk evaluator: the position and cash before and after, any blocked unit or new shortfall, the scope's totals and weights before and after, and how the alternative's exposures (asset class, industry, geography, currency) move. Only in-scope, valued, non-cash positions. Changes nothing. Returns a simulation_id; a position-changing draft must cite one that is draftable.",
       input_schema: {
         type: "object",
         properties: {

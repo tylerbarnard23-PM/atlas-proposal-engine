@@ -281,3 +281,42 @@ describe("PR 5c: the strategy record and backups", () => {
     expect(m.parseBackup(JSON.stringify(older), ids).ok).toBe(true);
   });
 });
+
+describe("PR 5 (R13, R23): simulate_scope_change reports how the change moves the alternative's exposures", () => {
+  type Sim = { exposure: { basis: string; coverage_after: Record<string, number | null>; changes: { dimension: string; label: string; before_pct: number | null; after_pct: number | null; delta_pts: number | null }[] } };
+  const simulateBonds = (T: typeof import("@/copilot/tools"), ctx: InstanceType<typeof import("@/copilot/tools").CopilotContext>, id: string) => {
+    const r = T.executeTool(ctx, "simulate_scope_change", { holding_id: id, change: "reduce", amount: 50_000 });
+    expect(r.isError, r.content).toBe(false);
+    return JSON.parse(r.content) as Sim;
+  };
+
+  it("through the share: the bond fund's trim lowers fixed income and raises cash, from the same engine get_exposures reads", async () => {
+    const { T, ctx, bonds } = await shared();
+    const sim = simulateBonds(T, ctx, bonds.holding_id);
+    expect(sim.exposure.basis).toMatch(/proposed mix of the active alternative.*before and after this change/i);
+    const asset = sim.exposure.changes.filter((c) => c.dimension === "asset_class");
+    const fixed = asset.find((c) => /fixed income/i.test(c.label))!;
+    const cash = asset.find((c) => /cash/i.test(c.label))!;
+    expect(fixed.after_pct! - fixed.before_pct!).toBeCloseTo(fixed.delta_pts!, 1);
+    expect(fixed.delta_pts!).toBeLessThan(0);
+    expect(cash.delta_pts!).toBeGreaterThan(0);
+    // Only buckets that move are listed; equity doesn't.
+    expect(asset.some((c) => /equit/i.test(c.label))).toBe(false);
+    // Unchanged after simulating: nothing is saved, so get_exposures still reads the alternative as it was.
+    const x = JSON.parse(T.executeTool(ctx, "get_exposures", {}).content) as { dimensions: { dimension: string; buckets: { label: string; proposed_pct: number | null }[] }[] };
+    expect(x.dimensions.find((d) => d.dimension === "asset_class")!.buckets.find((b) => /fixed income/i.test(b.label))!.proposed_pct).toBe(fixed.before_pct);
+  });
+
+  it("in the browser's own run (no share): the same block, by the workspace's own holding IDs", async () => {
+    const s = await setup();
+    const { copilotRequest } = await import("@/copilot/request");
+    const T = await import("@/copilot/tools");
+    const ctx = new T.CopilotContext(copilotRequest(store(s.m), "").snapshot, NOW);
+    const scope = (JSON.parse(T.executeTool(ctx, "get_scope_overview", {}).content) as Scope).positions;
+    const bond = { id: scope.find((p) => p.asset_class === "fixed_income")!.holding_id };
+    expect(store(s.m).holdings.some((h) => h.id === bond.id)).toBe(true);
+    const sim = simulateBonds(T, ctx, bond.id);
+    expect(sim.exposure.changes.find((c) => c.dimension === "asset_class" && /fixed income/i.test(c.label))!.delta_pts!).toBeLessThan(0);
+  });
+});
+
