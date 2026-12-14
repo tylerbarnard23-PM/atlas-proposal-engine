@@ -6,7 +6,7 @@ import { Bot, Check, CircleAlert, CircleCheck, Eye, Send, Square, X } from "luci
 import { candidateProblems, evaluateDesk } from "@/engines/allocationDesk";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel, staleShareNotice } from "@/copilot/request";
-import { ACTIVE_ENGAGEMENT_ID, SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
+import { currentEngagementId, SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { readRegistry } from "@/engines/engagements";
 import { reviewLinkRoute } from "@/engines/engagementShares";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -409,7 +409,7 @@ export function CopilotWorkspace({
         // else, so another client's share (even one still waiting for Claude) is never shown, kept or acted on here.
         if (lookup.kind === "ok" && !!lookup.share.engagement.fromSample === SAMPLE_MODE) {
           const reg = readRegistry(window.localStorage);
-          const route = reviewLinkRoute(reg.ok ? reg.registry : null, lookup.share.engagement, { clientId, engagementId: ACTIVE_ENGAGEMENT_ID });
+          const route = reviewLinkRoute(reg.ok ? reg.registry : null, lookup.share.engagement, { clientId, engagementId: currentEngagementId() });
           if (route.kind === "open") {
             const u = new URL(window.location.href);
             u.searchParams.set("e", route.engagementId);
