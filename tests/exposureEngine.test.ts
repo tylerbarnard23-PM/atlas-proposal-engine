@@ -3,7 +3,7 @@ import type { Account, Holding } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateDesk, newWorkingDraft, type DeskResult } from "@/engines/allocationDesk";
-import { correctClassification, recordSuggestion, sicIndustry } from "@/engines/securityClassification";
+import { correctClassification, normalClassificationKey, recordSuggestion, sicIndustry } from "@/engines/securityClassification";
 import { evaluateExposure, type ExposureResult } from "@/engines/exposureEngine";
 
 // PR 4 (spec 7.3): one deterministic exposure path over the shared desk evaluator. Fictional securities only.
@@ -203,6 +203,51 @@ describe("exposure engine (spec 7.3)", () => {
     const bank = r.concentration.find((c) => c.key === "cusip:999000202")!;
     expect(bank.direct).toEqual({ current: 0, proposed: 0, currentPct: 0, proposedPct: 0 });
     expect(bank.throughFunds.current).toBe(8_000);
+  });
+
+  it("through funds: a held fund with no reported holdings leaves every security's exposure unknown, never zero (#161)", () => {
+    const noList: SecurityClassification = { ...FUND, fund: { ...FUND.fund!, topHoldings: undefined } };
+    const r = exposure([STOCK, noList, UNKNOWN]);
+    const stock = r.concentration.find((c) => c.key === "cusip:999000101")!;
+    expect(stock.throughFunds.current).toBe(0);
+    expect(stock.throughFunds.unreported).toEqual({ current: ["Brightmere Total Market ETF"], proposed: ["Brightmere Total Market ETF"] });
+    expect(r.lookThrough).toEqual([{ fund: "Brightmere Total Market ETF", holdings: "not_available" }]);
+  });
+
+  it("through funds: a fund's largest-holdings list is partial, so a security it doesn't name is unreported, not none (#161)", () => {
+    const r = exposure();
+    const stock = r.concentration.find((c) => c.key === "cusip:999000101")!;
+    expect(stock.throughFunds.unreported).toEqual({ current: [], proposed: [] });
+    const unclassified = r.concentration.find((c) => c.key === "ticker:ZZUN")!;
+    expect(unclassified.throughFunds.current).toBe(0);
+    expect(unclassified.throughFunds.unreported.current).toEqual(["Brightmere Total Market ETF"]);
+    // The fund itself is not something it holds.
+    expect(r.concentration.find((c) => c.key === "ticker:ZZBM")!.throughFunds.unreported).toEqual({ current: [], proposed: [] });
+    expect(r.lookThrough).toEqual([{ fund: "Brightmere Total Market ETF", holdings: "largest_only" }]);
+  });
+
+  it("through funds: a home or a private business can't be held by a fund, so it is never unreported (#161)", () => {
+    const home = holding("h_home", "Fictional Primary Residence", "real_estate", "real_estate", 300_000);
+    const biz = holding("h_biz", "Fictional Family Business LLC", "business_equity", "private_equity" as Holding["assetClass"], 80_000);
+    const held = [...HOLDINGS, home, biz];
+    const r = evaluateExposure({ desk: deskOf(held), holdings: held, classifications: [STOCK, FUND, UNKNOWN] });
+    for (const id of ["holding:h_home", "holding:h_biz"]) expect(r.concentration.find((c) => c.key === normalClassificationKey(id))!.throughFunds.unreported).toEqual({ current: [], proposed: [] });
+  });
+
+  it("through funds: a fund sold in the draft leaves the proposed side known (#161)", () => {
+    const desk = structuredClone(deskOf());
+    desk.positions.find((p) => p.id === "h_etf")!.proposed = 0;
+    desk.positions.find((p) => p.id === "h_cash")!.proposed = 250_000;
+    const r = exposure(undefined, desk);
+    const stock = r.concentration.find((c) => c.key === "cusip:999000101")!;
+    expect([stock.throughFunds.current, stock.throughFunds.proposed]).toEqual([10_000, 0]);
+    const unclassified = r.concentration.find((c) => c.key === "ticker:ZZUN")!;
+    expect(unclassified.throughFunds.unreported).toEqual({ current: ["Brightmere Total Market ETF"], proposed: [] });
+  });
+
+  it("matches a record whose key differs only in casing (the one key rule) (#161)", () => {
+    const r = exposure([{ ...STOCK, key: "CUSIP:999000101" }, FUND, UNKNOWN]);
+    expect(bucket(r, "industry", "D: Manufacturing")?.current).toBe(100_000);
   });
 
   it("current versus proposed: deltas in points on each side's own total", () => {

@@ -17,10 +17,14 @@ Script: [exposure-accept.cjs](exposure-accept.cjs) (`node exposure-accept.cjs <o
 | The advisor's category appears as its own bucket, hatched as advisor-entered | pass | pass |
 | Geography uses the issuer country just entered | pass | pass |
 | The classification survives a reload | pass | pass |
+| #161: a fund with no recorded holdings makes listed securities read "Not reported" through funds, never "none" | pass | pass |
+| #161: a home, a private business, an LP interest and Bitcoin read "—"/"none" (no registered fund holds them) | pass | pass |
+| #161: the look-through note names the funds with no holdings recorded | pass | pass |
+| #161: the draft through-fund column follows the direct draft column | pass | pass |
 | Largest positions fit the screen (stacked list on the phone) | pass | pass |
 | No horizontal page overflow | pass | pass |
 | No page errors (the expected 503 from the disabled lookup excluded) | pass | pass |
 
-Screens: asset class (`*-1`), industry before review (`desktop-2`), the review drawer (`*-3`), after saving (`desktop-4`), industry after (`*-5`).
+Screens: asset class (`*-1`), industry before review (`desktop-2`), the review drawer (`*-3`), after saving (`desktop-4`), industry after (`*-5`), largest positions after the Codex round 1 fixes (`*-8`, rerun on the corrected head: 34 of 34 checks).
 
 Not covered here (by design): current-versus-proposed bars with a changed working draft are covered by `tests/exposureBars.test.ts` and `tests/exposureEngine.test.ts`; the Okafor end-to-end with a changed draft is PR 8.

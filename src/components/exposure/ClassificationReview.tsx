@@ -4,7 +4,7 @@ import * as React from "react";
 import type { SecurityClassification } from "@/domain/classification";
 import type { AssetType, Holding } from "@/domain/types";
 import { useAtlasStore } from "@/store/useStore";
-import { industryLabel } from "@/engines/securityClassification";
+import { classificationFor, industryLabel } from "@/engines/securityClassification";
 import { proposedClassification } from "@/securityData/lookup";
 import { Button } from "@/components/ui/Button";
 import { formatCalendarDate } from "@/utils/formatting";
@@ -46,7 +46,7 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
 }
 
 export function ClassificationReview({ keyName, holding, name }: { keyName: string; holding?: Holding; name: string }) {
-  const record = useAtlasStore((s) => s.classifications.find((c) => c.key === keyName));
+  const record = useAtlasStore((s) => classificationFor(s.classifications, keyName));
   const recordClassification = useAtlasStore((s) => s.recordClassification);
   const correct = useAtlasStore((s) => s.correctClassificationField);
   const accept = useAtlasStore((s) => s.acceptClassificationSuggestion);

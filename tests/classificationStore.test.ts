@@ -111,6 +111,18 @@ describe("PR 3 classifications: store actions", () => {
     expect(store(m).classifications).toEqual([]);
   });
 
+  it("finds, corrects, refreshes and removes a record under the one key rule, whatever its key's casing (#161)", async () => {
+    const m = await load();
+    store(m).recordClassification(quartz(m, { key: "TICKER:zzqt" }));
+    expect(store(m).correctClassificationField("ticker:ZZQT", "currency", "CAD", "Listed in Toronto (synthetic)").ok).toBe(true);
+    expect(store(m).classifications.map((c) => [c.key, c.currency])).toEqual([["TICKER:zzqt", "CAD"]]);
+    // A refresh under the holding's key updates the same record, never a second one.
+    store(m).recordClassification(quartz(m, { provenance: { ...quartz(m).provenance, effectiveDate: "2027-01-05" } }));
+    expect(store(m).classifications).toHaveLength(1);
+    store(m).removeClassification("ticker:ZZQT");
+    expect(store(m).classifications).toEqual([]);
+  });
+
   it("current holdings never change", async () => {
     const m = await load();
     const holdings = json(store(m).holdings);

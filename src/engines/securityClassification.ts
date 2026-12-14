@@ -17,6 +17,21 @@ export function classificationKey(h: { id: string; identifier?: Pick<AssetIdenti
   return h.identifier && v ? `${h.identifier.type}:${v.toUpperCase()}` : `holding:${h.id}`;
 }
 
+/**
+ * The one key rule: "cusip:999000101" and "CUSIP:999000101" are one security. Exposure, a version's frozen records,
+ * the store and the review panel all match records with it; a backup may carry either casing.
+ */
+export function normalClassificationKey(key: string): string {
+  const i = key.indexOf(":");
+  return i < 0 ? key : `${key.slice(0, i).toLowerCase()}:${key.slice(i + 1).trim().toUpperCase()}`;
+}
+
+/** The record exposure uses for a key: the last one in the list under the one key rule. */
+export function classificationFor<T extends { key: string }>(list: readonly T[], key: string): T | undefined {
+  const k = normalClassificationKey(key);
+  return list.findLast((c) => normalClassificationKey(c.key) === k);
+}
+
 // The SIC manual's divisions, by code range (OSHA/SEC SIC manual). Codes outside every range get no division.
 const SIC_DIVISIONS: [number, number, string][] = [
   [100, 999, "A: Agriculture, Forestry, and Fishing"],
