@@ -248,3 +248,12 @@ describe("PR 2b: unified readiness links to each open question", () => {
     expect(panel).toContain('data-testid="readiness-links-discovery_recommended"');
   });
 });
+
+describe("PR 2: every document path presents the overall risk assessment", () => {
+  it("the in-browser preview passes the same presented assessment as the generated PDF", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const src = fs.readFileSync(path.join(__dirname, "..", "src", "app", "proposal-pdf", "[id]", "page.tsx"), "utf8");
+    expect(src).toMatch(/riskAssessment=\{presentedRiskAssessment\(client\)\}/);
+  });
+});

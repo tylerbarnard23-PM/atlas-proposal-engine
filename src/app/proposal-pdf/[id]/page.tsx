@@ -5,7 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
-import { presentedClientBrief } from "@/engines/clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -62,6 +62,7 @@ function Inner() {
       models={models}
       modelPin={modelPin}
       clientBrief={presentedClientBrief(client)}
+      riskAssessment={presentedRiskAssessment(client)}
       accountWording={ACCOUNT_WORDING}
       deliveryLayout={DELIVERY_LAYOUT}
       holdingCurrencyLabels={HOLDING_CURRENCY_LABELS}
