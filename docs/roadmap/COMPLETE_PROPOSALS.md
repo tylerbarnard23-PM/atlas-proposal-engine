@@ -24,6 +24,24 @@ Three reviewable slices:
 
 Tests: boundary tests at 12 groups, 6 legs per group and 40 legs, each passing; one over each refused whole with nothing saved; one-off drafts at 5 beside a full decision; identical retry versus a different second decision, in-app and through the connector on real PostgreSQL; payload (the worst-case valid input within the MCP body limit) and timing (a 40-leg decision evaluated within a bound) at 40 legs.
 
+## 6b impact note (written before the 6b code)
+
+A decision is **exploratory** when Claude marks it incomplete or when Stratovell can't evaluate one of its groups. It is shown and can be added for review, but it is never approved, so it can't become, or be part of, a complete executable proposal. Every other decision is executable as before.
+
+| Area | Impact |
+|---|---|
+| Tool input | **Affected.** `propose_allocation` accepts an optional `incomplete: { reason }` (at most 600 characters) with `propose_changes` or `maintain_current_mix`. A question can't carry it (it proposes nothing). The zod schema, the JSON `input_schema` and the description agree. |
+| Engine | **Affected.** `legUnevaluable` (in `src/engines/allocationProposal.ts`) names what Stratovell can't evaluate for a leg: no such holding (unidentified), no usable value in the reporting currency (unvalued, or a missing exchange rate), or a holding whose value the advisor hasn't confirmed (`advisorVerification` `unverified`, unreviewed). A group with such a leg is reported as not feasible, as today, and makes the decision exploratory. Eligibility problems (retain, restricted, lock-up, funding, unreviewed restrictions) are evaluated results, not exploratory: they keep today's behaviour. |
+| Persisted records | **Affected, additive.** `AllocationStrategy.exploratory?: { claude: string \| null; stratovell: string[] }` on the strategy record, and `allocationLeg.exploratory?: true` on each of its legs, so every guard is local to the record. Absent means executable: every existing record, approved version and backup reads exactly as before. No store version or migration. The v13 backup schema (unreleased in this stack) accepts both fields as optional, and a backup with them still restores. |
+| Approval | **Affected.** `guardApproval` (single approve) and `approveAllRecommendations` never approve an exploratory record. The Proposal screen shows why in place of Approve. |
+| Readiness and the final PDF | **Affected.** New check `allocation_executable`: it fails while an approved or in-PDF record is exploratory (for example one restored from an older backup). The browser and the final-PDF route use the same evaluator, so neither can deliver one. Historical approved versions and PDFs are frozen and unchanged. |
+| Copilot card and connector | **Affected.** The allocation view carries `exploratory`. The card labels the decision "Exploratory" with who marked it and the reasons. The tool result tells Claude it was saved as exploratory and why. The connector draft carries the same view. |
+| Sharing (MCP inputs, mask) | **N/A.** No new field is shared with Claude. A recorded strategy's projection is unchanged. |
+| Money semantics, versions, PDF content | **N/A.** An exploratory record is never approved, so it never enters a version or a PDF. |
+| `TOOLS_VERSION` | **Affected.** `claude-led-2026-12-14-exploratory`. |
+
+Tests: Claude's `incomplete` flag makes the strategy and legs exploratory. An unvalued, missing-FX, unknown or unverified leg makes the decision exploratory. An eligibility refusal doesn't. Neither approve path approves an exploratory record. Readiness fails for an approved exploratory record restored from a backup. A v13 backup with the fields restores, and one without them is unchanged. The card shows the label and reasons. The connector tool result names it.
+
 ## Progress
 
 - [x] 6a: limits, separate one-off count, identical retry (in the app and through the connector), MCP body limit. Tests: `tests/proposalLimits.test.ts`, the identical-retry case in `tests/connectorRevision.test.ts`. Advisor-facing: the 12-group card on desktop and phone is checked in PR 7.
