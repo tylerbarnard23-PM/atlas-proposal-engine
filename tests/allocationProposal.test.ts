@@ -146,7 +146,7 @@ describe("#119 the same positions, two briefs", () => {
     const r = await prepare(m);
     expect(r.mode).toBe("test");
     expect(r.task).toBe("allocation_proposal");
-    expect(r.provider?.promptVersion).toBe("claude-led-2026-11-21+allocation-task-2026-12-13"); // Task 9 (intended): the task text states the trade-leg limit; the system prompt is unchanged; the task's instruction is recorded
+    expect(r.provider?.promptVersion).toBe("claude-led-2026-11-21+allocation-task-2026-12-15"); // PR 6c-1 (intended): the task text says how a security not held is proposed; Task 9 (intended): the task text states the trade-leg limit; the system prompt is unchanged; the task's instruction is recorded
     const a = r.allocation;
     expect(a.outcome).toBe("propose");
     expect(a.headline).toBe("Raise cash to 10% and lower equities to 60%");

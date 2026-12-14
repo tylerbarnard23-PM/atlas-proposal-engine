@@ -657,6 +657,44 @@ export interface ProposedDestination {
   currency: CurrencyCode;
   /** D2a: a manager/strategy sleeve, pinned to one strategy revision. Its terms are copied from that immutable revision. */
   strategy?: SleeveStrategyRef;
+  /** PR 6c-1: a security Claude proposed outside the holdings, executable only once the advisor has reviewed it. */
+  candidate?: CandidateRecord;
+}
+
+/** PR 6c-1: the identifier a candidate is named by (as given by Claude, or by the advisor for a described one). */
+export interface CandidateIdentifierRef {
+  type: "ticker" | "isin" | "cusip" | "figi";
+  value: string;
+}
+
+/**
+ * PR 6c-1 (EVIDENCE_BASED_PROPOSALS.md 8.3): a new security Claude proposed. "research": named by an identifier that
+ * Stratovell resolved from public sources; "described": described only (a private share), for the advisor to identify.
+ * Claude's asset class is a suggestion and never counts as a classification.
+ */
+export interface CandidateRecord {
+  origin: "research" | "described";
+  identifier?: CandidateIdentifierRef;
+  /** What the public sources returned (identifiers only from OpenFIGI; issuer name and SIC from SEC EDGAR). */
+  resolution?: {
+    identifiers: import("./classification").SecurityIdentifiers;
+    issuerName?: string;
+    industry?: import("./classification").IndustryClassification;
+    sources: { source: "openfigi" | "sec_edgar"; retrievedAt: string }[];
+  };
+  description?: string;
+  suggested: { assetClass: AssetClass };
+  review?: CandidateReview;
+}
+
+/** PR 6c-1: the advisor's review: identification confirmed, a valuation input, and a classification Claude didn't supply. */
+export interface CandidateReview {
+  identifiedAt: string;
+  /** Required for a described candidate: the identifier the advisor confirmed. */
+  identifier?: CandidateIdentifierRef;
+  valuation: { price: number; currency: CurrencyCode; asOf: string; source: string };
+  classification: { source: "sec_edgar" | "advisor"; assetClass: AssetClass; securityType: AssetType; industry?: import("./classification").IndustryClassification };
+  reviewedAt: string;
 }
 
 /**

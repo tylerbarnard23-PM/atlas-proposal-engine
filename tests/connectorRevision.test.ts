@@ -67,7 +67,8 @@ async function build(m: M, salt?: string) {
   const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
   const r = copilotRequest(store(m), "");
   const s = salt ?? newShareSalt();
-  const { inputs } = connectorShare(r.snapshot, { salt: s });
+  // As the browser builds it (shareBuild): with the advisor's sharing mode (PR 5a).
+  const { inputs } = connectorShare(r.snapshot, { salt: s, share: store(m).shareSettings });
   return { salt: s, inputs, body: { inputs, engagement: shareEngagement(r.context, s, false), from_sample: false, share_salt: s } };
 }
 async function register(on?: Sql) {
@@ -162,6 +163,85 @@ describe("on PGlite", () => {
     vi.useRealTimers();
     await db?.close();
     db = null;
+  });
+
+  describe("PR 6c-1: a candidate through the connector", () => {
+    // Recorded synthetic responses only: no request leaves the test.
+    const withData = async <T,>(f: () => Promise<T>) => {
+      (env as Record<string, string>).STRATOVELL_SECURITY_DATA = "recorded";
+      try {
+        return await f();
+      } finally {
+        delete (env as Record<string, string | undefined>).STRATOVELL_SECURITY_DATA;
+      }
+    };
+    async function specific() {
+      const m = await fictional();
+      const { ACC, CASH, EQUITY } = await import("./support/allocationFixture");
+      store(m).setAccountFunding(ACC, { cashHoldingId: CASH, reserve: 1_000, reserveCurrency: "USD" });
+      store(m).setShareSettings({ mode: "security_specific", named: [EQUITY] });
+      return m;
+    }
+
+    it("a security-specific share resolves the identifier once, records the answer with the call, and a decision buys the candidate on replay", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const s = await share(await specific());
+      const r = await read(s.token);
+      const resolved = await withData(() => call(s.token, "resolve_security", { identifier: { type: "ticker", value: "ZZQT" } }));
+      expect(resolved.isError, resolved.text).toBe(false);
+      expect(JSON.parse(resolved.first)).toMatchObject({ candidate_ref: "candidate.C1", issuer_name: "QUARTZLINE INSTRUMENTS INC", industry: { scheme: "SEC SIC", code: "3571" } });
+      // With the source now off, the same identifier is answered from the recorded call: same ref, nothing looked up.
+      const again = await call(s.token, "resolve_security", { identifier: { type: "ticker", value: "zzqt" } });
+      expect(again.isError, again.text).toBe(false);
+      expect(JSON.parse(again.first).candidate_ref).toBe("candidate.C1");
+      const scope = r.scopeData as { scope_accounts: { account_id: string }[]; positions: { holding_id: string; asset_class: string }[] };
+      const equity = scope.positions.find((p) => p.asset_class === "equity")!.holding_id;
+      const base = await decision(r);
+      const d = await call(s.token, "propose_allocation", {
+        ...base,
+        outcome: "propose_changes",
+        groups: [
+          {
+            title: "Part of the equity fund into one identified company",
+            rationale: "Funded in the same account by the group's own sale.",
+            legs: [
+              { holding_id: equity, change: "reduce", amount: 5_000 },
+              { candidate: { ref: "candidate.C1", asset_class: "equity" }, account_id: scope.scope_accounts[0].account_id, change: "increase", amount: 5_000 },
+            ],
+            evidence: ["client.liquidity"],
+          },
+        ],
+        share_revision: 1,
+      });
+      expect(d.isError, d.text).toBe(false);
+      expect(JSON.parse(d.first).candidates).toMatchObject({ executable: false, items: [{ group: 1, candidate: "candidate.C1" }] });
+      const draft = (await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result as { drafts: { destination?: { candidate?: { origin: string; identifier?: { value: string } } } }[] };
+      expect(draft.drafts.find((x) => x.destination?.candidate)!.destination!.candidate).toMatchObject({ origin: "research", identifier: { value: "ZZQT" } });
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
+
+    it("'couldn't be checked' isn't kept for the share: once the source answers, the same identifier resolves", async () => {
+      const s = await share(await specific());
+      await read(s.token);
+      const off = await call(s.token, "resolve_security", { identifier: { type: "ticker", value: "ZZQT" } });
+      expect(off.isError).toBe(true);
+      expect(off.text).toMatch(/couldn't be checked: Public security data is off in this environment\. That doesn't mean it doesn't exist/);
+      const on = await withData(() => call(s.token, "resolve_security", { identifier: { type: "ticker", value: "ZZQT" } }));
+      expect(on.isError, on.text).toBe(false);
+      expect(JSON.parse(on.first).candidate_ref).toBe("candidate.C1");
+    });
+
+    it("a private share looks nothing up: resolve_security is refused and Claude describes the candidate instead", async () => {
+      const fetchSpy = vi.spyOn(globalThis, "fetch");
+      const s = await share(await fictional());
+      await read(s.token);
+      const r = await withData(() => call(s.token, "resolve_security", { identifier: { type: "ticker", value: "ZZQT" } }));
+      expect(r.isError).toBe(true);
+      expect(r.text).toMatch(/private/i);
+      expect(fetchSpy).not.toHaveBeenCalled();
+      fetchSpy.mockRestore();
+    });
   });
 
   describe("server-controlled revisions", () => {

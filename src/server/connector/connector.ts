@@ -11,7 +11,9 @@ import { keyRingFrom, open as openSealed, randomToken, seal, sha256, type KeyRin
 import { schemaReady, sqlFor, type Sql, type SqlTx } from "@/server/hosted/db";
 import { CONNECTOR_MIGRATIONS } from "@/server/hosted/migrations";
 import { connectorReadiness, isClaudeCallback, redirectAllowed, type ConnectorConfig } from "./config";
-import { CONNECTOR_TOOLS, callTool, connectorResult, replay, type Inputs, type RecordedCall } from "./session";
+import { CONNECTOR_TOOLS, MAX_CONNECTOR_CALLS, callTool, connectorResult, replay, type Inputs, type RecordedCall } from "./session";
+import { prepareToolCall } from "@/copilot/tools";
+import { candidateResolverFor, type CandidateResolution, type CandidateResolver } from "@/securityData/candidates";
 
 // #123: "Use in Claude", a remote MCP connector for Claude on the web, authorized with OAuth 2.1 (PKCE S256, dynamic
 // client registration, RFC 8414/9728 metadata). The advisor's browser holds the engagement; the consent page
@@ -25,6 +27,8 @@ export interface ConnectorDeps {
   env: Env;
   now: () => Date;
   openSql: (databaseUrl: string) => Promise<Sql>;
+  /** PR 6c-1: looks up a candidate's public identifiers; by default from STRATOVELL_SECURITY_DATA (off unless set). */
+  resolver?: CandidateResolver;
 }
 export const defaultConnectorDeps = (): ConnectorDeps => ({ env: process.env, now: () => new Date(), openSql: sqlFor });
 
@@ -40,7 +44,7 @@ const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
 const oauthError = (error: string, description: string, status = 400) => json({ error, error_description: description }, status, CORS);
 
-type Ctx = { ok: true; cfg: ConnectorConfig; sql: Sql; ring: KeyRing };
+type Ctx = { ok: true; cfg: ConnectorConfig; sql: Sql; ring: KeyRing; resolver: CandidateResolver };
 type Refusal = { ok: false; status: number; error: string };
 
 const reported = new Set<string>();
@@ -63,7 +67,7 @@ async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
     await sql.query("delete from stratovell_connector_grants where expires_at <= $1", [now]);
     await sql.query("delete from stratovell_connector_codes where expires_at <= $1", [now]);
     await sql.query("delete from stratovell_connector_tokens where expires_at <= $1", [now]);
-    return { ok: true, cfg: ready.config, sql, ring };
+    return { ok: true, cfg: ready.config, sql, ring, resolver: deps.resolver ?? candidateResolverFor(deps.env) };
   } catch {
     return { ok: false, status: 503, error: UNAVAILABLE };
   }
@@ -662,7 +666,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
       return rpcResult(m.id, {});
     case "tools/list":
       return rpcResult(m.id, {
-        tools: CONNECTOR_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.name === "propose_allocation" ? withShareRevision(t.input_schema) : t.input_schema, annotations: { readOnlyHint: t.name !== "propose_allocation", openWorldHint: false } })),
+        tools: CONNECTOR_TOOLS.map((t) => ({ name: t.name, description: t.description, inputSchema: t.name === "propose_allocation" ? withShareRevision(t.input_schema) : t.input_schema, annotations: { readOnlyHint: t.name !== "propose_allocation", openWorldHint: t.name === "resolve_security" } })),
       });
     case "tools/call": {
       const name = typeof m.params?.name === "string" ? m.params.name : "";
@@ -671,6 +675,15 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
       const named = !!raw && typeof raw === "object" && !Array.isArray(raw) && Object.hasOwn(raw, "share_revision");
       const { share_revision: claimed, ...rest } = named ? (raw as Record<string, unknown>) : {};
       const args = named ? rest : raw;
+      // PR 6c-1: a candidate is looked up before the share's row is locked, so no network call holds it; the call then
+      // runs in the transaction below and records the answer with it (a repeated identifier uses the recorded answer).
+      let resolution: CandidateResolution | null = null;
+      if (name === "resolve_security") {
+        const g0 = (await c.sql.query<{ inputs: Sealed | string; calls: Sealed | string; created_at: string | Date; expires_at: string | Date }>("select inputs, calls, created_at, expires_at from stratovell_connector_grants where id = $1", [grantId])).rows[0];
+        const inputs0 = g0 && new Date(g0.expires_at) > now ? openJson<Inputs>(c.ring, parsed(g0.inputs), grantId, "inputs") : null;
+        const calls0 = inputs0 ? openJson<RecordedCall[]>(c.ring, parsed(g0!.calls), grantId, "calls") : null;
+        if (inputs0 && calls0 && calls0.length < MAX_CONNECTOR_CALLS) resolution = await prepareToolCall(replay(inputs0, calls0, new Date(g0!.created_at)), name, args, c.resolver);
+      }
       return c.sql.transaction(async (tx) => {
         await asRevisionAware(tx);
         // One call at a time per share: the row is locked while the call runs and its record is saved.
@@ -720,9 +733,9 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           }
         }
         // The grant's own clock, so every replay reads the inputs as they were shared.
-        const r = callTool(inputs, calls, name, args, new Date(g.created_at));
+        const r = callTool(inputs, calls, name, args, new Date(g.created_at), { resolution });
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
-        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision, v: 2 as const }], grantId, "calls")), grantId]);
+        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision, v: 2 as const, ...(r.resolution ? { resolution: r.resolution } : {}) }], grantId, "calls")), grantId]);
         if (!r.isError && (NOTED as readonly string[]).includes(name)) {
           content.push({ type: "text", text: revisionNote(revision) });
           if (name === "get_portfolio_overview")

@@ -24,8 +24,11 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { AllocationCitations, AllocationExploratory, AssetClass, CitedRef, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
 import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
+import { candidateKey, normalizeIdentifier, type CandidateResolution, type CandidateResolver } from "@/securityData/candidates";
 import {
   briefReadiness,
+  candidateGaps,
+  candidateName,
   checkGroup,
   deskWith,
   evaluateSelection,
@@ -43,6 +46,8 @@ import {
   strategyRecordProblems,
   weightProblems,
   type AllocationOutcome,
+  type CandidateLeg,
+  type DecisionLeg,
   type GroupInput,
   type ProposalInputs,
 } from "@/engines/allocationProposal";
@@ -111,7 +116,8 @@ export interface AllocationRunView {
     rationale: string;
     legIds: string[];
     problem: string | null;
-    legs: { holdingId: string; name: string; accountName: string; change: "reduce" | "increase"; amount: number }[];
+    /** PR 6c-1: a candidate leg has no holding; `candidate` says how it was named and what the advisor still confirms. */
+    legs: { holdingId: string | null; name: string; accountName: string; change: "reduce" | "increase"; amount: number; candidate?: { origin: "research" | "described"; gaps: string[] } }[];
   }[];
   unclassified: { id: string; name: string }[];
 }
@@ -159,6 +165,16 @@ export class CopilotContext {
    * call recorded before them (no `v`), so an existing share's replay never starts failing.
    */
   citationRules: 1 | 2 = 2;
+  /**
+   * PR 6c-1: what Stratovell's resolver returned for each identifier, set by prepareToolCall (or a replay) before
+   * resolve_security runs; the model can't supply one. `candidates`: the refs resolve_security named, in order.
+   */
+  readonly resolutions = new Map<string, CandidateResolution>();
+  readonly candidates = new Map<string, Extract<CandidateResolution, { status: "resolved" }>>();
+  /** PR 6c-1: the share's mode. A run without a share (the in-app Copilot) is private: nothing is looked up. */
+  get shareMode(): "private" | "security_specific" {
+    return this.snapshot.share?.mode ?? "private";
+  }
   /** The agent loop's current turn (the response whose tool calls are running). */
   turn = 0;
   private delivered = new Map<string, number>();
@@ -965,6 +981,23 @@ const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [CoreDiscoveryQuestionId, ...
 export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
 const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
 const WeightIn = z.object({ asset_class: z.enum(ALLOCATION_CLASSES), pct: z.number().finite() });
+const HoldingLegIn = z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }).strict();
+// PR 6c-1: a security not held, named by the ref resolve_security returned (a security-specific share), or described for
+// the advisor to identify. Claude's asset class is a suggestion. It can only be bought.
+const CandidateLegIn = z
+  .object({
+    candidate: z.union([
+      z.object({ ref: z.string().regex(/^candidate\.C\d{1,3}$/, "candidate.ref is the candidate_ref resolve_security returned (candidate.C1, ...)"), asset_class: z.enum(ALLOCATION_CLASSES) }).strict(),
+      z.object({ description: z.string().trim().min(10).max(300), asset_class: z.enum(ALLOCATION_CLASSES) }).strict(),
+    ]),
+    account_id: z.string().max(200),
+    change: z.literal("increase", { message: "A candidate isn't held, so its leg can only be an increase (a purchase)." }),
+    amount: z.number().finite().positive(),
+  })
+  .strict();
+const ResolveSecurityInput = z
+  .object({ identifier: z.object({ type: z.enum(["ticker", "isin", "cusip", "figi"]), value: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9.\-/]+$/) }).strict() })
+  .strict();
 const ProposeAllocationInput = z.object({
   outcome: z.enum(["propose_changes", "maintain_current_mix", "ask_question"]),
   headline: z.string().min(3).max(160),
@@ -984,7 +1017,7 @@ const ProposeAllocationInput = z.object({
         title: z.string().min(3).max(160),
         rationale: z.string().min(3).max(1000),
         legs: z
-          .array(z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }))
+          .array(z.union([HoldingLegIn, CandidateLegIn]))
           .min(1)
           .max(MAX_LEGS_PER_GROUP, `A decision carries at most ${MAX_LEGS_PER_GROUP} trade legs per group; nothing was saved. Split the group, or propose fewer changes.`),
         // PR 5c: the refs the group rests on, the objective it serves, and Claude's own words, kept apart.
@@ -1026,6 +1059,79 @@ const OUTCOME: Record<z.infer<typeof ProposeAllocationInput>["outcome"], Allocat
 const weightsOf = (w: z.infer<typeof WeightIn>[]): ClassWeight[] => w.map((x) => ({ assetClass: x.asset_class, pct: x.pct }));
 /** The tools whose results must reach the model, on an earlier turn, before it decides (review finding 1). */
 const DECISION_INPUTS = ["get_portfolio_overview", "get_scope_overview"] as const;
+
+/** PR 6c-1: what the advisor confirms for a candidate (the identifier too, for a described one). */
+const candidateNeeds = (origin: "research" | "described") => [...(origin === "described" ? ["identifier"] : []), "identification", "valuation_input", "classification", "restriction_check"];
+
+/** A decision's leg: a holding already owned, or a candidate (a resolved ref, or a description). */
+function decisionLeg(ctx: CopilotContext, l: z.infer<typeof HoldingLegIn> | z.infer<typeof CandidateLegIn>): DecisionLeg {
+  if (!("candidate" in l)) return { holdingId: l.holding_id, change: l.change, amount: cents(l.amount) };
+  const c = l.candidate;
+  const r = "ref" in c ? ctx.candidates.get(c.ref)! : null;
+  const candidate: CandidateLeg["candidate"] = r
+    ? {
+        origin: "research",
+        identifier: r.identifier,
+        resolution: { identifiers: r.identifiers, ...(r.issuerName ? { issuerName: r.issuerName } : {}), ...(r.industry ? { industry: r.industry } : {}), sources: r.sources },
+        suggested: { assetClass: c.asset_class },
+      }
+    : { origin: "described", description: (c as { description: string }).description, suggested: { assetClass: c.asset_class } };
+  return { candidate, accountId: l.account_id, name: candidateName(candidate), change: "increase", amount: cents(l.amount) };
+}
+
+/**
+ * PR 6c-1: names a security Claude proposes outside the holdings, from the resolution Stratovell made before the call
+ * (prepareToolCall). Only identifiers, SEC's issuer name and SEC SIC come back; never a price.
+ */
+function resolveSecurity(ctx: CopilotContext, input: z.infer<typeof ResolveSecurityInput>) {
+  const id = normalizeIdentifier(input.identifier);
+  const label = `${id.type} ${id.value}`;
+  if (ctx.shareMode === "private")
+    throw new ToolInputError("This share is private, so Stratovell doesn't look securities up for it. To propose a security the client doesn't hold, describe it in propose_allocation (candidate.description and asset_class); the advisor identifies it.");
+  const r = ctx.resolutions.get(candidateKey(id));
+  if (!r || r.status === "unavailable")
+    throw new ToolInputError(`${label} couldn't be checked${r ? `: ${r.detail.replace(/\.$/, "")}` : ""}. That doesn't mean it doesn't exist. Don't name it as a candidate; describe the candidate instead, for the advisor to identify.`);
+  if (r.status !== "resolved")
+    throw new ToolInputError(`Stratovell couldn't identify ${label} from public sources (${r.status === "ambiguous" ? "it matches more than one security" : "neither OpenFIGI nor SEC EDGAR knows it"}). Don't propose it: check the identifier, or describe the candidate for the advisor to identify.`);
+  let ref = [...ctx.candidates].find(([, c]) => candidateKey(c.identifier) === candidateKey(id))?.[0];
+  if (!ref) {
+    ref = `candidate.C${ctx.candidates.size + 1}`;
+    ctx.candidates.set(ref, r);
+  }
+  const ids = r.identifiers;
+  return {
+    candidate_ref: ref,
+    identifier: id,
+    identifiers: { figi: ids.figi ?? null, composite_figi: ids.compositeFigi ?? null, share_class_figi: ids.shareClassFigi ?? null, cik: ids.cik ?? null },
+    issuer_name: r.issuerName ?? null,
+    industry: r.industry?.code ? { scheme: "SEC SIC", code: r.industry.code, description: r.industry.label } : null,
+    sources: r.sources.map((s) => ({ source: s.source === "openfigi" ? "OpenFIGI (identifiers only)" : "SEC EDGAR", retrieved_at: s.retrievedAt })),
+    note: "Identified from public identifiers only. SEC SIC is SEC's industry code, not GICS. Stratovell supplies no price, fee or tax figure for a candidate: buy it in propose_allocation by this candidate_ref, sized in the reporting currency; it stays exploratory until the advisor reviews it.",
+  };
+}
+
+/**
+ * PR 6c-1: the asynchronous step before a tool runs. For resolve_security in a security-specific share, Stratovell
+ * looks the identifier up (once per identifier) and keeps the answer, so executeTool stays synchronous and replayable.
+ * Nothing is looked up for a private share, another task, another tool or an invalid input.
+ */
+export async function prepareToolCall(ctx: CopilotContext, name: string, input: unknown, resolver: CandidateResolver | null): Promise<CandidateResolution | null> {
+  if (name !== "resolve_security" || ctx.task !== "allocation_proposal" || ctx.shareMode === "private" || !resolver) return null;
+  const parsed = ResolveSecurityInput.safeParse(input ?? {});
+  if (!parsed.success) return null;
+  const key = candidateKey(parsed.data.identifier);
+  // An answer is reused (the same identifier, the same answer), except "couldn't be checked": a later call asks again.
+  const known = ctx.resolutions.get(key);
+  if (known && known.status !== "unavailable") return known;
+  let r: CandidateResolution;
+  try {
+    r = await resolver.resolve(parsed.data.identifier);
+  } catch {
+    r = { status: "unavailable", identifier: normalizeIdentifier(parsed.data.identifier), detail: "The public sources couldn't be reached." };
+  }
+  ctx.resolutions.set(key, r);
+  return r;
+}
 
 function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
   // PR 6a: one decision per request. The same decision again (a retry) returns the first result and saves nothing new.
@@ -1143,10 +1249,14 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   if (legCount > MAX_DECISION_LEGS)
     throw new ToolInputError(`A decision carries at most ${MAX_DECISION_LEGS} trade legs in total across its groups. This decision has ${legCount}; nothing was saved. Propose fewer groups (a funded group's legs stay together).`);
 
+  // PR 6c-1: every candidate ref must name a security resolved in this conversation; checked whole before anything else.
+  for (const g of input.groups ?? []) for (const l of g.legs) if ("candidate" in l && "ref" in l.candidate && !ctx.candidates.has(l.candidate.ref))
+    throw new ToolInputError(`${l.candidate.ref} wasn't resolved in this conversation: resolve it with resolve_security first (Stratovell names a candidate only from public identifiers), or describe the candidate instead. Nothing was saved.`);
+
   const now = ctx.now.toISOString();
   const revision = ctx.context.inputRevision;
   const groups = (input.groups ?? []).map((g, gi) => {
-    const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => ({ holdingId: l.holding_id, change: l.change, amount: cents(l.amount) })) };
+    const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => decisionLeg(ctx, l)) };
     const gid = `grp_ai_${contentHash({ revision, gi, group })}`;
     // PR 6b: what Stratovell can't evaluate comes first; such a group makes the decision exploratory.
     const unevaluable = group.legs.map((l) => legUnevaluable(inp, l)).find((p) => p != null) ?? null;
@@ -1197,6 +1307,10 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   for (const r of [strategy, ...feasibleLegs]) ctx.drafts.push({ ...r, complianceNote: note, status: "needs_review", approvedByAdvisor: false, includeInPdf: false });
 
   const accountName = (hid: string) => ctx.accountName(ctx.holding(hid)?.accountId ?? "");
+  // PR 6c-1: what each candidate still needs before the decision is executable (computed; the advisor's review clears it).
+  const candidateNotes = groups.flatMap((g, i) =>
+    g.legs ? g.group.legs.filter((l): l is CandidateLeg => "candidate" in l).map((l) => ({ group: i + 1, candidate: l.candidate.origin === "research" ? [...ctx.candidates].find(([, r]) => candidateKey(r.identifier) === candidateKey(l.candidate.identifier!))?.[0] ?? "resolved" : "described", still_needed: candidateNeeds(l.candidate.origin) })) : []
+  );
   ctx.allocation = {
     ...base,
     outcome,
@@ -1216,7 +1330,11 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
       rationale: g.group.rationale,
       legIds: (g.legs ?? []).map((l) => l.id),
       problem: g.problem,
-      legs: g.group.legs.map((l) => ({ holdingId: l.holdingId, name: ctx.holding(l.holdingId)?.assetName ?? l.holdingId, accountName: accountName(l.holdingId), change: l.change, amount: l.amount })),
+      legs: g.group.legs.map((l) =>
+        "candidate" in l
+          ? { holdingId: null, name: l.name, accountName: ctx.accountName(l.accountId), change: l.change, amount: l.amount, candidate: { origin: l.candidate.origin, gaps: candidateGaps({ destination: { candidate: l.candidate } as never }, client) } }
+          : { holdingId: l.holdingId, name: ctx.holding(l.holdingId)?.assetName ?? l.holdingId, accountName: accountName(l.holdingId), change: l.change, amount: l.amount }
+      ),
     })),
   };
   // Review finding 3: nothing the model wrote is echoed back (titles, headline, rationale), and its own weights and the
@@ -1237,6 +1355,9 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
       no_eligible_candidate: r.noEligibleCandidate,
     })),
     groups: groups.map((g, i) => ({ group: i + 1, feasible: g.problem == null, not_feasible_reason: g.problem })),
+    ...(candidateNotes.length
+      ? { candidates: { executable: false, note: "Each candidate stays exploratory (shown, never approved) until the advisor confirms its identification, records a valuation input (price, currency, date, source) and its classification, and the restriction check passes. Stratovell supplies no price for it.", items: candidateNotes } }
+      : {}),
     combined_problems: selection.problems,
     still_unknown: brief.unknowns,
     unclassified_in_scope: unclassified.map((u) => u.name),
@@ -1400,7 +1521,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview), or a purchase of a candidate the client doesn't hold (candidate.ref from resolve_security, or candidate.description in a private share, with account_id); a candidate keeps the decision exploratory until the advisor reviews it. A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
@@ -1438,7 +1559,37 @@ const TOOLS: Record<string, ToolSpec> = {
               properties: {
                 title: { type: "string", maxLength: 160 },
                 rationale: { type: "string", maxLength: 1000 },
-                legs: { type: "array", maxItems: MAX_LEGS_PER_GROUP, items: { type: "object", properties: { holding_id: { type: "string", maxLength: 200 }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } }, required: ["holding_id", "change", "amount"] } },
+                legs: {
+                  type: "array",
+                  maxItems: MAX_LEGS_PER_GROUP,
+                  items: {
+                    // PR 6c-1: a leg on a holding, or a purchase of a candidate the client doesn't hold.
+                    anyOf: [
+                      {
+                        type: "object",
+                        properties: { holding_id: { type: "string", maxLength: 200 }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } },
+                        required: ["holding_id", "change", "amount"],
+                      },
+                      {
+                        type: "object",
+                        description: "A purchase of a security the client doesn't hold, in one in-scope account.",
+                        properties: {
+                          candidate: {
+                            anyOf: [
+                              { type: "object", properties: { ref: { type: "string", maxLength: 20, description: "The candidate_ref resolve_security returned." }, asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] } }, required: ["ref", "asset_class"] },
+                              { type: "object", properties: { description: { type: "string", maxLength: 300, description: "What to buy, for the advisor to identify (a private share)." }, asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] } }, required: ["description", "asset_class"] },
+                            ],
+                            description: "Your suggested asset_class is a suggestion; the advisor records the classification.",
+                          },
+                          account_id: { type: "string", maxLength: 200 },
+                          change: { type: "string", enum: ["increase"] },
+                          amount: { type: "number", description: "In the reporting currency." },
+                        },
+                        required: ["candidate", "account_id", "change", "amount"],
+                      },
+                    ],
+                  },
+                },
                 evidence: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 }, description: "The refs this group rests on (verified evidence): at least one client.* or risk.* ref, plus any holding.*, account.*, capacity.* or exposure.* refs." },
                 objective: { type: "string", maxLength: 120, description: "The client.* ref of the objective this group serves." },
                 assumptions: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "Your stated assumptions." },
@@ -1455,6 +1606,28 @@ const TOOLS: Record<string, ToolSpec> = {
     },
     run: (ctx, input) => proposeAllocation(ctx, ProposeAllocationInput.parse(input)),
   },
+  resolve_security: {
+    definition: {
+      name: "resolve_security",
+      description: [
+        "Identify a security the client doesn't hold, before proposing it (security-specific shares only; in a private share, describe the candidate in propose_allocation instead).",
+        "Give one identifier (ticker, ISIN, CUSIP or FIGI). Stratovell sends only that identifier to public sources (OpenFIGI for identifiers, SEC EDGAR for the issuer name and SEC SIC industry code) and returns a candidate_ref to use in propose_allocation.",
+        "An identifier no source knows is refused: never propose a security you can't identify. A source that couldn't be reached means it couldn't be checked, not that it doesn't exist. No price, fee or tax figure is returned.",
+      ].join(" "),
+      input_schema: {
+        type: "object",
+        properties: {
+          identifier: {
+            type: "object",
+            properties: { type: { type: "string", enum: ["ticker", "isin", "cusip", "figi"] }, value: { type: "string", maxLength: 40 } },
+            required: ["type", "value"],
+          },
+        },
+        required: ["identifier"],
+      },
+    },
+    run: (ctx, input) => resolveSecurity(ctx, ResolveSecurityInput.parse(input)),
+  },
 };
 
 /**
@@ -1462,7 +1635,7 @@ const TOOLS: Record<string, ToolSpec> = {
  * allocation decision; Prepare allocation proposal gets the read and simulation tools and the decision,
  * never the generic draft tool, so only a validated decision can supply its records.
  */
-const ALLOCATION_ONLY = new Set(["propose_allocation"]);
+const ALLOCATION_ONLY = new Set(["propose_allocation", "resolve_security"]);
 const NOT_IN_ALLOCATION = new Set(["draft_recommendation"]);
 export function copilotToolsFor(task: "allocation_proposal" | null | undefined): Anthropic.Beta.BetaTool[] {
   return Object.entries(TOOLS)

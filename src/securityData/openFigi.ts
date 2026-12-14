@@ -11,7 +11,7 @@ export const OPENFIGI_MIN_INTERVAL_MS = 2400;
 export const OPENFIGI_JOBS_PER_REQUEST = 10;
 
 export interface LookupIdentifier {
-  type: "ticker" | "isin" | "cusip";
+  type: "ticker" | "isin" | "cusip" | "figi";
   value: string;
 }
 
@@ -24,7 +24,8 @@ export interface OpenFigi {
   map(ids: LookupIdentifier[]): Promise<FigiResult[]>;
 }
 
-const ID_TYPE = { ticker: "TICKER", isin: "ID_ISIN", cusip: "ID_CUSIP" } as const;
+// PR 6c-1: a FIGI is looked up as OpenFIGI's global identifier.
+const ID_TYPE = { ticker: "TICKER", isin: "ID_ISIN", cusip: "ID_CUSIP", figi: "ID_BB_GLOBAL" } as const;
 const FIGI = /^[A-Z0-9]{12}$/;
 const figiOf = (v: unknown): string | undefined => (typeof v === "string" && FIGI.test(v) ? v : undefined);
 

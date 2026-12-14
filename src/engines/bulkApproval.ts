@@ -1,4 +1,4 @@
-import type { Recommendation } from "@/domain/types";
+import type { ClientProfile, Recommendation } from "@/domain/types";
 import { needsIntentRestatement } from "./allocationDesk";
 import { knownOrigin } from "./recommendationOrigin";
 import { isExploratory } from "./allocationProposal";
@@ -11,16 +11,18 @@ import { hasReason, isKeepCurrent } from "./keepCurrent";
  * Records whose origin wasn't recorded stay listed for individual review, never relabelled or approved in bulk;
  * examples (prewritten, scripted or test) are never eligible.
  */
-export function bulkApproval(inView: Recommendation[]): { eligible: Recommendation[]; unknownPending: Recommendation[]; needsSize: Recommendation[]; exploratory: Recommendation[]; anyEligibleApproved: boolean } {
+export function bulkApproval(inView: Recommendation[], ws?: { recommendations: Recommendation[]; client: ClientProfile }): { eligible: Recommendation[]; unknownPending: Recommendation[]; needsSize: Recommendation[]; exploratory: Recommendation[]; anyEligibleApproved: boolean } {
   const pending = (r: Recommendation) => !r.approvedByAdvisor && r.status !== "excluded";
+  // PR 6c-1: judged against the whole decision (its candidates' gaps), not only the records in view.
+  const exploratory = (r: Recommendation) => isExploratory(r, ws?.recommendations ?? inView, ws?.client);
   const kind = (r: Recommendation) => knownOrigin(r)?.kind;
   // #123: drafts returned via the connector are AI drafts like Claude's: eligible once sized, approval still the advisor's.
   const authored = inView.filter((r) => kind(r) === "claude" || kind(r) === "connector" || kind(r) === "advisor");
   return {
     // A Keep current without its reason is approved on its own card, once the reason is written.
-    eligible: authored.filter((r) => pending(r) && !needsIntentRestatement(r) && !(isKeepCurrent(r) && !hasReason(r)) && !isExploratory(r)),
+    eligible: authored.filter((r) => pending(r) && !needsIntentRestatement(r) && !(isKeepCurrent(r) && !hasReason(r)) && !exploratory(r)),
     // PR 6b: an exploratory decision's records are never approved, in bulk or one by one.
-    exploratory: inView.filter((r) => pending(r) && isExploratory(r)),
+    exploratory: inView.filter((r) => pending(r) && exploratory(r)),
     unknownPending: inView.filter((r) => pending(r) && (kind(r) == null || kind(r) === "unrecorded")),
     needsSize: authored.filter((r) => pending(r) && needsIntentRestatement(r)),
     anyEligibleApproved: authored.some((r) => r.approvedByAdvisor && r.status !== "excluded"),

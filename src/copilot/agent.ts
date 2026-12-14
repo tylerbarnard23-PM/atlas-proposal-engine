@@ -4,16 +4,17 @@ import type { AgentContext } from "./context";
 import { checkFigures, type FigureCheck } from "./evidence";
 import { ALLOCATION_TASK_PREFIX, runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
-import { citationTexts, CopilotContext, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
+import { citationTexts, CopilotContext, copilotToolsFor, executeTool, prepareToolCall, type AllocationRunView, type ToolCallRecord } from "./tools";
+import type { CandidateResolver } from "@/securityData/candidates";
 import { MAX_DECISION_LEGS, MAX_GROUPS, MAX_LEGS_PER_GROUP } from "@/engines/allocationProposal";
 
 export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
 export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
-export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-13`;
+export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-15`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. */
-export const TOOLS_VERSION = "claude-led-2026-12-14-exploratory";
+export const TOOLS_VERSION = "claude-led-2026-12-15-candidates";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -23,7 +24,7 @@ export const ALLOCATION_TASK_MARKER = "[Task: Prepare allocation proposal]";
 export const ALLOCATION_TASK_TEXT = `Prepare one allocation decision for the active alternative's investment scope and return it with propose_allocation, exactly once.
 1. Read get_portfolio_overview (the client brief) and get_scope_overview (the scope's recorded mix and positions).
 2. Decide from the reviewed brief, not from portfolio checks alone:
-   - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and funded implementation groups that use holdings already owned in scope (at most ${MAX_GROUPS} groups and ${MAX_DECISION_LEGS} trade legs in total, ${MAX_LEGS_PER_GROUP} per group; a group with a sale and a purchase uses 2; over a limit the whole decision is refused);
+   - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and funded implementation groups that use holdings already owned in scope, or a security the client doesn't hold only once identified with resolve_security (in a private share, describe it instead; either stays exploratory until the advisor reviews it) (at most ${MAX_GROUPS} groups and ${MAX_DECISION_LEGS} trade legs in total, ${MAX_LEGS_PER_GROUP} per group; a group with a sale and a purchase uses 2; over a limit the whole decision is refused);
    - maintain_current_mix: when the current mix already fits the brief, explain the justified hold with client_basis; never invent a trade;
    - ask_question: when information that would change the decision is missing, unreviewed or conflicting, ask one specific question and say what its answer decides; propose no weights.
    If a mix or a hold is still useful to show but rests on facts that are missing, set incomplete.reason: it is saved as exploratory and can't be approved as a complete proposal.
@@ -142,6 +143,8 @@ export interface AgentRunOptions {
   now?: Date;
   /** #119: Prepare allocation proposal; its instruction is added to the user turn. */
   task?: CopilotTask;
+  /** PR 6c-1: looks up a candidate's public identifiers. The in-app run has no share (private), so nothing is looked up. */
+  resolver?: CandidateResolver | null;
 }
 
 // Kept byte-stable so it caches across requests; per-request data goes in the
@@ -316,12 +319,15 @@ export async function runAgent(snapshot: CopilotSnapshot, question: string, opts
     messages.push({ role: "assistant", content: response.content });
     // A tool result reaches the model on the next turn: the decision tool checks which inputs it has already received.
     ctx.turn = turn;
-    const results: Anthropic.Beta.BetaToolResultBlockParam[] = toolUses.map((tu) => {
+    const results: Anthropic.Beta.BetaToolResultBlockParam[] = [];
+    for (const tu of toolUses) {
       toolCalls += 1;
+      // PR 6c-1: anything a tool needs from outside (a candidate's public identifiers) is fetched first; the tool stays synchronous.
+      await prepareToolCall(ctx, tu.name, tu.input, opts.resolver ?? null);
       const { content, isError, evidenceId, forbidden } = executeTool(ctx, tu.name, tu.input);
       trace.push({ name: tu.name, input: tu.input, ok: !isError, summary: isError ? content.slice(0, 200) : `${content.length.toLocaleString()} chars of engine output`, evidenceId, forbidden });
-      return { type: "tool_result", tool_use_id: tu.id, content: ctx.redact(content, !isError), is_error: isError };
-    });
+      results.push({ type: "tool_result", tool_use_id: tu.id, content: ctx.redact(content, !isError), is_error: isError });
+    }
     messages.push({ role: "user", content: results });
   }
   return finish("turn_limit", lastText, "max_turns");

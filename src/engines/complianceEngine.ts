@@ -426,7 +426,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
     allocationExecutable: (() => {
       const issued = ws.recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
-      return { checked: issued.length, exploratory: [...new Set(issued.filter(isExploratory).map((r) => r.title))] };
+      return { checked: issued.length, exploratory: [...new Set(issued.filter((r) => isExploratory(r, ws.recommendations, ws.client)).map((r) => r.title))] };
     })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),

@@ -35,6 +35,8 @@ export interface CopilotSnapshot {
   alternatives?: WorkingDraft[];
   /** PR 5a: the engagement's classification records; absent from older clients. */
   classifications?: SecurityClassification[];
+  /** PR 5a: a share's recorded mode (connector shares only). PR 6c-1: absent means private (nothing is looked up). */
+  share?: { mode: "private" | "security_specific"; named: string[] };
 }
 
 // Structural guard only: the engines are defensive about optional fields, so

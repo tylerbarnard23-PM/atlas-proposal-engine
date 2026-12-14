@@ -1,12 +1,13 @@
-import type { Account, AllocationStrategy, AssetClass, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
-import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
+import type { Account, AllocationStrategy, AssetClass, AssetType, CandidateRecord, CandidateReview, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
+import { ASSET_CLASS_LABELS, ASSET_TYPE_LABELS } from "@/domain/assetTaxonomy";
+import { CURRENCIES } from "@/domain/currencyConfigs";
 import type { NormalizedHolding } from "./normalizationEngine";
 import type { FxContext } from "./proposalEngine";
 import { reportingValue } from "./valuationTotals";
 import { candidateProblems, evaluateDesk, EXPLICIT_SALE, positionEditRecommendation, PURCHASE_TYPES, scopeAccountIds, scopeCandidates, type DeskResult } from "./allocationDesk";
 import { strategyAlternative } from "./allocationBasis";
 import { draftedInAllocationTask } from "./recommendationOrigin";
-import { applyWithActionRecord } from "./proposalEngine";
+import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
@@ -34,10 +35,27 @@ export interface ProposalInputs {
 }
 
 /** A decision's implementation group, as the AI returned it: legs on holdings already owned, in one account. */
+/** A leg that changes a holding already owned. */
+export interface HoldingLeg {
+  holdingId: string;
+  change: "reduce" | "increase";
+  amount: number;
+}
+/** PR 6c-1: a purchase of a security not held (a candidate), into one account, sized in the reporting currency. */
+export interface CandidateLeg {
+  candidate: CandidateRecord;
+  accountId: string;
+  name: string;
+  change: "increase";
+  amount: number;
+}
+export type DecisionLeg = HoldingLeg | CandidateLeg;
+export const isCandidateLeg = (l: DecisionLeg): l is CandidateLeg => "candidate" in l;
+
 export interface GroupInput {
   title: string;
   rationale: string;
-  legs: { holdingId: string; change: "reduce" | "increase"; amount: number }[];
+  legs: DecisionLeg[];
 }
 
 export interface DecisionInput {
@@ -162,7 +180,9 @@ const reviewed = (c: ClientProfile, q: DiscoveryQuestionId) => questionStatus(c,
  * group with such a leg makes its decision exploratory. Eligibility (retain, restricted, lock-up, funding) is an
  * evaluated result, not this.
  */
-export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg: GroupInput["legs"][number]): string | null {
+export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg: DecisionLeg): string | null {
+  // PR 6c-1: a candidate's gaps are computed from its record (candidateGaps), so its review can clear them.
+  if (isCandidateLeg(leg)) return null;
   const h = inp.holdings.find((x) => x.id === leg.holdingId);
   if (!h) return `No holding ${leg.holdingId}: Stratovell can't identify it.`;
   if (h.assetClass !== "cash" && reportingValue(h) == null) return `${h.assetName} has no usable value in ${inp.fx.reportingCurrency}.`;
@@ -170,10 +190,159 @@ export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg
   return null;
 }
 
-/** PR 6b: whether a record belongs to an exploratory decision (its strategy, or one of its legs). */
-export const isExploratory = (r: Pick<Recommendation, "allocationStrategy" | "allocationLeg">) => !!r.allocationStrategy?.exploratory || r.allocationLeg?.exploratory === true;
+// ---------------------------------------------------------------------------
+// PR 6c-1: candidates (securities not held)
+// ---------------------------------------------------------------------------
 
-export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx">, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: GroupInput["legs"][number]): string | null {
+/** What the candidate is called: the SEC issuer name, else its identifier, else Claude's description. */
+export function candidateName(c: CandidateRecord): string {
+  const id = c.review?.identifier ?? c.identifier;
+  if (c.resolution?.issuerName) return `${c.resolution.issuerName}${id ? ` (${id.value})` : ""}`;
+  if (id) return id.value;
+  const d = (c.description ?? "New candidate").trim();
+  return d.length > 80 ? `${d.slice(0, 77)}...` : d;
+}
+
+const candidateNamed = (c: CandidateRecord, list: string[]) => {
+  const names = new Set(list.map(norm).filter(Boolean));
+  const id = c.review?.identifier ?? c.identifier;
+  const ids = c.resolution?.identifiers;
+  return [id?.value, c.resolution?.issuerName, ids?.figi, ids?.compositeFigi].some((x) => !!x && names.has(norm(x)));
+};
+
+/**
+ * Whether the client's restrictions allow buying the candidate: "blocked" (named, or in a restricted category by what
+ * is known), "unchecked" (a restricted category needs a classification that isn't recorded yet), or null. Claude's
+ * suggested asset class can block a purchase but never clears one.
+ */
+export function candidateRestriction(client: ClientProfile, c: CandidateRecord): { kind: "blocked" | "unchecked"; text: string } | null {
+  const name = candidateName(c);
+  if (candidateNamed(c, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
+  const reviewedCats = reviewed(client, "restrictedInvestments") ? (client.discovery?.restrictedCategories ?? []) : [];
+  const cls = c.review?.classification;
+  const industry = cls?.industry ?? c.resolution?.industry;
+  for (const cat of reviewedCats) {
+    const value = norm(cat.value);
+    if (cat.kind === "asset_class") {
+      const known = [cls?.assetClass, c.suggested.assetClass].filter(Boolean).map((x) => norm(x!));
+      if (known.includes(value)) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+      if (!cls) return { kind: "unchecked", text: `The restricted category "${cat.label}" can't be checked until ${name}'s classification is recorded.` };
+    } else if (cat.kind === "security_type") {
+      if (cls && norm(cls.securityType) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+      if (!cls) return { kind: "unchecked", text: `The restricted category "${cat.label}" can't be checked until ${name}'s security type is recorded.` };
+    } else if (cat.kind === "industry") {
+      const scheme = cat.scheme ?? "sec_sic";
+      const match = industry && (scheme === "sec_sic" ? industry.scheme === "sec_sic" && norm(industry.code ?? "") === value : norm(industry.label) === value);
+      if (match) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
+      if (!industry) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s industry is recorded.` };
+    }
+  }
+  return null;
+}
+
+/**
+ * PR 6c-1 (8.3): what keeps a candidate purchase from being executable, in the order the advisor resolves it, or []
+ * (also for any record that isn't a candidate). With the client, the restriction check is included.
+ */
+export function candidateGaps(rec: Pick<Recommendation, "destination">, client?: ClientProfile): string[] {
+  const c = rec.destination?.candidate;
+  if (!c) return [];
+  const gaps: string[] = [];
+  const r = c.review;
+  if (!r) gaps.push(c.identifier ? "Confirm the candidate's identification." : "Give the candidate's identifier and confirm its identification.");
+  else if (!(r.identifier ?? c.identifier)) gaps.push("Give the candidate's identifier and confirm its identification.");
+  if (!r?.valuation) gaps.push("Record a valuation input: price, currency, date and source.");
+  if (!r?.classification) gaps.push("Record its classification from SEC EDGAR or your own (Claude's suggested class doesn't count).");
+  if (client) {
+    const x = candidateRestriction(client, c);
+    if (x) gaps.push(x.text);
+  }
+  return gaps;
+}
+
+/** PR 6c-1: what the advisor enters to review a candidate (the times are Stratovell's). */
+export type CandidateReviewInput = Omit<CandidateReview, "identifiedAt" | "reviewedAt">;
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const IDENTIFIER = /^[A-Za-z0-9.\-/]{1,40}$/;
+
+/**
+ * PR 6c-1: the advisor's review of a candidate, validated, applied to its record: identification confirmed, a valuation
+ * input (a positive price with its currency, date and source) and a classification from SEC EDGAR or the advisor
+ * (never Claude's suggestion). The destination takes the reviewed class. It never approves; a record approved before
+ * a re-review returns to review.
+ */
+export function reviewedCandidate(rec: Recommendation | undefined, input: CandidateReviewInput, now: string): { ok: true; rec: Recommendation } | { ok: false; error: string } {
+  const c = rec?.destination?.candidate;
+  if (!rec || !c) return { ok: false, error: "There is no candidate purchase with that ID." };
+  const v = input?.valuation;
+  const cls = input?.classification;
+  if (!v || !(typeof v.price === "number" && Number.isFinite(v.price) && v.price > 0)) return { ok: false, error: "Enter the price as a positive number." };
+  if (!CURRENCIES.some((x) => x.code === v.currency)) return { ok: false, error: "Choose the price's currency." };
+  if (typeof v.asOf !== "string" || !ISO_DAY.test(v.asOf) || Number.isNaN(Date.parse(`${v.asOf}T00:00:00Z`)) || new Date(`${v.asOf}T00:00:00Z`).toISOString().slice(0, 10) !== v.asOf)
+    return { ok: false, error: "Enter the price's date as YYYY-MM-DD." };
+  if (v.asOf > now.slice(0, 10)) return { ok: false, error: "The price's date can't be in the future." };
+  if (typeof v.source !== "string" || !v.source.trim() || v.source.length > 200) return { ok: false, error: "Say where the price comes from (up to 200 characters)." };
+  if (!cls || (cls.source !== "sec_edgar" && cls.source !== "advisor")) return { ok: false, error: "The classification must come from SEC EDGAR or be your own; Claude's suggestion doesn't count." };
+  if (cls.source === "sec_edgar" && !c.resolution?.sources.some((s) => s.source === "sec_edgar")) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  if (!(cls.assetClass in ASSET_CLASS_LABELS) || cls.assetClass === "liability") return { ok: false, error: "Choose the asset class." };
+  if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
+  const id = input.identifier ?? c.identifier;
+  if (!id) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
+  if (!["ticker", "isin", "cusip", "figi"].includes(id.type) || typeof id.value !== "string" || !IDENTIFIER.test(id.value.trim())) return { ok: false, error: "The identifier isn't valid." };
+  const review: CandidateReview = {
+    identifiedAt: now,
+    ...(input.identifier ? { identifier: { type: input.identifier.type, value: input.identifier.value.trim().toUpperCase() } } : {}),
+    valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
+    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(cls.industry ? { industry: cls.industry } : {}) },
+    reviewedAt: now,
+  };
+  const candidate = { ...c, review };
+  return {
+    ok: true,
+    rec: {
+      ...rec,
+      destination: { ...rec.destination!, name: candidateName(candidate), assetClass: review.classification.assetClass, candidate },
+      ...(rec.approvedByAdvisor ? { approvedByAdvisor: false, status: "needs_review" as const, includeInPdf: false } : {}),
+      updatedAt: now,
+    },
+  };
+}
+
+/** The groups of the decision a record belongs to (its strategy's), or its own group. */
+function decisionGroups(r: Pick<Recommendation, "allocationStrategy" | "allocationLeg">, recs: Pick<Recommendation, "allocationStrategy">[]): Set<string> | null {
+  if (r.allocationStrategy) return new Set(r.allocationStrategy.groupIds);
+  const gid = r.allocationLeg?.groupId;
+  if (!gid) return null;
+  const strategy = recs.find((x) => x.allocationStrategy?.groupIds.includes(gid));
+  return new Set(strategy ? strategy.allocationStrategy!.groupIds : [gid]);
+}
+
+/**
+ * PR 6b: whether a record belongs to an exploratory decision (its strategy, or one of its legs). PR 6c-1: also, given
+ * the records, while any candidate in its decision has a gap: computed, so the advisor's review clears it.
+ */
+export function isExploratory(r: Pick<Recommendation, "allocationStrategy" | "allocationLeg" | "destination">, recs?: Pick<Recommendation, "allocationStrategy" | "allocationLeg" | "destination">[], client?: ClientProfile): boolean {
+  if (r.allocationStrategy?.exploratory || r.allocationLeg?.exploratory === true) return true;
+  const groups = recs ? decisionGroups(r, recs) : null;
+  if (!groups) return candidateGaps(r, client).length > 0;
+  return recs!.some((x) => !!x.allocationLeg && groups.has(x.allocationLeg.groupId) && candidateGaps(x, client).length > 0) || candidateGaps(r, client).length > 0;
+}
+
+function candidateLegProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx"> & { accounts?: Account[] }, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: CandidateLeg): string | null {
+  if (leg.change !== "increase") return `${leg.name} isn't held, so it can only be bought.`;
+  if (!desk.scope.accountIds.includes(leg.accountId)) return `The account for ${leg.name} is outside the selected investment scope.`;
+  const account = inp.accounts?.find((a) => a.id === leg.accountId);
+  if (inp.accounts && (!account || account.isLiabilityAccount)) return `The account for ${leg.name} isn't a supported investment account.`;
+  if (!Number.isFinite(leg.amount) || leg.amount <= 0) return `The amount for ${leg.name} must be positive.`;
+  const x = candidateRestriction(inp.client, leg.candidate);
+  if (x?.kind === "blocked") return x.text;
+  if (!reviewed(inp.client, "restrictedInvestments")) return `Restricted investments weren't reviewed with the client: confirm ${leg.name} may be bought before using it.`;
+  return null;
+}
+
+export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx"> & { accounts?: Account[] }, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: DecisionLeg): string | null {
+  if (isCandidateLeg(leg)) return candidateLegProblem(inp, desk, leg);
   const h = inp.holdings.find((x) => x.id === leg.holdingId);
   if (!h) return `No holding ${leg.holdingId}: this version implements with holdings already owned; a new security isn't proposed.`;
   if (!desk.scope.accountIds.includes(h.accountId)) return `${h.assetName} is outside the selected investment scope.`;
@@ -208,10 +377,42 @@ export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx
 export function groupLegs(inp: ProposalInputs, group: GroupInput, ids: { group: string; leg: (i: number) => string }, now: string): Recommendation[] {
   const linked = group.legs.length > 1 ? { groupId: ids.group, legs: group.legs.length } : undefined;
   return group.legs.map((leg, i) => {
+    if (isCandidateLeg(leg)) return { ...candidateRecommendation(inp, leg, ids.leg(i), now), rationale: group.rationale, ...(linked ? { linked } : {}), allocationLeg: { groupId: ids.group } };
     const h = inp.holdings.find((x) => x.id === leg.holdingId)!;
     const rec = positionEditRecommendation({ holding: h, kind: leg.change, amount: cents(leg.amount), reportingCurrency: inp.fx.reportingCurrency, id: ids.leg(i), now });
     return { ...rec, rationale: group.rationale, ...(linked ? { linked } : {}), allocationLeg: { groupId: ids.group } };
   });
+}
+
+/**
+ * PR 6c-1: a candidate purchase as a D2 destination in its account, in the currency of the account's eligible cash
+ * (the amount converted from the reporting currency at the recorded rate). Claude's class is only a suggestion until
+ * the advisor's review sets the class.
+ */
+export function candidateRecommendation(inp: Pick<ProposalInputs, "holdings" | "accounts" | "fx">, leg: CandidateLeg, id: string, now: string): Recommendation {
+  const account = inp.accounts.find((a) => a.id === leg.accountId);
+  const cash = inp.holdings.find((h) => h.id === account?.funding?.cashHoldingId);
+  const currency = cash?.currency ?? inp.fx.reportingCurrency;
+  const rate = rateToReporting(inp.fx, currency);
+  const amount = cents(currency === inp.fx.reportingCurrency || rate == null ? leg.amount : leg.amount / rate);
+  const money = `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return {
+    id,
+    title: `Buy ${money} of ${leg.name} (new candidate)`,
+    type: "buy",
+    relatedAccountId: leg.accountId,
+    actionAmount: amount,
+    actionAmountUnit: "amount",
+    currency,
+    rationale: "",
+    priority: "medium",
+    status: "draft",
+    includeInPdf: false,
+    approvedByAdvisor: false,
+    destination: { id: `dest_${id}`, name: leg.name, assetClass: leg.candidate.review?.classification.assetClass ?? leg.candidate.suggested.assetClass, accountId: leg.accountId, currency, candidate: leg.candidate },
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 /** The ID of a group's i-th action, deterministic for one decision. */
@@ -281,7 +482,7 @@ export function checkGroup(inp: ProposalInputs, desk: DeskResult, group: GroupIn
     const p = legProblem(inp, desk, leg);
     if (p) return { problem: p };
   }
-  const accounts = new Set(group.legs.map((l) => inp.holdings.find((h) => h.id === l.holdingId)!.accountId));
+  const accounts = new Set(group.legs.map((l) => (isCandidateLeg(l) ? l.accountId : inp.holdings.find((h) => h.id === l.holdingId)!.accountId)));
   if (accounts.size > 1) return { problem: "A group's actions must be in one account (its sale funds its purchase there)." };
   if (!legs) return { problem: "The group couldn't be built." };
   const problems = candidateProblems({ holdings: inp.holdings, accounts: inp.accounts, recommendations: inp.recommendations, draft: inp.draft, candidates: legs, fx: inp.fx });

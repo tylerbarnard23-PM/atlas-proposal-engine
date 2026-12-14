@@ -474,7 +474,34 @@ function schemas(strict: boolean) {
   const allocationStrategyV13 = obj({ ...allocationStrategyShape, citations: allocationCitations.optional(), exploratory: exploratory.optional() }).superRefine(strategyRules);
   // #119: which allocation-proposal group an action implements (additive, optional, still v11).
   const recommendationV11 = recommendation.extend({ origin: recommendationOrigin.optional(), allocationStrategy: allocationStrategy.optional(), allocationLeg: obj({ groupId: id }).optional() });
-  const recommendationV13 = recommendationV11.extend({ allocationStrategy: allocationStrategyV13.optional(), allocationLeg: obj({ groupId: id, exploratory: z.literal(true).optional() }).optional() });
+  // PR 6c-1 (v13 only, unreleased): a candidate purchase: how it was named (identifiers only from OpenFIGI, the issuer and
+  // SEC SIC from SEC EDGAR), Claude's suggested class, and the advisor's review. Never GICS.
+  const candidateId = obj({ type: z.enum(["ticker", "isin", "cusip", "figi"]), value: text() });
+  const candidateIndustry = obj({ scheme: z.enum(["sec_sic", "advisor_category", "licensed_vendor"]), code: text().optional(), label: text(), division: text().optional(), majorGroup: text().optional() });
+  const candidate = obj({
+    origin: z.enum(["research", "described"]),
+    identifier: candidateId.optional(),
+    resolution: obj({
+      identifiers: obj({ figi: text().optional(), compositeFigi: text().optional(), shareClassFigi: text().optional(), cik: text().optional(), seriesId: text().optional(), classId: text().optional() }),
+      issuerName: text().optional(),
+      industry: candidateIndustry.optional(),
+      sources: z.array(obj({ source: z.enum(["openfigi", "sec_edgar"]), retrievedAt: date })),
+    }).optional(),
+    description: text().optional(),
+    suggested: obj({ assetClass }),
+    review: obj({
+      identifiedAt: date,
+      identifier: candidateId.optional(),
+      valuation: obj({ price: finite.positive(), currency, asOf: dateText, source: text().min(1) }),
+      classification: obj({ source: z.enum(["sec_edgar", "advisor"]), assetClass, securityType: assetType, industry: candidateIndustry.optional() }),
+      reviewedAt: date,
+    }).optional(),
+  });
+  const recommendationV13 = recommendationV11.extend({
+    allocationStrategy: allocationStrategyV13.optional(),
+    allocationLeg: obj({ groupId: id, exploratory: z.literal(true).optional() }).optional(),
+    destination: recommendation.shape.destination.unwrap().extend({ candidate: candidate.optional() }).optional(),
+  });
   const fxRate = obj({
     base: currency,
     quote: currency,

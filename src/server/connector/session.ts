@@ -4,6 +4,7 @@ import { checkFigures } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
 import { citationTexts, CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
+import { candidateKey, type CandidateResolution } from "@/securityData/candidates";
 import { USE_IN_CLAUDE_MARK } from "@/engines/recommendationOrigin";
 import type { RecommendationOrigin } from "@/domain/types";
 import type { WorkingDraft } from "@/domain/types";
@@ -28,6 +29,11 @@ export interface RecordedCall {
   revision?: number;
   /** PR 5c (R3): 2 on every call recorded since citations by ref; absent on earlier calls, which replay on their own rules. */
   v?: 2;
+  /**
+   * PR 6c-1: what Stratovell's resolver returned for a resolve_security call, recorded with it so a replay uses the same
+   * answer and never looks it up again. Only identifiers, SEC's issuer name and SIC: nothing about the client.
+   */
+  resolution?: CandidateResolution;
 }
 export type Inputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 
@@ -38,6 +44,7 @@ export function replay(inputs: Inputs, calls: RecordedCall[], now: Date): Copilo
   calls.forEach((c, i) => {
     ctx.turn = i;
     ctx.citationRules = c.v === 2 ? 2 : 1;
+    if (c.resolution) ctx.resolutions.set(candidateKey(c.resolution.identifier), c.resolution);
     executeTool(ctx, c.name, c.arguments);
   });
   ctx.turn = calls.length;
@@ -55,16 +62,23 @@ export interface CallOutcome {
   /** This call returned the grant's allocation decision. */
   decided: boolean;
   ctx: CopilotContext;
+  /** PR 6c-1: the resolution this call used for the first time, to record with it. */
+  resolution?: CandidateResolution;
 }
 
-export function callTool(inputs: Inputs, calls: RecordedCall[], name: string, args: unknown, now: Date, opts: { matchedRetry?: boolean } = {}): CallOutcome {
+export function callTool(inputs: Inputs, calls: RecordedCall[], name: string, args: unknown, now: Date, opts: { matchedRetry?: boolean; resolution?: CandidateResolution | null } = {}): CallOutcome {
   const ctx = replay(inputs, calls, now);
+  // PR 6c-1: a resolution made for this call (before the share was locked) is used only if none was recorded since.
+  // A recorded "couldn't be checked" may be replaced by a newer answer; any other recorded answer stands.
+  const recorded = opts.resolution ? ctx.resolutions.get(candidateKey(opts.resolution.identifier)) : undefined;
+  const fresh = opts.resolution && (!recorded || recorded.status === "unavailable") ? opts.resolution : undefined;
+  if (fresh) ctx.resolutions.set(candidateKey(fresh.identifier), fresh);
   // PR 6a (Codex review of 886443e): an identical retry of a recorded decision makes no new call, so the call limit
   // doesn't apply to it; it returns the first result and records nothing.
   if (calls.length >= MAX_CONNECTOR_CALLS && !opts.matchedRetry) return { text: `This share has reached its limit of ${MAX_CONNECTOR_CALLS} tool calls. Ask the advisor to share the engagement again from Stratovell.`, isError: true, record: false, decided: false, ctx };
   const had = !!ctx.allocation;
   const r = executeTool(ctx, name, args);
-  return { text: ctx.redact(r.content, !r.isError), isError: r.isError, record: TOOL_NAMES.has(name) || !!r.forbidden, decided: !had && !!ctx.allocation, ctx };
+  return { text: ctx.redact(r.content, !r.isError), isError: r.isError, record: TOOL_NAMES.has(name) || !!r.forbidden, decided: !had && !!ctx.allocation, ctx, ...(fresh ? { resolution: fresh } : {}) };
 }
 
 /**

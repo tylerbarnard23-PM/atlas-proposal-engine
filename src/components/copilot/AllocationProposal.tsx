@@ -232,9 +232,10 @@ export function AllocationProposal(props: {
                         </div>
                         <p className="text-[13px] text-ink-700">{g.rationale}</p>
                         <ul className="text-[13px] text-ink-700 mt-1">
-                          {g.legs.map((l) => (
-                            <li key={`${l.holdingId}-${l.change}`}>
-                              {l.change === "reduce" ? "Reduce" : "Buy more of"} {l.name} by <span className="tabular">{money(l.amount)}</span> ({l.accountName})
+                          {g.legs.map((l, li) => (
+                            <li key={`${l.holdingId ?? "candidate"}-${l.change}-${li}`}>
+                              {l.candidate ? "Buy" : l.change === "reduce" ? "Reduce" : "Buy more of"} {l.name} {l.candidate ? "for" : "by"} <span className="tabular">{money(l.amount)}</span> ({l.accountName})
+                              {l.candidate && <span className="text-warning-600"> · new candidate, exploratory until you review it</span>}
                             </li>
                           ))}
                         </ul>

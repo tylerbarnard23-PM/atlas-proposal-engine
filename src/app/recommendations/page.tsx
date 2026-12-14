@@ -37,7 +37,7 @@ import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
-import { isExploratory } from "@/engines/allocationProposal";
+import { candidateGaps, isExploratory } from "@/engines/allocationProposal";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
@@ -194,7 +194,7 @@ function Inner() {
   const runExamplesShown = shown.filter((r) => exampleKind(r) === "scripted" || exampleKind(r) === "test");
   const samplesShown = shown.filter((r) => exampleKind(r) === "sample");
   const examplesInView = runExamplesShown.length + samplesShown.length;
-  const bulk = bulkApproval(mainShown);
+  const bulk = bulkApproval(mainShown, { recommendations: recs, client });
   const nonSampleCount = recs.filter((r) => exampleKind(r) !== "sample").length;
   // An approved example still shapes the proposal and the PDF wherever its card is listed.
   const activeExamples = recs.filter((r) => exampleKind(r) != null && r.approvedByAdvisor && !isRejected(r));
@@ -325,7 +325,7 @@ function Inner() {
                 </p>
               )}
               {/* PR 6b: an exploratory decision is shown for review and never approved. */}
-              {isExploratory(r) && <ExploratoryNote r={r} />}
+              {isExploratory(r, recs, client) && <ExploratoryNote r={r} />}
               {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
               {r.allocationStrategy?.reviews?.length ? (
                 <p className="mt-1 text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
@@ -379,9 +379,9 @@ function Inner() {
                   <Button
                     size="sm"
                     variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && (isExploratory(r) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
+                    disabled={!r.approvedByAdvisor && (isExploratory(r, recs, client) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
                     title={
-                      !r.approvedByAdvisor && isExploratory(r)
+                      !r.approvedByAdvisor && isExploratory(r, recs, client)
                         ? "Exploratory: it can't be approved as part of a complete proposal"
                         : !r.approvedByAdvisor && restatementMessage(r)
                         ? "Enter an explicit amount first"
@@ -893,12 +893,26 @@ function ExploratoryNote({ r }: { r: Recommendation }) {
   const recs = useAtlasStore((s) => s.recommendations);
   const strategy = r.allocationStrategy ? r : recs.find((x) => r.allocationLeg && x.allocationStrategy?.groupIds.includes(r.allocationLeg.groupId));
   const x = strategy?.allocationStrategy?.exploratory;
+  const client = useAtlasStore((s) => s.client);
+  // PR 6c-1: what each new candidate in the decision still needs (computed; the advisor's review clears it).
+  const groups = new Set(strategy?.allocationStrategy?.groupIds ?? (r.allocationLeg ? [r.allocationLeg.groupId] : []));
+  const candidates = recs.filter((c) => c.destination?.candidate && c.allocationLeg && groups.has(c.allocationLeg.groupId)).map((c) => ({ id: c.id, name: c.destination!.name, gaps: candidateGaps(c, client) })).filter((c) => c.gaps.length > 0);
   return (
     <div role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-exploratory">
       <p>
         <span className="font-medium">Exploratory, not approvable.</span>{" "}
-        {r.allocationStrategy ? "This decision" : "This action belongs to a decision that"} can be reviewed but can&apos;t be approved as part of a complete proposal. Prepare a new allocation proposal once the facts are complete.
+        {r.allocationStrategy ? "This decision" : "This action belongs to a decision that"} can be reviewed but can&apos;t be approved as part of a complete proposal.{" "}
+        {x ? "Prepare a new allocation proposal once the facts are complete." : "It becomes executable once each new candidate is reviewed."}
       </p>
+      {candidates.length > 0 && (
+        <ul className="mt-1 list-disc pl-5 text-ink-700" data-testid="rec-candidate-gaps">
+          {candidates.map((c) => (
+            <li key={c.id}>
+              New candidate {c.name}: {c.gaps.join(" ")}
+            </li>
+          ))}
+        </ul>
+      )}
       {x && (x.claude || x.stratovell.length > 0) && (
         <ul className="mt-1 list-disc pl-5 text-ink-700">
           {x.claude && <li>Claude marked it incomplete: {x.claude}</li>}
