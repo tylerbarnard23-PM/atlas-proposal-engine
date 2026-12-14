@@ -74,5 +74,6 @@ Checklist: [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 - Primitives are in `discoveryPrimitives.tsx`, and the thirteen new editors in `DiscoveryExtendedFields.tsx`. Claude's question card keeps the plain editor.
 - Tests: `tests/discoveryScreens.test.ts` (13 tests).
 
-**Not done yet:**
-- **Slice 2c:** Okafor acceptance on desktop and mobile, covering the complete, incomplete, conflicting, declined, changed-after-review and existing-client migration scenarios. The capability is not complete until this is done.
+**Slice 2c (Okafor acceptance), done:** [evidence](../evidence/discovery-screens-2026-12-14/README.md), 48 checks on desktop and iPhone 13 covering the incomplete, existing-client migration (a v11 backup), declined and unknown, conflicting, complete and changed-after-review scenarios.
+
+**Not done yet (later PRs):** Claude's brief and the MCP evidence register carry only the ten core answers; the new questions reach Claude in PR 5. The advisor record's field-by-field presentation of the new answers is PR 7.

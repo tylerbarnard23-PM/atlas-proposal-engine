@@ -8,11 +8,13 @@
 
 **Draft stack:** #154 ← [#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155) (multiple clients) ← [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156) (safe fixes) ← [#157](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/157) (approved roadmap) ← implementation PRs. Codex review is requested by an `@codex review` PR comment.
 
-**Open for the owner:** L3, whether OpenFIGI security descriptions may be used transiently for matching (as designed) or not at all; L4, the contact named in the SEC User-Agent for production (`STRATOVELL_SEC_USER_AGENT`, never the owner's email by default). The cloud environment allows `www.sec.gov`, `data.sec.gov`, `www.openfigi.com` and `api.openfigi.com` (approved 14 December).
+**L3 and L4 (owner, 14 December):** OpenFIGI identifiers first; supplementary descriptions are not retained, redistributed or transmitted until their rights are verified. The SEC User-Agent contact stays configurable (`STRATOVELL_SEC_USER_AGENT`); no contact is invented or published, and development uses recorded responses and deterministic fixtures. Still open for the owner: the production SEC contact. The cloud environment allows `www.sec.gov`, `data.sec.gov`, `www.openfigi.com` and `api.openfigi.com` (approved 14 December).
 
 Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor end-to-end acceptance (section 11.7) passes.
 
-**Next:** PR 1, the discovery engine (impact note first), stacked on `claude/evidence-design`.
+**Progress:** PR 1, the discovery engine ([#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158), `claude/discovery-engine`): CI green, Codex cleared after the readiness correction. PR 2, the discovery screens (`claude/discovery-screens`, stacked on #158): five sections, readiness links, the PDF risk row and the Okafor desktop and phone acceptance ([evidence](evidence/discovery-screens-2026-12-14/README.md)); draft, in review.
+
+**Next:** PR 3, security intelligence (SEC SIC, OpenFIGI identifiers, N-PORT) from recorded fixtures, impact note first, stacked on `claude/discovery-screens`.
 
 ## Working agreements
 
