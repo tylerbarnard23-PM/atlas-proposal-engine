@@ -269,6 +269,46 @@ describe("restoring inside an engagement never brings in another client (section
     expect(entry.clientId).toBe(ownId);
   });
 
+  it("before the clients list exists, a first-visit tab still restores any backup, as released", async () => {
+    const first = await tab();
+    expect(first.ACTIVE_ENGAGEMENT_ID).toBeNull();
+    first.useAtlasStore.getState().setClient({ preferredName: "First visit (fictional)" });
+    const current = first.useAtlasStore.getState();
+    const other = { ...current, client: { ...current.client, id: "cli_halvorsen", fullName: "Halvorsen (fictional)" } };
+    expect(await first.useAtlasStore.getState().restoreWorkspace(other as never)).toEqual({ ok: true });
+    expect(JSON.parse(ls.getItem(LEGACY)!).state.client.id).toBe("cli_halvorsen");
+  });
+
+  it("a first-visit tab still open after another tab adopts its workspace as engagement #1 can't put another client there", async () => {
+    // Codex's review of 90c55bf: the binding is decided once, so the first-visit tab keeps a null engagement.
+    const first = await tab();
+    expect(first.ACTIVE_ENGAGEMENT_ID).toBeNull();
+    first.useAtlasStore.getState().setClient({ preferredName: "Adeyemi (fictional)" });
+    const ownId = first.useAtlasStore.getState().client.id;
+    // Another tab opens the clients list: the workspace is adopted as engagement #1, and Reyes gets an engagement.
+    ensureAdopted(ls, new Date("2026-12-14T09:00:00Z"));
+    const reyes = await createEngagement(registryDeps(), { workspaceText: ws("cli_reyes", "Reyes"), clientId: "cli_reyes" });
+    if (!reyes.ok) throw new Error("setup");
+    const before = ls.getItem(LEGACY);
+    const registryBefore = ls.getItem("stratovell-engagements");
+    const current = first.useAtlasStore.getState();
+    const halvorsen = { ...current, client: { ...current.client, id: "cli_halvorsen", fullName: "Halvorsen (fictional)" } };
+    const refused = await first.useAtlasStore.getState().restoreWorkspace(halvorsen as never);
+    expect(!refused.ok && refused.error).toMatch(/another client's/);
+    const dup = { ...current, client: { ...current.client, id: "cli_reyes", fullName: "Reyes" } };
+    const refusedDup = await first.useAtlasStore.getState().restoreWorkspace(dup as never);
+    expect(!refusedDup.ok && refusedDup.error).toMatch(/already has its own engagement/);
+    expect(ls.getItem(LEGACY)).toBe(before);
+    expect(ls.getItem("stratovell-engagements")).toBe(registryBefore);
+    expect(ls.getItem(reyes.entry.key)).toBe(ws("cli_reyes", "Reyes"));
+    // Its own client still restores, and starting over keeps this engagement's client.
+    const same = { ...current, client: { ...current.client, preferredName: "Adeyemi restored (fictional)" } };
+    expect(await first.useAtlasStore.getState().restoreWorkspace(same as never)).toEqual({ ok: true });
+    first.useAtlasStore.getState().startNewClient();
+    expect(first.useAtlasStore.getState().client.id).toBe(ownId);
+    expect(first.currentEngagementId()).toBe(LEGACY_ENGAGEMENT_ID);
+  });
+
   it("engagement #1 refuses a backup whose client already has its own engagement, writing nothing anywhere", async () => {
     const { reyes } = await household();
     const t = await tab(`?e=${LEGACY_ENGAGEMENT_ID}`);

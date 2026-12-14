@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, Download, Upload } from "lucide-react";
-import { ACTIVE_ENGAGEMENT_ID, shownWorkspace, useAtlasStore } from "@/store/useStore";
+import { currentEngagementId, shownWorkspace, useAtlasStore } from "@/store/useStore";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import {
@@ -280,7 +280,7 @@ export function WorkspaceBackupPanel() {
               Readiness checks apply as usual after restoring: a recorded FX confirmation is re-checked against today&apos;s date and the rates, never renewed.
             </p>
             {/* Multiple clients (owner, 14 Dec): an engagement keeps one client; another client's backup goes through the list. */}
-            {ACTIVE_ENGAGEMENT_ID && pending.backup.engagement.client.id !== clientId && (
+            {!!currentEngagementId() && pending.backup.engagement.client.id !== clientId && (
               <div role="status" data-testid="backup-other-client" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-ink-800">
                 This backup is another client&apos;s, so it can&apos;t replace {p.current.clientName}.{" "}
                 <a href="/clients" className="font-medium text-navy-700 underline underline-offset-2">
@@ -293,7 +293,7 @@ export function WorkspaceBackupPanel() {
               <Button
                 variant="danger"
                 onClick={replace}
-                disabled={restoring || (!!ACTIVE_ENGAGEMENT_ID && pending.backup.engagement.client.id !== clientId)}
+                disabled={restoring || (!!currentEngagementId() && pending.backup.engagement.client.id !== clientId)}
                 data-testid="backup-replace"
               >
                 {restoring ? "Restoring…" : "Replace current workspace"}
