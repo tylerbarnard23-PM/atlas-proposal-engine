@@ -61,6 +61,7 @@ import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
+import type { ShareSettings } from "@/copilot/connectorInputs";
 import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
 import { acceptSuggestion, classificationProblems, correctClassification, mergeSourceUpdate, recordSuggestion, type SourceConflict } from "@/engines/securityClassification";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
@@ -226,6 +227,11 @@ export interface AtlasState {
   snapshots: ApprovedSnapshot[];
   /** PR 3: one classification per security (spec 7.1), with source, date, corrections and any AI suggestion apart. */
   classifications: SecurityClassification[];
+  /**
+   * PR 5a: how this engagement's next share treats securities (absent: private). Security-specific names only the
+   * holdings ticked here; the share records the mode and the server re-applies it. Not in backups: a restore is private.
+   */
+  shareSettings?: ShareSettings;
   hasHydrated: boolean;
 }
 
@@ -253,6 +259,8 @@ export interface AtlasActions {
   suggestClassification: (key: string, fields: SuggestedFields) => { ok: true } | { ok: false; error: string };
   acceptClassificationSuggestion: (key: string, reason: string) => { ok: true } | { ok: false; error: string };
   removeClassification: (key: string) => void;
+  /** PR 5a: private, or security-specific with the holdings named (unknown holdings are dropped). */
+  setShareSettings: (settings: ShareSettings) => void;
   /** Task 6: the advisor's review of these questions only (a recorded answer confirmed on Claude's question card). */
   reviewDiscoveryAnswers: (questions: DiscoveryQuestionId[]) => void;
   /** Task 6: an answer the advisor gives on Claude's question card: recorded and reviewed by them, that question only. */
@@ -652,6 +660,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       suggestClassification: (key, fields) => commitClassification(get, set, key, (c) => recordSuggestion(c, fields, new Date().toISOString())),
       acceptClassificationSuggestion: (key, reason) => commitClassification(get, set, key, (c) => acceptSuggestion(c, reason, new Date().toISOString())),
       removeClassification: (key) => set((s) => ({ classifications: s.classifications.filter((c) => c.key !== key) })),
+      setShareSettings: (next) =>
+        set((s) => {
+          if (next.mode !== "private" && next.mode !== "security_specific") return {};
+          const ids = new Set(s.holdings.map((h) => h.id));
+          return { shareSettings: { mode: next.mode, named: next.mode === "security_specific" ? [...new Set(next.named)].filter((id) => ids.has(id)) : [] } };
+        }),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
       answerReviewed: (question, value) =>
         set((s) => {

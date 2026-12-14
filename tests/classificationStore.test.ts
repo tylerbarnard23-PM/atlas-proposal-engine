@@ -192,12 +192,16 @@ describe("PR 3 classifications: persistence and backups", () => {
     expect(m.parseBackup(JSON.stringify(scheme), ids(m))).toMatchObject({ ok: false });
   });
 
-  it("never reaches Claude: the share projection carries no classification, identifier or provider label", async () => {
+  // PR 5a (docs/roadmap/MCP_EVIDENCE.md) replaces "never reaches Claude": a share carries only the classifications of
+  // holdings in scope, masked (tests/mcpShare.test.ts). Records for securities no holding in scope carries never travel.
+  it("reaches Claude only for holdings in scope, and never with an identifier or issuer name", async () => {
     const m = await load();
     const { connectorInputs } = await import("@/copilot/connectorInputs");
     expect(store(m).recordClassification(quartz(m))).toMatchObject({ ok: true });
     expect(store(m).recordClassification(broad())).toMatchObject({ ok: true });
-    const text = JSON.stringify(connectorInputs(store(m) as never));
-    for (const leak of ["classifications", "BBG0ZZQT0001", "0009990001", "Quartzline", "ELECTRONIC COMPUTERS", "sec_sic", "N-PORT"]) expect(text).not.toContain(leak);
+    const inputs = connectorInputs(store(m) as never);
+    expect(inputs.classifications).toEqual([]);
+    const text = JSON.stringify(inputs);
+    for (const leak of ["BBG0ZZQT0001", "0009990001", "Quartzline", "ELECTRONIC COMPUTERS", "N-PORT"]) expect(text).not.toContain(leak);
   });
 });

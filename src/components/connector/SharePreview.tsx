@@ -5,6 +5,7 @@ import { useAtlasStore, SAMPLE_MODE } from "@/store/useStore";
 import { CONNECTOR_NEVER_SHARED } from "@/copilot/connectorInputs";
 import { newShareSalt } from "@/copilot/connectorMask";
 import { buildShare, type ShareBuild } from "@/components/connector/shareBuild";
+import { ShareModeChooser } from "@/components/connector/ShareModeChooser";
 
 // #123: what a share uploads, built in the browser from the engagement open here, and the consent preview of exactly
 // that. Used by the first Share (the consent page Claude opens) and by the share control on Stratovell AI, so both
@@ -24,7 +25,8 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
   const { preview, inputs, engagement } = build;
   return (
     <section className="space-y-2" data-testid="connector-preview">
-      <h2 className="text-[14px] font-semibold text-ink-900">What {recipient} will receive</h2>
+      <ShareModeChooser />
+      <h2 className="text-[14px] font-semibold text-ink-900 pt-2">What {recipient} will receive</h2>
       <ul className="text-[14px] text-ink-700 list-disc pl-5 space-y-1">
         <li data-testid="connector-preview-brief">
           The reviewed client brief: {preview.briefShared} reviewed answer{preview.briefShared === 1 ? "" : "s"}. The client isn&apos;t named.
@@ -38,9 +40,20 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         <li data-testid="connector-preview-accounts">
           Only the accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}.
         </li>
-        <li>
-          {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them, as &ldquo;Holding 1&rdquo;, &ldquo;Holding 2&rdquo;…: classes, types, values in their currencies, dates and the kind of source. Names and identifiers stay here. Reporting currency {preview.reportingCurrency}.
+        <li data-testid="connector-preview-holdings">
+          {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them, as &ldquo;Holding 1&rdquo;, &ldquo;Holding 2&rdquo;…: classes, types, values in their currencies, dates and the kind of source.{" "}
+          {preview.namedSecurities.length === 0 ? "Names and identifiers stay here." : "Names and identifiers stay here, except for the holdings you named below."} Reporting currency {preview.reportingCurrency}.
         </li>
+        {preview.namedSecurities.length > 0 && (
+          <li data-testid="connector-preview-named">
+            <strong>Named by you</strong>, each with its ticker, its issuer&apos;s name where recorded and a fund&apos;s largest holdings: {preview.namedSecurities.map((n) => `${n.label} as ${n.name}`).join("; ")}
+          </li>
+        )}
+        {preview.classifications > 0 && (
+          <li data-testid="connector-preview-classifications">
+            How {preview.classifications} of them {preview.classifications === 1 ? "is" : "are"} classified: security type, asset class, issuer country, currency, SEC SIC industry and fund weights by country and currency, each with its source, date and status. Never a CIK or FIGI.
+          </li>
+        )}
         {preview.taxFacts.length > 0 && (
           <li data-testid="connector-preview-tax-facts">
             The tax facts you recorded: {preview.taxFacts.map((f) => `${f.label} ${f.fact.toLowerCase()}: ${f.value}`).join("; ")}. Only the value and its date; never the account&apos;s registration or institution.

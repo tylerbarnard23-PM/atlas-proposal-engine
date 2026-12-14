@@ -1,6 +1,8 @@
 import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Recommendation, SourceDocument, ValuationSource, WorkingDraft } from "@/domain/types";
 import { scopeAccountIds } from "@/engines/allocationDesk";
-import { QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
+import type { SecurityClassification } from "@/domain/classification";
+import { ALL_QUESTIONS, QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
+import { classificationKey } from "@/engines/securityClassification";
 import { contentHash } from "@/engines/snapshotRecord";
 import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
@@ -41,7 +43,22 @@ export const CONNECTOR_NEVER_SHARED = [
   "account and holding notes, and who confirmed a value",
   "accounts outside the proposal's scope, other alternatives and their actions",
   "brief answers not reviewed, or changed since review",
+  "outside assets' descriptions, the account a reserve is held in and external profiles' documents",
+  "security identifiers (CIK, FIGI) and, unless you name the holding, its issuer and a fund's own holdings",
 ] as const;
+
+/**
+ * PR 5a (docs/roadmap/MCP_EVIDENCE.md): how a share treats securities. Private (the default) keeps every holding as
+ * "Holding N" and its classification without an issuer or a fund's constituents. Security-specific names only the
+ * holdings the advisor ticked: their name, their ticker and their issuer. Recorded with the share; the server re-applies it.
+ */
+export type ShareMode = "private" | "security_specific";
+export interface ShareSettings {
+  mode: ShareMode;
+  /** The holdings named (security-specific only): real IDs in the browser, share-scoped IDs once shared. */
+  named: string[];
+}
+export const PRIVATE_SHARE: ShareSettings = { mode: "private", named: [] };
 
 type Obj = Record<string, unknown>;
 const pick = <T extends object>(o: T | undefined | null, keys: readonly string[]): Obj => {
@@ -86,6 +103,58 @@ export const maskId = (salt: string, prefix: MaskPrefix, id: string) => `${prefi
 
 const valuationSource = (v: ValuationSource | undefined) => (v ? pick(v, ["kind", "asOf", "confidence"]) : undefined);
 const norm = (s: string) => s.trim().toLowerCase();
+const picks = <T extends object>(list: T[] | undefined, keys: readonly string[]) => (list ? list.map((x) => pick(x, keys)) : undefined);
+const defined = (o: Obj): Obj => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
+
+const STATED = ["amount", "currency", "frequency"] as const;
+/**
+ * PR 5a: each extended answer as shared, field by field (the impact note's "What extended answers carry"). Fields that
+ * can name an institution, an account or a document are never copied; concentrations are relabelled by the caller.
+ */
+const EXTENDED_VALUE: Record<string, (d: NonNullable<ClientProfile["discovery"]>) => [string, unknown] | null> = {
+  household: (d) => (d.household ? ["household", { members: picks(d.household.members, ["relationship", "age", "dependant", "employment"]) }] : null),
+  cashFlow: (d) =>
+    d.cashFlow
+      ? ["cashFlow", defined({ incomes: picks(d.cashFlow.incomes, ["source", "amount", "currency", "frequency", "stability", "endsOn", "typicalLowYear"]), essentialSpending: d.cashFlow.essentialSpending && pick(d.cashFlow.essentialSpending, STATED), discretionarySpending: d.cashFlow.discretionarySpending && pick(d.cashFlow.discretionarySpending, STATED) })]
+      : null,
+  reserve: (d) => (d.reserve ? ["reserve", pick(d.reserve, ["amount", "currency", "location", "targetMonths"])] : null),
+  otherLiabilities: (d) => (d.otherLiabilities ? ["otherLiabilities", { items: picks(d.otherLiabilities.items, ["type", "balance", "currency", "payment", "paymentFrequency", "rate", "rateType", "resetDate", "endDate"]) }] : null),
+  outsideAssets: (d) => (d.outsideAssets ? ["outsideAssets", { items: picks(d.outsideAssets.items, ["type", "value", "currency", "asOf", "source"]) }] : null),
+  retirement: (d) =>
+    d.retirement
+      ? ["retirement", defined({ earners: picks(d.retirement.earners, ["relationship", "retired", "targetYear"]), spendingGoal: d.retirement.spendingGoal && pick(d.retirement.spendingGoal, STATED), benefits: picks(d.retirement.benefits, ["type", "amount", "currency", "frequency", "startYear"]) })]
+      : null,
+  behaviour: (d) => (d.behaviour ? ["behaviour", pick(d.behaviour, ["declineResponse", "feeling", "tolerableFall", "pastDecline", "pastDeclineWhen"])] : null),
+  experience: (d) => (d.experience ? ["experience", pick(d.experience, ["years", "products", "decisions"])] : null),
+  externalProfiles: (d) => (d.externalProfiles ? ["externalProfiles", picks(d.externalProfiles, ["provider", "date", "result", "scale"])] : null),
+  riskAssessment: (d) => (d.riskAssessment ? ["riskAssessment", pick(d.riskAssessment, ["level", "rationale", "reconciliation"])] : null),
+  taxCircumstances: (d) =>
+    d.tax
+      ? ["tax", defined({ ...pick(d.tax, ["filingStatus", "marginalRate", "charitableIntent", "giftAppreciated"]), expectedGains: d.tax.expectedGains && pick(d.tax.expectedGains, ["amount", "currency"]), lossCarryForward: d.tax.lossCarryForward && pick(d.tax.lossCarryForward, ["amount", "currency"]) })]
+      : null,
+  preferences: (d) => (d.preferences ? ["preferences", defined({ ...pick(d.preferences, ["management", "incomeProducing", "homeCountry", "values"]), vehicles: d.preferences.vehicles && pick(d.preferences.vehicles, ["prefer", "avoid"]) })] : null),
+};
+
+const PROVENANCE_KEYS = ["status", "source", "effectiveDate", "retrievedAt", "reviewedBy", "reviewedAt"] as const;
+/**
+ * PR 5a: a classification as shared, keyed by the holding's shared ID. Never its identifiers, location code, source
+ * detail, AI suggestion or correction reasons; its issuer and a fund's own holdings only for a holding the advisor named.
+ */
+function sharedClassification(c: SecurityClassification, key: string, named: boolean): SecurityClassification {
+  return defined({
+    key,
+    securityType: c.securityType,
+    assetClass: c.assetClass,
+    issuerName: named ? c.issuerName : undefined,
+    issuerCountry: c.issuerCountry,
+    currency: c.currency,
+    industry: c.industry && pick(c.industry, ["scheme", "code", "label", "division", "majorGroup"]),
+    fixedIncome: c.fixedIncome && pick(c.fixedIncome, ["kind", "issuerCountry"]),
+    fund: c.fund && defined({ ...pick(c.fund, ["asOf", "source", "method", "coveragePct", "caveat"]), weights: picks(c.fund.weights, ["dimension", "bucket", "pct"]), topHoldings: named ? picks(c.fund.topHoldings, ["key", "name", "pct"]) : undefined }),
+    provenance: pick(c.provenance, PROVENANCE_KEYS),
+    corrections: (c.corrections ?? []).map((x) => ({ ...pick(x, ["at", "field", "from", "to"]), reason: "" })),
+  }) as unknown as SecurityClassification;
+}
 
 /** The workspace fields the minimum inputs are built from (the Copilot request's snapshot, or the store's state). */
 export interface ConnectorSource {
@@ -98,9 +167,13 @@ export interface ConnectorSource {
   sourceDocuments?: SourceDocument[];
   workingDraft: WorkingDraft;
   alternatives?: WorkingDraft[];
+  /** PR 5a: the engagement's classification records (absent from older snapshots). */
+  classifications?: SecurityClassification[];
+  /** PR 5a: a stored share's recorded mode (absent before this change: private). */
+  share?: ShareSettings;
 }
 
-export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft };
+export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft; share: ShareSettings; classifications: SecurityClassification[] };
 
 /** How a share's masked values map back, kept in the browser only (rebuilt from the workspace and the salt). */
 export interface ShareMap {
@@ -115,8 +188,9 @@ export interface ShareMap {
 }
 
 /** The minimum analysis inputs; with a salt, masked, together with the map back. */
-export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}): { inputs: ConnectorInputs; map: ShareMap | null } {
+export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share?: ShareSettings } = {}): { inputs: ConnectorInputs; map: ShareMap | null } {
   const salt = opts.salt;
+  const settings = opts.share ?? ws.share ?? PRIVATE_SHARE;
   const ids: Record<string, string> = {};
   const m = (prefix: MaskPrefix, id: string | undefined | null) => {
     if (id == null) return id ?? undefined;
@@ -155,6 +229,10 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
   const accountLabel = new Map(accounts.map((a, i) => [a.id, label(`Account ${i + 1}`, a.name)]));
   const holdingLabel = new Map(holdings.map((h, i) => [h.id, label(`Holding ${i + 1}`, h.assetName)]));
   for (const [id, l] of [...accountLabel, ...holdingLabel]) refs[l] = id;
+  // PR 5a: a security-specific share names only the ticked holdings in scope (an unknown or out-of-scope tick is dropped).
+  const named = new Set(settings.mode === "security_specific" ? settings.named.filter((id) => holdingIds.has(id)) : []);
+  const sharedName = (h: Holding) => (named.has(h.id) ? h.assetName : holdingLabel.get(h.id)!);
+  for (const h of holdings) if (named.has(h.id)) refs[h.assetName] = h.id;
   // A named security to retain, or a restricted one, that is a holding in scope: relabelled, so the engines still match it.
   const relabel = (list: string[] | undefined) => {
     if (!list) return list;
@@ -162,17 +240,48 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
       ...new Set(
         list.flatMap((entry) => {
           const hit = holdings.filter((h) => norm(h.assetName) === norm(entry) || (!!h.identifier?.value && norm(h.identifier.value) === norm(entry)));
-          return hit.length ? hit.map((h) => holdingLabel.get(h.id)!) : [entry];
+          return hit.length ? hit.map(sharedName) : [entry];
         })
       ),
     ];
   };
+  // Security-specific: a named holding's ticker (no other identifier kind).
+  const sharedTicker = (h: Holding) => (named.has(h.id) && h.identifier?.type === "ticker" && h.identifier.value ? h.identifier.value : undefined);
+  // PR 5a: a concentrated position that is a holding in scope travels keyed and labelled as that holding is shared, so
+  // the readiness rule (concentratedPositions: the identifier, else the name) finds it in the shared copy too; any other
+  // is "Position N" (its name and identifier stay in the browser, whatever the mode).
+  const up = (s: string) => s.trim().toUpperCase();
+  const holdingByKey = (key: string) => holdings.find((h) => up(key) === up(h.identifier?.value ?? h.assetName) || up(key) === up(h.assetName));
+  const concentrations = (cs: NonNullable<NonNullable<ClientProfile["discovery"]>["concentrations"]>) => ({
+    positions: cs.positions.map((p, i) => {
+      const h = holdingByKey(p.key);
+      return { ...pick(p, ["intent", "reasons", "constraints"]), key: h ? (sharedTicker(h) ?? sharedName(h)).trim() : `position:${i + 1}`, label: h ? sharedName(h) : `Position ${i + 1}` };
+    }),
+  });
+  // A classification for a holding in scope, as the exposure engine finds it (by identifier, else by holding); once
+  // shared, by the holding's shared ID.
+  const byKey = new Map((ws.classifications ?? []).map((c) => [c.key, c]));
+  const classifications = holdings.flatMap((h) => {
+    const c = byKey.get(classificationKey(h)) ?? byKey.get(`holding:${h.id}`);
+    return c ? [sharedClassification(c, `holding:${m("h", h.id)}`, named.has(h.id))] : [];
+  });
 
   // The brief: reviewed answers only; restrictions on file always.
   const c = ws.client;
   const reviewed = (q: DiscoveryQuestionId) => questionStatus(c, q) === "reviewed";
-  const withheld = [...new Set([...(c.discovery?.withheldFromShare ?? []), ...QUESTIONS.filter(({ id }) => questionStatus(c, id) !== "not_discussed" && !reviewed(id)).map(({ id }) => id)])];
+  const withheld = [...new Set([...(c.discovery?.withheldFromShare ?? []), ...ALL_QUESTIONS.filter(({ id }) => questionStatus(c, id) !== "not_discussed" && !reviewed(id)).map(({ id }) => id)])];
   const d = c.discovery;
+  // PR 5a: the reviewed extended answers, minimised (Unknown and Declined travel as their state, with no value).
+  const extended = d
+    ? Object.fromEntries(
+        ALL_QUESTIONS.filter(({ id }) => reviewed(id) && d.answers[id]?.status === "answered").flatMap(({ id }) => {
+          if (id === "concentrations") return d.concentrations ? [["concentrations", concentrations(d.concentrations)]] : [];
+          if (id === "restrictedInvestments") return d.restrictedCategories?.length ? [["restrictedCategories", picks(d.restrictedCategories, ["kind", "scheme", "value", "label", "appliesTo"])]] : [];
+          const v = EXTENDED_VALUE[id]?.(d);
+          return v ? [v] : [];
+        })
+      )
+    : {};
   const client = {
     ...pick(c, CLIENT_KEYS),
     id: m("client", c.id),
@@ -183,7 +292,8 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
     ...(d
       ? {
           discovery: {
-            answers: Object.fromEntries(QUESTIONS.filter(({ id }) => reviewed(id) && d.answers[id]).map(({ id }) => [id, { ...pick(d.answers[id]!, ["status", "updatedAt", "review", "note"]) }])),
+            answers: Object.fromEntries(ALL_QUESTIONS.filter(({ id }) => reviewed(id) && d.answers[id]).map(({ id }) => [id, { ...pick(d.answers[id]!, ["status", "updatedAt", "review", "note"]) }])),
+            ...extended,
             ...(reviewed("objectives") ? pick(d, ["objectives"]) : {}),
             ...(reviewed("liquidity") ? pick(d, ["liquidity"]) : {}),
             ...(reviewed("income") ? pick(d, ["income"]) : {}),
@@ -198,7 +308,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
       : {}),
   } as unknown as ClientProfile;
   // A reviewed answer stays reviewed: its review is re-recorded over the shared (relabelled) value.
-  for (const { id } of QUESTIONS) {
+  for (const { id } of ALL_QUESTIONS) {
     const st = client.discovery?.answers[id];
     if (st?.review && reviewed(id)) st.review = { ...st.review, answerHash: answerHash(client, id) };
   }
@@ -223,7 +333,8 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
         ...pick(h, HOLDING_KEYS),
         id: m("h", h.id),
         accountId: m("acc", h.accountId),
-        assetName: holdingLabel.get(h.id),
+        assetName: sharedName(h),
+        ...(sharedTicker(h) ? { identifier: pick(h.identifier!, ["type", "value"]) } : {}),
         // Only the kind, date and confidence of a value's source: never the statement, provider or note behind it.
         valuationSource: valuationSource(h.valuationSource),
         ...(approved ? { proposalApprovedValue: { ...pick(approved, ["amount", "currency", "lockedAt"]), source: valuationSource(approved.source) } } : {}),
@@ -294,6 +405,9 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string } = {}
       inputBasis: null,
     } as unknown as WorkingDraft,
     alternatives: [],
+    classifications,
+    // Security-specific with nothing named in scope shares exactly as private, and says so.
+    share: named.size ? { mode: "security_specific", named: holdings.filter((h) => named.has(h.id)).map((h) => m("h", h.id)!) } : { mode: "private", named: [] },
   };
   return { inputs, map: salt ? { ids, refs, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
 }
@@ -332,6 +446,11 @@ export const connectorInputs = (ws: ConnectorSource, opts: { salt?: string } = {
 
 /** What the consent page summarises before the advisor approves: derived from the very inputs that are shared. */
 export interface ConnectorPreview {
+  /** PR 5a: how securities are shared, and the holdings named (with the label they would otherwise have). */
+  mode: ShareMode;
+  namedSecurities: { label: string; name: string }[];
+  /** PR 5a: how many holdings travel with a classification. */
+  classifications: number;
   briefShared: number;
   briefWithheld: string[];
   accounts: { label: string; type: string; currency: string }[];
@@ -372,11 +491,25 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
   add("Other constraints", d?.otherConstraints);
   for (const s of d?.securitiesToRetain ?? []) add("Security to retain", s);
   for (const s of inputs.client.restrictedSecurities ?? []) add("Restricted investment", s);
-  for (const { id, label } of QUESTIONS) add(`Clarification (${label})`, answers[id]?.note);
+  for (const { id, label } of ALL_QUESTIONS) add(`Clarification (${label})`, answers[id]?.note);
+  // PR 5a: the extended answers' own words.
+  add("When they lived through a decline", d?.behaviour?.pastDeclineWhen);
+  add("Values preferences", d?.preferences?.values);
+  for (const p of d?.concentrations?.positions ?? []) add(`Constraints on ${p.label}`, p.constraints);
+  for (const p of d?.externalProfiles ?? []) add("External risk profile", [p.provider, p.result, p.scale].filter(Boolean).join(", "));
+  add("Overall risk assessment: rationale", d?.riskAssessment?.rationale);
+  add("Overall risk assessment: reconciliation", d?.riskAssessment?.reconciliation);
+  for (const r of d?.restrictedCategories ?? []) if (r.scheme === "advisor_category") add("Restricted category (your own)", r.label);
+  for (const c of inputs.classifications ?? []) if (c.industry?.scheme === "advisor_category") add("Industry category (your own)", c.industry.label);
   for (const h of inputs.holdings) add(`Restriction on ${h.assetName}`, h.restrictions);
+  const share = inputs.share ?? PRIVATE_SHARE;
+  const namedIds = new Set(share.mode === "security_specific" ? share.named : []);
   return {
+    mode: share.mode,
+    namedSecurities: inputs.holdings.flatMap((h, i) => (namedIds.has(h.id) ? [{ label: `Holding ${i + 1}`, name: h.assetName }] : [])),
+    classifications: (inputs.classifications ?? []).length,
     briefShared: Object.values(answers).filter((a) => a?.status === "answered").length,
-    briefWithheld: (d?.withheldFromShare ?? []).map((q) => QUESTIONS.find((x) => x.id === q)!.label),
+    briefWithheld: (d?.withheldFromShare ?? []).map((q) => ALL_QUESTIONS.find((x) => x.id === q)?.label ?? q),
     accounts: inputs.accounts.map((a) => ({ label: a.name, type: String(a.type), currency: String(a.baseCurrency) })),
     holdings: inputs.holdings.length,
     actions: inputs.recommendations.length,

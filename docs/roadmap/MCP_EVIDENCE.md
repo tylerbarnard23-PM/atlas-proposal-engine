@@ -50,7 +50,7 @@ Spec: [EVIDENCE_BASED_PROPOSALS.md](EVIDENCE_BASED_PROPOSALS.md), section 5. Sta
 | External profiles | Provider, date, result, scale, as given | `documentRef` |
 | Risk assessment | Level, rationale and reconciliation (free text, listed) | — |
 | Tax | Filing status, marginal rate, gains, carry-forward, charitable intent, gifting | — |
-| Concentrations | Intent and reasons per position; the label as the holding's share label when it is a holding in scope, or as given in a security-specific share; constraints (free text, listed) | In a private share, a label that isn't a holding in scope ("Position N" instead) |
+| Concentrations | Intent and reasons per position; a position that is a holding in scope is keyed and labelled as that holding is shared (its ticker and name only when named); constraints (free text, listed) | A position that isn't a holding in scope: its name and identifier ("Position N" instead, in either mode) |
 | Preferences and restricted categories | The structured values; values preferences (free text, listed) | — |
 
 - Unknown and Declined travel as their state with no value.
@@ -70,9 +70,15 @@ Spec: [EVIDENCE_BASED_PROPOSALS.md](EVIDENCE_BASED_PROPOSALS.md), section 5. Sta
 - **R1.** The mode is recorded in the share's inputs (`share`), not a new database column. The server reads it from what it re-projects. No migration is needed. Cost if wrong: one more field in the sealed inputs.
 - **R2.** A security-specific name is kept only for a holding in scope that the advisor ticked. A ticked holding outside scope is dropped. Cost if wrong: none (scope already governs).
 - **R3.** Rules that make a citation mandatory apply only to calls marked `v: 2`, so an existing share's replay never starts failing. Cost if wrong: an old share's draft keeps its old, looser basis.
+- **R4 (5a).** An over-full upload whose reviewed answer carries a field the browser never sends no longer matches its review, so the server withholds that answer whole (and drops the field). An honest upload re-applies unchanged. Cost if wrong: a tampered share loses an answer, never gains one.
+- **R5 (5a).** The advisor's choice lives in the engagement's browser state (`shareSettings`, absent = private), so it follows the engagement when it is parked and resumed. A new client starts private. It is not in backups: a restored engagement shares privately until the advisor chooses again. No store version change. Cost if wrong: an advisor re-ticks after a restore.
+- **R6 (5a).** A concentrated position that isn't a holding in scope is always "Position N", even in a security-specific share: only ticked holdings are named. Its key travels as `position:N`. Cost if wrong: Claude can't research an unheld position by name.
+- **R7 (5a).** A concentrated position that is a holding is keyed as `concentratedPositions` keys it on the shared copy (the shared ticker, else the shared name), so readiness computed on the shared inputs still finds every position addressed. Cost if wrong: none found (the screens use the same key).
+- **R8 (5a).** Security-specific with nothing named in scope is shared, and recorded, as private. Cost if wrong: none.
+- **R9 (5a).** A classification travels with its source kind, dates, status and correction history (field, from, to), never its source detail, methodology text, correction reasons or an AI suggestion. Advisor categories (an industry or a restricted category) are listed as free text on the consent page. Cost if wrong: Claude doesn't see why a field was corrected.
 
 ## Progress
-- [ ] 5a: share projection, modes, consent preview, never-shared tests
+- [x] 5a: share projection, modes, consent preview, never-shared tests (`tests/mcpShare.test.ts`, 11; consent page on desktop and phone, `docs/evidence/mcp-share-2026-12-14/`). Not yet read by any tool: that is 5b.
 - [ ] 5b: evidence register, `get_client_evidence`, `get_exposures`, refs in scope overview
 - [ ] 5c: citations by ref, refusals, "changed since Claude saw it", connector suites on real PostgreSQL
 - [ ] Checks, browser evidence (consent page, desktop and phone), draft PR, review, CI

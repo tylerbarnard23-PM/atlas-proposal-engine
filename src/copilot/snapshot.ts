@@ -13,6 +13,7 @@ import type {
   SourceDocument,
   WorkingDraft,
 } from "@/domain/types";
+import type { SecurityClassification } from "@/domain/classification";
 
 // The workspace lives in the advisor's browser (zustand + localStorage), so the
 // Copilot API receives the slice of state it needs with each request. The
@@ -32,6 +33,8 @@ export interface CopilotSnapshot {
   /** D2: the working draft and the other alternatives, for the one-alternative check; absent from older clients. */
   workingDraft?: WorkingDraft;
   alternatives?: WorkingDraft[];
+  /** PR 5a: the engagement's classification records; absent from older clients. */
+  classifications?: SecurityClassification[];
 }
 
 // Structural guard only: the engines are defensive about optional fields, so
@@ -68,6 +71,9 @@ export const CopilotRequestSchema = z.object({
     // D4: the active alternative the answer is about (its scope, actions and targets).
     workingDraft: record.and(z.object({ id: z.string(), name: z.string(), memberIds, scopeAccountIds: scopeIds.nullable() })),
     alternatives: z.array(record.and(z.object({ name: z.string(), memberIds }))).max(50).optional(),
+    // PR 5a: classifications (one per holding at most) and a share's recorded mode (connector shares only).
+    classifications: z.array(record.and(z.object({ key: z.string().max(300) }))).max(LIST_LIMITS.holdings).optional(),
+    share: z.object({ mode: z.enum(["private", "security_specific"]), named: z.array(z.string().max(200)).max(LIST_LIMITS.holdings) }).optional(),
   }),
   // D4: what the browser says the request is about; the route checks it against the snapshot.
   context: z.object({

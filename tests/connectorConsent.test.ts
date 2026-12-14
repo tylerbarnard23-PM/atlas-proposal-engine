@@ -108,7 +108,8 @@ describe("finding 2: only the reviewed brief is shared; unknowns are explicit; r
     expect(d.withheldFromShare).toEqual(["liquidity"]);
     expect(JSON.stringify(b.inputs.client)).not.toMatch(/80000|50000/);
     expect(b.preview.briefWithheld).toEqual(["Liquidity needs"]);
-    expect(b.preview.briefShared).toBe(9);
+    // The nine reviewed core answers still shared, and (PR 5a) the reviewed overall assessment and decline answers.
+    expect(b.preview.briefShared).toBe(11);
     // Reviewed answers stay reviewed in the share.
     expect(questionStatus(b.inputs.client, "objectives")).toBe("reviewed");
 

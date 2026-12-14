@@ -71,6 +71,8 @@ export const blankWorkspace = (): AtlasState => {
     models: [],
     snapshots: [],
     classifications: [],
+    // PR 5a: a new engagement's shares start private (explicit, so starting a client never keeps the last one's choice).
+    shareSettings: undefined,
     hasHydrated: true,
   };
 };

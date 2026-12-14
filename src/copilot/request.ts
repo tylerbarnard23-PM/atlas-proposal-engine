@@ -13,7 +13,8 @@ import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
 type Workspace = Pick<
   AtlasState,
   "client" | "advisor" | "accounts" | "holdings" | "fxRates" | "recommendations" | "disclosures" | "sourceDocuments" | "fxConfirmation" | "workingDraft" | "alternatives"
->;
+> &
+  Partial<Pick<AtlasState, "classifications">>;
 
 export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft: WorkingDraft } {
   return {
@@ -29,6 +30,8 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     // D2: lets readiness tell approvals that mix alternatives, as the PDF route does. D4: the active alternative is the answer's context.
     workingDraft: s.workingDraft,
     alternatives: s.alternatives,
+    // PR 5a: classifications travel with the snapshot; a share masks them (connectorInputs).
+    classifications: s.classifications,
   };
 }
 

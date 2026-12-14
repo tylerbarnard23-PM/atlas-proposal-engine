@@ -1,5 +1,5 @@
 import { copilotRequest } from "@/copilot/request";
-import { connectorShare, connectorPreview, type ConnectorInputs, type ConnectorPreview } from "@/copilot/connectorInputs";
+import { connectorShare, connectorPreview, type ConnectorInputs, type ConnectorPreview, type ShareSettings } from "@/copilot/connectorInputs";
 import { shareEngagement, type ShareEngagement } from "@/copilot/connectorMask";
 
 // #123: what a share uploads, built from the engagement open in this tab, and the consent preview of exactly that.
@@ -20,9 +20,10 @@ export interface ShareBuild {
   body: ShareBody;
 }
 
-export function buildShare(state: Parameters<typeof copilotRequest>[0], salt: string, sampleMode: boolean): ShareBuild {
+export function buildShare(state: Parameters<typeof copilotRequest>[0] & { shareSettings?: ShareSettings }, salt: string, sampleMode: boolean): ShareBuild {
   const request = copilotRequest(state, "");
-  const { inputs } = connectorShare(request.snapshot, { salt });
+  // PR 5a: the engagement's chosen sharing mode (private when none was chosen).
+  const { inputs } = connectorShare(request.snapshot, { salt, share: state.shareSettings });
   const engagement = shareEngagement(request.context, salt, sampleMode);
   return { inputs, engagement, preview: connectorPreview(inputs), body: { inputs, engagement, from_sample: sampleMode, share_salt: salt } };
 }
