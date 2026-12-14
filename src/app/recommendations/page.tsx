@@ -37,6 +37,7 @@ import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
+import { isExploratory } from "@/engines/allocationProposal";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
@@ -115,6 +116,7 @@ function Inner() {
     const left = [
       bulk.unknownPending.length ? `${bulk.unknownPending.length} with origin not recorded` : "",
       bulk.needsSize.length ? `${bulk.needsSize.length} that need${bulk.needsSize.length === 1 ? "s" : ""} an explicit size first` : "",
+      bulk.exploratory.length ? `${bulk.exploratory.length} exploratory (never approved)` : "",
     ].filter(Boolean);
     const ok = confirm(
       `Approve the ${pending.length} eligible pending recommendation${pending.length === 1 ? "" : "s"}${view === "draft" ? ` in "${draft.name}"` : ""} and include ${pending.length === 1 ? "it" : "them"} in the PDF?` +
@@ -322,6 +324,8 @@ function Inner() {
                   </span>
                 </p>
               )}
+              {/* PR 6b: an exploratory decision is shown for review and never approved. */}
+              {isExploratory(r) && <ExploratoryNote r={r} />}
               {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
               {r.allocationStrategy?.reviews?.length ? (
                 <p className="mt-1 text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
@@ -375,9 +379,11 @@ function Inner() {
                   <Button
                     size="sm"
                     variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && (!!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
+                    disabled={!r.approvedByAdvisor && (isExploratory(r) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
                     title={
-                      !r.approvedByAdvisor && restatementMessage(r)
+                      !r.approvedByAdvisor && isExploratory(r)
+                        ? "Exploratory: it can't be approved as part of a complete proposal"
+                        : !r.approvedByAdvisor && restatementMessage(r)
                         ? "Enter an explicit amount first"
                         : !r.approvedByAdvisor && isKeepCurrent(r) && !hasReason(r)
                         ? "Add the reason for keeping the current holdings first"
@@ -879,6 +885,32 @@ function RecForm({
  * blocks a new version and the final PDF until the advisor re-reviews it with a note (or prepares a new proposal).
  * Recording a re-review never runs the Copilot or changes the strategy's weights; earlier versions keep their frozen copy.
  */
+/**
+ * PR 6b: why an allocation decision is exploratory (Claude marked it incomplete, or Stratovell couldn't evaluate part of
+ * it), on its strategy and on each of its actions. It is shown for review and never approved.
+ */
+function ExploratoryNote({ r }: { r: Recommendation }) {
+  const recs = useAtlasStore((s) => s.recommendations);
+  const strategy = r.allocationStrategy ? r : recs.find((x) => r.allocationLeg && x.allocationStrategy?.groupIds.includes(r.allocationLeg.groupId));
+  const x = strategy?.allocationStrategy?.exploratory;
+  return (
+    <div role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-exploratory">
+      <p>
+        <span className="font-medium">Exploratory, not approvable.</span>{" "}
+        {r.allocationStrategy ? "This decision" : "This action belongs to a decision that"} can be reviewed but can&apos;t be approved as part of a complete proposal. Prepare a new allocation proposal once the facts are complete.
+      </p>
+      {x && (x.claude || x.stratovell.length > 0) && (
+        <ul className="mt-1 list-disc pl-5 text-ink-700">
+          {x.claude && <li>Claude marked it incomplete: {x.claude}</li>}
+          {x.stratovell.map((reason) => (
+            <li key={reason}>Stratovell couldn&apos;t evaluate {reason}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function StrategyReReview({ id, changes, anchor }: { id: string; changes: string[]; anchor: boolean }) {
   const review = useAtlasStore((s) => s.reviewAllocationStrategy);
   const [note, setNote] = React.useState("");

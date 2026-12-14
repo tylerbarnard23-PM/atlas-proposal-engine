@@ -469,10 +469,12 @@ function schemas(strict: boolean) {
     groups: z.array(obj({ groupId: id, evidence: z.array(citedRef), objective: citedRef.optional(), assumptions: z.array(text()), judgement: text().optional(), tradeOffs: text().optional(), unresolved: z.array(citedRef) })),
     uncertainties: z.array(text()),
   });
-  const allocationStrategyV13 = obj({ ...allocationStrategyShape, citations: allocationCitations.optional() }).superRefine(strategyRules);
+  // PR 6b (v13 only, unreleased): an exploratory decision's reasons; absent means executable.
+  const exploratory = obj({ claude: text().nullable(), stratovell: z.array(text()) });
+  const allocationStrategyV13 = obj({ ...allocationStrategyShape, citations: allocationCitations.optional(), exploratory: exploratory.optional() }).superRefine(strategyRules);
   // #119: which allocation-proposal group an action implements (additive, optional, still v11).
   const recommendationV11 = recommendation.extend({ origin: recommendationOrigin.optional(), allocationStrategy: allocationStrategy.optional(), allocationLeg: obj({ groupId: id }).optional() });
-  const recommendationV13 = recommendationV11.extend({ allocationStrategy: allocationStrategyV13.optional() });
+  const recommendationV13 = recommendationV11.extend({ allocationStrategy: allocationStrategyV13.optional(), allocationLeg: obj({ groupId: id, exploratory: z.literal(true).optional() }).optional() });
   const fxRate = obj({
     base: currency,
     quote: currency,

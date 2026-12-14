@@ -40,10 +40,12 @@ A decision is **exploratory** when Claude marks it incomplete or when Stratovell
 | Money semantics, versions, PDF content | **N/A.** An exploratory record is never approved, so it never enters a version or a PDF. |
 | `TOOLS_VERSION` | **Affected.** `claude-led-2026-12-14-exploratory`. |
 
+Ruling (6b): "unvalued" in this engine means a missing exchange rate, and a missing rate already pauses every sizing decision before any group is evaluated: the decision is refused whole and nothing is saved, which is stricter than exploratory. `legUnevaluable` still names it as a defence, but the exploratory path is reached for unidentified and unreviewed securities and for Claude's flag. Cost if wrong: a decision with an unvalued security gives no exploratory preview, only the refusal that names the rate to add.
+
 Tests: Claude's `incomplete` flag makes the strategy and legs exploratory. An unvalued, missing-FX, unknown or unverified leg makes the decision exploratory. An eligibility refusal doesn't. Neither approve path approves an exploratory record. Readiness fails for an approved exploratory record restored from a backup. A v13 backup with the fields restores, and one without them is unchanged. The card shows the label and reasons. The connector tool result names it.
 
 ## Progress
 
 - [x] 6a: limits, separate one-off count, identical retry (in the app and through the connector), MCP body limit. Tests: `tests/proposalLimits.test.ts`, the identical-retry case in `tests/connectorRevision.test.ts`. Advisor-facing: the 12-group card on desktop and phone is checked in PR 7.
-- [ ] 6b: exploratory versus executable.
+- [x] 6b: exploratory versus executable. Claude's `incomplete.reason` and Stratovell's own checks (an unidentified holding, an unconfirmed value) save the decision as exploratory. Approval (single and bulk) is refused, and readiness `allocation_executable` blocks the final PDF. Advisor-facing: the Proposal review note and the Copilot card, checked on desktop and phone (`docs/evidence/complete-proposals-2026-12-14/`). Tests: `tests/exploratoryProposals.test.ts` and the 6b case in `tests/connectorRevision.test.ts`.
 - [ ] 6c: approved universe and research-assisted candidates.

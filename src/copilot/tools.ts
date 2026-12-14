@@ -22,7 +22,7 @@ import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, 
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { AllocationCitations, AssetClass, CitedRef, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
+import type { AllocationCitations, AllocationExploratory, AssetClass, CitedRef, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
 import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
 import {
   briefReadiness,
@@ -32,6 +32,7 @@ import {
   groupLegs,
   legIdOf,
   legProblem,
+  legUnevaluable,
   MAX_GROUPS,
   MAX_LEGS_PER_GROUP,
   MAX_DECISION_LEGS,
@@ -102,6 +103,8 @@ export interface AllocationRunView {
   strategyDraftId: string | null;
   /** PR 5c: what Claude cited and its own words, kept apart (a v2 decision only). */
   citations?: AllocationCitations;
+  /** PR 6b: set when the decision is exploratory: shown and addable for review, never approved. */
+  exploratory?: AllocationExploratory;
   groups: {
     id: string;
     title: string;
@@ -970,6 +973,8 @@ const ProposeAllocationInput = z.object({
   // PR 5c: or by evidence ref (client.*, risk.*, capacity.*), optionally with @hash.
   client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS).optional(), ref: z.string().min(3).max(120).optional(), supports: z.string().min(10).max(600) })).max(10).optional(),
   uncertainties: z.array(z.string().min(3).max(600)).max(10).optional(),
+  // PR 6b: Claude marks a mix or a hold incomplete; it is then exploratory (shown, never approved).
+  incomplete: z.object({ reason: z.string().trim().min(3).max(600) }).optional(),
   proposed_weights: z.array(WeightIn).max(20).optional(),
   alternative: z.object({ summary: z.string().min(3).max(1000), weights: z.array(WeightIn).max(20).optional() }).optional(),
   question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600), fields: z.array(z.enum(QUESTION_FIELDS)).max(QUESTION_FIELDS.length).optional() }).optional(),
@@ -1063,6 +1068,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   if (outcome === "ask") {
     if (!input.question) throw new ToolInputError("ask_question needs question.text (one specific question for the advisor) and question.decides (what the answer would decide).");
     if (input.proposed_weights?.length || input.groups?.length) throw new ToolInputError("A question carries no weights or actions: nothing is ready to approve until it is answered.");
+    if (input.incomplete) throw new ToolInputError("A question proposes nothing, so it can't be marked incomplete: remove incomplete, or return a mix or a hold marked incomplete.");
     ctx.allocation = { ...base, outcome, objectiveRefs: [], clientBasis: [], question: { text: input.question.text, decides: input.question.decides, ...(input.question.fields?.length ? { fields: [...new Set(input.question.fields)] } : {}) }, proposedWeights: null, alternative: null, strategyDraftId: null, groups: [] };
     return { outcome: "ask_question", brief_ready: brief.ready, brief_issues: brief.issues, note: "No mix is proposed and nothing is drafted; the advisor answers the question first." };
   }
@@ -1142,11 +1148,18 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   const groups = (input.groups ?? []).map((g, gi) => {
     const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => ({ holdingId: l.holding_id, change: l.change, amount: cents(l.amount) })) };
     const gid = `grp_ai_${contentHash({ revision, gi, group })}`;
-    const first = group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
+    // PR 6b: what Stratovell can't evaluate comes first; such a group makes the decision exploratory.
+    const unevaluable = group.legs.map((l) => legUnevaluable(inp, l)).find((p) => p != null) ?? null;
+    const first = unevaluable ?? group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
     const legs = first ? null : groupLegs(inp, group, { group: gid, leg: (i) => legIdOf(gid, i) }, now);
     const { problem } = checkGroup(inp, desk, group, legs);
-    return { gid, group, legs: problem ? null : legs, problem, cites: groupCites[gi] };
+    return { gid, group, legs: problem ? null : legs, problem, unevaluable, cites: groupCites[gi] };
   });
+  // PR 6b: exploratory when Claude marked it incomplete, or when Stratovell couldn't evaluate a group. Its strategy and
+  // every leg carry the marker, so neither approval path, readiness nor the final-PDF route treats it as executable.
+  const stratovellReasons = groups.filter((g) => g.unevaluable).map((g) => `"${g.group.title}": ${g.unevaluable}`);
+  const exploratory: AllocationExploratory | undefined = input.incomplete || stratovellReasons.length ? { claude: input.incomplete?.reason ?? null, stratovell: stratovellReasons } : undefined;
+  if (exploratory) for (const g of groups) g.legs = g.legs?.map((l) => ({ ...l, allocationLeg: { ...l.allocationLeg!, exploratory: true as const } })) ?? null;
   const feasibleLegs = groups.flatMap((g) => g.legs ?? []);
   const selection = evaluateSelection(inp, feasibleLegs, proposed);
   const strategyScope = desk.scope.accountIds;
@@ -1163,6 +1176,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
     groupIds: groups.filter((g) => g.legs).map((g) => g.gid),
     clientBasis,
     citations,
+    exploratory,
     basis: {
       inputRevision: revision,
       // The accounts actually in scope at decision time (review finding 4), and what a material change is measured against.
@@ -1193,6 +1207,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
     alternative: input.alternative ? { summary: input.alternative.summary, ...(input.alternative.weights ? { weights: weightsOf(input.alternative.weights) } : {}) } : null,
     strategyDraftId: strategyId,
     ...(citations ? { citations } : {}),
+    ...(exploratory ? { exploratory } : {}),
     // Addable only once the run completes (set by the agent loop).
     addable: false,
     groups: groups.map((g) => ({
@@ -1225,6 +1240,9 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
     combined_problems: selection.problems,
     still_unknown: brief.unknowns,
     unclassified_in_scope: unclassified.map((u) => u.name),
+    ...(exploratory
+      ? { exploratory: { ...exploratory, note: "Saved as exploratory: the advisor can review it, but it can't be approved as a complete executable proposal. A new decision on corrected facts is needed for that." } }
+      : {}),
     note:
       "claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).",
   };
@@ -1382,7 +1400,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
@@ -1400,6 +1418,7 @@ const TOOLS: Record<string, ToolSpec> = {
             items: { type: "object", properties: { ref: { type: "string", maxLength: 120, description: "An evidence ref, e.g. client.liquidity or risk.overall@1a2b3c4d." }, question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", maxLength: 600, description: "How this fact supports the decision." } }, required: ["supports"] },
           },
           uncertainties: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "What you are unsure of, including recommended facts that are missing. Shown to the advisor apart from the evidence." },
+          incomplete: { type: "object", properties: { reason: { type: "string", minLength: 3, maxLength: 600, description: "What is missing that keeps this from being a complete proposal." } }, required: ["reason"], description: "Mark a mix or a hold incomplete: it is saved as exploratory and can't be approved as a complete proposal. Not with ask_question." },
           proposed_weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
           alternative: { type: "object", properties: { summary: { type: "string", maxLength: 1000 }, weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
           question: {

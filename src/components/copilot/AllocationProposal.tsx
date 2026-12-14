@@ -97,6 +97,11 @@ export function AllocationProposal(props: {
         <Badge tone={a.outcome === "ask" ? "warning" : "navy"} data-testid="allocation-outcome">
           {OUTCOME_LABEL[a.outcome]}
         </Badge>
+        {a.exploratory && (
+          <Badge tone="warning" data-testid="allocation-exploratory-badge">
+            Exploratory
+          </Badge>
+        )}
       </CardHeader>
       <CardBody className="space-y-4">
         <p className="text-[13px] text-ink-600" data-testid="allocation-inputs">
@@ -108,6 +113,20 @@ export function AllocationProposal(props: {
           <p className="text-[13px] text-ink-700" data-testid="allocation-unknowns">
             <span className="font-medium text-ink-800">Still unknown:</span> {a.unknowns.join(" ")} Nothing is assumed for these; tax and cost-basis effects aren&apos;t estimated.
           </p>
+        )}
+        {/* PR 6b: exploratory: shown and addable for review, never approved as a complete proposal. */}
+        {a.exploratory && (
+          <div role="note" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="allocation-exploratory">
+            <p>
+              <span className="font-medium">Exploratory, not approvable.</span> You can add it to review the thinking, but it can&apos;t be approved as part of a complete proposal. Prepare a new allocation proposal once the facts are complete.
+            </p>
+            <ul className="mt-1 list-disc pl-5 text-ink-700">
+              {a.exploratory.claude && <li>Claude marked it incomplete: {a.exploratory.claude}</li>}
+              {a.exploratory.stratovell.map((reason) => (
+                <li key={reason}>Stratovell couldn&apos;t evaluate {reason}</li>
+              ))}
+            </ul>
+          </div>
         )}
         <FigureFlags figures={result.figures} />
         {/* A question answered on its card names its rows there, so a share label it uses isn't an action to edit. */}

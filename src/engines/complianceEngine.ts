@@ -21,7 +21,7 @@ import { describeFreshness, fxFreshness, type FxFreshness } from "./fxPolicy";
 import { unreviewedSleeveTerms } from "./strategyProposals";
 import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
-import { approvedLegProblems } from "./allocationProposal";
+import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
@@ -69,6 +69,8 @@ export interface ReadinessInputs {
   execution?: { actions: number; problems: string[] };
   /** #119: approved actions from an allocation proposal, and why any is no longer eligible (approvedLegProblems). */
   allocationLegs?: { checked: number; problems: string[] };
+  /** PR 6b: approved or in-PDF records of allocation decisions, and the titles of those that are exploratory. */
+  allocationExecutable?: { checked: number; exploratory: string[] };
 }
 
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
@@ -265,6 +267,20 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
           : undefined,
     });
   }
+  // PR 6b: an exploratory decision (Claude marked it incomplete, or Stratovell couldn't evaluate it) is never part of
+  // a complete executable proposal, however its records came to be approved (for example, from an older backup).
+  if (inp.allocationExecutable && inp.allocationExecutable.checked > 0) {
+    const x = inp.allocationExecutable.exploratory;
+    checks.push({
+      code: "allocation_executable",
+      label: "Allocation proposals executable",
+      passed: x.length === 0,
+      detail:
+        x.length > 0
+          ? `${x.map((t) => `"${t}"`).join(", ")} ${x.length === 1 ? "is" : "are"} exploratory, so ${x.length === 1 ? "it" : "they"} can't be approved or issued. Unapprove ${x.length === 1 ? "it" : "them"} and prepare a new allocation proposal on complete facts.`
+          : undefined,
+    });
+  }
   // #119 (review finding 4): an approved allocation strategy is current only while the facts it was decided on
   // (its scope, the reviewed brief, its holdings and values, the rates) are; otherwise the advisor re-reviews it.
   if (inp.allocationReview && inp.allocationReview.approved > 0) {
@@ -408,6 +424,10 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
       problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
     allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
+    allocationExecutable: (() => {
+      const issued = ws.recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
+      return { checked: issued.length, exploratory: [...new Set(issued.filter(isExploratory).map((r) => r.title))] };
+    })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
     unresolvedConversions: proposed.unresolved,

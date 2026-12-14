@@ -156,6 +156,23 @@ const reviewed = (c: ClientProfile, q: DiscoveryQuestionId) => questionStatus(c,
  * can't fund a sale; a restricted security or recorded restrictions block a
  * purchase. Where eligibility is unclear the reason says what to confirm.
  */
+/**
+ * PR 6b: what Stratovell can't evaluate for a leg, or null: an unidentified security (no such holding), one with no
+ * usable value in the reporting currency (unvalued), or one whose value the advisor hasn't confirmed (unreviewed). A
+ * group with such a leg makes its decision exploratory. Eligibility (retain, restricted, lock-up, funding) is an
+ * evaluated result, not this.
+ */
+export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg: GroupInput["legs"][number]): string | null {
+  const h = inp.holdings.find((x) => x.id === leg.holdingId);
+  if (!h) return `No holding ${leg.holdingId}: Stratovell can't identify it.`;
+  if (h.assetClass !== "cash" && reportingValue(h) == null) return `${h.assetName} has no usable value in ${inp.fx.reportingCurrency}.`;
+  if (h.advisorVerification === "unverified") return `${h.assetName}'s value isn't confirmed by the advisor yet.`;
+  return null;
+}
+
+/** PR 6b: whether a record belongs to an exploratory decision (its strategy, or one of its legs). */
+export const isExploratory = (r: Pick<Recommendation, "allocationStrategy" | "allocationLeg">) => !!r.allocationStrategy?.exploratory || r.allocationLeg?.exploratory === true;
+
 export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx">, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: GroupInput["legs"][number]): string | null {
   const h = inp.holdings.find((x) => x.id === leg.holdingId);
   if (!h) return `No holding ${leg.holdingId}: this version implements with holdings already owned; a new security isn't proposed.`;
@@ -361,6 +378,8 @@ export function strategyRecommendation(input: {
   clientBasis: NonNullable<AllocationStrategy["clientBasis"]>;
   /** PR 5c: what Claude cited (v2 decisions only). */
   citations?: AllocationStrategy["citations"];
+  /** PR 6b: set when the decision is exploratory. */
+  exploratory?: AllocationStrategy["exploratory"];
   now: string;
 }): Recommendation {
   const { decision: d } = input;
@@ -385,6 +404,7 @@ export function strategyRecommendation(input: {
       groupIds: input.groupIds,
       basis: input.basis,
       ...(input.citations ? { citations: input.citations } : {}),
+      ...(input.exploratory ? { exploratory: input.exploratory } : {}),
     },
     createdAt: input.now,
     updatedAt: input.now,

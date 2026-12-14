@@ -255,6 +255,6 @@ describe("PR 5b: get_scope_overview carries refs", () => {
 
   it("the tools version names the evidence references", async () => {
     const { TOOLS_VERSION } = await import("@/copilot/agent");
-    expect(TOOLS_VERSION).toBe("claude-led-2026-12-14-limits"); // PR 6a (intended): the decision limits
+    expect(TOOLS_VERSION).toBe("claude-led-2026-12-14-exploratory"); // PR 6a (intended): the decision limits
   });
 });

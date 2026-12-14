@@ -13,7 +13,7 @@ export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
 export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-13`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. */
-export const TOOLS_VERSION = "claude-led-2026-12-14-limits";
+export const TOOLS_VERSION = "claude-led-2026-12-14-exploratory";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -26,6 +26,7 @@ export const ALLOCATION_TASK_TEXT = `Prepare one allocation decision for the act
    - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and funded implementation groups that use holdings already owned in scope (at most ${MAX_GROUPS} groups and ${MAX_DECISION_LEGS} trade legs in total, ${MAX_LEGS_PER_GROUP} per group; a group with a sale and a purchase uses 2; over a limit the whole decision is refused);
    - maintain_current_mix: when the current mix already fits the brief, explain the justified hold with client_basis; never invent a trade;
    - ask_question: when information that would change the decision is missing, unreviewed or conflicting, ask one specific question and say what its answer decides; propose no weights.
+   If a mix or a hold is still useful to show but rests on facts that are missing, set incomplete.reason: it is saved as exploratory and can't be approved as a complete proposal.
    client_basis lists each reviewed client answer the decision rests on: question (its id) and supports (how it supports the decision); Stratovell quotes the answer itself. Cite only answers the brief shows as reviewed; anything changed or not reviewed stays unknown.
 3. Your weights are your judgment, separate from the advisor's own targets; the engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result.
 Then answer the advisor briefly: the decision, the figures the tool returned, any infeasible group or gap, and what the advisor should review next.`;

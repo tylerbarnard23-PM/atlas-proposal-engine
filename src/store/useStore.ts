@@ -46,7 +46,7 @@ import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recom
 import { exampleKind, knownOrigin, withOrigin } from "@/engines/recommendationOrigin";
 import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, needsIntentRestatement, newWorkingDraft, recordInputBasis, scopeAccountIds } from "@/engines/allocationDesk";
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
-import { allocationLegGroups } from "@/engines/allocationProposal";
+import { allocationLegGroups, isExploratory } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
@@ -602,9 +602,10 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 
 // A recommendation saved without an amount keeps its legacy effect, but a new
 // approval needs an explicit size first (R07): the approval isn't recorded.
+// PR 6b: an exploratory decision's records are never approved either.
 function guardApproval(prev: Recommendation | undefined, next: Recommendation): Recommendation {
   const approving = next.approvedByAdvisor && !prev?.approvedByAdvisor;
-  if (!approving || !needsIntentRestatement(next)) return next;
+  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next))) return next;
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
 }
 
@@ -858,7 +859,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Rejected recommendations are a decision already made: not "pending".
         // One saved without an amount needs an explicit size first (R07).
         const only = ids ? new Set(ids) : null;
-        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r);
+        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r);
         const pending = get().recommendations.filter((r) => !skip(r));
         const now = new Date().toISOString();
         set((s) => ({

@@ -486,6 +486,17 @@ describe("on PGlite", () => {
       expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toEqual(before.body.result);
     });
 
+    it("PR 6b: a decision Claude marks incomplete is saved as exploratory, and the tool result says so", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      const r = await read(s.token);
+      const d = await call(s.token, "propose_allocation", { ...(await decision(r)), incomplete: { reason: "The client's pension income isn't recorded yet." }, share_revision: 1 });
+      expect(d.isError, d.text).toBe(false);
+      expect(JSON.parse(d.first).exploratory).toMatchObject({ claude: "The client's pension income isn't recorded yet.", stratovell: [] });
+      const draft = (await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result as { allocation?: { exploratory?: unknown } };
+      expect(draft.allocation?.exploratory).toEqual({ claude: "The client's pension income isn't recorded yet.", stratovell: [] });
+    });
+
     it("PR 6a: an identical retry on the same revision returns the first decision's result and saves nothing new", async () => {
       const m = await fictional();
       const s = await share(m);

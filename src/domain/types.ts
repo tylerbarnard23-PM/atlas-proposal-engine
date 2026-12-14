@@ -539,7 +539,8 @@ export interface Recommendation {
    * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's
    * groups, or from origin.promptVersion naming the allocation task.
    */
-  allocationLeg?: { groupId: string };
+  /** PR 6b: `exploratory` marks a leg of a decision that can't be approved (AllocationStrategy.exploratory). */
+  allocationLeg?: { groupId: string; exploratory?: true };
   createdAt: string;
   updatedAt: string;
 }
@@ -580,6 +581,17 @@ export interface AllocationStrategy {
   reviews?: { at: string; note: string; alternativeScope: string[]; material: MaterialBasis }[];
   /** PR 5c: what Claude cited, by evidence ref with its hash at decision time, and its own words kept apart. */
   citations?: AllocationCitations;
+  /**
+   * PR 6b: an exploratory decision, shown but never approved. `claude`: the reason Claude gave for marking it
+   * incomplete (or null); `stratovell`: what Stratovell couldn't evaluate. Absent: executable.
+   */
+  exploratory?: AllocationExploratory;
+}
+
+/** PR 6b: why a decision is exploratory rather than executable. */
+export interface AllocationExploratory {
+  claude: string | null;
+  stratovell: string[];
 }
 
 /** PR 5c: an evidence ref (MCP_EVIDENCE.md, spec 5.2) and the hash of what it named when it was cited. */

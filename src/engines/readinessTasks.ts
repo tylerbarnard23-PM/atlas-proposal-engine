@@ -69,6 +69,7 @@ export const READINESS_TABLE: Record<string, Entry> = {
   approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
   actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
   allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", why: "An allocation action must still fit the facts being issued.", ...RECS },
+  allocation_executable: { stage: "proposal", todo: "Unapprove exploratory allocation proposals", why: "An exploratory proposal (incomplete, or not fully evaluated) is never issued as a complete proposal.", ...RECS },
   allocation_current: { stage: "proposal", todo: "Re-review allocation strategies whose facts changed", why: "The facts changed after the strategy was decided.", ...RECS, href: "/engagement/proposal?step=review#strategy-rereview" },
   strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/engagement/proposal/allocation", place: "Proposal › Allocation desk" },
   advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm › Firm & Branding" },
