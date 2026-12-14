@@ -196,7 +196,17 @@ export function answerValue<Q extends DiscoveryQuestionId>(c: ClientProfile, q: 
  */
 export function answerHash(c: ClientProfile, q: DiscoveryQuestionId): string {
   const s = stateOf(c, q)?.status;
-  return contentHash({ q, value: answerValue(c, q), note: stateOf(c, q)?.note ?? null, state: isBeyond(s) ? s : undefined });
+  return contentHash({ q, value: answerValue(c, q), note: stateOf(c, q)?.note ?? null, state: isBeyond(s) ? s : undefined, basis: q === "riskAssessment" ? assessmentBasis(c) : undefined });
+}
+
+/**
+ * What the overall assessment rests on (spec 4.1): the willingness and capacity assessments and the client's own
+ * answers about a decline. Part of the assessment's hash only, so changing any of them after the assessment was
+ * reviewed asks for it to be reviewed again; the original ten questions' hashes are untouched.
+ */
+const ASSESSMENT_BASIS = ["lossWillingness", "lossAbility", "behaviour"] as const;
+function assessmentBasis(c: ClientProfile) {
+  return ASSESSMENT_BASIS.map((q) => [q, answerState(c, q), answerValue(c, q)]);
 }
 
 export type QuestionStatus = "not_discussed" | "recorded" | "reviewed" | "review_stale";
@@ -515,9 +525,22 @@ const priorities = (c: ClientProfile): Set<DiscoveryObjective> => {
   return new Set(o ? [o.primary, ...o.secondary] : []);
 };
 
-/** Recorded answers that pull against each other: stated for the advisor to resolve, never resolved here. */
+/**
+ * Recorded answers that pull against each other: stated for the advisor to resolve, never resolved here. The original
+ * ten questions only: the brief gate, the share checks and the allocation-basis fingerprint read this, so a new
+ * question can't block or change them (Codex's review of 6f9556d). The new questions' diagnostics are
+ * extendedDiagnostics, which the readiness integration (PR 2) reads with the screens that resolve them.
+ */
 export function conflictsOf(c: ClientProfile): string[] {
-  return [...coreConflicts(c), ...newConflicts(c)];
+  return coreConflicts(c);
+}
+
+/** The new questions' conflicts and missing details: reported, never part of the legacy brief gate. */
+export function extendedDiagnostics(c: ClientProfile): { conflicts: string[]; missingDetails: string[] } {
+  return {
+    conflicts: newConflicts(c),
+    missingDetails: ALL_QUESTIONS.filter((q) => !QUESTIONS.some((x) => x.id === q.id)).flatMap((q) => detailIssues(c, q.id)),
+  };
 }
 
 function coreConflicts(c: ClientProfile): string[] {
@@ -558,9 +581,9 @@ export function clientStatedAmounts(c: ClientProfile): { value: number; currency
   return out;
 }
 
-/** Details an answer leaves open, or questions an objective depends on that weren't discussed. */
+/** Details an answer to the original ten questions leaves open, or questions an objective depends on that weren't discussed. */
 export function missingDetailsOf(c: ClientProfile): string[] {
-  return [...coreMissingDetails(c), ...ALL_QUESTIONS.filter((q) => !QUESTIONS.some((x) => x.id === q.id)).flatMap((q) => detailIssues(c, q.id))];
+  return coreMissingDetails(c);
 }
 
 function coreMissingDetails(c: ClientProfile): string[] {
@@ -758,6 +781,17 @@ export function requirement(c: ClientProfile, q: DiscoveryQuestionId, facts: Dis
   return CONDITIONS[q as keyof typeof CONDITIONS](c, facts);
 }
 
+/**
+ * Each concentrated position Stratovell finds needs its own recorded intent (spec 3.2 D): an empty answer, one that
+ * misses a position, or one reviewed before a position was found doesn't satisfy it. Matched by key, ignoring case.
+ */
+function uncoveredPositions(c: ClientProfile, facts: DiscoveryFacts): string | null {
+  const keyOf = (k: string) => k.trim().toUpperCase();
+  const addressed = new Set((answerValue(c, "concentrations")?.positions ?? []).filter((p) => p.intent).map((p) => keyOf(p.key)));
+  const missing = facts.concentratedPositions.filter((p) => !addressed.has(keyOf(p.key)));
+  return missing.length ? `${questionLabel("concentrations")}: no intent recorded for ${missing.map((p) => p.label).join(", ")}.` : null;
+}
+
 /** Which states satisfy a required item (spec 3.4); a state beyond Answered needs a note. */
 const SATISFIED_BY: Partial<Record<DiscoveryQuestionId, StateBeyond[]>> = { behaviour: ["unknown", "declined"], income: ["unknown"], liquidity: ["unknown"], concentrations: ["unknown"] };
 
@@ -774,8 +808,10 @@ export function requiredDiscovery(c: ClientProfile, facts: DiscoveryFacts): { re
     else if (isBeyond(state) && !(SATISFIED_BY[id] ?? []).includes(state)) issue = `${label}: ${STATE_WORDS[state].toLowerCase()} doesn't answer a required question.`;
     else if (isBeyond(state) && !stateOf(c, id)?.note?.trim()) issue = `${label}: ${STATE_WORDS[state]} needs a note saying why.`;
     else if (status === "recorded") issue = `${label}: recorded but not reviewed by the advisor.`;
-    else if (status === "review_stale") issue = `${label}: changed since the advisor's review.`;
-    else issue = detailIssues(c, id)[0] ?? null;
+    else if (status === "review_stale")
+      issue = id === "riskAssessment" ? `${label}: it, or the willingness, capacity or decline answers it rests on, changed since the advisor's review; review it again.` : `${label}: changed since the advisor's review.`;
+    else if (id === "concentrations" && state === "answered") issue = uncoveredPositions(c, facts);
+    if (issue == null && status !== "not_discussed") issue = detailIssues(c, id)[0] ?? null;
     return { question: id, label, issue };
   });
   return { ready: items.every((x) => x.issue == null), items };

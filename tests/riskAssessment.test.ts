@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import * as discovery from "@/engines/clientDiscovery";
-import { answerValue, behaviourDifferences, conflictsOf, missingDetailsOf, recordAnswer, recordReview, requiredDiscovery } from "@/engines/clientDiscovery";
+import { answerValue, behaviourDifferences, extendedDiagnostics, recordAnswer, recordReview, requiredDiscovery } from "@/engines/clientDiscovery";
+
+const missingDetailsOf = (c: Parameters<typeof extendedDiagnostics>[0]) => extendedDiagnostics(c).missingDetails;
+const conflictsOf = (c: Parameters<typeof extendedDiagnostics>[0]) => extendedDiagnostics(c).conflicts;
 import { blankWorkspace } from "@/store/blankWorkspace";
 
 // PR 1 (spec section 4): the advisor's assessment, recorded with a rationale; nothing scored, proposed or defaulted.

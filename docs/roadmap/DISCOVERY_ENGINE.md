@@ -43,6 +43,14 @@ Made during implementation:
 - **The model-bound brief explains Unknown and Declined only when one is recorded.** The added sentence would otherwise change every existing share's payload and mark every live share as changed. Cost if wrong: none for existing shares; Claude sees the explanation only where it applies.
 - **The client list reads a v11 workspace as current** (`STORE_READS_AS_IS_SINCE = 11`). v12 rewrites nothing, so without this every existing client would show *Open to update* and a new engagement couldn't copy the firm from a v11 one. A v10 workspace is still shown as older. Cost if wrong: a later version that does rewrite data must move the constant, or the list would summarise unmigrated data; the constant's comment says so.
 
+Corrections after Codex's review of `6f9556d` and the owner's checks:
+
+- **The legacy gate stays on the original ten questions (Codex P2).** `conflictsOf` and `missingDetailsOf` again report only the original questions. The brief gate, the share checks and the allocation-basis fingerprint all read them, so a new answer recorded without a screen to correct it (a restored reserve amount without a currency, say) can't block or change any of them. The new questions' diagnostics are `extendedDiagnostics(c)`, which PR 2's readiness reads, with the screens that resolve them. Recommended items never block.
+- **The overall assessment is re-reviewed when what it rests on changes.** Its hash (and only its hash) includes the willingness and capacity answers and the client's decline answers. Changing any of them after review makes it stale, with a message saying why. The original ten questions' hashes are untouched (golden test).
+- **Every concentrated position found needs its own intent.** An empty answer, one that misses a position, or one reviewed before a new position was found doesn't satisfy the required item; the issue names the positions. Any recorded intent counts, including "undecided" (spec 3.2 D). Unknown with a note, reviewed, still satisfies it (spec 3.4).
+- **Unknown and Declined** yield no value, description, stated amount, diagnostic or condition, for every question that allows them (tested over the whole catalogue).
+- **A v11 file with an approved version** restores through the v11 path with the version byte-identical and its fingerprint and results verified.
+
 ## Questions and states
 
 | Section | Question (id) | Requirement | States beyond Answered and Not discussed |

@@ -824,6 +824,24 @@ describe("PR #110 review: new versions present the frozen client brief; historic
   });
 });
 
+describe("PR 1 (v12): a v11 file with an approved version", () => {
+  it("restores through the v11 path with the version byte-identical and its fingerprint and results verified", async () => {
+    const m = await load();
+    approvedStory(m);
+    const v = approve(m, "Before v12");
+    const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const exported = m.exportBackup(store(m), NOW, ids);
+    if (!exported.ok) throw new Error(exported.errors.join("; "));
+    const v11 = { ...JSON.parse(exported.text), workspaceVersion: 11 };
+    const parsed = m.parseBackup(JSON.stringify(v11), ids);
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    expect(parsed.backup.workspaceVersion).toBe(12);
+    const restored = parsed.backup.engagement.snapshots[0] as never;
+    expect(JSON.stringify(restored)).toBe(JSON.stringify(v));
+    expect(m.snapshotIntegrity(restored)).toBeNull();
+  });
+});
+
 describe("#141 review: a version approved under #139 with a no-total import saved without its currency reason", () => {
   // A fictional statement saved by #139 whose holdings were later removed (so readiness passes and a version can be
   // approved): its completeness without the reason, the reason on its saved reconciliation.
