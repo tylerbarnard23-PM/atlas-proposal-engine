@@ -5,7 +5,7 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { FundExposure, IndustryClassification, SecurityClassification } from "@/domain/classification";
 import type { AssetType, CurrencyCode, Holding } from "@/domain/types";
 import type { DeskPosition, DeskResult } from "./allocationDesk";
-import { canHaveFundExposure, canHaveIndustry, classificationKey } from "./securityClassification";
+import { canHaveFundExposure, canHaveIndustry, classificationKey, normalClassificationKey as normalKey } from "./securityClassification";
 
 export type ExposureDimension = "asset_class" | "industry" | "geography" | "currency";
 export const EXPOSURE_DIMENSIONS: ExposureDimension[] = ["asset_class", "industry", "geography", "currency"];
@@ -70,13 +70,28 @@ export interface ConcentrationRow {
   key: string;
   name: string;
   direct: Side;
-  throughFunds: Side & { via: { fund: string; asOf: string; pct: number }[] };
+  throughFunds: Side & {
+    via: { fund: string; asOf: string; pct: number }[];
+    /**
+     * Held funds, per side, that could hold this security but don't report it: no usable holdings list, or a list of
+     * the largest holdings only that doesn't name it. Non-empty means the through-fund figure is a floor, not a total.
+     */
+    unreported: { current: string[]; proposed: string[] };
+  };
+}
+/** How far through-fund figures see into each held fund. */
+export interface LookThrough {
+  fund: string;
+  /** largest_only: a list of the fund's largest holdings (never the whole fund); not_available: no usable list. */
+  holdings: "largest_only" | "not_available";
 }
 export interface ExposureResult {
   reportingCurrency: CurrencyCode;
   totals: { current: number; proposed: number };
   dimensions: Record<ExposureDimension, DimensionExposure>;
   concentration: ConcentrationRow[];
+  /** Every held fund (either side), in desk order, and how far it is looked through. */
+  lookThrough: LookThrough[];
   /** In-scope holdings with no usable value: in no bucket and no weight (never zero). */
   unvalued: { id: string; name: string }[];
   /** The sources behind the classifications used, oldest first. */
@@ -310,35 +325,55 @@ function currencyDimension(lines: Line[], totals: ExposureResult["totals"]): Dim
   return { dimension: "currency", buckets: b.done(totals), coverage: { of: "portfolio", current: pct(known.current, totals.current), proposed: pct(known.proposed, totals.proposed) }, gaps, suggestions: [] };
 }
 
-/** "cusip:999000101" and "CUSIP:999000101" are one security. */
-const normalKey = (key: string) => {
-  const i = key.indexOf(":");
-  return i < 0 ? key : `${key.slice(0, i).toLowerCase()}:${key.slice(i + 1).trim().toUpperCase()}`;
+/** What a registered fund can hold. A home, a private business, a policy or cash in hand never sits inside one. */
+const FUND_HOLDABLE = new Set<AssetType>(["stock", "etf", "mutual_fund", "bond", "treasury", "municipal_bond", "corporate_bond", "sovereign_bond", "cd", "reit", "option", "future", "structured_note"]);
+
+/** A fund's look-through list when its record is usable; undefined when the fund can't be looked through. */
+const listOf = (l: Line) => {
+  const f = fundOf(l);
+  return f?.topHoldings?.length && l.record && recordBasis(l.record) ? { asOf: f.asOf, holdings: f.topHoldings } : undefined;
 };
 
+function lookThroughOf(lines: Line[]): LookThrough[] {
+  return lines.filter((l) => isFund(l) && (l.position.current > 0 || l.position.proposed > 0)).map((l) => ({ fund: l.position.name, holdings: listOf(l) ? "largest_only" : "not_available" }));
+}
+
 function concentrationOf(lines: Line[], totals: ExposureResult["totals"]): ConcentrationRow[] {
-  const rows = new Map<string, { name: string; direct: { current: number; proposed: number }; through: { current: number; proposed: number; via: ConcentrationRow["throughFunds"]["via"] } }>();
+  const rows = new Map<string, { name: string; type?: AssetType; direct: { current: number; proposed: number }; through: { current: number; proposed: number; via: ConcentrationRow["throughFunds"]["via"] } }>();
   const row = (key: string, name: string) =>
     rows.get(key) ?? (rows.set(key, { name, direct: { current: 0, proposed: 0 }, through: { current: 0, proposed: 0, via: [] } }), rows.get(key)!);
   for (const l of lines) {
     if (isCash(l) || l.position.synthetic) continue;
     const r = row(normalKey(l.key), l.position.name);
+    r.type ??= l.type;
     r.direct.current += l.position.current;
     r.direct.proposed += l.position.proposed;
   }
-  for (const l of lines) {
-    const f = fundOf(l);
-    if (!f?.topHoldings || !l.record || !recordBasis(l.record)) continue;
-    for (const t of f.topHoldings) {
+  const funds = lines.filter(isFund);
+  const named = new Map<Line, Set<string>>();
+  for (const l of funds) {
+    const list = listOf(l);
+    if (!list) continue;
+    named.set(l, new Set(list.holdings.map((t) => normalKey(t.key))));
+    for (const t of list.holdings) {
       const r = row(normalKey(t.key), t.name);
       r.through.current += (l.position.current * t.pct) / 100;
       r.through.proposed += (l.position.proposed * t.pct) / 100;
-      r.through.via.push({ fund: l.position.name, asOf: f.asOf, pct: t.pct });
+      r.through.via.push({ fund: l.position.name, asOf: list.asOf, pct: t.pct });
     }
   }
+  // A fund that doesn't name a security (or names nothing) leaves its exposure unknown, never zero.
+  // A security known only from a fund's list has no type here: another fund could hold it too.
+  const unreported = (key: string, type: AssetType | undefined, side: "current" | "proposed") =>
+    type && !FUND_HOLDABLE.has(type) ? [] : funds.filter((l) => l.position[side] > 0 && normalKey(l.key) !== key && !named.get(l)?.has(key)).map((l) => l.position.name);
   const side = (s: { current: number; proposed: number }): Side => ({ current: s.current, proposed: s.proposed, currentPct: pct(s.current, totals.current), proposedPct: pct(s.proposed, totals.proposed) });
   return [...rows]
-    .map(([key, r]) => ({ key, name: r.name, direct: side(r.direct), throughFunds: { ...side(r.through), via: r.through.via } }))
+    .map(([key, r]) => ({
+      key,
+      name: r.name,
+      direct: side(r.direct),
+      throughFunds: { ...side(r.through), via: r.through.via, unreported: { current: unreported(key, r.type, "current"), proposed: unreported(key, r.type, "proposed") } },
+    }))
     .sort((a, b) => Math.max(b.direct.current, b.throughFunds.current) - Math.max(a.direct.current, a.throughFunds.current) || a.key.localeCompare(b.key));
 }
 
@@ -397,6 +432,7 @@ export function evaluateExposure(input: {
       currency: currencyDimension(lines, totals),
     },
     concentration: concentrationOf(lines, totals),
+    lookThrough: lookThroughOf(lines),
     unvalued: desk.unvalued.map((u) => ({ id: u.id, name: u.name })),
     sources: sourcesOf(lines),
   };

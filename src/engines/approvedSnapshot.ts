@@ -26,7 +26,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
-import { classificationKey } from "./securityClassification";
+import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
@@ -90,10 +90,14 @@ export function reviewedAlternative(ws: Pick<SnapshotSource, "recommendations" |
 
 type Captured = Pick<ApprovedSnapshot, "alternative" | "inputs">;
 
-/** PR 4: the records for the version's holdings and proposed destinations, sorted by key; nothing when none is used. */
+/**
+ * PR 4: the records for the version's holdings and proposed destinations, sorted by key; nothing when none is used.
+ * Each is the record exposure uses for that security (the one key rule), so the version shows what was reviewed.
+ */
 function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { classifications?: SecurityClassification[] } {
-  const keys = new Set([...ws.holdings.map((h) => classificationKey(h)), ...approved.flatMap((r) => (r.destination ? [classificationKey({ id: r.destination.id })] : []))]);
-  const used = (ws.classifications ?? []).filter((c) => keys.has(c.key)).sort((a, b) => a.key.localeCompare(b.key));
+  const keys = [...ws.holdings.map((h) => classificationKey(h)), ...approved.flatMap((r) => (r.destination ? [classificationKey({ id: r.destination.id })] : []))];
+  const list = ws.classifications ?? [];
+  const used = [...new Set(keys.map((k) => classificationFor(list, k)).filter((c): c is SecurityClassification => !!c))].sort((a, b) => a.key.localeCompare(b.key));
   return used.length ? { classifications: structuredClone(used) } : {};
 }
 

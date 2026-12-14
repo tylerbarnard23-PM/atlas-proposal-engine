@@ -15,6 +15,7 @@ import { formatCalendarDate, formatCurrency, formatPercent } from "@/utils/forma
 import { cn } from "@/utils/cn";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
+import { Concentration } from "./Concentration";
 
 // PR 4 (spec 7.4): Portfolio › Exposure. Read-only over the shared desk evaluator and the exposure engine: current
 // holdings against the working draft, in the accounts the proposal covers. Nothing here calculates on its own.
@@ -193,66 +194,7 @@ export default function ExposureSection() {
         </Card>
       )}
 
-      <Card>
-        <CardBody>
-          <h3 className="text-sm font-semibold text-ink-900">Largest positions</h3>
-          <p className="mt-0.5 text-xs text-ink-500">Held directly and held through funds, shown side by side and never added together.</p>
-          <ul className="mt-2 divide-y divide-ink-100 sm:hidden" aria-label="Largest positions">
-            {top.map((c) => (
-              <li key={c.key} className="py-2.5 text-sm">
-                <p className="text-ink-900">{c.name}</p>
-                <dl className="mt-1 grid grid-cols-2 gap-x-3 text-xs text-ink-600">
-                  <div>
-                    <dt className="inline">Held directly </dt>
-                    <dd className="inline tabular-nums text-ink-900">
-                      {c.direct.current ? formatPercent(c.direct.currentPct) : "none"}
-                      {proposedDiffers && (c.direct.current || c.direct.proposed) ? `, draft ${formatPercent(c.direct.proposedPct)}` : ""}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="inline">Through funds </dt>
-                    <dd className="inline tabular-nums text-ink-900">{c.throughFunds.current ? formatPercent(c.throughFunds.currentPct) : "none"}</dd>
-                  </div>
-                </dl>
-                {c.throughFunds.current > 0 && <p className="mt-0.5 text-xs text-ink-500">{c.throughFunds.via.map((v) => `${v.fund}, N-PORT ${formatCalendarDate(v.asOf)}`).join("; ")}</p>}
-              </li>
-            ))}
-          </ul>
-          <div className="mt-2 hidden sm:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-left text-xs text-ink-500">
-                  <th className="py-2 pr-3 font-medium">Security</th>
-                  <th className="py-2 pr-3 text-right font-medium">{proposedDiffers ? "Direct today" : "Held directly"}</th>
-                  {proposedDiffers && <th className="py-2 pr-3 text-right font-medium">Direct, draft</th>}
-                  <th className="py-2 text-right font-medium">Through funds</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-ink-100">
-                {top.map((c) => (
-                  <tr key={c.key}>
-                    <td className="py-2 pr-3 text-ink-900">{c.name}</td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{c.direct.current ? formatPercent(c.direct.currentPct) : "—"}</td>
-                    {proposedDiffers && <td className="py-2 pr-3 text-right tabular-nums">{c.direct.current || c.direct.proposed ? formatPercent(c.direct.proposedPct) : "—"}</td>}
-                    <td className="py-2 text-right tabular-nums">
-                      {c.throughFunds.current ? (
-                        <>
-                          {formatPercent(c.throughFunds.currentPct)}
-                          <span className="block text-xs text-ink-500">
-                            {c.throughFunds.via.map((v) => `${v.fund}, N-PORT ${formatCalendarDate(v.asOf)}`).join("; ")}
-                          </span>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </CardBody>
-      </Card>
+      <Concentration rows={top} lookThrough={exposure.lookThrough} compare={proposedDiffers} />
 
       {exposure.unvalued.length > 0 && (
         <p className="rounded-md bg-warning-50 px-3 py-2 text-sm text-warning-600">

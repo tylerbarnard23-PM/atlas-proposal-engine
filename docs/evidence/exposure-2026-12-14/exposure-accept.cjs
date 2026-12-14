@@ -10,7 +10,7 @@ const check = (name, ok, extra) => { checks.push([name, !!ok]); console.log(ok ?
     const errs = [];
     p.on("pageerror", (e) => errs.push(String(e)));
     p.on("console", (m) => m.type() === "error" && !(m.text().includes("status of 503") ) && errs.push(m.text()));
-    await p.goto(`http://exp3-${name}.localhost:3217/engagement/portfolio/exposure`, { waitUntil: "networkidle", timeout: 180000 });
+    await p.goto(`http://exp161-${name}.localhost:3217/engagement/portfolio/exposure`, { waitUntil: "networkidle", timeout: 180000 });
     await p.getByRole("tab", { name: "Asset class" }).waitFor({ timeout: 60000 });
     await p.screenshot({ path: `${out}/${name}-1-asset-class.png`, fullPage: true });
     check(`${name}: one bar when the draft changes nothing`, !(await p.getByText("Thin bar today").count()));
@@ -64,6 +64,16 @@ const check = (name, ok, extra) => { checks.push([name, !!ok]); console.log(ok ?
     await p.getByRole("tab", { name: "Industry (SEC SIC)" }).click();
     check(`${name}: classification survives a reload`, (await p.locator("main").innerText()).includes("Technology hardware"));
 
+    // #161: through-fund figures never read "none" for a fund that doesn't report the security; draft column when it differs.
+    const card = p.locator("section, div").filter({ has: p.getByRole("heading", { name: "Largest positions" }) }).last();
+    const cardText = await card.innerText();
+    const funds = await p.getByTestId("look-through-note").count();
+    check(`${name}: look-through note when a fund is held`, funds ? /floor|not reported/.test(await p.getByTestId("look-through-note").innerText()) : true);
+    check(`${name}: a fund-held portfolio shows Not reported, not none, through funds`, funds ? !/Through funds none/.test(cardText.replace(/\s+/g, " ")) || /Not reported/.test(cardText) : true);
+    const thrice = name === "desktop" ? await p.getByRole("columnheader", { name: "Through funds, draft" }).count() : 1;
+    check(`${name}: draft through-fund column follows the draft`, (await p.getByRole("columnheader", { name: "Direct, draft" }).count()) === thrice || name !== "desktop");
+    await card.scrollIntoViewIfNeeded();
+    await p.screenshot({ path: `${out}/${name}-8-largest-positions.png`, fullPage: true });
     const posVisible = await p.evaluate(() => [...document.querySelectorAll("main ul[aria-label='Largest positions'], main table")].some((el) => { const r = el.getBoundingClientRect(); return el.offsetParent !== null && r.right <= window.innerWidth + 1; }));
     check(`${name}: largest positions fit the screen`, posVisible);
     const w = await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

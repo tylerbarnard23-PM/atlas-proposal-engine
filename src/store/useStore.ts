@@ -62,7 +62,16 @@ import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_
 import { engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
-import { acceptSuggestion, classificationProblems, correctClassification, mergeSourceUpdate, recordSuggestion, type SourceConflict } from "@/engines/securityClassification";
+import {
+  acceptSuggestion,
+  classificationFor,
+  classificationProblems,
+  correctClassification,
+  mergeSourceUpdate,
+  normalClassificationKey,
+  recordSuggestion,
+  type SourceConflict,
+} from "@/engines/securityClassification";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
@@ -599,11 +608,11 @@ function commitClassification(
   change: (c: SecurityClassification) => SecurityClassification
 ): { ok: true } | { ok: false; error: string } {
   const list = get().classifications;
-  const current = list.find((c) => c.key === key);
+  const current = classificationFor(list, key);
   if (!current) return { ok: false, error: "There is no classification for this security." };
   try {
     const next = change(structuredClone(current));
-    set({ classifications: list.map((c) => (c.key === key ? next : c)) });
+    set({ classifications: list.map((c) => (c === current ? next : c)) });
     return { ok: true };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -632,7 +641,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
       recordClassification: (record) => {
         const list = get().classifications;
-        const existing = list.find((c) => c.key === record.key);
+        const existing = classificationFor(list, record.key);
         try {
           if (!existing) {
             const problems = classificationProblems(record);
@@ -641,7 +650,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             return { ok: true, conflicts: [] };
           }
           const merged = mergeSourceUpdate(existing, structuredClone(record));
-          set({ classifications: list.map((c) => (c.key === record.key ? merged.record : c)) });
+          set({ classifications: list.map((c) => (c === existing ? merged.record : c)) });
           return { ok: true, conflicts: merged.conflicts };
         } catch (e) {
           return { ok: false, error: (e as Error).message };
@@ -651,7 +660,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         commitClassification(get, set, key, (c) => correctClassification(c, field, to, reason, new Date().toISOString())),
       suggestClassification: (key, fields) => commitClassification(get, set, key, (c) => recordSuggestion(c, fields, new Date().toISOString())),
       acceptClassificationSuggestion: (key, reason) => commitClassification(get, set, key, (c) => acceptSuggestion(c, reason, new Date().toISOString())),
-      removeClassification: (key) => set((s) => ({ classifications: s.classifications.filter((c) => c.key !== key) })),
+      removeClassification: (key) =>
+        set((s) => ({ classifications: s.classifications.filter((c) => normalClassificationKey(c.key) !== normalClassificationKey(key)) })),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
       answerReviewed: (question, value) =>
         set((s) => {

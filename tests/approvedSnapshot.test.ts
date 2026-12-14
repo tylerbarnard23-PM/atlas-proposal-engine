@@ -987,6 +987,14 @@ describe("PR 4: a version freezes the classifications it used (EXPOSURE_ANALYSIS
     expect(m.checkSnapshot(json(frozen)).ok).toBe(true);
   });
 
+  it("freezes a record whose key differs from the holding's only in casing, as exposure uses it (#161)", async () => {
+    const m = await load();
+    approvedStory(m);
+    expect(store(m).recordClassification(fund("HOLDING:h_eur_fund")).ok).toBe(true);
+    const v = approve(m);
+    expect(v.inputs.classifications?.map((c) => c.key)).toEqual(["HOLDING:h_eur_fund"]);
+  });
+
   it("a workspace without any used classification approves a version with no classifications key (fingerprints unchanged)", async () => {
     const m = await load();
     approvedStory(m);
