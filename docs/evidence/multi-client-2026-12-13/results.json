@@ -9,7 +9,7 @@
     "device": "desktop",
     "name": "Upload a statement opens onboarding bound to a new engagement",
     "pass": true,
-    "detail": "http://proposal.localhost:3979/onboarding?e=eng_ibgnxuyi672es5c6"
+    "detail": "http://proposal.localhost:3979/onboarding?e=eng_fwehxbpkyrnn58qp"
   },
   {
     "device": "desktop",
@@ -33,7 +33,7 @@
     "device": "desktop",
     "name": "distinct engagement ids",
     "pass": true,
-    "detail": "[\"eng_4pbihiqe3nfo8jzh\",\"eng_ibgnxuyi672es5c6\",\"eng_2qb16baeg72vhvjn\"]"
+    "detail": "[\"eng_1vfkznt5fs8p22ut\",\"eng_fwehxbpkyrnn58qp\",\"eng_ldqnfuiqqnafcmhf\"]"
   },
   {
     "device": "desktop",
@@ -159,7 +159,7 @@
     "device": "desktop",
     "name": "deleted workspace is a deleted marker",
     "pass": true,
-    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_4pbihiqe3nfo8jzh\",\"deletedAt\":\"2026-12"
+    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_1vfkznt5fs8p22ut\",\"deletedAt\":\"2026-12"
   },
   {
     "device": "desktop",
@@ -177,7 +177,7 @@
     "device": "desktop",
     "name": "restored client gets a new engagement",
     "pass": true,
-    "detail": "[\"eng_x54f3a55xnry1ame\",\"eng_ibgnxuyi672es5c6\",\"eng_2qb16baeg72vhvjn\"]"
+    "detail": "[\"eng_y3bqdo2y7k1xvs3h\",\"eng_fwehxbpkyrnn58qp\",\"eng_ldqnfuiqqnafcmhf\"]"
   },
   {
     "device": "desktop",
@@ -200,6 +200,24 @@
   {
     "device": "desktop",
     "name": "legacy key still holds the workspace",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1: another client's backup is refused at preview",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1 keeps its own client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "engagement #1's entry keeps its client",
     "pass": true,
     "detail": ""
   },
@@ -213,7 +231,7 @@
     "device": "phone",
     "name": "Upload a statement opens onboarding bound to a new engagement",
     "pass": true,
-    "detail": "http://proposal.localhost:3979/onboarding?e=eng_5t9tbuoxp8b0fzqz"
+    "detail": "http://proposal.localhost:3979/onboarding?e=eng_footrp4iexyospku"
   },
   {
     "device": "phone",
@@ -237,7 +255,7 @@
     "device": "phone",
     "name": "distinct engagement ids",
     "pass": true,
-    "detail": "[\"eng_nwy1e7887dnf0hkc\",\"eng_5t9tbuoxp8b0fzqz\",\"eng_19obfsvxejaqb1u5\"]"
+    "detail": "[\"eng_637dn8dfpsqib9bp\",\"eng_footrp4iexyospku\",\"eng_wz71l7dha2y7psa4\"]"
   },
   {
     "device": "phone",
@@ -363,7 +381,7 @@
     "device": "phone",
     "name": "deleted workspace is a deleted marker",
     "pass": true,
-    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_nwy1e7887dnf0hkc\",\"deletedAt\":\"2026-12"
+    "detail": "{\"stratovellDeleted\":{\"engagementId\":\"eng_637dn8dfpsqib9bp\",\"deletedAt\":\"2026-12"
   },
   {
     "device": "phone",
@@ -381,7 +399,7 @@
     "device": "phone",
     "name": "restored client gets a new engagement",
     "pass": true,
-    "detail": "[\"eng_bseqsd8eo1fuuzj8\",\"eng_5t9tbuoxp8b0fzqz\",\"eng_19obfsvxejaqb1u5\"]"
+    "detail": "[\"eng_oer4j2ksy33ojefj\",\"eng_footrp4iexyospku\",\"eng_wz71l7dha2y7psa4\"]"
   },
   {
     "device": "phone",
@@ -404,6 +422,24 @@
   {
     "device": "phone",
     "name": "legacy key still holds the workspace",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1: another client's backup is refused at preview",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1 keeps its own client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "phone",
+    "name": "engagement #1's entry keeps its client",
     "pass": true,
     "detail": ""
   }

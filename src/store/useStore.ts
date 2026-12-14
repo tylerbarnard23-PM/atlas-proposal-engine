@@ -59,7 +59,7 @@ import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engine
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID } from "./binding";
-import { engagementForClient, ensureAdopted, LEGACY_ENGAGEMENT_ID, readRegistry } from "@/engines/engagements";
+import { engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
 
@@ -434,6 +434,17 @@ const seedState = (): AtlasState => ({
 });
 
 const blankState = (): AtlasState => blankWorkspace();
+/**
+ * Multiple clients (owner, 14 Dec): an engagement keeps one client identity. Inside an engagement tab, starting over or
+ * loading a document resets this engagement's client (a blank workspace that keeps its client id); a different client
+ * is added from the clients list. Before the list exists, a blank workspace gets a new client as before.
+ */
+const blankForThisEngagement = (current: AtlasState): AtlasState => {
+  const fresh = blankState();
+  if (!ACTIVE_ENGAGEMENT_ID) return fresh;
+  const id = current.client.id;
+  return { ...fresh, client: { ...fresh.client, id }, proposal: { ...fresh.proposal, clientId: id } };
+};
 
 // Upgrades a workspace saved by an earlier version of the app. Exported so
 // each step can be unit-tested.
@@ -769,7 +780,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       resetSeed: () => set({ ...seedState(), hasHydrated: true }),
       startNewClient: () =>
         set((s) => {
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           // The strategy/model library is the advisor's reference data, kept like the firm.
           return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
         }),
@@ -778,7 +789,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           // The review of bad7482: a document whose rows can't be attributed to its accounts is never saved (the Import
           // Center disables its Save too); one account statement at a time.
           if (attributionProblem(imported)) return {};
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           const name = imported.clientName?.trim() || "Imported client";
           return {
             ...fresh,
@@ -1030,21 +1041,18 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
-        // Multiple clients (section 4.5, D4): restoring here replaces this client only. Another client's backup is restored
-        // from the client list, as a new client, so shares and approved versions never meet another client's work.
-        // Engagement #1 (the workspace from before the client list) keeps the released restore, unless that client already
-        // has its own engagement; its list entry then follows the restored client (ensureAdopted, below).
-        const otherClient = !!ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id;
-        if (otherClient) {
+        // Multiple clients (section 4.5, D4; owner, 14 Dec): once the client list is active, restoring here replaces this
+        // client only, in every engagement including #1. Another client's backup is restored from the client list, as a
+        // new client, so each engagement keeps one client identity and shares and approved versions never meet another
+        // client's work. Before the list exists (first visit, no registry) the released restore is unchanged.
+        if (ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id) {
           const name = next.client.householdName || next.client.fullName || "unnamed";
-          if (ACTIVE_ENGAGEMENT_ID !== LEGACY_ENGAGEMENT_ID) {
-            return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
-          }
           const read = readRegistry(window.localStorage);
           const holder = read.ok && read.registry ? engagementForClient(read.registry, next.client.id) : null;
-          if (!read.ok || (holder && holder.id !== LEGACY_ENGAGEMENT_ID)) {
-            return { ok: false, error: `This backup's client (${name}) already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
+          if (holder && holder.id !== ACTIVE_ENGAGEMENT_ID) {
+            return { ok: false, error: `This backup is another client's (${name}), which already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
           }
+          return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
         }
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
@@ -1060,16 +1068,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           () => set(before),
           opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
         );
-        if (r.ok) {
-          if (otherClient) {
-            try {
-              ensureAdopted(window.localStorage, new Date());
-            } catch {
-              // The list refreshes the entry when it next loads (ensureAdopted runs on every load).
-            }
-          }
-          return { ok: true };
-        }
+        if (r.ok) return { ok: true };
         switch (r.why) {
           case "newer":
             return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };

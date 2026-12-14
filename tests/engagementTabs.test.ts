@@ -118,6 +118,28 @@ describe("each tab works on the engagement it loaded", () => {
   });
 });
 
+describe("approved versions stay with the client they were approved for", () => {
+  it("another client's tab never sees, rewrites or restores over a client's approved versions", async () => {
+    const seeded = await tab();
+    seeded.useAtlasStore.getState().setClient({ preferredName: "Okafor (fictional)" });
+    ensureAdopted(ls, new Date("2026-12-14T09:00:00Z"));
+    const approved = JSON.stringify({ state: { client: { id: "cli_reyes", fullName: "Reyes", householdName: "Reyes" }, accounts: [], holdings: [], snapshots: [{ id: "ver_reyes_1", approvedAt: "2026-12-13T10:00:00Z" }] }, version: 11 });
+    const reyes = await createEngagement(registryDeps(), { workspaceText: approved, clientId: "cli_reyes" });
+    const lin = await createEngagement(registryDeps(), { workspaceText: ws("cli_lin", "Lin"), clientId: "cli_lin" });
+    if (!reyes.ok || !lin.ok) throw new Error("setup");
+    const reyesText = ls.getItem(reyes.entry.key);
+    const b = await tab(`?e=${lin.entry.id}`);
+    expect(b.useAtlasStore.getState().snapshots ?? []).toEqual([]);
+    b.useAtlasStore.getState().setClient({ preferredName: "Lin edit" });
+    const current = b.useAtlasStore.getState();
+    const reyesBackup = { ...current, client: { ...current.client, id: "cli_reyes", fullName: "Reyes", householdName: "Reyes" }, snapshots: [] };
+    expect(await b.useAtlasStore.getState().restoreWorkspace(reyesBackup as never)).toMatchObject({ ok: false });
+    expect(ls.getItem(reyes.entry.key)).toBe(reyesText);
+    const a = await tab(`?e=${reyes.entry.id}`);
+    expect(a.useAtlasStore.getState().snapshots.map((v: { id: string }) => v.id)).toEqual(["ver_reyes_1"]);
+  });
+});
+
 describe("a deleted or missing engagement is never written again", () => {
   it("a tab named for an engagement that isn't in this browser saves nothing, and never seeds its key", async () => {
     await household();
@@ -210,21 +232,44 @@ describe("restoring inside an engagement never brings in another client (section
     expect(JSON.parse(ls.getItem(reyes.key)!).state.client.fullName).toBe("Reyes (restored)");
   });
 
-  it("engagement #1 keeps the released restore of another client's backup, and its list entry follows that client", async () => {
+  it("keeps one client identity per engagement: starting over or loading a document resets this client, never another", async () => {
+    const { reyes } = await household();
+    const t = await tab(`?e=${reyes.id}`);
+    t.useAtlasStore.getState().startNewClient();
+    expect(t.useAtlasStore.getState().client.id).toBe("cli_reyes");
+    t.useAtlasStore.getState().loadImportedEngagement({ clientName: "Someone else (fictional)", accounts: [], holdings: [] } as never);
+    expect(t.useAtlasStore.getState().client.id).toBe("cli_reyes");
+    await new Promise((r) => setTimeout(r, 0));
+    expect(JSON.parse(ls.getItem(reyes.key)!).state.client.id).toBe("cli_reyes");
+  });
+
+  it("engagement #1 refuses another client's backup too, keeping its client and data, and still restores its own client", async () => {
     const seeded = await tab();
     seeded.useAtlasStore.getState().setClient({ preferredName: "Before the update" });
     ensureAdopted(ls, new Date("2026-12-14T09:00:00Z"));
     const t = await tab();
     expect(t.ACTIVE_ENGAGEMENT_ID).toBe(LEGACY_ENGAGEMENT_ID);
+    const before = ls.getItem(LEGACY);
+    const registryBefore = ls.getItem("stratovell-engagements");
     const current = t.useAtlasStore.getState();
-    const other = { ...current, client: { ...current.client, id: "cli_halvorsen", fullName: "Halvorsen (fictional)" } };
-    expect(await t.useAtlasStore.getState().restoreWorkspace(other as never)).toEqual({ ok: true });
-    expect(JSON.parse(ls.getItem(LEGACY)!).state.client.id).toBe("cli_halvorsen");
+    const ownId = current.client.id;
+    const other = { ...current, client: { ...current.client, id: "cli_halvorsen", fullName: "Halvorsen (fictional)", householdName: "Halvorsen (fictional)" } };
+    const refused = await t.useAtlasStore.getState().restoreWorkspace(other as never);
+    expect(!refused.ok && refused.error).toMatch(/another client's \(Halvorsen \(fictional\)\)/);
+    expect(!refused.ok && refused.error).toMatch(/clients list as a new client/);
+    expect(ls.getItem(LEGACY)).toBe(before);
+    expect(ls.getItem("stratovell-engagements")).toBe(registryBefore);
+    expect(t.useAtlasStore.getState().client.id).toBe(ownId);
+    const same = { ...current, client: { ...current.client, preferredName: "Restored (fictional)" } };
+    expect(await t.useAtlasStore.getState().restoreWorkspace(same as never)).toEqual({ ok: true });
+    const saved = JSON.parse(ls.getItem(LEGACY)!).state.client;
+    expect(saved.id).toBe(ownId);
+    expect(saved.preferredName).toBe("Restored (fictional)");
     const entry = JSON.parse(ls.getItem("stratovell-engagements")!).entries.find((e: { id: string }) => e.id === LEGACY_ENGAGEMENT_ID);
-    expect(entry.clientId).toBe("cli_halvorsen");
+    expect(entry.clientId).toBe(ownId);
   });
 
-  it("engagement #1 refuses another client's backup when that client already has its own engagement", async () => {
+  it("engagement #1 refuses a backup whose client already has its own engagement, writing nothing anywhere", async () => {
     const { reyes } = await household();
     const t = await tab(`?e=${LEGACY_ENGAGEMENT_ID}`);
     const before = ls.getItem(LEGACY);

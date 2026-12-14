@@ -246,6 +246,31 @@ async function nameClient(page, id, full, household) {
   await shot(p2, "13-legacy-adopted");
   await ctx2.close();
 
+  // 11. Owner, 14 Dec: engagement #1 keeps one client too. A single-workspace advisor (Lindqvist, fictional) can't
+  // replace their client with another client's backup from Settings; the preview points to the clients list.
+  const other = JSON.parse(legacyText);
+  other.state.client = { ...other.state.client, id: "cli_lindqvist_fictional", fullName: "Lindqvist (fictional)", householdName: "Lindqvist household" };
+  const otherText = JSON.stringify(other);
+  const ctx3 = await newContext(browser);
+  await ctx3.addInitScript((t) => {
+    if (!localStorage.getItem("stratovell-engagements")) localStorage.setItem("atlas-proposal-engine", t);
+  }, otherText);
+  const p3 = await newPage(ctx3);
+  await openClients(p3);
+  await p3.goto(`${ORIGIN}/settings`);
+  await p3.getByTestId("backup-panel").waitFor();
+  await p3.getByTestId("backup-file").setInputFiles(backupPath);
+  await p3.getByTestId("backup-preview").waitFor();
+  await p3.getByTestId("backup-other-client").waitFor();
+  check("engagement #1: another client's backup is refused at preview", await p3.getByTestId("backup-replace").isDisabled());
+  await p3.getByTestId("backup-other-client").scrollIntoViewIfNeeded();
+  await shot(p3, "14-legacy-other-client-refused", false);
+  const kept = await ls(p3, "atlas-proposal-engine");
+  check("engagement #1 keeps its own client", kept === otherText);
+  const reg3 = JSON.parse((await ls(p3, "stratovell-engagements")) || "null");
+  check("engagement #1's entry keeps its client", reg3?.entries?.find((e) => e.id === "eng_0000000000000001")?.clientId === "cli_lindqvist_fictional");
+  await ctx3.close();
+
   fs.writeFileSync(path.join(OUT, `${P}-results.json`), JSON.stringify(results, null, 2));
   await browser.close();
   const failed = results.filter((r) => !r.pass).length;
