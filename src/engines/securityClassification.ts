@@ -57,6 +57,9 @@ export function industryLabel(i: IndustryClassification): string {
 /** Single-company equity: the only securities an industry may describe (rule 1). */
 const SINGLE_COMPANY_EQUITY = new Set<AssetType>(["stock", "reit"]);
 export const canHaveIndustry = (t: AssetType) => SINGLE_COMPANY_EQUITY.has(t);
+const FUND_TYPES = new Set<AssetType>(["etf", "mutual_fund"]);
+/** Fund exposure (look-through or sourced weights) describes an ETF or mutual fund only (#160 review). */
+export const canHaveFundExposure = (t: AssetType) => FUND_TYPES.has(t);
 
 const fundProblems = (f: FundExposure): string[] => {
   const out: string[] = [];
@@ -81,9 +84,13 @@ export function classificationProblems(c: SecurityClassification): string[] {
   if (c.industry && c.industry.scheme === "sec_sic" && !sicIndustry(c.industry.code ?? "", c.industry.label)) out.push("An SEC SIC industry needs its four-digit code and published description.");
   if (c.industry && !c.industry.label?.trim()) out.push("An industry needs a label.");
   if (c.fund) out.push(...fundProblems(c.fund));
+  if (c.fund && !canHaveFundExposure(c.securityType)) out.push("Fund exposure describes an ETF or mutual fund; this security can't have it.");
   if (c.provenance.source === "claude" || c.provenance.status === "ai_suggested") out.push("A Claude suggestion is kept as a suggestion until the advisor accepts it; it can't be the record's source.");
   if (c.suggestion) {
-    if (c.suggestion.fields.industry && !canHaveIndustry(c.suggestion.fields.securityType ?? c.securityType)) out.push("The suggested industry describes a single company; this security can't have one.");
+    const type = c.suggestion.fields.securityType ?? c.securityType;
+    if (c.suggestion.fields.industry && !canHaveIndustry(type)) out.push("The suggested industry describes a single company; this security can't have one.");
+    // #160 review: the suggestion is checked as the record it would produce.
+    if (c.fund && !canHaveFundExposure(type)) out.push("Fund exposure describes an ETF or mutual fund; the suggested security type can't keep it.");
   }
   return out;
 }
@@ -122,11 +129,16 @@ export function acceptSuggestion(c: SecurityClassification, reason: string, at: 
   if (!c.suggestion) throw new Error("There is no suggestion to accept.");
   if (!reason.trim()) throw new Error("Accepting a suggestion needs a reason.");
   const { suggestion, ...rest } = c;
-  let next: SecurityClassification = rest;
+  // #160 review: every suggested field is applied together, then the final record is checked once, so the result
+  // never depends on the order of the fields.
+  const note = `Accepted suggestion: ${reason.trim()}`;
+  const next = { ...rest, corrections: [...rest.corrections] } as SecurityClassification;
   for (const [field, to] of Object.entries(suggestion.fields) as [CorrectableField, never][]) {
-    next = correctClassification(next, field, to, `Accepted suggestion: ${reason.trim()}`, at);
+    next.corrections.push({ at, field, from: rest[field], to, reason: note });
+    if (to === undefined) delete (next as Partial<SecurityClassification>)[field];
+    else (next as Record<CorrectableField, unknown>)[field] = to;
   }
-  return next;
+  return assertValid(next);
 }
 
 export interface SourceConflict {
