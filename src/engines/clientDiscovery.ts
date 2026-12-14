@@ -200,13 +200,14 @@ export function answerHash(c: ClientProfile, q: DiscoveryQuestionId): string {
 }
 
 /**
- * What the overall assessment rests on (spec 4.1): the willingness and capacity assessments and the client's own
- * answers about a decline. Part of the assessment's hash only, so changing any of them after the assessment was
+ * What the overall assessment rests on (spec 4.1): the willingness and capacity assessments with their rationales, and
+ * the client's own answers about a decline (or the note explaining an Unknown or Declined; Codex's review of a398769).
+ * Part of the assessment's hash only, so changing any of them after the assessment was
  * reviewed asks for it to be reviewed again; the original ten questions' hashes are untouched.
  */
 const ASSESSMENT_BASIS = ["lossWillingness", "lossAbility", "behaviour"] as const;
 function assessmentBasis(c: ClientProfile) {
-  return ASSESSMENT_BASIS.map((q) => [q, answerState(c, q), answerValue(c, q)]);
+  return ASSESSMENT_BASIS.map((q) => [q, answerState(c, q), answerValue(c, q), stateOf(c, q)?.note ?? null]);
 }
 
 export type QuestionStatus = "not_discussed" | "recorded" | "reviewed" | "review_stale";
