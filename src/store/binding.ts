@@ -3,7 +3,7 @@
 // tab Claude memory) don't create the store, which saves the bound workspace as it loads.
 
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
-import { bindTab, ensureAdopted, LEGACY_WORKSPACE_KEY as STORAGE_KEY, type Binding } from "@/engines/engagements";
+import { bindTab, ensureAdopted, LEGACY_ENGAGEMENT_ID, LEGACY_WORKSPACE_KEY as STORAGE_KEY, readRegistry, type Binding } from "@/engines/engagements";
 
 /**
  * #123: whether this tab loaded in the fictional sample. Decided once, when the tab loads: a sample tab saves only to
@@ -41,3 +41,22 @@ export const SAMPLE_MODE: boolean = ENGAGEMENT_BINDING.kind === "sample";
 export const ACTIVE_STORAGE_KEY = ENGAGEMENT_BINDING.key;
 /** The engagement this tab is bound to; null in the sample and in a browser with no engagements yet. */
 export const ACTIVE_ENGAGEMENT_ID: string | null = ENGAGEMENT_BINDING.kind === "engagement" ? ENGAGEMENT_BINDING.engagementId : null;
+
+/**
+ * The engagement this tab's workspace belongs to now. Codex's review of 90c55bf: a first-visit tab is bound to the
+ * advisor's workspace key with no engagement, and keeps that binding while open; if another tab then adopts that key as
+ * engagement #1, this tab's workspace is engagement #1 from then on, and every one-client-per-engagement rule applies
+ * to it. Read at the moment of each decision, never cached. An unreadable registry counts as adopted (refuse rather
+ * than risk writing another client into a listed engagement).
+ */
+export function currentEngagementId(): string | null {
+  if (ACTIVE_ENGAGEMENT_ID) return ACTIVE_ENGAGEMENT_ID;
+  if (ENGAGEMENT_BINDING.kind !== "legacy" || typeof window === "undefined") return null;
+  try {
+    const read = readRegistry(window.localStorage);
+    if (!read.ok) return LEGACY_ENGAGEMENT_ID;
+    return read.registry?.entries.some((e) => e.id === LEGACY_ENGAGEMENT_ID) ? LEGACY_ENGAGEMENT_ID : null;
+  } catch {
+    return LEGACY_ENGAGEMENT_ID;
+  }
+}

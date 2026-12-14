@@ -58,7 +58,7 @@ import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
-import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID } from "./binding";
+import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
@@ -67,7 +67,7 @@ import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSy
 export const STORAGE_KEY = "atlas-proposal-engine";
 export { STORE_VERSION };
 
-export { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID };
+export { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId };
 /**
  * #123 (Codex re-review of #124): whether this tab's key held a saved workspace when the tab loaded, read before the
  * store hydrates (hydration saves the seeded state when nothing was saved). "Start your own engagement" uses it to tell a
@@ -441,7 +441,7 @@ const blankState = (): AtlasState => blankWorkspace();
  */
 const blankForThisEngagement = (current: AtlasState): AtlasState => {
   const fresh = blankState();
-  if (!ACTIVE_ENGAGEMENT_ID) return fresh;
+  if (!currentEngagementId()) return fresh;
   const id = current.client.id;
   return { ...fresh, client: { ...fresh.client, id }, proposal: { ...fresh.proposal, clientId: id } };
 };
@@ -1045,11 +1045,14 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // client only, in every engagement including #1. Another client's backup is restored from the client list, as a
         // new client, so each engagement keeps one client identity and shares and approved versions never meet another
         // client's work. Before the list exists (first visit, no registry) the released restore is unchanged.
-        if (ACTIVE_ENGAGEMENT_ID && next.client.id !== get().client.id) {
+        // Codex's review of 90c55bf: the engagement is read now, not from the tab's load, so a first-visit tab whose
+        // workspace another tab has since adopted as engagement #1 follows the same rule.
+        const boundTo = currentEngagementId();
+        if (boundTo && next.client.id !== get().client.id) {
           const name = next.client.householdName || next.client.fullName || "unnamed";
           const read = readRegistry(window.localStorage);
           const holder = read.ok && read.registry ? engagementForClient(read.registry, next.client.id) : null;
-          if (holder && holder.id !== ACTIVE_ENGAGEMENT_ID) {
+          if (holder && holder.id !== boundTo) {
             return { ok: false, error: `This backup is another client's (${name}), which already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
           }
           return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
@@ -1066,7 +1069,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           },
           () => set({ ...next, hasHydrated: true }),
           () => set(before),
-          opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
+          // Re-checked inside the operation: adoption in another tab between the check above and this write refuses it.
+          () => (next.client.id === get().client.id || currentEngagementId() === boundTo) && (opts?.shown === undefined || shownWorkspace() === opts.shown)
         );
         if (r.ok) return { ok: true };
         switch (r.why) {
