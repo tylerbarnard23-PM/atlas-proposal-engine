@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { CopilotContext, MAX_DRAFTS_PER_RUN, executeTool } from "@/copilot/tools";
+import { CopilotContext, executeTool } from "@/copilot/tools";
+import { MAX_ONE_OFF_DRAFTS } from "@/engines/allocationProposal";
 import { classifyIntent, runDemoCopilot } from "@/copilot/demo";
 import { parseCopilotRequest, type CopilotSnapshot } from "@/copilot/snapshot";
 import { SEED_HOLDINGS } from "@/data/seedHoldings";
@@ -81,12 +82,12 @@ describe("copilot tools", () => {
     expect(ctx.drafts[0]).toMatchObject({ approvedByAdvisor: false, includeInPdf: false, status: "needs_review" });
   });
 
-  it(`caps drafts at ${MAX_DRAFTS_PER_RUN} per request`, () => {
+  it(`caps drafts at ${MAX_ONE_OFF_DRAFTS} per request`, () => {
     const ctx = new CopilotContext(snapshot());
     const draft = (i: number) => ({ type: "custom", title: `Advisory note ${i}`, priority: "low", rationale: "Discuss estate plan at next review." });
-    for (let i = 0; i < MAX_DRAFTS_PER_RUN; i++) expect(executeTool(ctx, "draft_recommendation", draft(i)).isError).toBe(false);
+    for (let i = 0; i < MAX_ONE_OFF_DRAFTS; i++) expect(executeTool(ctx, "draft_recommendation", draft(i)).isError).toBe(false);
     expect(executeTool(ctx, "draft_recommendation", draft(99)).isError).toBe(true);
-    expect(ctx.drafts).toHaveLength(MAX_DRAFTS_PER_RUN);
+    expect(ctx.drafts).toHaveLength(MAX_ONE_OFF_DRAFTS);
   });
 });
 

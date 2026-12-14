@@ -33,6 +33,9 @@ import {
   legIdOf,
   legProblem,
   MAX_GROUPS,
+  MAX_LEGS_PER_GROUP,
+  MAX_DECISION_LEGS,
+  MAX_ONE_OFF_DRAFTS,
   recordedWeights,
   scopeExceptions,
   strategyRecommendation,
@@ -50,7 +53,6 @@ import {
 // in the same run evaluated (D4). Nothing here approves, finalizes, shares or
 // executes anything.
 
-export const MAX_DRAFTS_PER_RUN = 5;
 
 /** A tool result kept as engine evidence: a safe summary for the trace, and its numbers for checking the answer's figures. */
 export interface EvidenceRecord {
@@ -143,6 +145,10 @@ export class CopilotContext {
   forbiddenAttempts = 0;
   /** #119: the run's allocation decision (at most one). */
   allocation: AllocationRunView | null = null;
+  /** PR 6a: the decision's input (content hash) and result, so an identical retry returns the first result. */
+  allocationCall: { key: string; result: unknown } | null = null;
+  /** PR 6a: one-off drafts (draft_recommendation) saved in the run, counted apart from a decision's records. */
+  oneOffDrafts = 0;
   /** #119: the run's task; the allocation task has its own tool set. */
   task: "allocation_proposal" | null = null;
   /**
@@ -875,8 +881,8 @@ const DraftInput = z.object({
 });
 
 function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInput>) {
-  if (ctx.drafts.length >= MAX_DRAFTS_PER_RUN) {
-    throw new ToolInputError(`Draft limit reached (${MAX_DRAFTS_PER_RUN} per request).`);
+  if (ctx.oneOffDrafts >= MAX_ONE_OFF_DRAFTS) {
+    throw new ToolInputError(`Draft limit reached: at most ${MAX_ONE_OFF_DRAFTS} one-off drafts per request.`);
   }
   if (input.holding_id && !ctx.holding(input.holding_id)) {
     throw new ToolInputError(`No holding with id ${input.holding_id}`);
@@ -937,6 +943,7 @@ function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInp
     updatedAt: now,
   } as Recommendation;
   ctx.drafts.push(rec);
+  ctx.oneOffDrafts += 1;
   return {
     draft_id: rec.id,
     status: "needs_review (advisor approval required)",
@@ -971,7 +978,10 @@ const ProposeAllocationInput = z.object({
       z.object({
         title: z.string().min(3).max(160),
         rationale: z.string().min(3).max(1000),
-        legs: z.array(z.object({ holding_id: z.string(), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() })).min(1).max(4),
+        legs: z
+          .array(z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }))
+          .min(1)
+          .max(MAX_LEGS_PER_GROUP, `A decision carries at most ${MAX_LEGS_PER_GROUP} trade legs per group; nothing was saved. Split the group, or propose fewer changes.`),
         // PR 5c: the refs the group rests on, the objective it serves, and Claude's own words, kept apart.
         evidence: z.array(z.string().min(3).max(120)).max(20).optional(),
         objective: z.string().min(3).max(120).optional(),
@@ -981,7 +991,7 @@ const ProposeAllocationInput = z.object({
         unresolved: z.array(z.string().min(3).max(120)).max(20).optional(),
       })
     )
-    .max(MAX_GROUPS)
+    .max(MAX_GROUPS, `A decision carries at most ${MAX_GROUPS} groups; nothing was saved. Propose fewer groups.`)
     .optional(),
 });
 
@@ -1013,7 +1023,18 @@ const weightsOf = (w: z.infer<typeof WeightIn>[]): ClassWeight[] => w.map((x) =>
 const DECISION_INPUTS = ["get_portfolio_overview", "get_scope_overview"] as const;
 
 function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
-  if (ctx.allocation) throw new ToolInputError("An allocation decision was already returned in this request; there is one per request.");
+  // PR 6a: one decision per request. The same decision again (a retry) returns the first result and saves nothing new.
+  const key = contentHash(input);
+  if (ctx.allocation) {
+    if (ctx.allocationCall?.key === key) return ctx.allocationCall.result;
+    throw new ToolInputError("An allocation decision was already returned in this request; there is one per request. The first is kept for the advisor's review.");
+  }
+  const result = decideAllocation(ctx, input);
+  ctx.allocationCall = { key, result };
+  return result;
+}
+
+function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
   // The decision must be made on inputs the model has actually received: tool results delivered on an earlier turn.
   const unseen = DECISION_INPUTS.filter((t) => !(ctx.deliveredTurn(t) < ctx.turn));
   if (unseen.length)
@@ -1110,14 +1131,11 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
     };
   });
 
-  // The five-record limit covers the strategy and every leg, and the records already saved in this request (the limit is
-  // per request, as draft_recommendation counts it): a decision over it is refused whole, never trimmed.
+  // PR 6a: the leg limit covers every leg of every group (the groups and legs per group are checked by the schema). A
+  // decision over it is refused whole, never trimmed. One-off drafts are counted apart (draft_recommendation).
   const legCount = (input.groups ?? []).reduce((n, g) => n + g.legs.length, 0);
-  const saved = ctx.drafts.length;
-  if (saved + 1 + legCount > MAX_DRAFTS_PER_RUN) {
-    const already = saved ? ` and ${saved} already saved in this request` : "";
-    throw new ToolInputError(`A request can carry at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus ${MAX_DRAFTS_PER_RUN - 1} trade legs. This decision has ${1 + legCount}${already}; propose fewer groups (a funded group's legs stay together).`);
-  }
+  if (legCount > MAX_DECISION_LEGS)
+    throw new ToolInputError(`A decision carries at most ${MAX_DECISION_LEGS} trade legs in total across its groups. This decision has ${legCount}; nothing was saved. Propose fewer groups (a funded group's legs stay together).`);
 
   const now = ctx.now.toISOString();
   const revision = ctx.context.inputRevision;
@@ -1337,7 +1355,7 @@ const TOOLS: Record<string, ToolSpec> = {
   draft_recommendation: {
     definition: {
       name: "draft_recommendation",
-      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_DRAFTS_PER_RUN} records per request, counting the strategy and trade legs of an allocation decision already returned in it. A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
+      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_ONE_OFF_DRAFTS} one-off drafts per request (an allocation decision's records are counted apart). A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
       input_schema: {
         type: "object",
         properties: {
@@ -1364,7 +1382,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus at most ${MAX_DRAFTS_PER_RUN - 1} trade legs in total across all groups (a group with a sale and a purchase uses 2); a decision over the limit is refused whole, never trimmed. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
@@ -1373,39 +1391,41 @@ const TOOLS: Record<string, ToolSpec> = {
         type: "object",
         properties: {
           outcome: { type: "string", enum: ["propose_changes", "maintain_current_mix", "ask_question"] },
-          headline: { type: "string", description: "One line: what should change (or why the mix stays)." },
-          rationale: { type: "string", description: "Client-specific reasoning from the reviewed brief and tool figures." },
+          headline: { type: "string", maxLength: 160, description: "One line: what should change (or why the mix stays)." },
+          rationale: { type: "string", maxLength: 3000, description: "Client-specific reasoning from the reviewed brief and tool figures." },
           client_basis: {
             type: "array",
+            maxItems: 10,
             description: "Required for propose_changes and maintain_current_mix: each reviewed fact the decision rests on, by ref (client.*, risk.* or capacity.*, optionally ref@hash) or by client-brief question id. Stratovell quotes a recorded answer; an answer not reviewed, changed since review, Unknown or Declined can't be cited.",
-            items: { type: "object", properties: { ref: { type: "string", description: "An evidence ref, e.g. client.liquidity or risk.overall@1a2b3c4d." }, question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", description: "How this fact supports the decision." } }, required: ["supports"] },
+            items: { type: "object", properties: { ref: { type: "string", maxLength: 120, description: "An evidence ref, e.g. client.liquidity or risk.overall@1a2b3c4d." }, question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", maxLength: 600, description: "How this fact supports the decision." } }, required: ["supports"] },
           },
-          uncertainties: { type: "array", items: { type: "string" }, description: "What you are unsure of, including recommended facts that are missing. Shown to the advisor apart from the evidence." },
-          proposed_weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
-          alternative: { type: "object", properties: { summary: { type: "string" }, weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
+          uncertainties: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "What you are unsure of, including recommended facts that are missing. Shown to the advisor apart from the evidence." },
+          proposed_weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
+          alternative: { type: "object", properties: { summary: { type: "string", maxLength: 1000 }, weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
           question: {
             type: "object",
             properties: {
-              text: { type: "string" },
-              decides: { type: "string" },
-              fields: { type: "array", items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
+              text: { type: "string", maxLength: 600 },
+              decides: { type: "string", maxLength: 600 },
+              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
             },
             required: ["text", "decides"],
           },
           groups: {
             type: "array",
+            maxItems: MAX_GROUPS,
             items: {
               type: "object",
               properties: {
-                title: { type: "string" },
-                rationale: { type: "string" },
-                legs: { type: "array", items: { type: "object", properties: { holding_id: { type: "string" }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } }, required: ["holding_id", "change", "amount"] } },
-                evidence: { type: "array", items: { type: "string" }, description: "The refs this group rests on (verified evidence): at least one client.* or risk.* ref, plus any holding.*, account.*, capacity.* or exposure.* refs." },
-                objective: { type: "string", description: "The client.* ref of the objective this group serves." },
-                assumptions: { type: "array", items: { type: "string" }, description: "Your stated assumptions." },
-                judgement: { type: "string", description: "Your own investment reasoning, kept apart from the evidence." },
-                trade_offs: { type: "string", description: "What this group gives up." },
-                unresolved: { type: "array", items: { type: "string" }, description: "gap.* or conflict.* refs this group depends on." },
+                title: { type: "string", maxLength: 160 },
+                rationale: { type: "string", maxLength: 1000 },
+                legs: { type: "array", maxItems: MAX_LEGS_PER_GROUP, items: { type: "object", properties: { holding_id: { type: "string", maxLength: 200 }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } }, required: ["holding_id", "change", "amount"] } },
+                evidence: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 }, description: "The refs this group rests on (verified evidence): at least one client.* or risk.* ref, plus any holding.*, account.*, capacity.* or exposure.* refs." },
+                objective: { type: "string", maxLength: 120, description: "The client.* ref of the objective this group serves." },
+                assumptions: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "Your stated assumptions." },
+                judgement: { type: "string", maxLength: 1500, description: "Your own investment reasoning, kept apart from the evidence." },
+                trade_offs: { type: "string", maxLength: 1500, description: "What this group gives up." },
+                unresolved: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 }, description: "gap.* or conflict.* refs this group depends on." },
               },
               required: ["title", "rationale", "legs"],
             },

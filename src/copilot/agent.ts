@@ -4,7 +4,8 @@ import type { AgentContext } from "./context";
 import { checkFigures, type FigureCheck } from "./evidence";
 import { ALLOCATION_TASK_PREFIX, runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
-import { citationTexts, CopilotContext, MAX_DRAFTS_PER_RUN, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
+import { citationTexts, CopilotContext, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
+import { MAX_DECISION_LEGS, MAX_GROUPS, MAX_LEGS_PER_GROUP } from "@/engines/allocationProposal";
 
 export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
@@ -12,7 +13,7 @@ export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
 export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-13`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. */
-export const TOOLS_VERSION = "claude-led-2026-12-14-citations";
+export const TOOLS_VERSION = "claude-led-2026-12-14-limits";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -22,7 +23,7 @@ export const ALLOCATION_TASK_MARKER = "[Task: Prepare allocation proposal]";
 export const ALLOCATION_TASK_TEXT = `Prepare one allocation decision for the active alternative's investment scope and return it with propose_allocation, exactly once.
 1. Read get_portfolio_overview (the client brief) and get_scope_overview (the scope's recorded mix and positions).
 2. Decide from the reviewed brief, not from portfolio checks alone:
-   - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and funded implementation groups that use holdings already owned in scope (at most ${MAX_DRAFTS_PER_RUN - 1} trade legs in total; a group with a sale and a purchase uses 2);
+   - propose_changes: a target asset-class mix that the brief justifies, with client_basis, a plausible alternative and why it wasn't chosen, and funded implementation groups that use holdings already owned in scope (at most ${MAX_GROUPS} groups and ${MAX_DECISION_LEGS} trade legs in total, ${MAX_LEGS_PER_GROUP} per group; a group with a sale and a purchase uses 2; over a limit the whole decision is refused);
    - maintain_current_mix: when the current mix already fits the brief, explain the justified hold with client_basis; never invent a trade;
    - ask_question: when information that would change the decision is missing, unreviewed or conflicting, ask one specific question and say what its answer decides; propose no weights.
    client_basis lists each reviewed client answer the decision rests on: question (its id) and supports (how it supports the decision); Stratovell quotes the answer itself. Cite only answers the brief shows as reviewed; anything changed or not reviewed stays unknown.

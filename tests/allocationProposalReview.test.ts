@@ -129,18 +129,20 @@ describe("finding 1: a decision only after the model received the brief and the 
     expect(textOf(html)).toMatch(/didn't complete/);
   });
 
-  it("the five-record limit covers the strategy and every leg: three two-leg groups plus a strategy are refused whole, never trimmed", async () => {
+  // PR 6a (intended): the limits are now 12 groups, 6 legs per group and 40 legs (tests/proposalLimits.test.ts); three
+  // two-leg groups fit. A group over its leg limit is still refused whole, never trimmed.
+  it("a group over the leg limit is refused whole, never trimmed", async () => {
     const m = await load();
     portfolio(m, "cash_and_caution");
-    const g = (n: number) => group(`Shift ${n}`, [reduce(EQUITY, 5_000), increase(BONDS, 5_000)]);
-    const r = await runScripted(m, decide(m, PROPOSE([g(1), g(2), g(3)], W(67, 28, 5))));
+    const legs = Array.from({ length: 7 }, () => reduce(EQUITY, 1_000));
+    const r = await runScripted(m, decide(m, PROPOSE([group("Too many legs", legs)], W(67, 28, 5))));
     expect(r.trace[2]).toMatchObject({ name: "propose_allocation", ok: false });
-    expect(r.trace[2].summary).toMatch(/at most 5 records/);
+    expect(r.trace[2].summary).toMatch(/at most 6 trade legs per group/);
     expect(r.drafts).toEqual([]);
     expect(r.allocation).toBeUndefined();
   });
 
-  it("the five-record limit counts records already saved in the request: a decision that fits alone is refused whole after an earlier draft", async () => {
+  it("one-off drafts are counted apart: a decision that fits alone still fits after an earlier draft in the request", async () => {
     const m = await load();
     portfolio(m, "cash_and_caution");
     const g = (n: number) => group(`Shift ${n}`, [reduce(EQUITY, 5_000), increase(BONDS, 5_000)]);
@@ -157,15 +159,12 @@ describe("finding 1: a decision only after the model received the brief and the 
     const ok = m.executeTool(alone, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
     expect(ok.isError).toBe(false);
     expect(alone.drafts).toHaveLength(5);
-    // the same decision after a record already saved in the request would make six
+    // the same decision after a record already saved in the request is accepted: that record isn't the decision's
     const after = fresh();
     after.drafts.push({ ...alone.drafts[0], id: "rec_saved_earlier_in_request" });
     const r = m.executeTool(after, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
-    expect(r.isError).toBe(true);
-    expect(r.content).toMatch(/at most 5 records/);
-    expect(r.content).toMatch(/1 already saved/);
-    expect(after.allocation).toBeNull();
-    expect(after.drafts.map((d) => d.id)).toEqual(["rec_saved_earlier_in_request"]);
+    expect(r.isError).toBe(false);
+    expect(after.drafts).toHaveLength(6);
   });
 });
 

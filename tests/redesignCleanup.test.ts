@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import { LEGACY_ROUTES, stageHref } from "@/lib/legacyRoutes";
-import { MAX_DRAFTS_PER_RUN, copilotToolsFor } from "@/copilot/tools";
+import { copilotToolsFor } from "@/copilot/tools";
+import { MAX_DECISION_LEGS, MAX_GROUPS, MAX_LEGS_PER_GROUP, MAX_ONE_OFF_DRAFTS } from "@/engines/allocationProposal";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
 import { joinsOpenDraft } from "@/engines/allocationDesk";
 import { proposalStep } from "@/components/copilot/proposalStep";
@@ -75,23 +76,21 @@ describe("after a version is issued, an update can still be shared", () => {
 describe("Claude's tool descriptions state the limits the engine enforces", () => {
   const tools = [...copilotToolsFor("allocation_proposal"), ...copilotToolsFor(null)];
   const desc = (name: string) => tools.find((t) => t.name === name)?.description ?? "";
-  const legs = MAX_DRAFTS_PER_RUN - 1;
-
-  it("propose_allocation: at most 5 records, the strategy plus 4 trade legs in total; a sale-and-purchase group uses 2", () => {
+  // PR 6a (intended): 12 groups, 6 legs per group, 40 legs; one-off drafts counted apart (was 5 records in all).
+  it("propose_allocation: groups, legs per group and legs in total; a sale-and-purchase group uses 2", () => {
     const d = desc("propose_allocation");
-    expect(d).toContain(`at most ${MAX_DRAFTS_PER_RUN} records`);
-    expect(d).toContain(`${legs} trade legs in total across all groups`);
+    expect(d).toContain(`at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total`);
     expect(d).toMatch(/a group with a sale and a purchase uses 2/);
     expect(d).not.toMatch(/up to 4 funded implementation options/);
   });
 
-  it("draft_recommendation: the per-request limit counts an allocation decision's records", () => {
-    expect(desc("draft_recommendation")).toContain(`At most ${MAX_DRAFTS_PER_RUN} records per request, counting the strategy and trade legs of an allocation decision`);
+  it("draft_recommendation: its own per-request limit, apart from an allocation decision's records", () => {
+    expect(desc("draft_recommendation")).toContain(`At most ${MAX_ONE_OFF_DRAFTS} one-off drafts per request (an allocation decision's records are counted apart)`);
   });
 
   it("the allocation task says the same", () => {
     expect(ALLOCATION_TASK_TEXT).not.toMatch(/up to four funded implementation groups/);
-    expect(ALLOCATION_TASK_TEXT).toContain(`${legs} trade legs in total`);
+    expect(ALLOCATION_TASK_TEXT).toContain(`${MAX_DECISION_LEGS} trade legs in total`);
   });
 });
 

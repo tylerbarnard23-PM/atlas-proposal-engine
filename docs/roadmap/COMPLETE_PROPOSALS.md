@@ -26,6 +26,6 @@ Tests: boundary tests at 12 groups, 6 legs per group and 40 legs, each passing; 
 
 ## Progress
 
-- [ ] 6a: limits, separate one-off count, identical retry.
+- [x] 6a: limits, separate one-off count, identical retry (in the app and through the connector), MCP body limit. Tests: `tests/proposalLimits.test.ts`, the identical-retry case in `tests/connectorRevision.test.ts`. Advisor-facing: the 12-group card on desktop and phone is checked in PR 7.
 - [ ] 6b: exploratory versus executable.
 - [ ] 6c: approved universe and research-assisted candidates.

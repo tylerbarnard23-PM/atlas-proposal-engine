@@ -478,11 +478,31 @@ describe("on PGlite", () => {
       const after = await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId });
       expect(after.body.result).toEqual(before.body.result);
       expect(after.body.decision).toMatchObject({ revision: 2, verified: true });
-      // A second conversation deciding on the same revision is refused by the existing one-decision rule.
-      const again = await propose(s.token, { share_revision: 2 });
-      expect(again.decision.isError).toBe(true);
-      expect(again.decision.text).toMatch(/already returned/);
+      // A second conversation deciding differently on the same revision is refused by the one-decision rule.
+      const r2 = await read(s.token);
+      const different = await call(s.token, "propose_allocation", { ...(await decision(r2)), headline: "A different decision", share_revision: 2 });
+      expect(different.isError).toBe(true);
+      expect(different.text).toMatch(/already returned/);
       expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toEqual(before.body.result);
+    });
+
+    it("PR 6a: an identical retry on the same revision returns the first decision's result and saves nothing new", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      const first = await propose(s.token, { share_revision: 1 });
+      expect(first.decision.isError, first.decision.text).toBe(false);
+      const draft = (await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result;
+      const events = (await view(s))!.timeline;
+      const retry = await call(s.token, "propose_allocation", { ...(await decision(first)), share_revision: 1 });
+      expect(retry.isError, retry.text).toBe(false);
+      expect(retry.blocks).toEqual(first.decision.blocks);
+      expect((await view(s))!.timeline).toEqual(events);
+      expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toEqual(draft);
+      // The retry wasn't recorded as a call: a different decision is still refused, and refused only once more.
+      const other = await call(s.token, "propose_allocation", { ...(await decision(first)), headline: "A different decision", share_revision: 1 });
+      expect(other.isError).toBe(true);
+      expect(other.text).toMatch(/already returned/);
+      expect((await view(s))!.timeline.slice(events.length).map((e) => e.kind)).toEqual(["refused"]);
     });
 
     it("a token refresh keeps the share's revision and the reads already made; the revision never comes from the token", async () => {

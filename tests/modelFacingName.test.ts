@@ -73,8 +73,8 @@ describe("model-facing product name (owner-approved substitution)", () => {
     expect((calls[0].tools ?? []).every((t) => typeof (t as { input_schema?: unknown }).input_schema === "object")).toBe(true);
     expect(JSON.stringify(calls[0].system)).toContain("You cannot approve, finalize, include in the PDF, share, issue or execute anything");
     expect(result.forbiddenAttempts).toBe(1);
-    expect(result.provider).toMatchObject({ requestedModel: COPILOT_MODEL, promptVersion: "claude-led-2026-11-21", toolsVersion: "claude-led-2026-12-14-citations" });
-    expect([PROMPT_VERSION, TOOLS_VERSION]).toEqual(["claude-led-2026-11-21", "claude-led-2026-12-14-citations"]); // PR 5c (intended): citations by ref in propose_allocation; PR 5b (intended): evidence references and the two evidence reads; Task 9 (intended): the tool descriptions state the enforced record limits; PR #110: Claude-led workflow; #113: targets labelled; #119 (intended): propose_allocation, then client_basis and requested_amount; advisor UX phase 1: tax treatment and cost-basis status (the system prompt is unchanged)
+    expect(result.provider).toMatchObject({ requestedModel: COPILOT_MODEL, promptVersion: "claude-led-2026-11-21", toolsVersion: "claude-led-2026-12-14-limits" });
+    expect([PROMPT_VERSION, TOOLS_VERSION]).toEqual(["claude-led-2026-11-21", "claude-led-2026-12-14-limits"]); // PR 6a (intended): 12 groups, 6 legs per group and 40 legs, one-off drafts apart; PR 5c (intended): citations by ref in propose_allocation; PR 5b (intended): evidence references and the two evidence reads; Task 9 (intended): the tool descriptions state the enforced record limits; PR #110: Claude-led workflow; #113: targets labelled; #119 (intended): propose_allocation, then client_basis and requested_amount; advisor UX phase 1: tax treatment and cost-basis status (the system prompt is unchanged)
   });
 
   it("#109: the product name is Stratovell AI; drafts saved before the rename are still recognized; the model and settings are unchanged", async () => {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
-import { canonicalJson } from "@/engines/snapshotRecord";
+import { canonicalJson, contentHash } from "@/engines/snapshotRecord";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
 import { SHARED_ALTERNATIVE_NAME, connectorInputs, shareIndex } from "@/copilot/connectorInputs";
 import { CopilotRequestSchema } from "@/copilot/snapshot";
@@ -159,6 +159,15 @@ function revisionView(g: GrantRevision) {
     timeline: events.map((e): ShareEvent => ({ kind: e.kind, revision: e.revision, at: iso(e.at), ...(e.kind === "decided" ? { verified: e.verified === true } : {}), ...(e.detail ? { detail: e.detail } : {}) })),
   };
 }
+
+/**
+ * PR 6a: the MCP endpoint's body limit. The largest decision the tool's schema allows (12 groups, every text at its
+ * maximum in three-byte characters) fits (tests/proposalLimits.test.ts); the earlier 200,000 bytes couldn't carry it.
+ */
+export const MCP_MAX_BODY_BYTES = COPILOT_MAX_BODY_BYTES;
+
+const savedNote = (cfg: ConnectorConfig, grantId: string) =>
+  `Saved for the advisor's review in Stratovell: ${reviewUrl(cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`;
 
 /** What Claude is told when a decision names a revision other than the share's current one. */
 export const staleDecision = (s: number, n: number) =>
@@ -620,7 +629,7 @@ export async function handleMcp(req: Request, deps: ConnectorDeps = defaultConne
   const now = deps.now();
   const t = (await c.sql.query<{ grant_id: string }>("select grant_id from stratovell_connector_tokens where token_hash = $1 and kind = 'access' and expires_at > $2", [sha256(token), now.toISOString()])).rows[0];
   if (!t) return unauthorized(c.cfg, "The access token is invalid or expired, or the share was stopped.");
-  const read = await readBodyLimited(req, 200_000);
+  const read = await readBodyLimited(req, MCP_MAX_BODY_BYTES);
   if (!read.ok) return json(rpcError(null, -32700, "The request is too large or unreadable."), 400, CORS);
   let body: Rpc | Rpc[];
   try {
@@ -666,8 +675,8 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         await asRevisionAware(tx);
         // One call at a time per share: the row is locked while the call runs and its record is saved.
         const g = (
-          await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date; revision: number }>(
-            "select inputs, calls, draft, engagement, redirect_uri, created_at, expires_at, revision from stratovell_connector_grants where id = $1 for update",
+          await tx.query<{ inputs: Sealed | string; calls: Sealed | string; draft: Sealed | string | null; engagement: AgentContext | string; redirect_uri: string; created_at: string | Date; expires_at: string | Date; revision: number; draft_revision: number | null }>(
+            "select inputs, calls, draft, engagement, redirect_uri, created_at, expires_at, revision, draft_revision from stratovell_connector_grants where id = $1 for update",
             [grantId]
           )
         ).rows[0];
@@ -683,6 +692,16 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         // (a historical one included) is never replaced: the advisor shares an update first. A refusal records an
         // event and no call, so it doesn't use up the share's one decision.
         if (name === "propose_allocation") {
+          // PR 6a: an identical retry (the same arguments, by content hash) of the decision saved for this revision
+          // returns that decision's result again. Nothing is saved or recorded, and no event is added; a different
+          // decision is still refused below.
+          if (named && claimed === revision && g.draft != null && g.draft_revision != null && Number(g.draft_revision) === revision) {
+            const key = contentHash(args);
+            if (calls.some((x) => x.name === "propose_allocation" && x.revision === revision && contentHash(x.arguments) === key)) {
+              const again = callTool(inputs, calls, name, args, new Date(g.created_at));
+              if (!again.isError) return rpcResult(m.id, { content: [{ type: "text", text: again.text }, { type: "text", text: savedNote(c.cfg, grantId) }], isError: false });
+            }
+          }
           const read = (tool: string) => calls.some((x) => x.name === tool && x.revision === revision);
           const refusal = !named
             ? { detail: "missing", text: missingRevision(revision) }
@@ -719,10 +738,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           await tx.query("update stratovell_connector_grants set draft = $1, draft_revision = $2 where id = $3", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), revision, grantId]);
           // The review of 47512c3: the event records whether Claude asked a question or returned a proposal.
           await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: true, detail: result.allocation?.outcome === "ask" ? "question" : "proposal" });
-          content.push({
-            type: "text",
-            text: `Saved for the advisor's review in Stratovell: ${reviewUrl(c.cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`,
-          });
+          content.push({ type: "text", text: savedNote(c.cfg, grantId) });
         }
         return rpcResult(m.id, { content, isError: r.isError });
       });

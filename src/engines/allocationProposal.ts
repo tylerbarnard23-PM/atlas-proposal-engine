@@ -51,7 +51,13 @@ export interface DecisionInput {
   groups?: GroupInput[];
 }
 
-export const MAX_GROUPS = 4;
+// PR 6a (EVIDENCE_BASED_PROPOSALS.md 8.2, the owner's 14 December decision): one decision carries at most 12 groups,
+// 6 legs per group and 40 legs in total, plus its strategy record; a request carries at most 5 one-off drafts besides.
+// Over any limit the whole decision is refused, the limit named; nothing is truncated. Tool descriptions read these.
+export const MAX_GROUPS = 12;
+export const MAX_LEGS_PER_GROUP = 6;
+export const MAX_DECISION_LEGS = 40;
+export const MAX_ONE_OFF_DRAFTS = 5;
 const label = (c: AssetClass) => ASSET_CLASS_LABELS[c] ?? c;
 // "+ 0" turns a negative zero into zero, so a $0 change is never shown as "-$0.00".
 const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
