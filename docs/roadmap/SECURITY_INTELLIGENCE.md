@@ -80,4 +80,18 @@ Each is labelled synthetic. No real ticker is given hand-written data.
 
 ## Progress
 
-Not started.
+Done in PR 3 (each with tests that failed first):
+- **3a, store and backups:** `src/domain/classification.ts`, `src/engines/securityClassification.ts` (rules 1 to 6), store v13 and backup v13. Older backups (v6 to v12) restore with an empty list and can't carry one. The share projection to Claude carries no classification (test in `tests/classificationStore.test.ts`).
+- **3b, sources:** `src/securityData/` (`secEdgar`, `nport`, `openFigi`, `lookup`, `http`) and `POST /api/security-data`, tested on the fictional fixtures in `tests/fixtures/securityData/` (`tests/securityData.test.ts`, `tests/securityDataRoute.test.ts`). The covered cases are:
+  - SEC requests are spaced at least 125 ms apart, and lists and submissions are cached;
+  - OpenFIGI takes 10 jobs a request, at least 2.4 s apart, sends no key, and keeps only the three FIGIs;
+  - N-PORT matches the fund's own series, scales within the rounding allowance and refuses leverage;
+  - a non-US EDGAR location code stays a code;
+  - with no SEC contact, no SEC request is made;
+  - the route refuses any field but identifiers and is off by default.
+- **`SecEdgarProvider` corrected**, as described above. `.env.example` documents both variables, blank.
+
+Not done:
+- **The advisor's review of classifications** (source, date, method, corrections, AI suggestions) and **the first browser caller of the route**: both ship with Portfolio › Exposure in PR 4. Until then nothing visible uses this data, and the roadmap does not count PR 3 as complete.
+- **Real SEC responses:** recording, plus the coverage and accuracy report for the representative set, wait for the owner's SEC contact (L4).
+- **OpenFIGI's descriptive fields** stay unused until their rights are verified (L3).

@@ -1,0 +1,46 @@
+{
+  "_fixture": "SYNTHETIC: fictional issuer, in the SEC's published response shape. Not real data.",
+  "cik": "9990001",
+  "entityType": "operating",
+  "sic": "3571",
+  "sicDescription": "Electronic Computers",
+  "name": "QUARTZLINE INSTRUMENTS INC",
+  "tickers": [
+    "ZZQT"
+  ],
+  "exchanges": [
+    "Nasdaq"
+  ],
+  "addresses": {
+    "mailing": {
+      "city": "FICTION FALLS",
+      "stateOrCountry": "CA",
+      "stateOrCountryDescription": "CA"
+    },
+    "business": {
+      "city": "FICTION FALLS",
+      "stateOrCountry": "CA",
+      "stateOrCountryDescription": "CA"
+    }
+  },
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0009990001-26-000003"
+      ],
+      "filingDate": [
+        "2026-11-02"
+      ],
+      "reportDate": [
+        "2026-09-30"
+      ],
+      "form": [
+        "10-Q"
+      ],
+      "primaryDocument": [
+        "zzqt-20260930.htm"
+      ]
+    },
+    "files": []
+  }
+}

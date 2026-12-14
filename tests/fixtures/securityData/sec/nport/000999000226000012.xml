@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC: a fictional fund in a fictional trust, in the shape of an SEC N-PORT primary_doc.xml. Not real data. -->
+<edgarSubmission xmlns="http://www.sec.gov/edgar/nport" xmlns:com="http://www.sec.gov/edgar/common" xmlns:ncom="http://www.sec.gov/edgar/nportcommon">
+  <headerData>
+    <submissionType>NPORT-P</submissionType>
+    <filerInfo>
+      <filer>
+        <issuerCredentials>
+          <cik>0009990002</cik>
+        </issuerCredentials>
+      </filer>
+      <seriesClassInfo>
+        <seriesId>S000999002</seriesId>
+      </seriesClassInfo>
+    </filerInfo>
+  </headerData>
+  <formData>
+    <genInfo>
+      <regName>BRIGHTMERE INDEX TRUST</regName>
+      <regCik>0009990002</regCik>
+      <seriesName>BRIGHTMERE CORE BOND FUND</seriesName>
+      <seriesId>S000999002</seriesId>
+      <repPdEnd>2026-12-31</repPdEnd>
+      <repPdDate>2026-09-30</repPdDate>
+      <isFinalFiling>N</isFinalFiling>
+    </genInfo>
+    <fundInfo>
+      <totAssets>505000000.00</totAssets>
+      <totLiabs>5000000.00</totLiabs>
+      <netAssets>500000000.00</netAssets>
+    </fundInfo>
+    <invstOrSecs>
+      <invstOrSec>
+        <name>U.S. TREASURY NOTE (FICTIONAL ISSUE)</name>
+        <lei>N/A</lei>
+        <title>U.S. TREASURY NOTE (FICTIONAL ISSUE)</title>
+        <cusip>999ZZUS01</cusip>
+        <identifiers>
+          <isin value="US999ZZUS017"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>400000000.00</valUSD>
+        <pctVal>40.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>DBT</assetCat>
+        <issuerCat>UST</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>HARROWGATE RAIL CO 4.5% 2031</name>
+        <lei>N/A</lei>
+        <title>HARROWGATE RAIL CO 4.5% 2031</title>
+        <cusip>999ZZHR02</cusip>
+        <identifiers>
+          <isin value="US999ZZHR023"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>350000000.00</valUSD>
+        <pctVal>35.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>DBT</assetCat>
+        <issuerCat>CORP</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>PROVINCE OF FICTIONIA 3% 2030</name>
+        <lei>N/A</lei>
+        <title>PROVINCE OF FICTIONIA 3% 2030</title>
+        <cusip>999ZZPF01</cusip>
+        <identifiers>
+          <isin value="CA999ZZPF018"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <currencyConditional curCd="CAD" exchangeRt="1.00000000"/>
+        <valUSD>150000000.00</valUSD>
+        <pctVal>15.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>DBT</assetCat>
+        <issuerCat>NUSS</issuerCat>
+        <invCountry>CA</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>BRIGHTMERE CASH RESERVE</name>
+        <lei>N/A</lei>
+        <title>BRIGHTMERE CASH RESERVE</title>
+        <cusip>999ZZCR01</cusip>
+        <identifiers>
+          <isin value="US999ZZCR014"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>80000000.00</valUSD>
+        <pctVal>8.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>STIV</assetCat>
+        <issuerCat>RF</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+    </invstOrSecs>
+  </formData>
+</edgarSubmission>

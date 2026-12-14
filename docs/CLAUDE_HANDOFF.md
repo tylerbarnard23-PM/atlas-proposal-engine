@@ -14,7 +14,9 @@ Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor e
 
 **Progress:** PR 1, the discovery engine ([#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158), `claude/discovery-engine`): CI green, Codex cleared after the readiness correction. PR 2, the discovery screens (`claude/discovery-screens`, stacked on #158): five sections, readiness links, the PDF risk row and the Okafor desktop and phone acceptance ([evidence](evidence/discovery-screens-2026-12-14/README.md)); draft, in review.
 
-**Next:** PR 3, security intelligence (SEC SIC, OpenFIGI identifiers, N-PORT) from recorded fixtures, impact note first, stacked on `claude/discovery-screens`.
+PR 3, security intelligence (`claude/security-intel`, stacked on PR 2): the classification store (store and backup v13), the SEC EDGAR, N-PORT and OpenFIGI adapters and `POST /api/security-data` (identifiers only, off unless `STRATOVELL_SECURITY_DATA=live`, SEC only with `STRATOVELL_SEC_USER_AGENT`), on fictional fixtures; `SecEdgarProvider` no longer sends an invented contact. See [SECURITY_INTELLIGENCE.md](roadmap/SECURITY_INTELLIGENCE.md).
+
+**Next:** PR 4, the exposure engine and Portfolio › Exposure, with the advisor's classification review and classifications frozen into approved versions; stacked on `claude/security-intel`.
 
 ## Working agreements
 
