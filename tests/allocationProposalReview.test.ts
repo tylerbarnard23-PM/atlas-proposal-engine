@@ -52,7 +52,7 @@ const PROPOSE = (groups: object[], weights = W(60, 30, 10), extra: object = {}) 
 });
 const reduce = (holding_id: string, amount: number) => ({ holding_id, change: "reduce", amount });
 const increase = (holding_id: string, amount: number) => ({ holding_id, change: "increase", amount });
-const group = (title: string, legs: object[]) => ({ title, rationale: "Funded within the same account.", legs });
+const group = (title: string, legs: object[]) => ({ title, rationale: "Funded within the same account.", legs, evidence: ["client.objectives"] });
 /** Inputs read on one turn, the decision on the next, then an answer. */
 const decide = (m: M, decision: object, answer = "Decision returned.") => scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: decision }] }), () => ({ text: answer })]);
 const card = async (m: M, r: Prepared) => {

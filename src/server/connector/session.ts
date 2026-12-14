@@ -3,7 +3,7 @@ import type { AgentContext } from "@/copilot/context";
 import { checkFigures } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
-import { CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
+import { citationTexts, CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
 import { USE_IN_CLAUDE_MARK } from "@/engines/recommendationOrigin";
 import type { RecommendationOrigin } from "@/domain/types";
 import type { WorkingDraft } from "@/domain/types";
@@ -26,6 +26,8 @@ export interface RecordedCall {
   arguments: unknown;
   /** Redesign Task 4: the share revision the call was made at. Absent on calls recorded before revisions existed. */
   revision?: number;
+  /** PR 5c (R3): 2 on every call recorded since citations by ref; absent on earlier calls, which replay on their own rules. */
+  v?: 2;
 }
 export type Inputs = CopilotSnapshot & { workingDraft: WorkingDraft };
 
@@ -35,9 +37,12 @@ export function replay(inputs: Inputs, calls: RecordedCall[], now: Date): Copilo
   ctx.task = "allocation_proposal";
   calls.forEach((c, i) => {
     ctx.turn = i;
+    ctx.citationRules = c.v === 2 ? 2 : 1;
     executeTool(ctx, c.name, c.arguments);
   });
   ctx.turn = calls.length;
+  // The call about to run is new: the current rules.
+  ctx.citationRules = 2;
   return ctx;
 }
 
@@ -74,7 +79,7 @@ export function connectorResult(ctx: CopilotContext, o: { claude: boolean; engag
   const answer = o.claude
     ? "**Returned via connector · model unverified.** Returned through Use in Claude from a conversation connected with Claude's own connector, using the inputs you shared. Stratovell can't verify which model wrote it. Nothing is added or approved until you choose."
     : "**Test client example (not Claude).** Returned through the connector by a scripted test client, not Claude, from the inputs you shared. No model wrote it. Nothing is added or approved until you choose.";
-  const cardTexts = a ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? ""] : [];
+  const cardTexts = a ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? "", ...citationTexts(a.citations)] : [];
   return {
     mode: o.claude ? "live" : "test",
     status: "completed",

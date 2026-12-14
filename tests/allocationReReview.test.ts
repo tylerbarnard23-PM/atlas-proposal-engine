@@ -151,8 +151,10 @@ describe("finding 2: the tool Claude sees agrees with the validator", () => {
     expect(Object.keys(schema.properties)).toContain("client_basis");
     expect(Object.keys(schema.properties)).not.toContain("objective_refs");
     const items = (schema.properties.client_basis as { items: { properties: Record<string, unknown>; required: string[] } }).items;
-    expect(Object.keys(items.properties)).toEqual(["question", "supports"]);
-    expect(items.required).toEqual(["question", "supports"]);
+    // PR 5c (intended): an item names a client question or cites a ref from the evidence register (R17); supports is
+    // still required, and Stratovell refuses an item with neither a question nor a ref.
+    expect(Object.keys(items.properties).sort()).toEqual(["question", "ref", "supports"]);
+    expect(items.required).toEqual(["supports"]);
     const c = scripted(m, [() => ({ text: "Done." })]);
     let firstUser = "";
     const orig = c.beta.messages.create;
@@ -188,7 +190,7 @@ describe("finding 2: the tool Claude sees agrees with the validator", () => {
       client_basis: [{ question: "liquidity", supports: "A withdrawal within a year should not depend on equities not falling first." }],
       proposed_weights: [{ asset_class: "equity", pct: 65 }, { asset_class: "fixed_income", pct: 25 }, { asset_class: "cash", pct: 10 }],
       alternative: { summary: "Keep today's mix and sell at the time of the withdrawal." },
-      groups: [{ title: "Raise cash", rationale: "From the equity fund.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 25_000 }] }],
+      groups: [{ title: "Raise cash", rationale: "From the equity fund.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 25_000 }], evidence: ["client.objectives"] }],
     });
     const p = await runScripted(m2, decide(m2, proposal));
     expect(p.trace[2]).toMatchObject({ name: "propose_allocation", ok: true });
@@ -386,7 +388,7 @@ describe("finding 5: existing holdings only", () => {
         client_basis: [{ question: "lossWillingness", supports: "A moderate willingness to accept losses fits a diversified mix." }],
         proposed_weights: [{ asset_class: "equity", pct: 68 }, { asset_class: "fixed_income", pct: 25 }, { asset_class: "cash", pct: 5 }, { asset_class: "real_estate", pct: 2 }],
         alternative: { summary: "Keep today's mix." },
-        groups: [{ title: "Buy the REIT fund from cash", rationale: "From existing cash.", legs: [{ holding_id: "h_closed_reit", change: "increase", amount: 10_000 }] }],
+        groups: [{ title: "Buy the REIT fund from cash", rationale: "From existing cash.", legs: [{ holding_id: "h_closed_reit", change: "increase", amount: 10_000 }], evidence: ["client.objectives"] }],
       })
     );
     expect(r.allocation.groups[0].problem).toMatch(/Fictional Closed REIT Fund isn't held any more \(zero units, zero value\)/);

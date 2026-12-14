@@ -220,7 +220,7 @@ describe("the proceeds of a refused rebalance never fund an allocation purchase"
     client_basis: [{ question: "objectives", supports: "A fictional reason." }],
     proposed_weights: [{ asset_class: "equity", pct: 0 }, { asset_class: "fixed_income", pct: 95 }, { asset_class: "cash", pct: 5 }],
     alternative: { summary: "Keep today's mix." },
-    groups: [{ title: "Buy bonds", rationale: "Into the core bond fund.", legs: [{ holding_id: BONDS, change: "increase", amount: 400_000 }] }],
+    groups: [{ title: "Buy bonds", rationale: "Into the core bond fund.", legs: [{ holding_id: BONDS, change: "increase", amount: 400_000 }], evidence: ["client.objectives"] }],
   };
   const run = (m: M) => runScripted(m, scripted(m, [() => ({ tools: [{ name: "get_portfolio_overview", input: {} }, { name: "get_scope_overview", input: {} }] }), () => ({ tools: [{ name: "propose_allocation", input: decision }] }), () => ({ text: "Decision returned." })]));
 

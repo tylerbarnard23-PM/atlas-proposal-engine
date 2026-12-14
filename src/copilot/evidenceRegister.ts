@@ -88,6 +88,12 @@ export function sharedRecord(list: SecurityClassification[], h: Pick<Holding, "i
   return classificationFor(list, `holding:${h.id}`) ?? classificationFor(list, classificationKey(h));
 }
 
+// A name the share gave by position ("Holding 2", "Account 1") says where a record is, not what it is: hashed as no
+// name, so a record that only moved keeps its hash (R22). Labels are places; they move when a record before is removed.
+const POSITIONAL = /^(Holding|Account) \d+/;
+const ownName = (n: string) => (POSITIONAL.test(n) ? null : n);
+const hashOf = (cite: string) => cite.slice(cite.indexOf("@") + 1);
+
 /** The register for shared inputs. Deterministic: the same inputs give the same refs and hashes. */
 export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
   const refs = new Map<string, string>();
@@ -95,18 +101,29 @@ export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
   inputs.accounts.forEach((a, i) => {
     const label = `A${i + 1}`;
     const tax = taxTreatmentStatus(a);
-    accounts.set(a.id, { label, cite: name(refs, `account.${label}`, a).cite, taxCite: name(refs, `account.${label}.tax`, tax).cite });
+    // R19: hashed without the share-scoped ID, so the browser (which holds the real IDs) recomputes the same hash.
+    const { id: _id, funding, ...rest } = a;
+    const own = { ...rest, name: ownName(a.name) };
+    const record = funding ? { ...own, funding: { reserve: funding.reserve, reserveCurrency: funding.reserveCurrency, cashHolding: funding.cashHoldingId ? inputs.holdings.findIndex((h) => h.id === funding.cashHoldingId) + 1 : null } } : own;
+    const cite = name(refs, `account.${label}`, record).cite;
+    // A sub-fact carries its account's hash, so a fact about one account never matches another now at the same place.
+    accounts.set(a.id, { label, cite, taxCite: name(refs, `account.${label}.tax`, { of: hashOf(cite), tax }).cite });
   });
   const holdings: EvidenceRegister["holdings"] = new Map();
   const classifications = inputs.classifications ?? [];
   inputs.holdings.forEach((h, i) => {
     const label = `H${i + 1}`;
     const record = sharedRecord(classifications, h);
+    const { id: _hid, accountId, ...own } = h;
+    const account = accounts.get(accountId)?.label ?? null;
+    const cite = name(refs, `holding.${label}`, { ...own, assetName: ownName(h.assetName), account }).cite;
+    // A sub-fact carries its holding's hash, so a fact about one holding never matches another now at the same place.
+    const of = hashOf(cite);
     holdings.set(h.id, {
       label,
-      cite: name(refs, `holding.${label}`, h).cite,
-      costBasisCite: name(refs, `holding.${label}.cost_basis`, costBasisStatus(h)).cite,
-      classCite: name(refs, `holding.${label}.class`, record ?? null).cite,
+      cite,
+      costBasisCite: name(refs, `holding.${label}.cost_basis`, { of, status: costBasisStatus(h) }).cite,
+      classCite: name(refs, `holding.${label}.class`, { of, record: record ? { ...record, key: null } : null }).cite,
       classification: record ? record.provenance.status : "none",
     });
   });
@@ -334,6 +351,64 @@ export function exposureResult(reg: EvidenceRegister, desk: DeskResult, o: { inp
       .filter(Boolean)
       .join(" "),
   };
+}
+
+/** PR 5c: a fact Claude may cite: its hash, a plain label, and why it can't be relied on (null when it can). */
+export interface Citable {
+  hash: string;
+  label: string;
+  problem: string | null;
+  /** The account or holding it names, by the inputs' own ID (the browser's real ID; never returned to Claude). */
+  subject?: { kind: "account" | "holding"; id: string };
+}
+const STATE_PROBLEM: Record<Exclude<EvidenceState, "reviewed">, (label: string) => string> = {
+  withheld_until_reviewed: (l) => `${l} is recorded but isn't reviewed by the advisor, so it wasn't shared and can't be cited.`,
+  not_discussed: (l) => `${l} isn't discussed yet, so there is nothing to cite.`,
+  unknown: (l) => `${l} is recorded as Unknown: it stays unknown and can't be cited as a fact.`,
+  declined: (l) => `${l} is recorded as Declined: it stays unknown and can't be cited as a fact.`,
+};
+
+/**
+ * PR 5c (R17): every ref the shared revision names, as Claude can read it from the evidence reads, the scope overview
+ * and the exposures at each industry level. A client answer or risk record that isn't reviewed, and a capacity fact
+ * that can't be calculated, are named but carry the reason they can't be cited.
+ */
+export function citableOf(reg: EvidenceRegister, desk: DeskResult, now: Date): Map<string, Citable> {
+  const out = new Map<string, Citable>();
+  const put = (cite: string, label: string, problem: string | null = null, subject?: Citable["subject"]) => {
+    const [ref, hash] = cite.split("@");
+    out.set(ref, { hash, label, problem, ...(subject ? { subject } : {}) });
+  };
+  for (const [id, a] of reg.accounts) {
+    put(a.cite, `Account ${a.label}`, null, { kind: "account", id });
+    put(a.taxCite, `Account ${a.label}: tax treatment`, null, { kind: "account", id });
+  }
+  for (const [id, h] of reg.holdings) {
+    put(h.cite, `Holding ${h.label}`, null, { kind: "holding", id });
+    put(h.costBasisCite, `Holding ${h.label}: cost basis`, null, { kind: "holding", id });
+    put(h.classCite, `Holding ${h.label}: classification`, null, { kind: "holding", id });
+  }
+  const { questions, risk, gaps, conflicts, restrictions } = reg.client;
+  for (const q of questions) {
+    const problem = q.state === "reviewed" ? null : STATE_PROBLEM[q.state](q.label);
+    put(q.cite, q.label, problem);
+    (q.items ?? []).forEach((x, i) => put(x.cite, `${q.label}, item ${i + 1}`, problem));
+  }
+  const byQuestion = new Map(questions.map((q) => [q.ref, q] as const));
+  for (const r of [risk.willingness, risk.capacity, risk.overall]) {
+    const label = byQuestion.get(r.same_as)?.label ?? r.ref;
+    put(r.cite, label, r.state === "reviewed" ? null : STATE_PROBLEM[r.state](label));
+  }
+  risk.external.forEach((x, i) => put(x.cite, `External risk profile ${i + 1}`));
+  for (const g of gaps) put(g.cite, g.text);
+  for (const c of conflicts) put(c.cite, c.text);
+  for (const r of restrictions) put(r.cite, `Restriction: ${r.value}`);
+  for (const f of capacityEvidence(reg, desk, now)) put(f.cite, f.label, f.value == null ? `${f.label} can't be calculated (${f.reason}), so it can't be cited.` : null);
+  for (const industryLevel of ["division", "major_group", "industry"] as IndustryLevel[]) {
+    const x = exposureResult(reg, desk, { inputRevision: "", classificationsShared: true, industryLevel });
+    for (const d of x.dimensions) for (const b of d.buckets) put(b.cite, `Exposure: ${b.label}`);
+  }
+  return out;
 }
 
 export const questionRef = (q: DiscoveryQuestionId) => `client.${snakeRef(q)}`;

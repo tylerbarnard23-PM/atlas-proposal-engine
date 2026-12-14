@@ -4,7 +4,7 @@ import type { AgentContext } from "./context";
 import { checkFigures, type FigureCheck } from "./evidence";
 import { ALLOCATION_TASK_PREFIX, runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
-import { CopilotContext, MAX_DRAFTS_PER_RUN, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
+import { citationTexts, CopilotContext, MAX_DRAFTS_PER_RUN, copilotToolsFor, executeTool, type AllocationRunView, type ToolCallRecord } from "./tools";
 
 export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
@@ -12,7 +12,7 @@ export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
 export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-13`;
 /** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. */
-export const TOOLS_VERSION = "claude-led-2026-12-14-evidence-refs";
+export const TOOLS_VERSION = "claude-led-2026-12-14-citations";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -213,7 +213,7 @@ export async function runAgent(snapshot: CopilotSnapshot, question: string, opts
     const drafts = ctx.task === "allocation_proposal" && !addable ? [] : ctx.drafts;
     // Finding 3: every figure the advisor is shown is checked, the proposal card's texts as well as the answer.
     const cardTexts = a
-      ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? ""]
+      ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? "", ...citationTexts(a.citations)]
       : [];
     return {
       mode: opts.mode,

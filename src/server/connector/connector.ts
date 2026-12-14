@@ -703,7 +703,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
         // The grant's own clock, so every replay reads the inputs as they were shared.
         const r = callTool(inputs, calls, name, args, new Date(g.created_at));
         const content: { type: "text"; text: string }[] = [{ type: "text", text: r.text }];
-        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision }], grantId, "calls")), grantId]);
+        if (r.record) await tx.query("update stratovell_connector_grants set calls = $1 where id = $2", [JSON.stringify(sealJson(c.ring, [...calls, { name, arguments: args, revision, v: 2 as const }], grantId, "calls")), grantId]);
         if (!r.isError && (NOTED as readonly string[]).includes(name)) {
           content.push({ type: "text", text: revisionNote(revision) });
           if (name === "get_portfolio_overview")

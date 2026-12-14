@@ -14,7 +14,7 @@ import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
 import { connectorInputs, type ConnectorSource } from "./connectorInputs";
-import { capacityEvidence, clientEvidenceResult, evidenceRegister, exposureResult, type EvidenceRegister } from "./evidenceRegister";
+import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
 import { redactIdentity } from "./redaction";
@@ -22,7 +22,7 @@ import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, 
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { AssetClass, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
+import type { AllocationCitations, AssetClass, CitedRef, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
 import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
 import {
   briefReadiness,
@@ -98,6 +98,8 @@ export interface AllocationRunView {
   proposedWeights: ClassWeight[] | null;
   alternative: { summary: string; weights?: ClassWeight[] } | null;
   strategyDraftId: string | null;
+  /** PR 5c: what Claude cited and its own words, kept apart (a v2 decision only). */
+  citations?: AllocationCitations;
   groups: {
     id: string;
     title: string;
@@ -143,6 +145,11 @@ export class CopilotContext {
   allocation: AllocationRunView | null = null;
   /** #119: the run's task; the allocation task has its own tool set. */
   task: "allocation_proposal" | null = null;
+  /**
+   * PR 5c (R3, R18): the citation rules a decision is checked under. 2 for every new call; a share's replay sets 1 for a
+   * call recorded before them (no `v`), so an existing share's replay never starts failing.
+   */
+  citationRules: 1 | 2 = 2;
   /** The agent loop's current turn (the response whose tool calls are running). */
   turn = 0;
   private delivered = new Map<string, number>();
@@ -685,6 +692,16 @@ function sharedView(ctx: CopilotContext) {
   return s;
 }
 
+/** PR 5c: every ref the shared revision names, with its hash and why it can't be cited (if it can't). */
+export function citableFactsOf(ctx: CopilotContext): Map<string, Citable> {
+  const { reg, view } = sharedView(ctx);
+  return citableOf(reg, view.desk(), ctx.now);
+}
+
+/** PR 5c: Claude's own words in a decision's citations, figure-checked like the rationale. */
+export const citationTexts = (c: AllocationCitations | undefined) =>
+  c ? [...c.basis.map((b) => b.supports), ...c.groups.flatMap((g) => [...g.assumptions, g.judgement ?? "", g.tradeOffs ?? ""]), ...c.uncertainties] : [];
+
 const ExposuresInput = z.object({ industry_level: z.enum(["division", "major_group", "industry"]).optional() });
 function getExposures(ctx: CopilotContext, input: z.infer<typeof ExposuresInput>) {
   const { reg, view } = sharedView(ctx);
@@ -915,7 +932,9 @@ const ProposeAllocationInput = z.object({
   headline: z.string().min(3).max(160),
   rationale: z.string().min(10).max(3000),
   // The client's recorded answers the decision rests on (Stratovell quotes them) and how each supports it.
-  client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS), supports: z.string().min(10).max(600) })).max(10).optional(),
+  // PR 5c: or by evidence ref (client.*, risk.*, capacity.*), optionally with @hash.
+  client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS).optional(), ref: z.string().min(3).max(120).optional(), supports: z.string().min(10).max(600) })).max(10).optional(),
+  uncertainties: z.array(z.string().min(3).max(600)).max(10).optional(),
   proposed_weights: z.array(WeightIn).max(20).optional(),
   alternative: z.object({ summary: z.string().min(3).max(1000), weights: z.array(WeightIn).max(20).optional() }).optional(),
   question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600), fields: z.array(z.enum(QUESTION_FIELDS)).max(QUESTION_FIELDS.length).optional() }).optional(),
@@ -925,11 +944,40 @@ const ProposeAllocationInput = z.object({
         title: z.string().min(3).max(160),
         rationale: z.string().min(3).max(1000),
         legs: z.array(z.object({ holding_id: z.string(), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() })).min(1).max(4),
+        // PR 5c: the refs the group rests on, the objective it serves, and Claude's own words, kept apart.
+        evidence: z.array(z.string().min(3).max(120)).max(20).optional(),
+        objective: z.string().min(3).max(120).optional(),
+        assumptions: z.array(z.string().min(3).max(600)).max(10).optional(),
+        judgement: z.string().min(3).max(1500).optional(),
+        trade_offs: z.string().min(3).max(1500).optional(),
+        unresolved: z.array(z.string().min(3).max(120)).max(20).optional(),
       })
     )
     .max(MAX_GROUPS)
     .optional(),
 });
+
+// PR 5c (R17): where each kind of ref may be cited, and the refusal that names the right place.
+const CORE_BY_REF = new Map(QUESTION_IDS.map((q) => [questionRef(q), q] as const));
+type Place = (ref: string) => string | null;
+const BASIS_PLACE: Place = (r) => (/^(client|risk|capacity)\./.test(r) ? null : `client_basis cites ${r}: it takes client.*, risk.* or capacity.* refs (what the client said, the risk records and capacity facts).`);
+const EVIDENCE_PLACE: Place = (r) => (/^(gap|conflict)\./.test(r) ? `${r} is missing or conflicting information: list it in the group's unresolved, not its evidence.` : null);
+const OBJECTIVE_PLACE: Place = (r) => (/^client\./.test(r) ? null : `objective cites ${r}: it takes a client.* ref (the objective the group serves).`);
+const UNRESOLVED_PLACE: Place = (r) => (/^(gap|conflict)\./.test(r) ? null : `unresolved cites ${r}: it takes gap.* or conflict.* refs (missing or conflicting information).`);
+const refOf = (raw: string) => raw.split("@")[0].trim();
+
+/** A cited ref, checked: in the right place, named by the share, unchanged, and a fact that can be relied on. */
+function citeRef(citable: Map<string, Citable>, raw: string, place: Place): CitedRef {
+  const ref = refOf(raw);
+  const claimed = raw.includes("@") ? raw.slice(raw.indexOf("@") + 1).trim() : null;
+  const misplaced = place(ref);
+  if (misplaced) throw new ToolInputError(misplaced);
+  const c = citable.get(ref);
+  if (!c) throw new ToolInputError(`Stratovell can't find ${ref}: the share doesn't name it. Cite a ref from get_client_evidence, get_scope_overview or get_exposures.`);
+  if (claimed && claimed !== c.hash) throw new ToolInputError(`${ref} changed since you read it (Stratovell now holds ${ref}@${c.hash}): read it again before citing it.`);
+  if (c.problem) throw new ToolInputError(c.problem);
+  return { ref, hash: c.hash };
+}
 
 const OUTCOME: Record<z.infer<typeof ProposeAllocationInput>["outcome"], AllocationOutcome> = { propose_changes: "propose", maintain_current_mix: "maintain", ask_question: "ask" };
 const weightsOf = (w: z.infer<typeof WeightIn>[]): ClassWeight[] => w.map((x) => ({ assetClass: x.asset_class, pct: x.pct }));
@@ -977,15 +1025,27 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   if (!(desk.totals.current > 0)) throw new ToolInputError("Nothing in the investment scope is valued, so there is no mix to propose.");
   // Why, in the client's terms: each basis quotes a recorded answer; naming a question isn't enough.
   if (!input.client_basis?.length) throw new ToolInputError("Give client_basis: the recorded answers the decision rests on (question), and how each supports it (supports).");
-  const clientBasis = input.client_basis.map((b) => {
-    const said = describeAnswer(client, b.question);
-    if (said == null) throw new ToolInputError(`${questionLabel(b.question)} wasn't answered, so it can't be cited as what the client said.`);
-    // Re-review finding 2: only an answer the advisor reviewed (and that hasn't changed since) is client evidence.
-    const status = questionStatus(client, b.question);
-    if (status !== "reviewed")
-      throw new ToolInputError(`${questionLabel(b.question)} ${status === "review_stale" ? "changed since the advisor's review" : "isn't reviewed by the advisor"}, so it can't be cited as reviewed client evidence: leave it out of client_basis (it is listed as still unknown) or ask for it to be reviewed.`);
-    return { question: b.question, said, supports: b.supports };
-  });
+  // PR 5c (R17): every ref is checked against the revision this decision is made on.
+  const citable = citableFactsOf(ctx);
+  const clientBasis: { question: CoreDiscoveryQuestionId; said: string; supports: string }[] = [];
+  const basisCites: AllocationCitations["basis"] = [];
+  for (const b of input.client_basis) {
+    if (!b.question && !b.ref) throw new ToolInputError("Each client_basis item needs a question or a ref (client.*, risk.* or capacity.*), and supports.");
+    const raw = b.ref ?? questionRef(b.question!);
+    const ref = refOf(raw);
+    if (b.question && b.ref && ref !== questionRef(b.question)) throw new ToolInputError(`client_basis gives question ${b.question} and ref ${ref}: give one, or the question's own ref (${questionRef(b.question)}).`);
+    const q = b.question ?? CORE_BY_REF.get(ref);
+    if (q) {
+      const said = describeAnswer(client, q);
+      if (said == null) throw new ToolInputError(`${questionLabel(q)} wasn't answered, so it can't be cited as what the client said.`);
+      // Re-review finding 2: only an answer the advisor reviewed (and that hasn't changed since) is client evidence.
+      const status = questionStatus(client, q);
+      if (status !== "reviewed")
+        throw new ToolInputError(`${questionLabel(q)} ${status === "review_stale" ? "changed since the advisor's review" : "isn't reviewed by the advisor"}, so it can't be cited as reviewed client evidence: leave it out of client_basis (it is listed as still unknown) or ask for it to be reviewed.`);
+      clientBasis.push({ question: q, said, supports: b.supports });
+    }
+    basisCites.push({ ...citeRef(citable, raw, BASIS_PLACE), supports: b.supports });
+  }
   const objectiveRefs = [...new Set(clientBasis.map((b) => b.question))];
 
   const held = desk.rows.filter((r) => r.current > 0.005).map((r) => r.assetClass);
@@ -1004,6 +1064,24 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
       if (alt.length) throw new ToolInputError(`Alternative weights not usable: ${alt.join(" ")}`);
     }
   }
+  // PR 5c: each group's citations, checked whole before anything is drafted.
+  const groupCites = (input.groups ?? []).map((g, i) => {
+    const evidence = (g.evidence ?? []).map((r) => citeRef(citable, r, EVIDENCE_PLACE));
+    const objective = g.objective ? citeRef(citable, g.objective, OBJECTIVE_PLACE) : undefined;
+    const unresolved = (g.unresolved ?? []).map((r) => citeRef(citable, r, UNRESOLVED_PLACE));
+    // R18: under v2 no trade rests on portfolio facts alone.
+    if (ctx.citationRules === 2 && ![...evidence, ...(objective ? [objective] : [])].some((c) => /^(client|risk)\./.test(c.ref)))
+      throw new ToolInputError(`Group ${i + 1} ("${g.title}") needs at least one client.* or risk.* ref in evidence or objective: the client facts it rests on (read get_client_evidence).`);
+    return {
+      evidence,
+      ...(objective ? { objective } : {}),
+      assumptions: g.assumptions ?? [],
+      ...(g.judgement ? { judgement: g.judgement } : {}),
+      ...(g.trade_offs ? { tradeOffs: g.trade_offs } : {}),
+      unresolved,
+    };
+  });
+
   // The five-record limit covers the strategy and every leg, and the records already saved in this request (the limit is
   // per request, as draft_recommendation counts it): a decision over it is refused whole, never trimmed.
   const legCount = (input.groups ?? []).reduce((n, g) => n + g.legs.length, 0);
@@ -1021,18 +1099,24 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
     const first = group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
     const legs = first ? null : groupLegs(inp, group, { group: gid, leg: (i) => legIdOf(gid, i) }, now);
     const { problem } = checkGroup(inp, desk, group, legs);
-    return { gid, group, legs: problem ? null : legs, problem };
+    return { gid, group, legs: problem ? null : legs, problem, cites: groupCites[gi] };
   });
   const feasibleLegs = groups.flatMap((g) => g.legs ?? []);
   const selection = evaluateSelection(inp, feasibleLegs, proposed);
   const strategyScope = desk.scope.accountIds;
   const strategyId = `rec_ai_${contentHash({ revision, outcome, headline: input.headline, proposed })}`;
+  // R21: stored for the feasible groups the strategy keeps; only a decision under the v2 rules carries them.
+  const citations: AllocationCitations | undefined =
+    ctx.citationRules === 2
+      ? { schema: EVIDENCE_SCHEMA, basis: basisCites, groups: groups.filter((g) => g.legs).map((g) => ({ groupId: g.gid, ...g.cites })), uncertainties: input.uncertainties ?? [] }
+      : undefined;
   const strategy = strategyRecommendation({
     id: strategyId,
     decision: { outcome, headline: input.headline, rationale: input.rationale, objectiveRefs, proposedWeights: proposed, alternative: input.alternative ? { summary: input.alternative.summary, ...(input.alternative.weights ? { weights: weightsOf(input.alternative.weights) } : {}) } : undefined },
     currentWeights: current,
     groupIds: groups.filter((g) => g.legs).map((g) => g.gid),
     clientBasis,
+    citations,
     basis: {
       inputRevision: revision,
       // The accounts actually in scope at decision time (review finding 4), and what a material change is measured against.
@@ -1062,6 +1146,7 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
     proposedWeights: proposed,
     alternative: input.alternative ? { summary: input.alternative.summary, ...(input.alternative.weights ? { weights: weightsOf(input.alternative.weights) } : {}) } : null,
     strategyDraftId: strategyId,
+    ...(citations ? { citations } : {}),
     // Addable only once the run completes (set by the agent loop).
     addable: false,
     groups: groups.map((g) => ({
@@ -1253,6 +1338,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
         `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A decision carries at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus at most ${MAX_DRAFTS_PER_RUN - 1} trade legs in total across all groups (a group with a sale and a purchase uses 2); a decision over the limit is refused whole, never trimmed. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
+        "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
       ].join(" "),
       input_schema: {
@@ -1263,9 +1349,10 @@ const TOOLS: Record<string, ToolSpec> = {
           rationale: { type: "string", description: "Client-specific reasoning from the reviewed brief and tool figures." },
           client_basis: {
             type: "array",
-            description: "Required for propose_changes and maintain_current_mix: each reviewed client-brief answer the decision rests on. Stratovell quotes the recorded answer; an answer not reviewed, or changed since review, can't be cited.",
-            items: { type: "object", properties: { question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", description: "How this answer supports the decision." } }, required: ["question", "supports"] },
+            description: "Required for propose_changes and maintain_current_mix: each reviewed fact the decision rests on, by ref (client.*, risk.* or capacity.*, optionally ref@hash) or by client-brief question id. Stratovell quotes a recorded answer; an answer not reviewed, changed since review, Unknown or Declined can't be cited.",
+            items: { type: "object", properties: { ref: { type: "string", description: "An evidence ref, e.g. client.liquidity or risk.overall@1a2b3c4d." }, question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", description: "How this fact supports the decision." } }, required: ["supports"] },
           },
+          uncertainties: { type: "array", items: { type: "string" }, description: "What you are unsure of, including recommended facts that are missing. Shown to the advisor apart from the evidence." },
           proposed_weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
           alternative: { type: "object", properties: { summary: { type: "string" }, weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
           question: {
@@ -1285,6 +1372,12 @@ const TOOLS: Record<string, ToolSpec> = {
                 title: { type: "string" },
                 rationale: { type: "string" },
                 legs: { type: "array", items: { type: "object", properties: { holding_id: { type: "string" }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } }, required: ["holding_id", "change", "amount"] } },
+                evidence: { type: "array", items: { type: "string" }, description: "The refs this group rests on (verified evidence): at least one client.* or risk.* ref, plus any holding.*, account.*, capacity.* or exposure.* refs." },
+                objective: { type: "string", description: "The client.* ref of the objective this group serves." },
+                assumptions: { type: "array", items: { type: "string" }, description: "Your stated assumptions." },
+                judgement: { type: "string", description: "Your own investment reasoning, kept apart from the evidence." },
+                trade_offs: { type: "string", description: "What this group gives up." },
+                unresolved: { type: "array", items: { type: "string" }, description: "gap.* or conflict.* refs this group depends on." },
               },
               required: ["title", "rationale", "legs"],
             },

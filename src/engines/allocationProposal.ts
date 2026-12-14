@@ -353,6 +353,8 @@ export function strategyRecommendation(input: {
   groupIds: string[];
   basis: AllocationStrategy["basis"];
   clientBasis: NonNullable<AllocationStrategy["clientBasis"]>;
+  /** PR 5c: what Claude cited (v2 decisions only). */
+  citations?: AllocationStrategy["citations"];
   now: string;
 }): Recommendation {
   const { decision: d } = input;
@@ -376,6 +378,7 @@ export function strategyRecommendation(input: {
       ...(d.alternative ? { alternative: d.alternative } : {}),
       groupIds: input.groupIds,
       basis: input.basis,
+      ...(input.citations ? { citations: input.citations } : {}),
     },
     createdAt: input.now,
     updatedAt: input.now,

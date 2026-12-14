@@ -578,6 +578,37 @@ export interface AllocationStrategy {
   basis: { inputRevision: string; scopeAccountIds: string[] | null; reportingCurrency: CurrencyCode; scopeTotal: number; material?: MaterialBasis };
   /** The advisor's explicit re-reviews after a material change, oldest first. */
   reviews?: { at: string; note: string; alternativeScope: string[]; material: MaterialBasis }[];
+  /** PR 5c: what Claude cited, by evidence ref with its hash at decision time, and its own words kept apart. */
+  citations?: AllocationCitations;
+}
+
+/** PR 5c: an evidence ref (MCP_EVIDENCE.md, spec 5.2) and the hash of what it named when it was cited. */
+export interface CitedRef {
+  ref: string;
+  hash: string;
+}
+
+/**
+ * PR 5c: the citations behind an allocation decision. Refs use the share's labels (A1, H3), never IDs; each hash lets
+ * Stratovell say later which facts changed since Claude saw them. The texts are Claude's, never figures Stratovell uses.
+ */
+export interface AllocationCitations {
+  schema: "stratovell-evidence-v1";
+  /** client_basis by ref (client.*, risk.*, capacity.*), each with how it supports the decision. */
+  basis: (CitedRef & { supports: string })[];
+  /** Per feasible group the strategy keeps (groupIds): verified evidence, the objective served, and Claude's own words. */
+  groups: {
+    groupId: string;
+    evidence: CitedRef[];
+    objective?: CitedRef;
+    assumptions: string[];
+    judgement?: string;
+    tradeOffs?: string;
+    /** Missing or conflicting information the group depends on (gap.* and conflict.* refs). */
+    unresolved: CitedRef[];
+  }[];
+  /** What Claude says it is unsure of. */
+  uncertainties: string[];
 }
 
 /** #119: fingerprints of an allocation strategy's material facts (not a security measure). */

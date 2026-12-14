@@ -479,7 +479,7 @@ describe("the MCP endpoint", () => {
         { asset_class: "cash", pct: 5 },
       ],
       alternative: { summary: "Keep today's mix: a fictional alternative." },
-      groups: [{ title: "Oversell the equity fund", rationale: "Fictional.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 400_000 }, { holding_id: BONDS, change: "increase", amount: 400_000 }] }],
+      groups: [{ title: "Oversell the equity fund", rationale: "Fictional.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 400_000 }, { holding_id: BONDS, change: "increase", amount: 400_000 }], evidence: ["client.objectives"] }],
     }));
     // The decision is recorded as Claude's judgment, but the group is not feasible and the engines' result is today's mix.
     expect(proposed.body?.result?.isError).toBe(false);

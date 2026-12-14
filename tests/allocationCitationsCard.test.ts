@@ -1,0 +1,127 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as React from "react";
+import { BONDS, EQUITY, NOW, load, portfolio, runScripted, scripted, store, textOf, type M, type Prepared } from "./support/allocationFixture";
+
+// PR 5c (docs/roadmap/MCP_EVIDENCE.md, R20): the allocation card shows what each group rests on, by its recorded
+// name, apart from Claude's own assumptions, judgement and trade-offs, with the open gaps and the decision's
+// uncertainties; a cited fact that has changed since Claude read it says so in words. No refs or hashes are shown.
+// Through the real agent loop with a scripted stand-in for Claude. Fictional data only; no provider call.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+vi.hoisted(() => {
+  const data = new Map<string, string>();
+  const s = {
+    getItem: (k: string) => (data.has(k) ? data.get(k)! : null),
+    setItem: (k: string, v: string) => void data.set(k, String(v)),
+    removeItem: (k: string) => void data.delete(k),
+    clear: () => data.clear(),
+    key: (i: number) => [...data.keys()][i] ?? null,
+    get length() {
+      return data.size;
+    },
+  };
+  (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "" } };
+});
+
+beforeEach(() => {
+  vi.resetModules();
+  (globalThis as { window: { localStorage: Storage } }).window.localStorage.clear();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => vi.useRealTimers());
+
+const READ = { tools: [{ name: "get_portfolio_overview", input: {} }, { name: "get_scope_overview", input: {} }, { name: "get_client_evidence", input: {} }] };
+const DECISION = {
+  outcome: "propose_changes",
+  headline: "Hold the planned withdrawal in cash",
+  rationale: "The client plans a withdrawal within a year, so part of the bond fund moves to cash in the same account.",
+  client_basis: [{ ref: "client.liquidity", supports: "The withdrawal falls within a year, so it is held as cash." }],
+  proposed_weights: [
+    { asset_class: "equity", pct: 70 },
+    { asset_class: "fixed_income", pct: 20 },
+    { asset_class: "cash", pct: 10 },
+  ],
+  alternative: { summary: "Keep today's mix and sell when the withdrawal is due." },
+  uncertainties: ["Whether the withdrawal date will move."],
+  groups: [
+    {
+      title: "Trim the bond fund into cash",
+      rationale: "Reduce the existing bond fund and keep the proceeds as cash.",
+      legs: [{ holding_id: BONDS, change: "reduce", amount: 25_000 }],
+      evidence: ["client.liquidity", "holding.H2"],
+      objective: "client.objectives",
+      assumptions: ["The bond fund's recorded value is current."],
+      judgement: "Holding the withdrawal in cash is a judgement about timing, not a figure the brief sets.",
+      trade_offs: "A little less income for money ready when it is needed.",
+    },
+  ],
+};
+const card = async (m: M, r: Prepared) => {
+  const { AllocationProposal } = await import("@/components/copilot/AllocationProposal");
+  return m.renderToStaticMarkup(React.createElement(AllocationProposal, { result: r, stale: false, existing: new Set<string>(), addedHere: new Set<string>(), onAdd: () => {}, onDiscard: () => {}, note: null }));
+};
+async function decided() {
+  const m = await load();
+  portfolio(m, "cash_and_caution");
+  const r = await runScripted(m, scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: DECISION }] }), () => ({ text: "Decision returned." })]));
+  expect(r.allocation?.citations, JSON.stringify(r.allocation ?? r.answer)).toBeTruthy();
+  return { m, r };
+}
+
+describe("PR 5c: the allocation card shows the cited evidence apart from Claude's reasoning", () => {
+  it("names what the group rests on by its recorded name, keeps Claude's assumptions, judgement and trade-offs apart, and shows no refs", async () => {
+    const { m, r } = await decided();
+    const html = await card(m, r);
+    const text = textOf(html);
+    expect(text).toMatch(/Rests on .*Liquidity.*Fictional Core Bond Fund/);
+    expect(text).toMatch(/Serves .*Objectives/i);
+    expect(text).toMatch(/Reasoning Claude's judgment, not a recorded fact: Assumes: The bond fund's recorded value is current\. Judgement: Holding the withdrawal in cash .* Trade-off: A little less income/);
+    expect(text).toMatch(/What this decision is unsure of \(Claude's judgment\): Whether the withdrawal date will move\./);
+    // Nothing cited has changed, so no warning, and the default view carries no refs or hashes.
+    expect(html).not.toContain("cited-fact-changed");
+    expect(text).not.toMatch(/client\.liquidity|holding\.H2|@[0-9a-f]{8}/);
+  });
+
+  it("a cited fact changed after Claude read it reads \"Changed since Claude saw it\"; the unchanged ones don't", async () => {
+    const { m, r } = await decided();
+    store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount: 150_000, currency: "USD", timing: "within_1_year" });
+    const html = await card(m, r);
+    const text = textOf(html);
+    expect(html.match(/data-testid="cited-fact-changed"/g)?.length).toBeGreaterThan(0);
+    expect(text).toMatch(/Liquidity[^,]* Changed since Claude saw it/);
+    expect(text).toMatch(/Since Claude read them: Liquidity[^.]*Changed since Claude saw it ?\. Review the decision/);
+    expect(text).not.toMatch(/Fictional Core Bond Fund Changed since/);
+    expect(text).not.toMatch(/Objectives[^,]* Changed since/i);
+  });
+
+  it("a removed holding is never named as the holding now in its place, and an unchanged holding that moved keeps its name", async () => {
+    const { m, r } = await decided();
+    // The bond fund (H2) is removed, so Cash moves into H2: the card must not call the cited fact "Cash".
+    m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== BONDS) });
+    const text = textOf(await card(m, r));
+    expect(text).toMatch(/Rests on Liquidity needs , a holding Claude cited Changed or removed since Claude saw it/);
+    expect(text).not.toMatch(/Rests on[^.]*Cash/);
+  });
+
+  it("an unchanged holding whose place moved is still current and named", async () => {
+    const { citedFact, citationStatus, citableFacts } = await import("@/copilot/citations");
+    const { m, r } = await decided();
+    const { copilotSnapshot } = await import("@/copilot/request");
+    const before = citableFacts(copilotSnapshot(store(m)), NOW);
+    const cash = [...before].find(([, f]) => f.label === "Holding H3")!;
+    const cite = { ref: cash[0], hash: cash[1].hash };
+    // Remove the equity fund (H1): Cash moves from H3 to H2 unchanged; its cost basis travels with it.
+    m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== EQUITY) });
+    const after = citableFacts(copilotSnapshot(store(m)), NOW);
+    expect(citedFact(cite, after)?.ref).toBe("holding.H2");
+    const basis = { ref: "holding.H3.cost_basis", hash: before.get("holding.H3.cost_basis")!.hash };
+    expect(citedFact(basis, after)?.ref).toBe("holding.H2.cost_basis");
+    // The bond fund moved from H2 to H1: its cost basis is found there, never taken for Cash's (now at H2), though
+    // both read "recorded".
+    const bondBasis = { ref: "holding.H2.cost_basis", hash: before.get("holding.H2.cost_basis")!.hash };
+    expect(citedFact(bondBasis, after)?.ref).toBe("holding.H1.cost_basis");
+    expect(after.get("holding.H2.cost_basis")!.hash).not.toBe(bondBasis.hash);
+    expect(citationStatus({ ...r.allocation.citations!, basis: [{ ...cite, supports: "x" }] }, after).get(cite.ref)).toBe("current");
+  });
+});

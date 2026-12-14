@@ -158,7 +158,7 @@ describe("finding 2: only the reviewed brief is shared; unknowns are explicit; r
             { asset_class: "cash", pct: 5 },
           ],
           alternative: { summary: "Keep today's mix." },
-          groups: [{ title: "Shift", rationale: "Fictional.", legs: [{ holding_id: equity, change: "reduce", amount: 50_000 }, { holding_id: bonds, change: "increase", amount: 50_000 }] }],
+          groups: [{ title: "Shift", rationale: "Fictional.", legs: [{ holding_id: equity, change: "reduce", amount: 50_000 }, { holding_id: bonds, change: "increase", amount: 50_000 }], evidence: ["client.objectives"] }],
         }).text
       ) as { groups: { feasible: boolean; not_feasible_reason: string }[] };
     };

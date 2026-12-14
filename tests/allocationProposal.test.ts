@@ -276,8 +276,8 @@ describe("#119 funding and eligibility", () => {
       proposed_weights: [{ asset_class: "equity", pct: 74 }, { asset_class: "fixed_income", pct: 26 }, { asset_class: "cash", pct: 0 }],
       alternative: { summary: "Buy only one fund." },
       groups: [
-        { title: "Buy more of the equity fund from cash", rationale: "From existing cash.", legs: [{ holding_id: EQUITY, change: "increase", amount: 20_000 }] },
-        { title: "Buy more of the bond fund from cash", rationale: "From existing cash.", legs: [{ holding_id: BONDS, change: "increase", amount: 20_000 }] },
+        { title: "Buy more of the equity fund from cash", rationale: "From existing cash.", legs: [{ holding_id: EQUITY, change: "increase", amount: 20_000 }], evidence: ["client.objectives"] },
+        { title: "Buy more of the bond fund from cash", rationale: "From existing cash.", legs: [{ holding_id: BONDS, change: "increase", amount: 20_000 }], evidence: ["client.objectives"] },
       ],
     })) as unknown as Awaited<ReturnType<typeof prepare>>;
     expect(r.allocation.groups.map((g) => g.problem)).toEqual([null, null]);
@@ -299,8 +299,8 @@ describe("#119 funding and eligibility", () => {
       ...base,
       proposed_weights: w,
       groups: [
-        { title: "Buy a new fund", rationale: "Not owned.", legs: [{ holding_id: "h_new_global_fund", change: "increase", amount: 10_000 }] },
-        { title: "Sell the retained fund", rationale: "Retained.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 10_000 }] },
+        { title: "Buy a new fund", rationale: "Not owned.", legs: [{ holding_id: "h_new_global_fund", change: "increase", amount: 10_000 }], evidence: ["client.objectives"] },
+        { title: "Sell the retained fund", rationale: "Retained.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 10_000 }], evidence: ["client.objectives"] },
       ],
     });
     expect(ok.allocation.groups.map((g) => g.problem)).toEqual([

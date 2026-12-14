@@ -6,7 +6,10 @@ import { Check, CircleAlert, CircleCheck, Eye, X } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
-import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, previewPhase, reviewHref } from "@/copilot/request";
+import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
+import { citableFacts, citationStatus, citedFact, unnamedFact, type CitationState } from "@/copilot/citations";
+import type { Citable } from "@/copilot/evidenceRegister";
+import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
 import { referenceWarning } from "@/copilot/shareReferences";
 import type { AllocationRunView } from "@/copilot/tools";
@@ -65,6 +68,21 @@ export function AllocationProposal(props: {
   );
   const unselected = React.useMemo(() => evaluateSelection(inputs, [], a.proposedWeights), [inputs, a.proposedWeights]);
   const selection = React.useMemo(() => evaluateSelection(inputs, legsOf(chosen), a.proposedWeights), [inputs, chosen, a.proposedWeights]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // PR 5c (R20): the facts Claude cited, recomputed from the live workspace, so a changed fact says so in words.
+  const cited = React.useMemo(() => {
+    if (!a.citations) return null;
+    const facts = citableFacts(copilotSnapshot(s), new Date());
+    return { facts, status: citationStatus(a.citations, facts) };
+  }, [a.citations, s]);
+  // A cited fact by its recorded name. A holding or account that changed isn't named: its place may now hold another.
+  const plain = (c: CitedRef): string => {
+    const facts = cited?.facts ?? new Map<string, Citable>();
+    const found = citedFact(c, facts);
+    if (found) return subjectName(found.fact, s) ?? found.fact.label;
+    const f = facts.get(c.ref);
+    return unnamedFact(c.ref) ?? (f ? f.label : "a fact no longer in this workspace");
+  };
 
   const toAdd = [...(strategy ? [strategy.id] : []), ...legsOf(chosen).map((d) => d.id)];
   const { phase, added } = previewPhase(result.drafts.filter((d) => toAdd.includes(d.id) || existing.has(d.id)), existing, stale, addedHere);
@@ -133,6 +151,7 @@ export function AllocationProposal(props: {
                 </ul>
               )}
               <p className="text-2xs text-ink-500 mt-1">The quoted answers are the client&apos;s, as you recorded and reviewed them; how they support the decision is {judgment}.</p>
+              {cited && <ChangedBasis citations={a.citations!} status={cited.status} plain={plain} />}
             </div>
             <MixTable rows={unselected.rows} money={money} judgment={judgment} hold={a.outcome === "maintain"} />
             {a.alternative && (
@@ -141,6 +160,16 @@ export function AllocationProposal(props: {
                 {a.alternative.summary}
                 {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${pct(w.pct)} ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
               </p>
+            )}
+            {a.citations && a.citations.uncertainties.length > 0 && (
+              <div className="text-[13px] text-ink-700" data-testid="allocation-uncertainties">
+                <span className="font-medium text-ink-800">What this decision is unsure of</span> ({judgment}):
+                <ul className="list-disc pl-5 mt-0.5">
+                  {a.citations.uncertainties.map((u) => (
+                    <li key={u}>{u}</li>
+                  ))}
+                </ul>
+              </div>
             )}
             {a.unclassified.length > 0 && (
               <p role="note" className="text-[13px] text-warning-600">
@@ -190,6 +219,10 @@ export function AllocationProposal(props: {
                           ))}
                         </ul>
                         {g.legs.length > 1 && <p className="text-2xs text-ink-500">The sale and the purchase form one funded group: applied together or not at all.</p>}
+                        {cited && (() => {
+                          const c = a.citations!.groups.find((x) => x.groupId === g.id);
+                          return c ? <GroupCitations cites={c} status={cited.status} plain={plain} judgment={judgment} /> : null;
+                        })()}
                         {g.problem && (
                           <p role="alert" className="text-[13px] text-negative-600 mt-1" data-testid="allocation-group-problem">
                             Not available: {g.problem}
@@ -262,6 +295,107 @@ export function AllocationProposal(props: {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+// PR 5c: a cited holding or account reads by its real name in the browser; Claude only ever saw its label.
+function subjectName(f: Citable, s: { holdings: { id: string; assetName: string }[]; accounts: { id: string; name: string }[] }): string | null {
+  if (!f.subject) return null;
+  const tail = f.label.includes(":") ? f.label.slice(f.label.indexOf(":")) : "";
+  if (f.subject.kind === "account") {
+    const acc = s.accounts.find((x) => x.id === f.subject!.id);
+    return acc ? `${acc.name}${tail}` : null;
+  }
+  const h = s.holdings.find((x) => x.id === f.subject!.id);
+  return h ? `${h.assetName}${tail}` : null;
+}
+
+const CHANGED = (st: Exclude<CitationState, "current">, ref: string) =>
+  unnamedFact(ref) ? "Changed or removed since Claude saw it" : st === "changed" ? "Changed since Claude saw it" : "No longer in the workspace";
+
+function Fact({ cite, status, plain }: { cite: CitedRef; status: Map<string, CitationState>; plain: (c: CitedRef) => string }) {
+  const st = status.get(cite.ref) ?? "current";
+  return (
+    <span data-testid="cited-fact" data-state={st}>
+      {plain(cite)}
+      {st !== "current" && (
+        <span className="ml-1 rounded bg-warning-50 px-1 text-2xs font-medium text-warning-700" data-testid="cited-fact-changed">
+          {CHANGED(st, cite.ref)}
+        </span>
+      )}
+    </span>
+  );
+}
+
+function FactList({ cites, status, plain }: { cites: CitedRef[]; status: Map<string, CitationState>; plain: (c: CitedRef) => string }) {
+  return (
+    <>
+      {cites.map((c, i) => (
+        <React.Fragment key={c.ref}>
+          {i > 0 && ", "}
+          <Fact cite={c} status={status} plain={plain} />
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
+/** A changed fact behind the client basis is named once, above the groups. */
+function ChangedBasis({ citations, status, plain }: { citations: AllocationCitations; status: Map<string, CitationState>; plain: (c: CitedRef) => string }) {
+  const moved = citations.basis.filter((b) => (status.get(b.ref) ?? "current") !== "current");
+  if (moved.length === 0) return null;
+  return (
+    <p role="note" className="text-[13px] text-warning-700 mt-1" data-testid="allocation-basis-changed">
+      Since Claude read them: <FactList cites={moved} status={status} plain={plain} />. Review the decision against today&apos;s answers before relying on it.
+    </p>
+  );
+}
+
+/** Per group: the recorded facts it rests on, apart from Claude's own reasoning, and what is still open. */
+function GroupCitations({ cites, status, plain, judgment }: { cites: AllocationCitations["groups"][number]; status: Map<string, CitationState>; plain: (c: CitedRef) => string; judgment: string }) {
+  const reasoning = [...cites.assumptions.map((x) => ({ k: "Assumes", x })), ...(cites.judgement ? [{ k: "Judgement", x: cites.judgement }] : []), ...(cites.tradeOffs ? [{ k: "Trade-off", x: cites.tradeOffs }] : [])];
+  return (
+    <dl className="mt-2 grid gap-1 border-t border-ink-100 pt-2 text-[13px] sm:grid-cols-[8rem_1fr]" data-testid="allocation-group-citations">
+      {cites.evidence.length > 0 && (
+        <>
+          <dt className="font-medium text-ink-800">Rests on</dt>
+          <dd className="text-ink-700" data-testid="group-rests-on">
+            <FactList cites={cites.evidence} status={status} plain={plain} />
+          </dd>
+        </>
+      )}
+      {cites.objective && (
+        <>
+          <dt className="font-medium text-ink-800">Serves</dt>
+          <dd className="text-ink-700" data-testid="group-serves">
+            <Fact cite={cites.objective} status={status} plain={plain} />
+          </dd>
+        </>
+      )}
+      {reasoning.length > 0 && (
+        <>
+          <dt className="font-medium text-ink-800">Reasoning</dt>
+          <dd className="text-ink-700" data-testid="group-reasoning">
+            <span className="text-2xs text-ink-500">{judgment[0].toUpperCase() + judgment.slice(1)}, not a recorded fact:</span>
+            <ul className="mt-0.5 space-y-0.5">
+              {reasoning.map((r, i) => (
+                <li key={i}>
+                  <span className="text-ink-500">{r.k}:</span> {r.x}
+                </li>
+              ))}
+            </ul>
+          </dd>
+        </>
+      )}
+      {cites.unresolved.length > 0 && (
+        <>
+          <dt className="font-medium text-warning-700">Still open</dt>
+          <dd className="text-ink-700" data-testid="group-open">
+            <FactList cites={cites.unresolved} status={status} plain={plain} />
+          </dd>
+        </>
+      )}
+    </dl>
   );
 }
 

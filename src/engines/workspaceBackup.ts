@@ -446,7 +446,7 @@ function schemas(strict: boolean) {
   const materialBasisSchema = obj({ recipe: z.number().int().positive().optional(), scope: text(), brief: text(), holdings: text(), fx: text(), funding: text().optional(), tax: text().optional() });
   // #119 review (finding 6): the same whole-record rules as creation (allowed and unique classes, coverage,
   // totals, a hold consistent with its weights, the alternative's mix); refused with the reason, before restore.
-  const allocationStrategy = obj({
+  const allocationStrategyShape = {
     outcome: z.enum(["propose", "maintain"]),
     proposedWeights: z.array(classWeight),
     currentWeights: z.array(classWeight),
@@ -456,11 +456,23 @@ function schemas(strict: boolean) {
     groupIds: z.array(id),
     basis: obj({ inputRevision: text(), scopeAccountIds: z.array(id).nullable(), reportingCurrency: currency, scopeTotal: finite, material: materialBasisSchema.optional() }),
     reviews: z.array(obj({ at: date, note: text(), alternativeScope: z.array(id), material: materialBasisSchema })).optional(),
-  }).superRefine((s, ctx) => {
+  };
+  const strategyRules = (s: unknown, ctx: z.RefinementCtx) => {
     for (const problem of strategyRecordProblems(s as AllocationStrategy)) ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Allocation strategy: ${problem}` });
+  };
+  const allocationStrategy = obj(allocationStrategyShape).superRefine(strategyRules);
+  // PR 5c (v13 only, unreleased): what Claude cited, by ref with its hash, and its own words kept apart.
+  const citedRef = obj({ ref: text(), hash: text() });
+  const allocationCitations = obj({
+    schema: z.literal("stratovell-evidence-v1"),
+    basis: z.array(obj({ ref: text(), hash: text(), supports: text() })),
+    groups: z.array(obj({ groupId: id, evidence: z.array(citedRef), objective: citedRef.optional(), assumptions: z.array(text()), judgement: text().optional(), tradeOffs: text().optional(), unresolved: z.array(citedRef) })),
+    uncertainties: z.array(text()),
   });
+  const allocationStrategyV13 = obj({ ...allocationStrategyShape, citations: allocationCitations.optional() }).superRefine(strategyRules);
   // #119: which allocation-proposal group an action implements (additive, optional, still v11).
   const recommendationV11 = recommendation.extend({ origin: recommendationOrigin.optional(), allocationStrategy: allocationStrategy.optional(), allocationLeg: obj({ groupId: id }).optional() });
+  const recommendationV13 = recommendationV11.extend({ allocationStrategy: allocationStrategyV13.optional() });
   const fxRate = obj({
     base: currency,
     quote: currency,
@@ -811,8 +823,8 @@ function schemas(strict: boolean) {
     for (const message of classificationProblems(c as SecurityClassification)) ctx.addIssue({ code: "custom", message });
   });
   // PR 4: a version approved from then on freezes the classifications its exposure reads (same strict record schema).
-  const snapshotV13 = snapshotV12.extend({ inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional() }) });
-  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), snapshots: z.array(snapshotV13) });
+  const snapshotV13 = snapshotV12.extend({ inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional(), recommendations: z.array(recommendationV13) }) });
+  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), recommendations: z.array(recommendationV13), snapshots: z.array(snapshotV13) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
