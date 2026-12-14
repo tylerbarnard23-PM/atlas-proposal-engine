@@ -27,3 +27,13 @@ Screenshots: `d-*` desktop, `p-*` phone. 1 default, 2 naming chosen, 3 one holdi
 | Layout | No sideways scroll; no page errors |
 
 Screenshots: `desktop-capacity-facts.png`, `phone-capacity-facts.png`.
+
+## Citations on the allocation card (PR 5c)
+
+Recorded on 14 December 2026 in a Claude Code cloud container. Fictional data only: the cash-and-caution workspace from `tests/support/allocationFixture.ts` ([`citations-workspace.json`](citations-workspace.json)), the same household as the 1 December hosted evidence.
+
+- **Server:** `next start` on `http://cite.localhost:3976` with `COPILOT_MODE=hosted`, `COPILOT_LIVE_PROVIDER=fake` (the labelled test provider, local only), `STRATOVELL_DEV_SIGNIN=1`, a throwaway local Postgres database and a random throwaway credential key. Every `ANTHROPIC_*` variable was removed: no model was called.
+- **Run:** [`citations-accept.cjs`](citations-accept.cjs) signs in under Settings, starts a session and prepares the allocation proposal from the Proposal page, on desktop and iPhone 13.
+- **Result: 16 of 16 checks passed** ([`citations-results.txt`](citations-results.txt)). Each funded group shows what it rests on by the recorded answer's name ("Liquidity needs"; "Willingness to accept losses", serving "Objectives"). No refs or hashes are shown, nothing reads as changed, and there is no horizontal overflow and no page error.
+- **Captures:** [desktop](desktop-allocation-citations.png), [phone](phone-allocation-citations.png).
+- **Not shown in the browser:** the "Changed since Claude saw it" state. The preview lives in page state and the store doesn't sync across tabs, so an answer can't be changed without leaving the card. `tests/allocationCitationsCard.test.ts` renders the card against the live store after the liquidity answer changes and after a cited holding is removed.

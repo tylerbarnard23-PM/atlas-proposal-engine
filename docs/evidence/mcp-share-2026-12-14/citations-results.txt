@@ -1,0 +1,16 @@
+PASS  card: a proposed mix from the labelled test provider
+PASS  card: every funded group shows what it rests on: 2 groups
+PASS  card: the cash group rests on the recorded liquidity answer, by its name: Rests on Liquidity needs
+PASS  card: the shift group rests on willingness and serves the objective: Rests on Willingness to accept losses Serves Objectives
+PASS  card: no refs or hashes in the default view
+PASS  card: nothing cited has changed
+PASS  card: no horizontal overflow: 0px
+PASS  card: no page errors: []
+PASS  card (phone): a proposed mix from the labelled test provider
+PASS  card (phone): every funded group shows what it rests on: 2 groups
+PASS  card (phone): the cash group rests on the recorded liquidity answer, by its name: Rests on Liquidity needs
+PASS  card (phone): the shift group rests on willingness and serves the objective: Rests on Willingness to accept losses Serves Objectives
+PASS  card (phone): no refs or hashes in the default view
+PASS  card (phone): nothing cited has changed
+PASS  card (phone): no horizontal overflow: 0px
+PASS  card (phone): no page errors: []
