@@ -149,7 +149,7 @@ export class CopilotContext {
   /** #119: the run's allocation decision (at most one). */
   allocation: AllocationRunView | null = null;
   /** PR 6a: the decision's input (content hash) and result, so an identical retry returns the first result. */
-  allocationCall: { key: string; result: unknown } | null = null;
+  allocationCall: { key: string; result: unknown; evidenceId?: string } | null = null;
   /** PR 6a: one-off drafts (draft_recommendation) saved in the run, counted apart from a decision's records. */
   oneOffDrafts = 0;
   /** #119: the run's task; the allocation task has its own tool set. */
@@ -1593,7 +1593,12 @@ export function executeTool(ctx: CopilotContext, name: string, input: unknown): 
   try {
     const result = spec.run(ctx, input ?? {});
     const content = JSON.stringify(result);
+    // PR 6a (Codex review of 886443e): an identical retry returns the first decision's result and its evidence, and
+    // records nothing new.
+    const decided = name === "propose_allocation" && ctx.allocationCall?.result === result ? ctx.allocationCall : null;
+    if (decided?.evidenceId) return { content, isError: false, evidenceId: decided.evidenceId };
     const evidenceId = ctx.record(name, result, `${content.length.toLocaleString()} chars of engine output`);
+    if (decided) decided.evidenceId = evidenceId;
     ctx.markDelivered(name);
     return { content, isError: false, evidenceId };
   } catch (err) {

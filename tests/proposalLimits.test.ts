@@ -162,10 +162,14 @@ describe("PR 6a: one decision per request; an identical retry returns the first"
     const first = m.executeTool(ctx, "propose_allocation", input);
     expect(first.isError).toBe(false);
     const ids = ctx.drafts.map((d: { id: string }) => d.id);
+    const evidence = structuredClone(ctx.evidence);
     const again = m.executeTool(ctx, "propose_allocation", structuredClone(input));
     expect(again.isError).toBe(false);
     expect(again.content).toBe(first.content);
     expect(ctx.drafts.map((d: { id: string }) => d.id)).toEqual(ids);
+    // Codex review of 886443e: the retry records no new evidence and names the first decision's evidence.
+    expect(again.evidenceId).toBe(first.evidenceId);
+    expect(ctx.evidence).toEqual(evidence);
   });
 
   it("a different second decision is refused, and the first is kept", async () => {

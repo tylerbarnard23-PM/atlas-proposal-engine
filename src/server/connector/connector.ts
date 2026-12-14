@@ -698,7 +698,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           if (named && claimed === revision && g.draft != null && g.draft_revision != null && Number(g.draft_revision) === revision) {
             const key = contentHash(args);
             if (calls.some((x) => x.name === "propose_allocation" && x.revision === revision && contentHash(x.arguments) === key)) {
-              const again = callTool(inputs, calls, name, args, new Date(g.created_at));
+              const again = callTool(inputs, calls, name, args, new Date(g.created_at), { matchedRetry: true });
               if (!again.isError) return rpcResult(m.id, { content: [{ type: "text", text: again.text }, { type: "text", text: savedNote(c.cfg, grantId) }], isError: false });
             }
           }

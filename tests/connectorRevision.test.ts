@@ -516,6 +516,25 @@ describe("on PGlite", () => {
       expect((await view(s))!.timeline.slice(events.length).map((e) => e.kind)).toEqual(["refused"]);
     });
 
+    it("Codex review of 886443e: an identical retry still returns the first decision when the share has used all 30 calls", async () => {
+      const m = await fictional();
+      const s = await share(m);
+      const first = await propose(s.token, { share_revision: 1 });
+      expect(first.decision.isError, first.decision.text).toBe(false);
+      // Three calls so far (two reads and the decision): 27 more reads reach the limit of 30.
+      for (let i = 0; i < 27; i++) expect((await call(s.token, "get_scope_overview")).isError).toBe(false);
+      const over = await call(s.token, "get_scope_overview");
+      expect(over.isError).toBe(true);
+      expect(over.text).toMatch(/limit of 30 tool calls/);
+      const events = (await view(s))!.timeline;
+      const draft = (await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result;
+      const retry = await call(s.token, "propose_allocation", { ...(await decision(first)), share_revision: 1 });
+      expect(retry.isError, retry.text).toBe(false);
+      expect(retry.blocks).toEqual(first.decision.blocks);
+      expect((await view(s))!.timeline).toEqual(events);
+      expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toEqual(draft);
+    });
+
     it("a token refresh keeps the share's revision and the reads already made; the revision never comes from the token", async () => {
       const m = await fictional();
       const s = await share(m);

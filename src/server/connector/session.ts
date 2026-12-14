@@ -57,9 +57,11 @@ export interface CallOutcome {
   ctx: CopilotContext;
 }
 
-export function callTool(inputs: Inputs, calls: RecordedCall[], name: string, args: unknown, now: Date): CallOutcome {
+export function callTool(inputs: Inputs, calls: RecordedCall[], name: string, args: unknown, now: Date, opts: { matchedRetry?: boolean } = {}): CallOutcome {
   const ctx = replay(inputs, calls, now);
-  if (calls.length >= MAX_CONNECTOR_CALLS) return { text: `This share has reached its limit of ${MAX_CONNECTOR_CALLS} tool calls. Ask the advisor to share the engagement again from Stratovell.`, isError: true, record: false, decided: false, ctx };
+  // PR 6a (Codex review of 886443e): an identical retry of a recorded decision makes no new call, so the call limit
+  // doesn't apply to it; it returns the first result and records nothing.
+  if (calls.length >= MAX_CONNECTOR_CALLS && !opts.matchedRetry) return { text: `This share has reached its limit of ${MAX_CONNECTOR_CALLS} tool calls. Ask the advisor to share the engagement again from Stratovell.`, isError: true, record: false, decided: false, ctx };
   const had = !!ctx.allocation;
   const r = executeTool(ctx, name, args);
   return { text: ctx.redact(r.content, !r.isError), isError: r.isError, record: TOOL_NAMES.has(name) || !!r.forbidden, decided: !had && !!ctx.allocation, ctx };
