@@ -195,4 +195,36 @@ describe("#162 P2: no ordinal position inside a hash", () => {
     m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== EQUITY) });
     expect(citedFact(cite, await facts(m))?.ref).toBe("client.concentrations.H1");
   });
+
+  it("round 3: the same concentration answer about a different holding is not the cited one", async () => {
+    const { citedFact } = await import("@/copilot/citations");
+    const { m } = await decided();
+    const keep = (name: string) => ({ positions: [{ key: name, label: name, intent: "keep" as const, reasons: ["low_cost_basis" as const] }] });
+    store(m).setDiscoveryAnswer("concentrations", keep("Fictional Core Bond Fund"));
+    store(m).reviewDiscoveryAnswers(["concentrations"]);
+    const before = await facts(m);
+    const item = [...before].find(([ref]) => ref.startsWith("client.concentrations."))!;
+    const cite = { ref: item[0], hash: item[1].hash };
+    // The client's instruction now concerns another security, with the same intent and reasons.
+    store(m).setDiscoveryAnswer("concentrations", keep("Fictional Equity Fund"));
+    store(m).reviewDiscoveryAnswers(["concentrations"]);
+    expect(citedFact(cite, await facts(m))).toBeNull();
+  });
+
+  it("round 3: a holding's statement is named by what it is, so removing another statement's holding keeps it current", async () => {
+    const { citedFact } = await import("@/copilot/citations");
+    const { m } = await decided();
+    const doc = (id: string) => ({ id, fileName: `${id}.pdf`, sourceType: "pdf_text", uploadedAt: "2026-10-31T00:00:00.000Z", extractionStatus: "advisor_approved" });
+    const traced = (h: { id: string }) => (h.id === EQUITY ? "doc_fictional_a" : h.id === BONDS ? "doc_fictional_b" : null);
+    m.useAtlasStore.setState({
+      sourceDocuments: [doc("doc_fictional_a"), doc("doc_fictional_b")] as never,
+      holdings: store(m).holdings.map((h) => (traced(h) ? { ...h, sourceTrace: { sourceDocumentId: traced(h)!, sourceType: "pdf_text" } } : h)) as never,
+    });
+    const before = await facts(m);
+    const bond = [...before].find(([ref, f]) => /^holding\.H\d+$/.test(ref) && f.subject?.id === BONDS)!;
+    expect(bond[0]).toBe("holding.H2");
+    const cite = { ref: bond[0], hash: bond[1].hash };
+    m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== EQUITY) });
+    expect(citedFact(cite, await facts(m))?.ref).toBe("holding.H1");
+  });
 });

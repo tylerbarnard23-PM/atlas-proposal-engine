@@ -94,20 +94,38 @@ const POSITIONAL = /^(Holding|Account) \d+/;
 const ownName = (n: string) => (POSITIONAL.test(n) ? null : n);
 const hashOf = (cite: string) => cite.slice(cite.indexOf("@") + 1);
 
-/** The register for shared inputs. Deterministic: the same inputs give the same refs and hashes. */
-export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
-  const refs = new Map<string, string>();
-  // R19: hashed without the share-scoped ID, so the browser (which holds the real IDs) recomputes the same hash. R22
-  // (#162): a relationship names the related record by its own fields (its base hash), never by its place, so removing
-  // an unrelated record never changes this one's hash. The base leaves the relationship out, so none is circular.
+/**
+ * R19/R22: a record's own fields, hashed without the share-scoped IDs and without anything the share assigns by place.
+ * R25 (#162 round 3): a holding names its statement by the statement's own fields, never by its "doc_N" label or its
+ * "Statement N" file name, which are both places.
+ */
+function ownRecords(inputs: ConnectorInputs) {
+  const docBase = new Map(
+    (inputs.sourceDocuments ?? []).map((d) => {
+      const { id: _id, fileName: _f, ...own } = d;
+      return [d.id, hash8(own)] as const;
+    })
+  );
   const accountOwn = (a: ConnectorInputs["accounts"][number]) => {
     const { id: _id, funding: _f, ...rest } = a;
     return { ...rest, name: ownName(a.name) };
   };
   const holdingOwn = (h: ConnectorInputs["holdings"][number]) => {
     const { id: _hid, accountId: _a, ...own } = h;
-    return { ...own, assetName: ownName(h.assetName) };
+    const t = h.sourceTrace;
+    const trace = t?.sourceDocumentId ? { sourceTrace: { ...t, sourceDocumentId: docBase.get(t.sourceDocumentId) ?? null } } : {};
+    return { ...own, ...trace, assetName: ownName(h.assetName) };
   };
+  return { accountOwn, holdingOwn };
+}
+
+/** The register for shared inputs. Deterministic: the same inputs give the same refs and hashes. */
+export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
+  const refs = new Map<string, string>();
+  // R19: hashed without the share-scoped ID, so the browser (which holds the real IDs) recomputes the same hash. R22
+  // (#162): a relationship names the related record by its own fields (its base hash), never by its place, so removing
+  // an unrelated record never changes this one's hash. The base leaves the relationship out, so none is circular.
+  const { accountOwn, holdingOwn } = ownRecords(inputs);
   const accountBase = new Map(inputs.accounts.map((a) => [a.id, hash8(accountOwn(a))]));
   const holdingBase = new Map(inputs.holdings.map((h) => [h.id, hash8(holdingOwn(h))]));
   const accounts: EvidenceRegister["accounts"] = new Map();
@@ -147,9 +165,19 @@ function clientEvidence(inputs: ConnectorInputs, refs: Map<string, string>, fact
   const withheld = new Set<string>(d?.withheldFromShare ?? []);
   const up = (s: string) => s.trim().toUpperCase();
   const holdingLabel = (key: string) => {
-    const i = inputs.holdings.findIndex((h) => up(key) === up(h.assetName) || (!!h.identifier?.value && up(key) === up(h.identifier.value)));
-    return i >= 0 ? `H${i + 1}` : null;
+    const i = holdingIndex(key);
+    return i < 0 ? null : `H${i + 1}`;
   };
+  // R25 (#162 round 3): a concentration item carries the referenced holding's own hash, so the same answer about
+  // another security never matches it, while a holding that only moved keeps it.
+  const { holdingOwn } = ownRecords(inputs);
+  const holdingHash = (key: string) => {
+    const i = holdingIndex(key);
+    return i < 0 ? null : hash8(holdingOwn(inputs.holdings[i]));
+  };
+  function holdingIndex(key: string) {
+    return inputs.holdings.findIndex((h) => up(key) === up(h.assetName) || (!!h.identifier?.value && up(key) === up(h.identifier.value)));
+  }
 
   const questions: QuestionEvidence[] = [];
   for (const def of ALL_QUESTIONS) {
@@ -177,7 +205,7 @@ function clientEvidence(inputs: ConnectorInputs, refs: Map<string, string>, fact
       if (state === "reviewed") q.value = answerValue(c, def.id);
       if (entry?.note) q.note = entry.note;
       if (entry?.review?.reviewedAt) q.reviewed_at = entry.review.reviewedAt;
-      const items = state === "reviewed" ? itemsOf(def.id, q.value, refs, holdingLabel) : null;
+      const items = state === "reviewed" ? itemsOf(def.id, q.value, refs, holdingLabel, holdingHash) : null;
       if (items) q.items = items;
     }
     questions.push(q);
@@ -254,15 +282,18 @@ const placeFree = (x: unknown): unknown => {
 };
 
 /** One reference per item of a list answer (spec 5.2): numbered, a concentration by its holding (H) or position (P). */
-function itemsOf(q: DiscoveryQuestionId, value: unknown, refs: Map<string, string>, holdingLabel: (key: string) => string | null): (Named & { value: unknown })[] | null {
-  const list = (prefix: string, items: unknown[] | undefined, label: (x: unknown, i: number) => string = (_x, i) => String(i + 1)) =>
-    (items ?? []).map((x, i) => ({ ...name(refs, `${prefix}.${label(x, i)}`, placeFree(x)), value: x }));
+function itemsOf(q: DiscoveryQuestionId, value: unknown, refs: Map<string, string>, holdingLabel: (key: string) => string | null, holdingHash: (key: string) => string | null): (Named & { value: unknown })[] | null {
+  const list = (prefix: string, items: unknown[] | undefined, label: (x: unknown, i: number) => string = (_x, i) => String(i + 1), hashed: (x: unknown) => unknown = placeFree) =>
+    (items ?? []).map((x, i) => ({ ...name(refs, `${prefix}.${label(x, i)}`, hashed(x)), value: x }));
   const v = value as Record<string, unknown[] | undefined> | null;
   if (!v) return null;
   if (q === "outsideAssets") return list("client.outside_assets", v.items);
   if (q === "otherLiabilities") return list("client.other_liabilities", v.items);
   if (q === "externalProfiles") return list("risk.external", v.profiles);
-  if (q === "concentrations") return list("client.concentrations", v.positions, (x, i) => holdingLabel((x as { key: string }).key) ?? `P${i + 1}`);
+  if (q === "concentrations") {
+    const key = (x: unknown) => (x as { key: string }).key;
+    return list("client.concentrations", v.positions, (x, i) => holdingLabel(key(x)) ?? `P${i + 1}`, (x) => ({ ...(placeFree(x) as object), holding: holdingHash(key(x)) }));
+  }
   return null;
 }
 
