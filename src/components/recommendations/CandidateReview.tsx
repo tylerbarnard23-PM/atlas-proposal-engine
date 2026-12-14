@@ -7,7 +7,7 @@ import { Input, Label, Select } from "@/components/ui/Input";
 import type { CandidateIdentifierRef, CandidateRecord, CurrencyCode, Recommendation } from "@/domain/types";
 import { ASSET_CLASS_LABELS, ASSET_TYPE_LABELS } from "@/domain/assetTaxonomy";
 import { CURRENCIES } from "@/domain/currencyConfigs";
-import { candidateGaps, candidateName, candidateRestriction, type CandidateReviewInput } from "@/engines/allocationProposal";
+import { ADVISOR_SIC_LABEL, candidateGaps, candidateName, candidateRestriction, restrictionIndustrySchemes, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { todayIso } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
 
@@ -26,10 +26,14 @@ export interface ReviewForm {
   clsSource: "" | "sec_edgar" | "advisor";
   assetClass: string;
   securityType: string;
+  /** Only when a reviewed restriction needs it (Codex review of ac050d7): a SIC code the advisor looked up. */
+  sicCode: string;
+  /** Only when a reviewed restriction needs it: the advisor's industry category. */
+  category: string;
 }
 
 /** The form starts empty: nothing is assumed for the advisor, least of all Claude's suggested class. */
-export const EMPTY_REVIEW_FORM: ReviewForm = { confirmed: false, idType: "", idValue: "", price: "", currency: "", asOf: "", source: "", clsSource: "", assetClass: "", securityType: "" };
+export const EMPTY_REVIEW_FORM: ReviewForm = { confirmed: false, idType: "", idValue: "", price: "", currency: "", asOf: "", source: "", clsSource: "", assetClass: "", securityType: "", sicCode: "", category: "" };
 
 const ID_TYPES: { value: CandidateIdentifierRef["type"]; label: string }[] = [
   { value: "ticker", label: "Ticker" },
@@ -53,12 +57,22 @@ export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord): { ok: tr
   if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "Enter the price as a positive number." };
   if (!f.clsSource) return { ok: false, error: "Choose where the classification comes from." };
   if (f.clsSource === "sec_edgar" && !secIdentified(c)) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  // With SEC EDGAR as the source its own industry is used, so a typed code is only the advisor's own entry.
+  const sic = f.clsSource === "advisor" ? f.sicCode.trim() : "";
+  if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the SEC SIC code as four digits." };
+  const category = f.category.trim();
   return {
     ok: true,
     input: {
       ...(needsId ? { identifier: { type: f.idType as CandidateIdentifierRef["type"], value: f.idValue.trim() } } : {}),
       valuation: { price, currency: f.currency as CurrencyCode, asOf: f.asOf, source: f.source.trim() },
-      classification: { source: f.clsSource, assetClass: f.assetClass as CandidateReviewInput["classification"]["assetClass"], securityType: f.securityType as CandidateReviewInput["classification"]["securityType"] },
+      classification: {
+        source: f.clsSource,
+        assetClass: f.assetClass as CandidateReviewInput["classification"]["assetClass"],
+        securityType: f.securityType as CandidateReviewInput["classification"]["securityType"],
+        ...(sic ? { industry: { scheme: "sec_sic" as const, code: sic, label: "" } } : {}),
+        ...(category ? { advisorCategory: category } : {}),
+      },
     },
   };
 }
@@ -78,11 +92,14 @@ function formOf(c: CandidateRecord): ReviewForm {
     clsSource: r.classification.source,
     assetClass: r.classification.assetClass,
     securityType: r.classification.securityType,
+    sicCode: r.classification.source === "advisor" && r.classification.industry?.scheme === "sec_sic" ? (r.classification.industry.code ?? "") : "",
+    category: r.classification.advisorCategory ?? "",
   };
 }
 
 const priceText = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 8 });
-const industryText = (i: { scheme: string; code?: string; label: string }) => (i.scheme === "sec_sic" ? `SEC SIC ${i.code ?? ""} ${i.label}`.replace(/\s+/g, " ") : i.label);
+const industryText = (i: { scheme: string; code?: string; label: string }) =>
+  i.scheme !== "sec_sic" ? i.label : i.label === ADVISOR_SIC_LABEL ? `SEC SIC ${i.code ?? ""} (your entry)` : `SEC SIC ${i.code ?? ""} ${i.label}`.replace(/\s+/g, " ");
 
 type Restriction = { kind: "blocked" | "unchecked"; text: string } | null;
 
@@ -91,11 +108,14 @@ export function CandidateReviewView({
   gaps,
   restriction,
   onReview,
+  needs = { sic: false, category: false },
 }: {
   rec: Recommendation;
   gaps: string[];
   restriction: Restriction;
   onReview: (input: CandidateReviewInput) => { ok: true } | { ok: false; error: string };
+  /** The industry schemes the client's reviewed restrictions need, so those fields are asked for only then. */
+  needs?: { sic: boolean; category: boolean };
 }) {
   const c = rec.destination!.candidate!;
   const review = c.review;
@@ -217,7 +237,14 @@ export function CandidateReviewView({
             <dt className="text-ink-500">Classification</dt>
             <dd className="text-ink-800">
               {`${ASSET_CLASS_LABELS[review.classification.assetClass]}, ${ASSET_TYPE_LABELS[review.classification.securityType]}`}
-              {review.classification.source === "sec_edgar" ? (review.classification.industry ? `. Industry ${industryText(review.classification.industry)}, from SEC EDGAR (not GICS)` : ". Industry from SEC EDGAR") : ". Your classification"}
+              {review.classification.source === "sec_edgar"
+                ? review.classification.industry
+                  ? `. Industry ${industryText(review.classification.industry)}, from SEC EDGAR (not GICS)`
+                  : ". Industry from SEC EDGAR"
+                : review.classification.industry
+                  ? `. Your classification, industry ${industryText(review.classification.industry)}`
+                  : ". Your classification"}
+              {review.classification.advisorCategory ? `. Your industry category: ${review.classification.advisorCategory}` : ""}
             </dd>
           </dl>
           {gaps.length > 0 && (
@@ -345,6 +372,24 @@ export function CandidateReviewView({
                   </Select>
                 </div>
               </div>
+              {/* Codex review of ac050d7: asked for only when this client's reviewed restriction needs it. */}
+              {((needs.sic && !(form.clsSource === "sec_edgar" && c.resolution?.industry)) || needs.category) && (
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-[12rem_12rem]">
+                  {needs.sic && !(form.clsSource === "sec_edgar" && c.resolution?.industry) && (
+                    <div>
+                      <Label htmlFor={fid("sic")}>SEC SIC code</Label>
+                      <Input id={fid("sic")} inputMode="numeric" maxLength={4} autoComplete="off" value={form.sicCode} onChange={(e) => set("sicCode", e.target.value)} className="tabular" data-testid="candidate-sic-code" />
+                    </div>
+                  )}
+                  {needs.category && (
+                    <div>
+                      <Label htmlFor={fid("category")}>Your industry category</Label>
+                      <Input id={fid("category")} maxLength={80} autoComplete="off" value={form.category} onChange={(e) => set("category", e.target.value)} data-testid="candidate-category" />
+                    </div>
+                  )}
+                  <p className="col-span-2 text-[12px] text-ink-500">Needed to check this client&apos;s restriction on industries. A SIC code you enter is kept as your entry, not as SEC EDGAR&apos;s.</p>
+                </div>
+              )}
             </div>
           </fieldset>
 
@@ -376,5 +421,5 @@ export function CandidateReview({ rec }: { rec: Recommendation }) {
   const reviewCandidate = useAtlasStore((s) => s.reviewCandidate);
   const c = rec.destination?.candidate;
   if (!c) return null;
-  return <CandidateReviewView rec={rec} gaps={candidateGaps(rec, client)} restriction={candidateRestriction(client, c)} onReview={(input) => reviewCandidate(rec.id, input)} />;
+  return <CandidateReviewView rec={rec} gaps={candidateGaps(rec, client)} restriction={candidateRestriction(client, c)} needs={restrictionIndustrySchemes(client)} onReview={(input) => reviewCandidate(rec.id, input)} />;
 }

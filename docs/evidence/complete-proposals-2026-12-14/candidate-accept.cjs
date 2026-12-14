@@ -73,6 +73,7 @@ async function run(browser, phone) {
   await zzqt.getByLabel("As of", { exact: true }).fill(daysAgo(2));
   await zzqt.getByLabel("Where the price comes from", { exact: true }).fill("Custodian quote (fictional)");
   await zzqt.getByRole("radio", { name: /SEC EDGAR: its industry is SEC SIC 3571/ }).check();
+  check(`review${tag}: with SEC EDGAR as the source, SEC's SIC is used and no code is asked for`, (await zzqt.getByTestId("candidate-sic-code").count()) === 0);
   await zzqt.getByLabel("Asset class", { exact: true }).selectOption("equity");
   await zzqt.getByLabel("Security type", { exact: true }).selectOption("stock");
   await zzqt.getByTestId("candidate-review-record").click();
@@ -100,12 +101,15 @@ async function run(browser, phone) {
   await fund.getByLabel("As of", { exact: true }).fill(daysAgo(1));
   await fund.getByLabel("Where the price comes from", { exact: true }).fill("Prospectus NAV (fictional)");
   await fund.getByRole("radio", { name: "My own classification" }).check();
+  // The client's reviewed restriction on an SEC SIC industry needs the fund's SIC code; the advisor enters it as their own.
+  check(`review${tag}: the client's SIC restriction asks the advisor for the described candidate's SIC code`, (await fund.getByTestId("candidate-sic-code").count()) === 1);
+  await fund.getByTestId("candidate-sic-code").fill("6189");
   await fund.getByLabel("Asset class", { exact: true }).selectOption("fixed_income");
   await fund.getByLabel("Security type", { exact: true }).selectOption("etf");
   await fund.getByTestId("candidate-review-record").click();
   await fund.getByTestId("candidate-reviewed").waitFor();
   const rf = squash(await fund.getByTestId("candidate-reviewed").innerText());
-  check(`review${tag}: a described candidate is recorded with the advisor's identifier and own classification`, /Ticker ZZST/.test(rf) && /Fixed Income, ETF\. Your classification/.test(rf), rf);
+  check(`review${tag}: a described candidate is recorded with the advisor's identifier and own classification`, /Ticker ZZST/.test(rf) && /Fixed Income, ETF\. Your classification, industry SEC SIC 6189 \(your entry\)/.test(rf), rf);
 
   await page.waitForTimeout(300);
   const notes = await page.getByTestId("rec-exploratory").count();

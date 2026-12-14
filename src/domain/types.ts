@@ -693,7 +693,15 @@ export interface CandidateReview {
   /** Required for a described candidate: the identifier the advisor confirmed. */
   identifier?: CandidateIdentifierRef;
   valuation: { price: number; currency: CurrencyCode; asOf: string; source: string };
-  classification: { source: "sec_edgar" | "advisor"; assetClass: AssetClass; securityType: AssetType; industry?: import("./classification").IndustryClassification };
+  classification: {
+    source: "sec_edgar" | "advisor";
+    assetClass: AssetClass;
+    securityType: AssetType;
+    /** SEC EDGAR's SIC with SEC EDGAR as the source; with the advisor, their category or a SIC code they entered themselves. */
+    industry?: import("./classification").IndustryClassification;
+    /** Codex review of ac050d7: the advisor's industry category, so a category restriction can be checked whatever the source. */
+    advisorCategory?: string;
+  };
   reviewedAt: string;
 }
 

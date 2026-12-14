@@ -220,7 +220,7 @@ export function candidateRestriction(client: ClientProfile, c: CandidateRecord):
   if (candidateNamed(c, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
   const reviewedCats = reviewed(client, "restrictedInvestments") ? (client.discovery?.restrictedCategories ?? []) : [];
   const cls = c.review?.classification;
-  const industry = cls?.industry ?? c.resolution?.industry;
+  const industries = [cls?.industry, c.resolution?.industry].filter((i): i is NonNullable<typeof i> => !!i);
   for (const cat of reviewedCats) {
     const value = norm(cat.value);
     if (cat.kind === "asset_class") {
@@ -231,10 +231,14 @@ export function candidateRestriction(client: ClientProfile, c: CandidateRecord):
       if (cls && norm(cls.securityType) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
       if (!cls) return { kind: "unchecked", text: `The restricted category "${cat.label}" can't be checked until ${name}'s security type is recorded.` };
     } else if (cat.kind === "industry") {
+      // Codex review of ac050d7: checked only against an industry in the restriction's own scheme; another scheme leaves it unchecked.
       const scheme = cat.scheme ?? "sec_sic";
-      const match = industry && (scheme === "sec_sic" ? industry.scheme === "sec_sic" && norm(industry.code ?? "") === value : norm(industry.label) === value);
-      if (match) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
-      if (!industry) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s industry is recorded.` };
+      const known =
+        scheme === "sec_sic"
+          ? industries.filter((i) => i.scheme === "sec_sic" && !!i.code).map((i) => norm(i.code!))
+          : [...industries.filter((i) => i.scheme === "advisor_category").map((i) => norm(i.label)), ...(cls?.advisorCategory ? [norm(cls.advisorCategory)] : [])];
+      if (known.includes(value)) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
+      if (known.length === 0) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s ${scheme === "sec_sic" ? "SEC SIC code" : "industry category"} is recorded.` };
     }
   }
   return null;
@@ -258,6 +262,16 @@ export function candidateGaps(rec: Pick<Recommendation, "destination">, client?:
     if (x) gaps.push(x.text);
   }
   return gaps;
+}
+
+/** Codex review of ac050d7: the label of a SIC code the advisor entered themselves (never SEC EDGAR's description). */
+export const ADVISOR_SIC_LABEL = "Entered by the advisor";
+
+/** The industry schemes the client's reviewed restrictions need a candidate's industry in (to ask only for those). */
+export function restrictionIndustrySchemes(client: ClientProfile | undefined): { sic: boolean; category: boolean } {
+  const cats = client && reviewed(client, "restrictedInvestments") ? (client.discovery?.restrictedCategories ?? []) : [];
+  const industry = cats.filter((c) => c.kind === "industry");
+  return { sic: industry.some((c) => (c.scheme ?? "sec_sic") === "sec_sic"), category: industry.some((c) => c.scheme === "advisor_category") };
 }
 
 /** PR 6c-1: what the advisor enters to review a candidate (the times are Stratovell's). */
@@ -289,8 +303,13 @@ export function reviewedCandidate(rec: Recommendation | undefined, input: Candid
   if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
   // PR 6c-2: an SEC EDGAR classification carries the industry SEC EDGAR returned, never one typed in; the advisor's own
   // industry is an advisor category, never labelled SEC SIC or a licensed vendor's.
-  if (cls.source === "advisor" && cls.industry && cls.industry.scheme !== "advisor_category") return { ok: false, error: "Your own industry is your own category; it can't be labelled SEC SIC or a vendor's." };
-  const industry = cls.source === "sec_edgar" ? c.resolution?.industry : cls.industry;
+  // Codex review of ac050d7: the advisor may enter a SIC code themselves (kept as their entry, with them as the source).
+  const own = cls.source === "advisor" ? cls.industry : undefined;
+  if (own && !(own.scheme === "advisor_category" ? typeof own.label === "string" && !!own.label.trim() && own.label.length <= 80 : own.scheme === "sec_sic" && typeof own.code === "string" && /^\d{4}$/.test(own.code)))
+    return { ok: false, error: "Your industry is your own category or a four-digit SEC SIC code you entered; it can't be a vendor's." };
+  const industry = cls.source === "sec_edgar" ? c.resolution?.industry : own && (own.scheme === "sec_sic" ? { scheme: "sec_sic" as const, code: own.code!, label: ADVISOR_SIC_LABEL } : { scheme: "advisor_category" as const, label: own.label.trim() });
+  const category = typeof cls.advisorCategory === "string" ? cls.advisorCategory.trim() : "";
+  if (category.length > 80) return { ok: false, error: "Keep your industry category to 80 characters." };
   const id = input.identifier ?? c.identifier;
   if (!id) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
   if (!["ticker", "isin", "cusip", "figi"].includes(id.type) || typeof id.value !== "string" || !IDENTIFIER.test(id.value.trim())) return { ok: false, error: "The identifier isn't valid." };
@@ -298,7 +317,7 @@ export function reviewedCandidate(rec: Recommendation | undefined, input: Candid
     identifiedAt: now,
     ...(input.identifier ? { identifier: { type: input.identifier.type, value: input.identifier.value.trim().toUpperCase() } } : {}),
     valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
-    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}) },
+    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}), ...(category ? { advisorCategory: category } : {}) },
     reviewedAt: now,
   };
   const candidate = { ...c, review };

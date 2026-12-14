@@ -14,7 +14,7 @@
   ],
   "engagement": {
     "client": {
-      "id": "cli_9gg1x0yc",
+      "id": "cli_a26w2wvz",
       "fullName": "Fictional Allocation Client",
       "countryOfResidence": "US",
       "taxResidency": "US",
@@ -100,7 +100,7 @@
             "updatedAt": "2026-11-27T12:00:00.000Z",
             "review": {
               "reviewedAt": "2026-11-27T12:00:00.000Z",
-              "answerHash": "94371aad56dfd52f"
+              "answerHash": "03d369983a48f64e"
             }
           },
           "otherConstraints": {
@@ -154,6 +154,15 @@
         "lossAbility": "moderate",
         "securitiesToRetain": [],
         "otherConstraints": "",
+        "restrictedCategories": [
+          {
+            "kind": "industry",
+            "scheme": "sec_sic",
+            "value": "2834",
+            "label": "Pharmaceutical Preparations",
+            "appliesTo": "new_purchases"
+          }
+        ],
         "behaviour": {
           "declineResponse": "wait",
           "feeling": "balance",
@@ -260,12 +269,12 @@
     ],
     "recommendations": [
       {
-        "id": "rec_ai_70641fe9d8406acf",
+        "id": "rec_ai_1397369167b0b76b",
         "title": "Rebalance with two new candidates",
         "type": "rebalance",
         "currency": "USD",
         "rationale": "The client wants one named company the advisor follows and a short-duration Treasury fund for the withdrawal.",
-        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 5e4e3cce4ac9fb74). Requires advisor review and approval before client use.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 58fdd806533b6090). Requires advisor review and approval before client use.",
         "priority": "medium",
         "status": "needs_review",
         "includeInPdf": false,
@@ -319,11 +328,11 @@
             "summary": "Keep the equity fund only."
           },
           "groupIds": [
-            "grp_ai_e121701c63b89c66",
-            "grp_ai_0eddd86962c7f70f"
+            "grp_ai_6ac967ec0b6065e2",
+            "grp_ai_b210ef116271bf2b"
           ],
           "basis": {
-            "inputRevision": "5e4e3cce4ac9fb74",
+            "inputRevision": "58fdd806533b6090",
             "scopeAccountIds": [
               "acc_alloc_taxable"
             ],
@@ -332,7 +341,7 @@
             "material": {
               "recipe": 2,
               "scope": "75c49ae467f31e86",
-              "brief": "a3863c976b793235",
+              "brief": "ca3feda84b85222e",
               "holdings": "c46bc43d99348abb",
               "fx": "821e7d8957339c93",
               "funding": "150deeb5ddda4863",
@@ -350,7 +359,7 @@
             ],
             "groups": [
               {
-                "groupId": "grp_ai_e121701c63b89c66",
+                "groupId": "grp_ai_6ac967ec0b6065e2",
                 "evidence": [
                   {
                     "ref": "client.liquidity",
@@ -361,7 +370,7 @@
                 "unresolved": []
               },
               {
-                "groupId": "grp_ai_0eddd86962c7f70f",
+                "groupId": "grp_ai_b210ef116271bf2b",
                 "evidence": [
                   {
                     "ref": "client.liquidity",
@@ -377,7 +386,7 @@
         }
       },
       {
-        "id": "rec_ai_d49bd8408d625986",
+        "id": "rec_ai_1e8cc831a066e417",
         "title": "Reduce Fictional Equity Fund by USD 10,000",
         "type": "reduce",
         "relatedAccountId": "acc_alloc_taxable",
@@ -386,13 +395,13 @@
         "actionAmountUnit": "amount",
         "currency": "USD",
         "rationale": "Funded within the same account by the group's own sale.",
-        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 5e4e3cce4ac9fb74). Requires advisor review and approval before client use.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 58fdd806533b6090). Requires advisor review and approval before client use.",
         "priority": "medium",
         "status": "needs_review",
         "includeInPdf": false,
         "approvedByAdvisor": false,
         "linked": {
-          "groupId": "grp_ai_e121701c63b89c66",
+          "groupId": "grp_ai_6ac967ec0b6065e2",
           "legs": 2
         },
         "createdAt": "2026-11-27T12:00:00.000Z",
@@ -401,11 +410,11 @@
           "kind": "advisor"
         },
         "allocationLeg": {
-          "groupId": "grp_ai_e121701c63b89c66"
+          "groupId": "grp_ai_6ac967ec0b6065e2"
         }
       },
       {
-        "id": "rec_ai_d8999ff5896014a3",
+        "id": "rec_ai_1a8f007ca46928fa",
         "title": "Buy USD 10,000 of QUARTZLINE INSTRUMENTS INC (ZZQT) (new candidate)",
         "type": "buy",
         "relatedAccountId": "acc_alloc_taxable",
@@ -413,13 +422,13 @@
         "actionAmountUnit": "amount",
         "currency": "USD",
         "rationale": "Funded within the same account by the group's own sale.",
-        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 5e4e3cce4ac9fb74). Requires advisor review and approval before client use.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 58fdd806533b6090). Requires advisor review and approval before client use.",
         "priority": "medium",
         "status": "needs_review",
         "includeInPdf": false,
         "approvedByAdvisor": false,
         "destination": {
-          "id": "dest_rec_ai_d8999ff5896014a3",
+          "id": "dest_rec_ai_1a8f007ca46928fa",
           "name": "QUARTZLINE INSTRUMENTS INC (ZZQT)",
           "assetClass": "equity",
           "accountId": "acc_alloc_taxable",
@@ -462,7 +471,7 @@
           }
         },
         "linked": {
-          "groupId": "grp_ai_e121701c63b89c66",
+          "groupId": "grp_ai_6ac967ec0b6065e2",
           "legs": 2
         },
         "createdAt": "2026-11-27T12:00:00.000Z",
@@ -471,11 +480,11 @@
           "kind": "advisor"
         },
         "allocationLeg": {
-          "groupId": "grp_ai_e121701c63b89c66"
+          "groupId": "grp_ai_6ac967ec0b6065e2"
         }
       },
       {
-        "id": "rec_ai_83f88ebcbddc7f8e",
+        "id": "rec_ai_31f2baf9d94f3afb",
         "title": "Reduce Fictional Equity Fund by USD 8,000",
         "type": "reduce",
         "relatedAccountId": "acc_alloc_taxable",
@@ -484,13 +493,13 @@
         "actionAmountUnit": "amount",
         "currency": "USD",
         "rationale": "Covers next year's withdrawal with less equity risk.",
-        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 5e4e3cce4ac9fb74). Requires advisor review and approval before client use.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 58fdd806533b6090). Requires advisor review and approval before client use.",
         "priority": "medium",
         "status": "needs_review",
         "includeInPdf": false,
         "approvedByAdvisor": false,
         "linked": {
-          "groupId": "grp_ai_0eddd86962c7f70f",
+          "groupId": "grp_ai_b210ef116271bf2b",
           "legs": 2
         },
         "createdAt": "2026-11-27T12:00:00.000Z",
@@ -499,11 +508,11 @@
           "kind": "advisor"
         },
         "allocationLeg": {
-          "groupId": "grp_ai_0eddd86962c7f70f"
+          "groupId": "grp_ai_b210ef116271bf2b"
         }
       },
       {
-        "id": "rec_ai_87f65671b9d8a7ab",
+        "id": "rec_ai_2df4f344dd517fde",
         "title": "Buy USD 8,000 of A short-duration US Treasury fund with daily liquidity (new candidate)",
         "type": "buy",
         "relatedAccountId": "acc_alloc_taxable",
@@ -511,13 +520,13 @@
         "actionAmountUnit": "amount",
         "currency": "USD",
         "rationale": "Covers next year's withdrawal with less equity risk.",
-        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 5e4e3cce4ac9fb74). Requires advisor review and approval before client use.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 58fdd806533b6090). Requires advisor review and approval before client use.",
         "priority": "medium",
         "status": "needs_review",
         "includeInPdf": false,
         "approvedByAdvisor": false,
         "destination": {
-          "id": "dest_rec_ai_87f65671b9d8a7ab",
+          "id": "dest_rec_ai_2df4f344dd517fde",
           "name": "A short-duration US Treasury fund with daily liquidity",
           "assetClass": "fixed_income",
           "accountId": "acc_alloc_taxable",
@@ -531,7 +540,7 @@
           }
         },
         "linked": {
-          "groupId": "grp_ai_0eddd86962c7f70f",
+          "groupId": "grp_ai_b210ef116271bf2b",
           "legs": 2
         },
         "createdAt": "2026-11-27T12:00:00.000Z",
@@ -540,7 +549,7 @@
           "kind": "advisor"
         },
         "allocationLeg": {
-          "groupId": "grp_ai_0eddd86962c7f70f"
+          "groupId": "grp_ai_b210ef116271bf2b"
         }
       }
     ],
@@ -549,8 +558,8 @@
     "fxConfirmation": null,
     "sourceDocuments": [],
     "proposal": {
-      "id": "prop_tyxub1gv",
-      "clientId": "cli_9gg1x0yc",
+      "id": "prop_oqlklnul",
+      "clientId": "cli_a26w2wvz",
       "advisorId": "adv_atlas_01",
       "title": "Wealth Proposal",
       "createdAt": "2026-11-27T12:00:00.000Z",
@@ -820,11 +829,11 @@
         "acc_alloc_taxable"
       ],
       "memberIds": [
-        "rec_ai_70641fe9d8406acf",
-        "rec_ai_d49bd8408d625986",
-        "rec_ai_d8999ff5896014a3",
-        "rec_ai_83f88ebcbddc7f8e",
-        "rec_ai_87f65671b9d8a7ab"
+        "rec_ai_1397369167b0b76b",
+        "rec_ai_1e8cc831a066e417",
+        "rec_ai_1a8f007ca46928fa",
+        "rec_ai_31f2baf9d94f3afb",
+        "rec_ai_2df4f344dd517fde"
       ],
       "targets": {},
       "inputBasis": {

@@ -321,3 +321,77 @@ describe("PR 6c-1: the advisor's review makes it executable", () => {
     expect(leg.destination!.candidate).toMatchObject({ origin: "research", review: { classification: { source: "sec_edgar" } } });
   });
 });
+
+describe("Codex review of ac050d7", () => {
+  const SIC_3571 = { kind: "industry", scheme: "sec_sic", value: "3571", label: "Electronic Computers", appliesTo: "new_purchases" };
+  const CATEGORY = { kind: "industry", scheme: "advisor_category", value: "Hardware", label: "Hardware", appliesTo: "new_purchases" };
+  async function described(categories: unknown[]) {
+    const { m, ctx } = await setup("private", (mm) => {
+      store(mm).setDiscoveryAnswer("restrictedInvestments", { securities: [], categories: categories as never });
+      store(mm).reviewDiscoveryAnswers(["restrictedInvestments"]);
+    });
+    const r = m.executeTool(ctx, "propose_allocation", PROPOSE([BUY({ description: "A US single company in electronic instruments the advisor follows", asset_class: "equity" })]));
+    expect(r.isError, r.content).toBe(false);
+    store(m).addDraftEdit(ctx.drafts as never);
+    return { m, legId: candidateLeg(ctx.drafts as Rec[]).id };
+  }
+  const own = (extra: Record<string, unknown> = {}) => ({ identifier: { type: "ticker", value: "ZZQX" }, valuation: REVIEW.valuation, classification: { source: "advisor", assetClass: "equity", securityType: "stock", ...extra } });
+  const gaps = async (m: M, id: string) => {
+    const { candidateGaps } = await import("@/engines/allocationProposal");
+    return candidateGaps(store(m).recommendations.find((r: { id: string }) => r.id === id) as never, store(m).client);
+  };
+
+  it("an SEC SIC restriction stays unchecked while the only industry recorded is in another scheme", async () => {
+    const { m, legId } = await described([SIC_3571]);
+    expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "advisor_category", label: "Instruments" } }) as never).ok).toBe(true);
+    expect((await gaps(m, legId)).join(" ")).toMatch(/can't be checked/);
+  });
+
+  it("the advisor can record the SEC SIC code themselves, kept as their own entry, and the restriction is then checked", async () => {
+    const { m, legId } = await described([SIC_3571]);
+    expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "sec_sic", code: "35A1", label: "x" } }) as never).ok).toBe(false);
+    expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "licensed_vendor", label: "x" } }) as never).ok).toBe(false);
+    expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "sec_sic", code: "2834", label: "Anything typed" } }) as never).ok).toBe(true);
+    const rec = store(m).recommendations.find((r: { id: string }) => r.id === legId) as Rec;
+    expect(rec.destination!.candidate!.review).toMatchObject({ classification: { source: "advisor", industry: { scheme: "sec_sic", code: "2834", label: "Entered by the advisor" } } });
+    expect(await gaps(m, legId)).toEqual([]);
+    expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "sec_sic", code: "3571", label: "" } }) as never).ok).toBe(true);
+    expect((await gaps(m, legId)).join(" ")).toMatch(/restricted industry/);
+  });
+
+  it("an advisor-category restriction is checked against the advisor's category, whatever the classification source", async () => {
+    const { m, legId } = await described([CATEGORY]);
+    expect(store(m).reviewCandidate(legId, own() as never).ok).toBe(true);
+    expect((await gaps(m, legId)).join(" ")).toMatch(/can't be checked/);
+    expect(store(m).reviewCandidate(legId, own({ advisorCategory: "Software" }) as never).ok).toBe(true);
+    expect(await gaps(m, legId)).toEqual([]);
+    expect(store(m).reviewCandidate(legId, own({ advisorCategory: " hardware " }) as never).ok).toBe(true);
+    expect((await gaps(m, legId)).join(" ")).toMatch(/restricted industry/);
+  });
+
+  it("a duplicated alternative is its own decision: reviewing its candidate makes it executable without the original's review", async () => {
+    const { m, ctx, tools } = await setup();
+    await resolve(tools, m, ctx, { type: "ticker", value: "ZZQT" });
+    m.executeTool(ctx, "propose_allocation", PROPOSE([BUY({ ref: "candidate.C1", asset_class: "equity" })]));
+    store(m).addDraftEdit(ctx.drafts as never);
+    const originalIds = (ctx.drafts as Rec[]).map((d) => d.id);
+    store(m).duplicateDraft("Copy");
+    const copyIds = store(m).workingDraft.memberIds as string[];
+    const all = () => store(m).recommendations as unknown as (Rec & { linked?: { groupId: string } })[];
+    const copies = all().filter((r) => copyIds.includes(r.id));
+    const originals = all().filter((r) => originalIds.includes(r.id));
+    // The copies' groups are new, consistently: each leg's group is one of the copied strategy's groups.
+    const origGroups = new Set(originals.flatMap((r) => [r.allocationLeg?.groupId, ...((r.allocationStrategy as { groupIds?: string[] })?.groupIds ?? [])]).filter(Boolean));
+    const copyStrategy = copies.find((r) => r.allocationStrategy) as unknown as { allocationStrategy: { groupIds: string[] } } | undefined;
+    for (const r of copies.filter((x) => x.allocationLeg)) {
+      expect(origGroups.has(r.allocationLeg!.groupId)).toBe(false);
+      if (copyStrategy) expect(copyStrategy.allocationStrategy.groupIds).toContain(r.allocationLeg!.groupId);
+      if (r.linked) expect(r.linked.groupId).toBe(r.allocationLeg!.groupId);
+    }
+    expect(store(m).reviewCandidate(candidateLeg(copies).id, REVIEW as never).ok).toBe(true);
+    const { isExploratory } = await import("@/engines/allocationProposal");
+    expect(all().filter((r) => copyIds.includes(r.id)).some((r) => isExploratory(r as never, all() as never, store(m).client))).toBe(false);
+    expect(all().filter((r) => originalIds.includes(r.id)).every((r) => isExploratory(r as never, all() as never, store(m).client))).toBe(true);
+    expect(store(m).approveAllRecommendations(copyIds)).toBe(copyIds.length);
+  });
+});

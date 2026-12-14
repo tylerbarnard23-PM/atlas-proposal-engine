@@ -493,7 +493,7 @@ function schemas(strict: boolean) {
       identifiedAt: date,
       identifier: candidateId.optional(),
       valuation: obj({ price: finite.positive(), currency, asOf: dateText, source: text().min(1) }),
-      classification: obj({ source: z.enum(["sec_edgar", "advisor"]), assetClass, securityType: assetType, industry: candidateIndustry.optional() }),
+      classification: obj({ source: z.enum(["sec_edgar", "advisor"]), assetClass, securityType: assetType, industry: candidateIndustry.optional(), advisorCategory: text().optional() }),
       reviewedAt: date,
     }).optional(),
   });

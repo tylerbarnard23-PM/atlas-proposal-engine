@@ -26,13 +26,15 @@ Not shown in the browser, but covered by tests (`tests/exploratoryProposals.test
 
 # PR 6c-2: the advisor reviews Claude's new candidates
 
-Fictional data only. The run was in the cloud against a production build (`next start`) of `claude/complete-proposals`, on the isolated origin `http://candidates7.localhost:3219`. No `ANTHROPIC_*` variable was set and no Claude call was made.
+Fictional data only. The run was in the cloud against a production build (`next start`) of `claude/complete-proposals`, on the isolated origin `http://candidates8.localhost:3219`. No `ANTHROPIC_*` variable was set and no Claude call was made.
 
 `candidate-workspace.json` is a fictional v13 backup of the same household. It holds one allocation decision that buys two new candidates:
 - ZZQT, resolved from the committed synthetic recorded responses (OpenFIGI identifiers, and SEC EDGAR's issuer name and SIC).
 - A short-duration Treasury fund that Claude only described.
 
-`candidate-accept.cjs <outDir> <origin>` restores the backup through `/clients` and reviews both candidates on Proposal › Review and compare. **28/28: 14 on desktop (1360×900), 14 on phone (iPhone 13)** (`candidate-results.txt`).
+The client has a reviewed restriction on one SEC SIC industry (2834, which ZZQT's 3571 doesn't match).
+
+`candidate-accept.cjs <outDir> <origin>` restores the backup through `/clients` and reviews both candidates on Proposal › Review and compare. **32/32: 16 on desktop (1360×900), 16 on phone (iPhone 13)** (`candidate-results.txt`).
 
 | Check | What it shows |
 |---|---|
@@ -42,6 +44,7 @@ Fictional data only. The run was in the cloud against a production build (`next 
 | Described | A described candidate asks for its identifier and offers only the advisor's own classification |
 | Gates | Before review, every record of the decision stays unapprovable; with one candidate still unreviewed, it still does |
 | Refusal | An empty review is refused with what to do |
+| Restriction | With SEC EDGAR as the source, SEC's SIC is used and no code is asked for. For the described fund, the client's SIC restriction asks for its SIC code, which the advisor enters and which is kept as their entry |
 | Recorded | The review shows the confirmed identification, the valuation input with its source and date, and the classification with its source |
 | Link | "Review it" in the exploratory note opens the other candidate's panel with focus on its first control |
 | Executable | With both reviewed, the exploratory notes go, bulk approval counts the decision, and Approve all approves it |
@@ -52,7 +55,9 @@ Screenshots: `desktop-candidate-review.png`, `desktop-candidate-reviewed.png`, `
 
 Covered by tests, not by the browser run (`tests/candidateReviewPanel.test.ts`, `tests/candidateProposals.test.ts`):
 - With SEC EDGAR as the source, the review's industry is the one SEC EDGAR returned, whatever the input says.
-- The advisor's own industry can't be labelled SEC SIC or a licensed vendor's.
+- The advisor's own industry is their category or a four-digit SIC code they entered, kept as their entry, never a licensed vendor's.
+- An industry restriction stays "can't be checked" until an industry in its own scheme is recorded (Codex review of ac050d7).
+- A duplicated alternative is its own decision: reviewing its candidate doesn't depend on the original (Codex review of ac050d7).
 - A blank price is never read as zero.
 - The readiness check and the final-PDF route refuse an unreviewed candidate.
 - The v13 backup keeps the review.

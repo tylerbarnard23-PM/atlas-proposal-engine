@@ -59,7 +59,7 @@ describe("the review's classification can't be forged", () => {
     if (r.ok) expect(r.rec.destination!.candidate!.review!.classification.industry).toEqual(SEC_INDUSTRY);
   });
 
-  it("the advisor's own classification can't be labelled SEC SIC (or a licensed vendor's)", () => {
+  it("the advisor's own industry is their category or a SIC code they entered (never without its code, never a vendor's)", () => {
     for (const scheme of ["sec_sic", "licensed_vendor"] as const) {
       const r = reviewedCandidate(rec(research), { valuation: VALUATION, classification: { source: "advisor", assetClass: "equity", securityType: "stock", industry: { scheme, label: "Hardware" } } }, NOW);
       expect(r.ok).toBe(false);
@@ -94,6 +94,28 @@ describe("the review form", () => {
     const r = reviewInputFromForm(filled, research);
     expect(r).toEqual({ ok: true, input: { valuation: VALUATION, classification: { source: "sec_edgar", assetClass: "equity", securityType: "stock" } } });
     if (r.ok) expect(reviewedCandidate(rec(research), r.input, NOW).ok).toBe(true);
+  });
+});
+
+describe("industry fields only when a restriction needs them", () => {
+  const filled = { ...EMPTY_REVIEW_FORM, confirmed: true, idType: "ticker" as const, idValue: "ZZQX", price: "10", currency: "USD", asOf: "2026-12-12", source: "Quote", clsSource: "advisor" as const, assetClass: "equity", securityType: "stock" };
+
+  it("maps an entered SIC code and category, and refuses a SIC code that isn't four digits", () => {
+    expect(reviewInputFromForm({ ...filled, sicCode: "35A1" }, described)).toEqual({ ok: false, error: expect.stringMatching(/four digits/) });
+    expect(reviewInputFromForm({ ...filled, sicCode: " 3571 ", category: " Hardware " }, described)).toMatchObject({ ok: true, input: { classification: { industry: { scheme: "sec_sic", code: "3571" }, advisorCategory: "Hardware" } } });
+    // With SEC EDGAR as the source, SEC EDGAR's industry is used: a typed code isn't sent.
+    const r = reviewInputFromForm({ ...EMPTY_REVIEW_FORM, confirmed: true, price: "10", currency: "USD", asOf: "2026-12-12", source: "Quote", clsSource: "sec_edgar", assetClass: "equity", securityType: "stock", sicCode: "1234" }, research);
+    expect(r.ok && r.input.classification.industry).toBeFalsy();
+  });
+
+  it("shows the SIC code and category fields only when the client's reviewed restrictions need them", () => {
+    const view = (needs?: { sic: boolean; category: boolean }) => renderToStaticMarkup(React.createElement(CandidateReviewView, { rec: rec(described), gaps: [], restriction: null, onReview: () => ({ ok: true as const }), ...(needs ? { needs } : {}) }));
+    expect(view()).not.toContain('data-testid="candidate-sic-code"');
+    expect(view()).not.toContain('data-testid="candidate-category"');
+    const both = view({ sic: true, category: true });
+    expect(both).toContain('data-testid="candidate-sic-code"');
+    expect(both).toContain('data-testid="candidate-category"');
+    expect(both).toMatch(/this client(&#x27;|')s restriction/);
   });
 });
 
