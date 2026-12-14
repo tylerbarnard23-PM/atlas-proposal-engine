@@ -810,7 +810,9 @@ function schemas(strict: boolean) {
   }).superRefine((c, ctx) => {
     for (const message of classificationProblems(c as SecurityClassification)) ctx.addIssue({ code: "custom", message });
   });
-  const engagementV13 = engagementV12.extend({ classifications: z.array(classification) });
+  // PR 4: a version approved from then on freezes the classifications its exposure reads (same strict record schema).
+  const snapshotV13 = snapshotV12.extend({ inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional() }) });
+  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), snapshots: z.array(snapshotV13) });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
@@ -837,8 +839,8 @@ function schemas(strict: boolean) {
     envelopeV6: envelopeOf(olderEngagement, 6),
     engagement: engagementV13,
     advisor,
-    snapshot: snapshotV12,
-    snapshotInputs: snapshotV12.shape.inputs,
+    snapshot: snapshotV13,
+    snapshotInputs: snapshotV13.shape.inputs,
     discovery: discoveryV12,
   };
 }

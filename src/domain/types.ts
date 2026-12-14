@@ -1440,6 +1440,12 @@ export interface SnapshotInputs {
    */
   riskAssessment?: PresentedRiskAssessment;
   /**
+   * PR 4 (EXPOSURE_ANALYSIS.md): the security classifications this version's exposure reads, frozen at approval: the
+   * records for its holdings' and proposed destinations' keys, sorted by key. Absent when none was used, and on every
+   * version approved before it. Covered by the fingerprint.
+   */
+  classifications?: import("./classification").SecurityClassification[];
+  /**
    * Proposal delivery: the client document's layout marker, frozen at approval (domain/deliveryLayout). Present: the
    * client PDF leads with Your Proposal and the version's working record is in the advisor record. Absent (a version
    * approved before it): the client PDF reprints exactly as approved. Covered by the fingerprint.

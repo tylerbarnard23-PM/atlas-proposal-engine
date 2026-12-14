@@ -1,4 +1,5 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import type {
@@ -25,6 +26,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
+import { classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
 import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
@@ -59,6 +61,8 @@ export interface SnapshotSource {
   strategies: StrategyRevision[];
   models: ModelRevision[];
   snapshots: ApprovedSnapshot[];
+  /** PR 3: the engagement's security classifications (a version freezes the ones its holdings use). */
+  classifications?: SecurityClassification[];
 }
 
 /** The live readiness the app gates on (the same call as the PDF Preview and the route). */
@@ -85,6 +89,13 @@ export function reviewedAlternative(ws: Pick<SnapshotSource, "recommendations" |
 }
 
 type Captured = Pick<ApprovedSnapshot, "alternative" | "inputs">;
+
+/** PR 4: the records for the version's holdings and proposed destinations, sorted by key; nothing when none is used. */
+function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { classifications?: SecurityClassification[] } {
+  const keys = new Set([...ws.holdings.map((h) => classificationKey(h)), ...approved.flatMap((r) => (r.destination ? [classificationKey({ id: r.destination.id })] : []))]);
+  const used = (ws.classifications ?? []).filter((c) => keys.has(c.key)).sort((a, b) => a.key.localeCompare(b.key));
+  return used.length ? { classifications: structuredClone(used) } : {};
+}
 
 /** What a version made now would hold (no gate, no identity). */
 function capture(ws: SnapshotSource, now: Date): Captured {
@@ -122,6 +133,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     deliveryLayout: DELIVERY_LAYOUT,
     // #137: this version's holdings appendix names the currency of each amount (statement, approved, reporting).
     holdingCurrencyLabels: HOLDING_CURRENCY_LABELS,
+    // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
+    ...usedClassifications(ws, approved),
   });
   const inputBasis = recordInputBasis(
     { holdings: normalizeHoldings(ws.holdings, ws.fxRates, reportingCurrency), accounts: ws.accounts, actions: approved, fxRates: ws.fxRates, reportingCurrency },

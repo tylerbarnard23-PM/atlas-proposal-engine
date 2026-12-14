@@ -961,3 +961,58 @@ describe("PR 2: the overall risk assessment in documents (DISCOVERY_SCREENS.md)"
     expect(await draft()).not.toMatch(/Overall risk assessment (Low|High)/);
   });
 });
+
+describe("PR 4: a version freezes the classifications it used (EXPOSURE_ANALYSIS.md)", () => {
+  type C = import("@/domain/classification").SecurityClassification;
+  const fund = (key: string): C => ({
+    key,
+    securityType: "mutual_fund",
+    assetClass: "equity",
+    fund: { asOf: "2026-09-30", source: "SEC N-PORT, period 2026-09-30 (fictional fixture)", method: "holdings", coveragePct: 90, weights: [{ dimension: "country", bucket: "DE", pct: 90 }] },
+    provenance: { status: "verified", source: "synthetic_fixture", sourceDetail: "Fictional fixture", effectiveDate: "2026-09-30" },
+    corrections: [],
+  });
+  const sleeve = (key: string): C => ({ key, securityType: "etf", assetClass: "equity", provenance: { status: "advisor_entered", source: "advisor" }, corrections: [] });
+  const unrelated = (): C => ({ key: "ticker:ZZNOTHELD", securityType: "stock", assetClass: "equity", provenance: { status: "advisor_entered", source: "advisor" }, corrections: [] });
+
+  it("freezes the records for its holdings and proposed destinations only, sorted by key; a later correction leaves them", async () => {
+    const m = await load();
+    approvedStory(m);
+    for (const c of [unrelated(), sleeve(`holding:${C}`), fund("holding:h_eur_fund")]) expect(store(m).recordClassification(c).ok).toBe(true);
+    const v = approve(m);
+    expect(v.inputs.classifications?.map((c) => c.key)).toEqual(["holding:h_eur_fund", `holding:${C}`]);
+    expect(store(m).correctClassificationField("holding:h_eur_fund", "issuerCountry", "DE", "Advisor's own reading of the prospectus").ok).toBe(true);
+    const frozen = store(m).snapshots.find((s) => s.id === v.id)!;
+    expect(frozen.inputs.classifications?.find((c) => c.key === "holding:h_eur_fund")?.corrections).toEqual([]);
+    expect(m.checkSnapshot(json(frozen)).ok).toBe(true);
+  });
+
+  it("a workspace without any used classification approves a version with no classifications key (fingerprints unchanged)", async () => {
+    const m = await load();
+    approvedStory(m);
+    store(m).recordClassification(unrelated());
+    const v = approve(m);
+    expect("classifications" in v.inputs).toBe(false);
+  });
+
+  it("a received version whose frozen record breaks a rule is refused", async () => {
+    const m = await load();
+    approvedStory(m);
+    store(m).recordClassification(fund("holding:h_eur_fund"));
+    const v = json(approve(m));
+    v.inputs.classifications[0].securityType = "stock";
+    const r = m.checkSnapshot(v);
+    expect(r.ok).toBe(false);
+  });
+
+  it("a backup keeps a version's frozen classifications through restore", async () => {
+    const m = await load();
+    approvedStory(m);
+    store(m).recordClassification(fund("holding:h_eur_fund"));
+    const v = approve(m);
+    const backup = m.createBackup(store(m) as never, NOW);
+    const restored = m.parseBackup(JSON.stringify(backup), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    expect(restored.ok ? "ok" : restored.errors).toBe("ok");
+    if (restored.ok) expect(restored.backup.engagement.snapshots.find((s) => s.id === v.id)!.inputs.classifications).toEqual(json(v.inputs.classifications));
+  });
+});
