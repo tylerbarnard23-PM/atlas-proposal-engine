@@ -791,6 +791,7 @@ function schemas(strict: boolean) {
     advisor,
     snapshot: snapshotV12,
     snapshotInputs: snapshotV12.shape.inputs,
+    discovery: discoveryV12,
   };
 }
 
@@ -798,6 +799,17 @@ const STRICT = schemas(true);
 const ALLOW = schemas(false);
 
 export type WorkspaceBackup = z.infer<typeof STRICT.envelope>;
+
+/**
+ * #159 review: whether a client's discovery would pass the check backups and approved versions apply, as an export
+ * applies it (the allow-list projection, then the strict schema). The store refuses an edit that would fail it, so no
+ * recorded answer can make a workspace unexportable or an approved version unissuable.
+ */
+export function discoveryProblem(discovery: unknown): string | null {
+  if (discovery === undefined) return null;
+  const r = STRICT.discovery.safeParse(allowlisted(ALLOW.discovery, discovery));
+  return r.success ? null : describeIssues(r.error.issues, "discovery");
+}
 export type BackupEngagement = WorkspaceBackup["engagement"];
 
 // ---------------------------------------------------------------------------

@@ -280,17 +280,28 @@ export function Clarification({
 /** What a typed number means (PR #110 review): empty, a valid value of 0 or more, or invalid with the reason. */
 export type NumberEdit = { kind: "empty" } | { kind: "valid"; value: number } | { kind: "invalid"; error: string };
 
-export function numberFieldEdit(text: string, min = 0): NumberEdit {
+/** Limits a number field checks before recording, matching the persisted schema (#159 review: ages are whole numbers from 0 to 130). */
+export interface NumberLimits {
+  min?: number;
+  max?: number;
+  integer?: boolean;
+}
+
+export function numberFieldEdit(text: string, limits: number | NumberLimits = 0): NumberEdit {
+  const { min = 0, max, integer = false } = typeof limits === "number" ? { min: limits } : limits;
+  const range = max !== undefined ? `Enter ${integer ? "a whole number" : "a number"} from ${min} to ${max}.` : null;
   const raw = text.replace(/[,\s]/g, "");
   if (raw === "") return { kind: "empty" };
-  if (/^-/.test(raw)) return { kind: "invalid", error: `Enter ${min} or more.` };
+  if (/^-/.test(raw)) return { kind: "invalid", error: range ?? `Enter ${min} or more.` };
   if (!/^\d+(\.\d*)?$/.test(raw))
     return {
       kind: "invalid",
       error: "Enter a number, for example 150000 or 150,000.",
     };
   const value = Number(raw);
-  if (!Number.isFinite(value) || value < min) return { kind: "invalid", error: `Enter ${min} or more.` };
+  if (!Number.isFinite(value) || value < min) return { kind: "invalid", error: range ?? `Enter ${min} or more.` };
+  if (integer && !Number.isInteger(value)) return { kind: "invalid", error: range ?? "Enter a whole number." };
+  if (max !== undefined && value > max) return { kind: "invalid", error: range! };
   return { kind: "valid", value };
 }
 
@@ -305,24 +316,26 @@ export function NumberField({
   value,
   onValue,
   min = 0,
+  max,
+  integer = false,
 }: {
   id: string;
   label: string;
   value: number | undefined;
   onValue: (n: number | undefined) => void;
-  min?: number;
-}) {
+} & NumberLimits) {
   const [text, setText] = React.useState(value == null ? "" : String(value));
-  const edit = numberFieldEdit(text, min);
+  const limits: NumberLimits = { min, max, integer };
+  const edit = numberFieldEdit(text, limits);
   // Follow the stored value when it changes elsewhere, but keep what the advisor is typing when it already says the same (or is invalid).
   React.useEffect(() => {
     setText((t) => {
-      const e = numberFieldEdit(t, min);
+      const e = numberFieldEdit(t, { min, max, integer });
       if (e.kind === "valid" && e.value === value) return t;
       if (e.kind === "invalid" && value == null) return t;
       return value == null ? "" : String(value);
     });
-  }, [value, min]);
+  }, [value, min, max, integer]);
   const errorId = `${id}-error`;
   return (
     <div>
@@ -335,7 +348,7 @@ export function NumberField({
         aria-describedby={edit.kind === "invalid" ? errorId : undefined}
         onChange={(e) => {
           setText(e.target.value);
-          const next = numberFieldEdit(e.target.value, min);
+          const next = numberFieldEdit(e.target.value, limits);
           onValue(next.kind === "valid" ? next.value : undefined);
         }}
       />

@@ -28,6 +28,7 @@ import type {
   StatedAmount,
 } from "@/domain/types";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
+import { signedAmountStep, signedAmountView, type SignedAmountAction, type SignedAmountState } from "./signedAmount";
 import {
   Clarification,
   CurrencyField,
@@ -229,7 +230,7 @@ export function HouseholdField({ client }: { client: ClientProfile }) {
             options={RELATIONSHIP}
             onValue={(r) => r && save(replaceAt(members, i, { relationship: r }))}
           />
-          <NumberField id={`${P}-household-${i}-age`} label="Age" value={m.age} onValue={(n) => save(replaceAt(members, i, { age: n }))} />
+          <NumberField id={`${P}-household-${i}-age`} label="Age" integer max={130} value={m.age} onValue={(n) => save(replaceAt(members, i, { age: n }))} />
           <OptionField
             id={`${P}-household-${i}-work`}
             label="Employment"
@@ -565,6 +566,7 @@ export function RetirementField({ client }: { client: ClientProfile }) {
           />
           {!x.retired && (
             <NumberField
+              integer
               id={`${P}-ret-${i}-year`}
               label="Target retirement year"
               value={x.targetYear}
@@ -603,6 +605,7 @@ export function RetirementField({ client }: { client: ClientProfile }) {
             onValue={(f) => save({ benefits: replaceAt(benefits, i, { frequency: f }) })}
           />
           <NumberField
+            integer
             id={`${P}-ben-${i}-start`}
             label="Starts (year)"
             value={b.startYear}
@@ -855,8 +858,16 @@ export function RiskAssessmentField({ client }: { client: ClientProfile }) {
 type Money = { amount: number; currency?: CurrencyCode };
 
 function SignedAmount({ id, label, value, onValue }: { id: string; label: string; value: Money | undefined; onValue: (v: Money | undefined) => void }) {
-  const sign = value && value.amount < 0 ? "loss" : "gain";
-  const abs = value ? Math.abs(value.amount) : undefined;
+  // The chosen sign and currency live beside the stored amount (#159 review): choosing Loss before typing the amount,
+  // or clearing and retyping it, keeps it a loss.
+  const [chosen, setChosen] = React.useState<Pick<SignedAmountState, "sign" | "currency">>({});
+  const state: SignedAmountState = { value, ...chosen };
+  const view = signedAmountView(state);
+  const step = (action: SignedAmountAction) => {
+    const next = signedAmountStep(state, action);
+    setChosen({ sign: next.sign, currency: next.currency });
+    if (JSON.stringify(next.value ?? null) !== JSON.stringify(value ?? null)) onValue(next.value);
+  };
   return (
     <fieldset className="space-y-1.5">
       <legend id={`${id}-legend`} className="text-2xs font-medium text-ink-700">
@@ -868,36 +879,12 @@ function SignedAmount({ id, label, value, onValue }: { id: string; label: string
           { value: "gain", label: "Gain" },
           { value: "loss", label: "Loss" },
         ]}
-        selected={value ? [sign] : []}
-        onSelect={(s) =>
-          value &&
-          onValue({
-            ...value,
-            amount: s === "loss" ? -Math.abs(value.amount) : Math.abs(value.amount),
-          })
-        }
+        selected={view.sign ? [view.sign] : []}
+        onSelect={(s) => step({ kind: "sign", sign: s === "loss" ? "loss" : "gain" })}
       />
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <NumberField
-          id={`${id}-amount`}
-          label="Amount"
-          value={abs}
-          onValue={(n) =>
-            onValue(
-              n == null
-                ? undefined
-                : {
-                    ...(value?.currency ? { currency: value.currency } : {}),
-                    amount: sign === "loss" ? -n : n,
-                  },
-            )
-          }
-        />
-        <CurrencyField
-          id={`${id}-currency`}
-          value={value?.currency}
-          onValue={(c) => value && onValue({ amount: value.amount, ...(c ? { currency: c } : {}) })}
-        />
+        <NumberField id={`${id}-amount`} label="Amount" value={view.abs} onValue={(n) => step({ kind: "amount", amount: n })} />
+        <CurrencyField id={`${id}-currency`} value={view.currency} onValue={(c) => step({ kind: "currency", currency: c })} />
       </div>
     </fieldset>
   );
@@ -938,7 +925,7 @@ export function TaxCircumstancesField({ client }: { client: ClientProfile }) {
       <Start q="taxCircumstances" labelledBy={`${P}-taxCircumstances`} answered={!!v} empty={false} />
       <div className={fields3}>
         <OptionField id={`${P}-tax-filing`} label="Filing status" value={t.filingStatus} options={FILING} onValue={(f) => save({ filingStatus: f })} />
-        <NumberField id={`${P}-tax-rate`} label="Marginal rate (%)" value={t.marginalRate} onValue={(n) => save({ marginalRate: n })} />
+        <NumberField id={`${P}-tax-rate`} label="Marginal rate (%)" max={100} value={t.marginalRate} onValue={(n) => save({ marginalRate: n })} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SignedAmount
