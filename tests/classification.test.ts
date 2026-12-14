@@ -157,3 +157,28 @@ describe("advisor corrections win, with history, until the source changes (rule 
     expect(next.record.industry?.code).toBe("3572");
   });
 });
+
+describe("#160 review (Codex, 18caf0d)", () => {
+  it("fund exposure belongs to ETFs and mutual funds only: refused on a stock, bond or cash, and by a type correction", () => {
+    const fund = etf().fund!;
+    for (const securityType of ["stock", "corporate_bond", "cash"] as const) {
+      expect(classificationProblems(stock({ securityType, industry: undefined, fund })).join(" ")).toMatch(/Fund exposure describes an ETF or mutual fund/);
+    }
+    expect(classificationProblems(etf({ securityType: "mutual_fund" }))).toEqual([]);
+    expect(() => correctClassification(etf(), "securityType", "stock", "Advisor says it is a single stock", AT)).toThrow(/Fund exposure describes an ETF or mutual fund/);
+  });
+
+  it("a suggestion is checked as the record it would produce", () => {
+    expect(() => recordSuggestion(etf(), { securityType: "stock" }, AT)).toThrow(/Fund exposure describes an ETF or mutual fund/);
+  });
+
+  it("accepting applies the suggested fields together, so property order does not matter", () => {
+    const bare = etf({ fund: undefined });
+    const a = acceptSuggestion(recordSuggestion(bare, { industry: { scheme: "advisor_category", label: "Instruments" }, securityType: "stock" }, AT), "Reviewed the prospectus", AT);
+    const b = acceptSuggestion(recordSuggestion(bare, { securityType: "stock", industry: { scheme: "advisor_category", label: "Instruments" } }, AT), "Reviewed the prospectus", AT);
+    expect(a.securityType).toBe("stock");
+    expect(a.industry).toEqual({ scheme: "advisor_category", label: "Instruments" });
+    expect(new Set(a.corrections.map((c) => c.field))).toEqual(new Set(["securityType", "industry"]));
+    expect({ ...b, corrections: [] }).toEqual({ ...a, corrections: [] });
+  });
+});
