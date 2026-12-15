@@ -10,6 +10,8 @@ import { draftedInAllocationTask } from "./recommendationOrigin";
 import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
+import { canHaveIndustry } from "./securityClassification";
+import type { SecurityClassification } from "@/domain/classification";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 
 // #119 — Prepare allocation proposal. Stratovell AI returns one structured
@@ -244,6 +246,47 @@ export function candidateRestriction(client: ClientProfile, c: CandidateRecord):
     }
   }
   return null;
+}
+
+/** PR 7: a record's field, only when the advisor entered or corrected it or a source verified it (never Claude's suggestion). */
+function trustedField<F extends "securityType" | "assetClass" | "industry">(r: SecurityClassification | undefined, field: F): SecurityClassification[F] | undefined {
+  if (!r || r[field] === undefined) return undefined;
+  if (r.corrections.some((k) => k.field === field)) return r[field];
+  return r.provenance.status === "verified" || r.provenance.status === "advisor_entered" ? r[field] : undefined;
+}
+
+/**
+ * PR 7 (RECOMMENDATION_EXPERIENCE.md): whether the client's restrictions allow buying more of a holding already owned.
+ * "blocked": the client named it, or it is in a restricted category by its recorded class and type or a verified or
+ * advisor-entered industry. "unchecked": a restricted category needs a classification that isn't recorded, or is only
+ * Claude's suggestion ("Can't check", never "no conflict"). Restrictions not reviewed with the client are legProblem's.
+ */
+export function legRestriction(client: ClientProfile, h: NormalizedHolding, record: SecurityClassification | undefined): { kind: "blocked" | "unchecked"; text: string } | null {
+  if (!reviewed(client, "restrictedInvestments")) return null;
+  const name = h.assetName;
+  if (namedIn(h, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
+  const unchecked = (what: string, cat: string) => ({ kind: "unchecked" as const, text: `Can't check: not classified. The restricted ${what} "${cat}" can't be checked until ${name}'s classification is verified or entered by you.` });
+  const assetClass = trustedField(record, "assetClass") ?? h.assetClass;
+  const securityType = trustedField(record, "securityType") ?? h.assetType;
+  const industry = trustedField(record, "industry");
+  // A conflict found wins over a category that can't be checked.
+  let open: { kind: "unchecked"; text: string } | null = null;
+  for (const cat of client.discovery?.restrictedCategories ?? []) {
+    const value = norm(cat.value);
+    if (cat.kind === "asset_class") {
+      if (norm(assetClass) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+    } else if (cat.kind === "security_type") {
+      if (!securityType) open ??= unchecked("category", cat.label);
+      else if (norm(securityType) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+    } else if (cat.kind === "industry") {
+      // Checked only in the restriction's own scheme; a fund or other holding without an industry can't be checked.
+      const scheme = cat.scheme ?? "sec_sic";
+      const known = !securityType || !canHaveIndustry(securityType) || !industry ? null : scheme === "sec_sic" ? (industry.scheme === "sec_sic" && industry.code ? norm(industry.code) : null) : industry.scheme === "advisor_category" ? norm(industry.label) : null;
+      if (known == null) open ??= unchecked("industry", cat.label);
+      else if (known === value) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
+    }
+  }
+  return open;
 }
 
 /**
