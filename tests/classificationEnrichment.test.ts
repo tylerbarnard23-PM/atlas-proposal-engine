@@ -287,3 +287,50 @@ describe("enrichmentRunner: one lookup at a time, always for the client shown", 
     expect(posts).toEqual([JSON.stringify({ securities: [{ type: "ticker", value: "ZZQT" }] }), JSON.stringify({ securities: [{ type: "ticker", value: "AAPL" }] })]);
   });
 });
+
+describe("tabEnrichment: one coordinator per browser tab, whatever Exposure mounts (#165 Codex P2)", () => {
+  const ok = (results: SourcedSecurityFacts[]) => ({ status: 200, json: async () => ({ results }) });
+  const zzqt = facts("ticker:ZZQT", { industry: { scheme: "sec_sic", code: "3829", label: "MEASURING & CONTROLLING DEVICES, NEC" }, sources: [{ source: "synthetic_fixture", detail: "Synthetic recorded response", retrievedAt: "2026-12-15T12:00:00.000Z" }] });
+
+  it("leaving Exposure during a lookup and coming back sends nothing twice; only the mount still open hears the answer", async () => {
+    const { tabEnrichment } = await import("@/components/exposure/enrichment");
+    const posts: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const tried = new Set<string>();
+    const make = () => ({
+      current: () => ({ clientId: "cli_okafor", holdings: [h("q", { identifier: ticker("ZZQT") })], classifications: [] as SecurityClassification[] }),
+      tried: () => tried,
+      post: async (body: string) => {
+        posts.push(body);
+        await gate;
+        return ok([zzqt]);
+      },
+      record: (_id: string, records: SecurityClassification[]) => ({ recorded: records.map((r) => r.key), kept: [] }),
+    });
+    // First mount: subscribes and runs.
+    const hubA = tabEnrichment(make);
+    const heardA: string[] = [];
+    const offA = hubA.subscribe(() => heardA.push(hubA.outcome("cli_okafor").kind));
+    void hubA.run();
+    expect(hubA.running()).toBe(true);
+    // The advisor leaves Exposure and comes back before the answer: a second mount.
+    offA();
+    const heardBeforeLeaving = heardA.length;
+    const hubB = tabEnrichment(make);
+    expect(hubB).toBe(hubA);
+    const heardB: string[] = [];
+    hubB.subscribe(() => heardB.push(hubB.outcome("cli_okafor").kind));
+    void hubB.run();
+    expect(posts).toHaveLength(1);
+    release();
+    await hubB.idle();
+    // The queued run found nothing left to ask: ZZQT was tried by the first.
+    expect(posts).toHaveLength(1);
+    expect(hubB.outcome("cli_okafor").kind).toBe("done");
+    expect(heardB).toContain("done");
+    expect(heardA).toHaveLength(heardBeforeLeaving);
+    expect(heardA).not.toContain("done");
+    expect(hubB.running()).toBe(false);
+  });
+});

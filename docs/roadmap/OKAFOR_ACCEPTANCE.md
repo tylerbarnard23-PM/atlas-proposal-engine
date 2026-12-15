@@ -67,6 +67,9 @@ The run found three product defects. Each was fixed with a failing test first.
   - **Fix:** in `src/engines/exposureEngine.ts`, a holding with no recorded type counts in the industry coverage base, because it can't be ruled out as a single company. The same desk feeds Exposure, Deliver, the advisor record and `get_exposures`, so all four now read about 1%.
   - **Ruling:** the sentence still says "of single-company holdings". The base can include untyped holdings, which may be bonds or funds, so the figure can understate coverage but never overstate it. Each untyped holding is listed with "Security type not recorded". Cost if wrong: an advisor reads the base as known companies only; the listed gaps show which holdings are in it.
 
+- **Review of 9c63461 (Codex P2): a remount started a second lookup.** Each Exposure mount built its own runner. Leaving Exposure while a lookup was pending and coming back sent the same identifiers again, and the old runner could later show a stale status.
+  - **Fix:** `tabEnrichment` in `src/components/exposure/enrichment.ts` is the tab's one coordinator. Every Exposure mount subscribes to it, a remount joins the pending lookup, and only the mount still open shows the answer. The last outcome is kept per client.
+
 The rest were prerequisites the product already enforces. The script was changed to meet them, and the product rule stands:
 
 - **Willingness and capacity need a rationale before review.** This is the PR 2 rule (`RATIONALE_AT_REVIEW`).
@@ -89,6 +92,7 @@ The rest were prerequisites the product already enforces. The script was changed
 - `tests/recordLayout.test.ts` ("PR 8: each approved version's exposure in the app"): the in-app view shows the record's coverage, rows and basis for the same version, and an edit to the live workspace doesn't change it. A version approved before PR 7 says its exposure wasn't kept and never shows Not available.
 - `tests/classificationEnrichment.test.ts` ("enrichmentRunner"): a client change mid-lookup writes and shows nothing for the earlier client, then records and shows the client now open; a run requested during a run is not dropped.
 - `tests/exposureEngine.test.ts` ("industry coverage counts a holding with no recorded type"): an untyped holding is in the coverage base and listed as a gap.
+- `tests/classificationEnrichment.test.ts` ("tabEnrichment"): leaving Exposure during a lookup and coming back sends nothing twice, and only the mount still open hears the answer.
 - `tests/citedSource.test.ts`: risk and snake-case client refs read as reviewed answers with their date; an unreviewed answer names no source; calculated facts say what calculated them.
 - The 12-step Okafor run on desktop and phone: `docs/evidence/okafor-acceptance-2026-12-15/`.
 

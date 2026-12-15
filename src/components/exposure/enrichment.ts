@@ -147,3 +147,52 @@ export function enrichmentRunner(deps: {
   };
   return { run, idle: async () => { while (active) await active; } };
 }
+
+type RunnerDeps = Parameters<typeof enrichmentRunner>[0];
+const IDLE: EnrichmentOutcome = { kind: "idle" };
+
+/**
+ * PR 8 (#165 review): the tab's one enrichment coordinator. Every Exposure mount subscribes to it, so leaving Exposure
+ * during a lookup and coming back never starts a second lookup beside the first, and an answer is shown by whichever
+ * mount is open when it arrives. The last outcome is kept per client: switching clients never carries one across.
+ */
+export function enrichmentHub(deps: Omit<RunnerDeps, "show" | "busy">) {
+  const listeners = new Set<() => void>();
+  const last = new Map<string, EnrichmentOutcome>();
+  let running = false;
+  const notify = () => listeners.forEach((l) => l());
+  const runner = enrichmentRunner({
+    ...deps,
+    show: (id, outcome) => {
+      last.set(id, outcome);
+      notify();
+    },
+    busy: (r) => {
+      running = r;
+      notify();
+    },
+  });
+  return {
+    run: runner.run,
+    idle: runner.idle,
+    running: () => running,
+    outcome: (clientId: string): EnrichmentOutcome => last.get(clientId) ?? IDLE,
+    forget: (clientId: string) => {
+      last.delete(clientId);
+      notify();
+    },
+    subscribe: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+export type EnrichmentHub = ReturnType<typeof enrichmentHub>;
+
+let TAB: EnrichmentHub | null = null;
+/** The tab's hub, made on first use from `make`; later calls return the same one. */
+export function tabEnrichment(make: () => Omit<RunnerDeps, "show" | "busy">): EnrichmentHub {
+  return (TAB ??= enrichmentHub(make()));
+}

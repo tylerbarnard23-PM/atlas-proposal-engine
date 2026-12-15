@@ -75,7 +75,7 @@
     "device": "desktop",
     "name": "6b. exposures by ref with basis; Quartzline's SEC SIC from the synthetic fixture; missing is not available",
     "pass": true,
-    "detail": "{\"evidence_schema\":\"stratovell-evidence-v1\",\"input_revision\":\"adc0d3c127a9938f\",\"reporting_currency\":\"USD\",\"classifications_shared\":true,\"industry_level\":\"division\",\"totals\":{\"current\":4069135,\"proposed\":4069135},\"dimensions\":[{\"dimension\":\"asset_class\",\"coverage\":{\"of\":\"portfolio\",\"current_pct\":100"
+    "detail": "{\"evidence_schema\":\"stratovell-evidence-v1\",\"input_revision\":\"1727021667b88a20\",\"reporting_currency\":\"USD\",\"classifications_shared\":true,\"industry_level\":\"division\",\"totals\":{\"current\":4069135,\"proposed\":4069135},\"dimensions\":[{\"dimension\":\"asset_class\",\"coverage\":{\"of\":\"portfolio\",\"current_pct\":100"
   },
   {
     "device": "desktop",

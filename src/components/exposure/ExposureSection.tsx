@@ -16,7 +16,7 @@ import { cn } from "@/utils/cn";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
 import { Concentration } from "./Concentration";
-import { enrichmentRunner, type EnrichmentOutcome } from "./enrichment";
+import { tabEnrichment, type EnrichmentOutcome } from "./enrichment";
 
 // PR 4 (spec 7.4): Portfolio › Exposure. Read-only over the shared desk evaluator and the exposure engine: current
 // holdings against the working draft, in the accounts the proposal covers. Nothing here calculates on its own.
@@ -33,51 +33,40 @@ const LEVELS: { id: IndustryLevel; label: string }[] = [
   { id: "industry", label: "Industry" },
 ];
 
-// PR 8: what this tab has already asked the public sources, and the last answer, per client: switching clients never
-// carries either across. A failure isn't marked tried, so it is asked again only by Look up again.
+// PR 8: what this tab has already asked the public sources, per client: switching clients never carries it across. A
+// failure isn't marked tried, so it is asked again only by Look up again.
 const TRIED = new Map<string, Set<string>>();
-const LAST = new Map<string, EnrichmentOutcome>();
 const triedFor = (clientId: string) => TRIED.get(clientId) ?? TRIED.set(clientId, new Set()).get(clientId)!;
+// One coordinator for the tab, shared by every Exposure mount: one lookup at a time, always for the client shown when
+// it starts (enrichmentRunner); a remount while a lookup is pending joins it rather than starting another.
+const hub = () =>
+  tabEnrichment(() => ({
+    current: () => {
+      const s = useAtlasStore.getState();
+      return { clientId: s.client.id, holdings: s.holdings, classifications: s.classifications };
+    },
+    tried: triedFor,
+    post: (body) => fetch("/api/security-data", { method: "POST", headers: { "content-type": "application/json" }, body }),
+    record: (_id, records) => useAtlasStore.getState().enrichClassifications(records),
+  }));
+const subscribe = (listener: () => void) => hub().subscribe(listener);
+const IDLE_OUTCOME: EnrichmentOutcome = { kind: "idle" };
 
 function useEnrichment() {
   const clientId = useAtlasStore((s) => s.client.id);
   const holdings = useAtlasStore((s) => s.holdings);
   const classifications = useAtlasStore((s) => s.classifications);
-  const [outcome, setOutcome] = React.useState<EnrichmentOutcome>(() => LAST.get(clientId) ?? { kind: "idle" });
-  const [running, setRunning] = React.useState(false);
-  // One runner per mount: each run reads the client shown when it starts and is discarded if the client changes before
-  // it answers; a run asked for meanwhile happens after it (enrichmentRunner).
-  const runner = React.useMemo(
-    () =>
-      enrichmentRunner({
-        current: () => {
-          const s = useAtlasStore.getState();
-          return { clientId: s.client.id, holdings: s.holdings, classifications: s.classifications };
-        },
-        tried: triedFor,
-        post: (body) => fetch("/api/security-data", { method: "POST", headers: { "content-type": "application/json" }, body }),
-        record: (_id, records) => useAtlasStore.getState().enrichClassifications(records),
-        show: (id, next) => {
-          LAST.set(id, next);
-          if (useAtlasStore.getState().client.id === id) setOutcome(next);
-        },
-        busy: setRunning,
-      }),
-    []
-  );
-  const run = runner.run;
-  React.useEffect(() => {
-    setOutcome(LAST.get(clientId) ?? { kind: "idle" });
-  }, [clientId]);
+  const outcome = React.useSyncExternalStore(subscribe, () => hub().outcome(clientId), () => IDLE_OUTCOME);
+  const running = React.useSyncExternalStore(subscribe, () => hub().running(), () => false);
   // Runs by itself for holdings not yet tried; once tried, a key waits for Look up again.
   React.useEffect(() => {
-    if (LAST.get(clientId)?.kind === "off") return;
-    void run();
-  }, [clientId, holdings, classifications, run]);
+    if (hub().outcome(clientId).kind === "off") return;
+    void hub().run();
+  }, [clientId, holdings, classifications]);
   const again = () => {
     TRIED.delete(clientId);
-    LAST.delete(clientId);
-    void run();
+    hub().forget(clientId);
+    void hub().run();
   };
   return { outcome, running, again };
 }
