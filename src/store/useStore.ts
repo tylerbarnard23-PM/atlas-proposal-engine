@@ -1093,7 +1093,11 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             const copy: Recommendation = { ...r, ...(origin ? { origin } : {}), id: safeId("rec"), status: "draft", approvedByAdvisor: false, includeInPdf: false, rejectionReason: undefined, rejectedAt: undefined, createdAt: now, updatedAt: now, ...(linked ? { linked } : {}), ...(destination ? { destination } : {}) };
             const allocationGroup = allocationLegs.get(r.id);
             if (allocationGroup) copy.allocationLeg = { groupId: regroup(allocationGroup), ...(r.allocationLeg?.exploratory || exploratoryGroups.has(allocationGroup) ? { exploratory: true as const } : {}) };
-            if (r.allocationStrategy) copy.allocationStrategy = { ...r.allocationStrategy, groupIds: r.allocationStrategy.groupIds.map(regroup) };
+            // Codex review of b074d41: its citations name the copy's groups too, or the copy fails its record check on restore.
+            if (r.allocationStrategy) {
+              const { citations } = r.allocationStrategy;
+              copy.allocationStrategy = { ...r.allocationStrategy, groupIds: r.allocationStrategy.groupIds.map(regroup), ...(citations ? { citations: { ...citations, groups: citations.groups.map((g) => ({ ...g, groupId: regroup(g.groupId) })) } } : {}) };
+            }
             return copy;
           });
           const copy: WorkingDraft = { ...s.workingDraft, id: safeId("draft"), name: name.trim() || `Alternative ${s.alternatives.length + 2}`, memberIds: copies.map((r) => r.id), createdAt: now, updatedAt: now };

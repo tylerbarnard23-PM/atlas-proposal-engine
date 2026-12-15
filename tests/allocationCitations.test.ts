@@ -280,6 +280,44 @@ describe("PR 5c: the strategy record and backups", () => {
     for (const x of older.engagement.recommendations) if (x.allocationStrategy) delete x.allocationStrategy.citations;
     expect(m.parseBackup(JSON.stringify(older), ids).ok).toBe(true);
   });
+  it("Codex review of b074d41: a duplicated alternative's strategy cites its own new groups, so its backup restores", async () => {
+    const { m } = await shared();
+    const T = await import("@/copilot/tools");
+    const { copilotRequest } = await import("@/copilot/request");
+    const ctx = new T.CopilotContext(copilotRequest(store(m), "").snapshot, NOW);
+    ctx.task = "allocation_proposal";
+    const scope = JSON.parse(T.executeTool(ctx, "get_scope_overview", {}).content) as Scope;
+    T.executeTool(ctx, "get_portfolio_overview", {});
+    ctx.turn = 1;
+    const fi = scope.positions.find((p) => p.asset_class === "fixed_income")!;
+    const r = T.executeTool(ctx, "propose_allocation", {
+      outcome: "propose_changes",
+      headline: "Trim the bond fund",
+      rationale: "A modest trim of the bond fund into cash keeps growth as the aim.",
+      client_basis: [{ ref: "client.objectives", supports: "Growth stays the primary objective, so the equity share stays." }],
+      proposed_weights: [
+        { asset_class: "equity", pct: 70 },
+        { asset_class: "fixed_income", pct: 15 },
+        { asset_class: "cash", pct: 15 },
+      ],
+      alternative: { summary: "Keep today's mix." },
+      groups: [{ title: "Trim the bond fund", rationale: "Reduce the bond fund and keep the proceeds as cash.", legs: [{ holding_id: fi.holding_id, change: "reduce", amount: 50_000 }], evidence: ["risk.willingness"], judgement: "A judgement, kept apart." }],
+    });
+    expect(r.isError, r.content).toBe(false);
+    const drafts = ctx.drafts as never as { id: string }[];
+    m.useAtlasStore.setState((s: ReturnType<typeof store>) => ({ recommendations: ctx.drafts as never, workingDraft: { ...s.workingDraft, memberIds: drafts.map((d) => d.id) } }));
+    store(m).duplicateDraft("Copy");
+    const strategies = store(m).recommendations.filter((x) => x.allocationStrategy).map((x) => x.allocationStrategy!);
+    expect(strategies).toHaveLength(2);
+    const copy = strategies[1];
+    expect(copy.groupIds).not.toEqual(strategies[0].groupIds);
+    expect(copy.citations!.groups.map((g) => g.groupId)).toEqual(copy.groupIds);
+    const { strategyRecordProblems } = await import("@/engines/allocationProposal");
+    expect(strategyRecordProblems(copy)).toEqual([]);
+    const ids = { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) };
+    const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), ids);
+    expect(parsed.ok, parsed.ok ? "" : parsed.errors.join("\n")).toBe(true);
+  });
 });
 
 describe("PR 5 (R13, R23): simulate_scope_change reports how the change moves the alternative's exposures", () => {

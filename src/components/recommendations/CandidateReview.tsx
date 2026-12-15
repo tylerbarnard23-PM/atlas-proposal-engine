@@ -48,7 +48,7 @@ const SOURCE_LABEL = { openfigi: "OpenFIGI (identifiers only)", sec_edgar: "SEC 
 export const secIdentified = (c: CandidateRecord) => !!c.resolution?.sources.some((s) => s.source === "sec_edgar");
 
 /** The advisor's form as the engine's review input. Only what the form can't leave to the engine is checked here. */
-export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord): { ok: true; input: CandidateReviewInput } | { ok: false; error: string } {
+export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord, needs: { sic: boolean; category: boolean } = { sic: false, category: false }): { ok: true; input: CandidateReviewInput } | { ok: false; error: string } {
   if (!f.confirmed) return { ok: false, error: "Confirm that this is the security you intend to propose." };
   const needsId = !c.identifier;
   if (needsId && (!f.idType || !f.idValue.trim())) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
@@ -57,6 +57,9 @@ export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord): { ok: tr
   if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "Enter the price as a positive number." };
   if (!f.clsSource) return { ok: false, error: "Choose where the classification comes from." };
   if (f.clsSource === "sec_edgar" && !secIdentified(c)) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  // Codex review of b074d41: SEC EDGAR gives a fund no industry, so a SIC restriction needs the advisor's own entry.
+  if (f.clsSource === "sec_edgar" && needs.sic && !c.resolution?.industry)
+    return { ok: false, error: "SEC EDGAR gave no industry for it, so this client's industry restriction can't be checked. Choose your own classification and enter its SEC SIC code." };
   // With SEC EDGAR as the source its own industry is used, so a typed code is only the advisor's own entry.
   const sic = f.clsSource === "advisor" ? f.sicCode.trim() : "";
   if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the SEC SIC code as four digits." };
@@ -132,7 +135,7 @@ export function CandidateReviewView({
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
-    const parsed = reviewInputFromForm(form, c);
+    const parsed = reviewInputFromForm(form, c, needs);
     const result = parsed.ok ? onReview(parsed.input) : parsed;
     if (!result.ok) return setError(result.error);
     setError(null);
@@ -367,7 +370,13 @@ export function CandidateReviewView({
                 {sec && (
                   <label className="flex items-start gap-2">
                     <input type="radio" name={fid("cls")} value="sec_edgar" className="mt-0.5 accent-navy-700" checked={form.clsSource === "sec_edgar"} onChange={() => set("clsSource", "sec_edgar")} />
-                    <span>{c.resolution?.industry ? `SEC EDGAR: its industry is ${industryText(c.resolution.industry)}` : "SEC EDGAR identified it"}</span>
+                    <span>
+                      {c.resolution?.industry
+                        ? `SEC EDGAR: its industry is ${industryText(c.resolution.industry)}`
+                        : needs.sic
+                          ? "SEC EDGAR identified it, without an industry. To check this client's industry restriction, choose your own classification and enter its SIC code."
+                          : "SEC EDGAR identified it"}
+                    </span>
                   </label>
                 )}
                 <label className="flex items-start gap-2">
@@ -407,9 +416,9 @@ export function CandidateReviewView({
                 </div>
               </div>
               {/* Codex review of ac050d7: asked for only when this client's reviewed restriction needs it. */}
-              {((needs.sic && !(form.clsSource === "sec_edgar" && c.resolution?.industry)) || needs.category) && (
+              {((needs.sic && form.clsSource !== "sec_edgar") || needs.category) && (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[12rem_12rem]">
-                  {needs.sic && !(form.clsSource === "sec_edgar" && c.resolution?.industry) && (
+                  {needs.sic && form.clsSource !== "sec_edgar" && (
                     <div>
                       <Label htmlFor={fid("sic")}>SEC SIC code</Label>
                       <Input id={fid("sic")} inputMode="numeric" maxLength={4} autoComplete="off" value={form.sicCode} onChange={(e) => set("sicCode", e.target.value)} className="tabular" data-testid="candidate-sic-code" />

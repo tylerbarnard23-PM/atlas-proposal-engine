@@ -117,6 +117,26 @@ describe("industry fields only when a restriction needs them", () => {
     expect(both).toContain('data-testid="candidate-category"');
     expect(both).toMatch(/this client(&#x27;|')s restriction/);
   });
+
+  it("Codex review of b074d41: SEC EDGAR identified a fund but gave no industry, so a restriction's SIC code is the advisor's own, never silently dropped", () => {
+    const secFund: CandidateRecord = {
+      origin: "research",
+      identifier: { type: "ticker", value: "ZZST" },
+      resolution: { identifiers: { cik: "0009990002" }, issuerName: "ZZ SHORT TREASURY TRUST", sources: [{ source: "sec_edgar", retrievedAt: "2026-12-14T11:00:01.000Z" }] },
+      suggested: { assetClass: "fixed_income" },
+    };
+    const sec = { ...filled, idType: "" as const, idValue: "", clsSource: "sec_edgar" as const, assetClass: "fixed_income", securityType: "etf", sicCode: "6189" };
+    // With a SIC restriction, recording SEC EDGAR as the source is refused with what to do instead.
+    expect(reviewInputFromForm(sec, secFund, { sic: true, category: false })).toEqual({ ok: false, error: expect.stringMatching(/no industry.*your own classification.*SIC/i) });
+    // As the advisor's own classification, the code is kept as their entry.
+    expect(reviewInputFromForm({ ...sec, clsSource: "advisor" }, secFund, { sic: true, category: false })).toMatchObject({ ok: true, input: { classification: { source: "advisor", industry: { scheme: "sec_sic", code: "6189" } } } });
+    // Without a SIC restriction, SEC EDGAR as the source is still fine.
+    expect(reviewInputFromForm(sec, secFund)).toMatchObject({ ok: true, input: { classification: { source: "sec_edgar" } } });
+    // The panel says so before the advisor chooses.
+    const h = renderToStaticMarkup(React.createElement(CandidateReviewView, { rec: rec(secFund), gaps: [], restriction: null, needs: { sic: true, category: false }, onReview: () => ({ ok: true as const }) }));
+    expect(h).toMatch(/SEC EDGAR identified it, without an industry/);
+    expect(h).toMatch(/choose your own classification/i);
+  });
 });
 
 describe("the review panel", () => {
