@@ -1,6 +1,22 @@
 # Handoff
 
-## 15 December 2026 (latest): approved direction, PRs 1–8 in draft
+## 15 December 2026 (latest): feature freeze, integrated release candidate
+
+- **Feature freeze (owner, 15 December):** no new roadmap features. The stack [#143](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/143) to [#165](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/165) (23 PRs, linear, head `a04a5c9`) is integrated on `claude/release-candidate`, with three release corrections:
+  - the industry coverage wording;
+  - approved versions stay current when a classification is recorded;
+  - years to first need needs a recorded retirement answer.
+- **Where things are:**
+  - corrections and review results: [RELEASE_READINESS.md](roadmap/RELEASE_READINESS.md);
+  - migration, deployment and rollback: [RELEASE_RUNBOOK.md](roadmap/RELEASE_RUNBOOK.md), with the rehearsal in [evidence](evidence/release-rehearsal-2026-12-15/README.md);
+  - the isolated real-Claude rehearsal, prepared but not run: [REAL_CLAUDE_REHEARSAL.md](roadmap/REAL_CLAUDE_REHEARSAL.md).
+- **Not done:** nothing merged, closed, migrated or deployed. The existing PRs stay open.
+- **Waiting on the owner:**
+  - approval of the release and the production migration;
+  - the SEC contact and approval for the real-Claude rehearsal.
+- **Video 2:** stays paused.
+
+## 15 December 2026: approved direction, PRs 1–8 in draft
 
 **Direction (owner, 14 December):** an AI-native investment proposal platform. Stratovell owns client facts, portfolio calculations, approvals and documents; Claude reasons over structured, reviewed evidence. Approved roadmap: [ROADMAP.md](../ROADMAP.md#approved-product-roadmap--14-december-2026). The decisions and their changes are in [EVIDENCE_BASED_PROPOSALS.md section 0](roadmap/EVIDENCE_BASED_PROPOSALS.md#0-owner-decisions-of-14-december-2026); the slices are PR 1 to PR 8 in [the plan](superpowers/plans/2026-12-13-evidence-based-proposals-plan.md).
 
