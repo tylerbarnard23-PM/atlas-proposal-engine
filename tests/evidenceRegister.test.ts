@@ -257,6 +257,6 @@ describe("PR 5b: get_scope_overview carries refs", () => {
 
   it("the tools version names the evidence references", async () => {
     const { TOOLS_VERSION } = await import("@/copilot/agent");
-    expect(TOOLS_VERSION).toBe("claude-led-2026-12-15-approved-list"); // PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): the decision limits
+    expect(TOOLS_VERSION).toBe("claude-led-2026-12-15-identifiers"); // launch (intended): resolve_security is identifier-only, with no SEC claim; PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): the decision limits
   });
 });

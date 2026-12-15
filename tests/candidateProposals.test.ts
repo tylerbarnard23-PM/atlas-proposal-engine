@@ -151,6 +151,42 @@ describe("PR 6c-1: resolving a candidate's identifier", () => {
   });
 });
 
+describe("launch: identifier-only resolution through resolve_security (docs/roadmap/LAUNCH_CONFIGURATION.md)", () => {
+  async function resolveIdOnly(identifier: { type: string; value: string }) {
+    const { m, ctx, tools } = await setup();
+    const { candidateResolverFor } = await import("@/securityData/candidates");
+    const net = fakeNet();
+    await tools.prepareToolCall(ctx, "resolve_security", { identifier }, candidateResolverFor({}, net));
+    return { r: m.executeTool(ctx, "resolve_security", { identifier }), net };
+  }
+
+  it("names a candidate from its FIGI alone: no issuer name or industry, OpenFIGI as the source, and no SEC claim", async () => {
+    const { r, net } = await resolveIdOnly({ type: "ticker", value: "ZZQT" });
+    expect(r.isError, r.content).toBe(false);
+    const out = JSON.parse(r.content);
+    expect(out).toMatchObject({ candidate_ref: "candidate.C1", issuer_name: null, industry: null, identifiers: { composite_figi: "BBG0ZZQT0001", cik: null } });
+    expect(out.sources.map((s: { source: string }) => s.source)).toEqual(["OpenFIGI (identifiers only)"]);
+    expect(out.note).not.toMatch(/SEC|GICS/);
+    expect(net.calls.filter((c) => /sec\.gov/.test(c.url))).toEqual([]);
+  });
+
+  it("an unknown or ambiguous identifier is refused without naming a source that wasn't asked; ambiguous asks for the ticker", async () => {
+    const unknown = (await resolveIdOnly({ type: "ticker", value: "ZZNO" })).r;
+    expect(unknown.isError).toBe(true);
+    expect(unknown.content).not.toMatch(/SEC|EDGAR/);
+    const ambiguous = (await resolveIdOnly({ type: "ticker", value: "ZZAM" })).r;
+    expect(ambiguous.isError).toBe(true);
+    expect(ambiguous.content).toMatch(/more than one listing/);
+    expect(ambiguous.content).toMatch(/ticker/);
+  });
+
+  it("the tool's description promises no SEC lookup", async () => {
+    const { copilotToolsFor } = await import("@/copilot/tools");
+    const def = copilotToolsFor("allocation_proposal").find((t) => t.name === "resolve_security")!;
+    expect(def.description).not.toMatch(/SEC|EDGAR|GICS/);
+  });
+});
+
 describe("PR 6c-1: resolve_security", () => {
   it("names a resolved candidate by ref, the same ref for the same identifier", async () => {
     const { m, ctx, tools } = await setup();

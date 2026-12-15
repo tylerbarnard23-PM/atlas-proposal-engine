@@ -27,7 +27,7 @@ Owner decision of 15 December 2026: Stratovell launches as a complete product th
 | Desk and previews | **Not affected.** |
 | Store paths | **Not affected.** No new action. Enrichment is not run when the lookup is unavailable, so nothing is written. |
 | Readiness | **Not affected.** A classification is evidence, not a gate. |
-| Copilot | **Affected (resolution only).** `resolve_security` (connector) uses identifier-only resolution by default instead of "off". The tool's input and output shapes are unchanged: `resolved` now carries FIGI identifiers and source `openfigi`, with no issuer name or industry. Not found, ambiguous and unavailable are unchanged, and only `resolved` lets a candidate be used. The in-app agent is unchanged (it is given no resolver). |
+| Copilot | **Affected (resolution only).** `resolve_security` (connector) uses identifier-only resolution by default instead of "off". The tool's input and output shapes are unchanged: `resolved` now carries FIGI identifiers and source `openfigi`, with no issuer name or industry. Not found, ambiguous and unavailable are unchanged, and only `resolved` lets a candidate be used. The tool's description and refusals no longer promise a SEC lookup, ambiguous asks for the US ticker, and `TOOLS_VERSION` becomes `claude-led-2026-12-15-identifiers` (intended). The in-app agent is unchanged (it is given no resolver). |
 | Backups | **Not affected.** No schema or version change. |
 | Transitions | **Not affected.** |
 | Alternatives | **Not affected.** |

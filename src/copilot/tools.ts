@@ -1130,7 +1130,7 @@ function resolveSecurity(ctx: CopilotContext, input: z.infer<typeof ResolveSecur
   if (!r || r.status === "unavailable")
     throw new ToolInputError(`${label} couldn't be checked${r ? `: ${r.detail.replace(/\.$/, "")}` : ""}. That doesn't mean it doesn't exist. Don't name it as a candidate; describe the candidate instead, for the advisor to identify.`);
   if (r.status !== "resolved")
-    throw new ToolInputError(`Stratovell couldn't identify ${label} from public sources (${r.status === "ambiguous" ? "it matches more than one security" : "neither OpenFIGI nor SEC EDGAR knows it"}). Don't propose it: check the identifier, or describe the candidate for the advisor to identify.`);
+    throw new ToolInputError(`Stratovell couldn't identify ${label} from public sources (${r.status === "ambiguous" ? "it matches more than one listing: give its US ticker instead" : "no public identifier source knows it"}). Don't propose it: check the identifier, or describe the candidate for the advisor to identify.`);
   let ref = [...ctx.candidates].find(([, c]) => candidateKey(c.identifier) === candidateKey(id))?.[0];
   if (!ref) {
     ref = `candidate.C${ctx.candidates.size + 1}`;
@@ -1144,7 +1144,7 @@ function resolveSecurity(ctx: CopilotContext, input: z.infer<typeof ResolveSecur
     issuer_name: r.issuerName ?? null,
     industry: r.industry?.code ? { scheme: "SEC SIC", code: r.industry.code, description: r.industry.label } : null,
     sources: r.sources.map((s) => ({ source: s.source === "openfigi" ? "OpenFIGI (identifiers only)" : "SEC EDGAR", retrieved_at: s.retrievedAt })),
-    note: "Identified from public identifiers only. SEC SIC is SEC's industry code, not GICS. Stratovell supplies no price, fee or tax figure for a candidate: buy it in propose_allocation by this candidate_ref, sized in the reporting currency; it stays exploratory until the advisor reviews it.",
+    note: `Identified from public identifiers only.${r.industry?.code ? " SEC SIC is SEC's industry code, not GICS." : " No issuer name or industry is stated: the advisor classifies it on review."} Stratovell supplies no price, fee or tax figure for a candidate: buy it in propose_allocation by this candidate_ref, sized in the reporting currency; it stays exploratory until the advisor reviews it.`,
   };
 }
 
@@ -1664,8 +1664,8 @@ const TOOLS: Record<string, ToolSpec> = {
       name: "resolve_security",
       description: [
         "Identify a security the client doesn't hold, before proposing it (security-specific shares only; in a private share, describe the candidate in propose_allocation instead).",
-        "Give one identifier (ticker, ISIN, CUSIP or FIGI). Stratovell sends only that identifier to public sources (OpenFIGI for identifiers, SEC EDGAR for the issuer name and SEC SIC industry code) and returns a candidate_ref to use in propose_allocation.",
-        "An identifier no source knows is refused: never propose a security you can't identify. A source that couldn't be reached means it couldn't be checked, not that it doesn't exist. No price, fee or tax figure is returned.",
+        "Give one identifier, preferably a US ticker (an ISIN or CUSIP often matches more than one listing). Stratovell sends only that identifier to public identifier sources and returns a candidate_ref to use in propose_allocation, with an issuer name and industry code only where a source states them.",
+        "An identifier no source knows, or one that matches more than one listing, is refused: never propose a security you can't identify. A source that couldn't be reached means it couldn't be checked, not that it doesn't exist. No price, fee or tax figure is returned.",
       ].join(" "),
       input_schema: {
         type: "object",

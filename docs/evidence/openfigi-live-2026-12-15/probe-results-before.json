@@ -1,0 +1,431 @@
+{
+  "at": "2026-12-15T14:29:25.661Z",
+  "url": "https://api.openfigi.com/v3/mapping",
+  "requests": 9,
+  "statuses": [
+    200
+  ],
+  "requestMs": {
+    "min": 132,
+    "max": 487,
+    "median": 143
+  },
+  "roundMs": [
+    4947,
+    7193,
+    7557
+  ],
+  "rateLimitHeaders": [
+    {
+      "limit": "25",
+      "remaining": "24",
+      "reset": "60"
+    },
+    {
+      "limit": "25",
+      "remaining": "23",
+      "reset": "58"
+    },
+    {
+      "limit": "25",
+      "remaining": "22",
+      "reset": "56"
+    },
+    {
+      "limit": "25",
+      "remaining": "21",
+      "reset": "53"
+    },
+    {
+      "limit": "25",
+      "remaining": "20",
+      "reset": "51"
+    },
+    {
+      "limit": "25",
+      "remaining": "19",
+      "reset": "49"
+    },
+    {
+      "limit": "25",
+      "remaining": "18",
+      "reset": "46"
+    },
+    {
+      "limit": "25",
+      "remaining": "17",
+      "reset": "44"
+    },
+    {
+      "limit": "25",
+      "remaining": "16",
+      "reset": "41"
+    }
+  ],
+  "results": [
+    {
+      "id": "ticker:AAPL",
+      "ok": true,
+      "figi": "BBG000B9XRY4",
+      "compositeFigi": "BBG000B9XRY4",
+      "shareClassFigi": "BBG001S5N8V8"
+    },
+    {
+      "id": "ticker:NVDA",
+      "ok": true,
+      "figi": "BBG000BBJQV0",
+      "compositeFigi": "BBG000BBJQV0",
+      "shareClassFigi": "BBG001S5TZJ6"
+    },
+    {
+      "id": "ticker:MSFT",
+      "ok": true,
+      "figi": "BBG000BPH459",
+      "compositeFigi": "BBG000BPH459",
+      "shareClassFigi": "BBG001S5TD05"
+    },
+    {
+      "id": "ticker:VTI",
+      "ok": true,
+      "figi": "BBG000HR9779",
+      "compositeFigi": "BBG000HR9779",
+      "shareClassFigi": "BBG001SHTB03"
+    },
+    {
+      "id": "ticker:VXUS",
+      "ok": true,
+      "figi": "BBG001F8JPC4",
+      "compositeFigi": "BBG001F8JPC4",
+      "shareClassFigi": "BBG001TJR1D8"
+    },
+    {
+      "id": "ticker:AGG",
+      "ok": true,
+      "figi": "BBG000Q123R0",
+      "compositeFigi": "BBG000Q123R0",
+      "shareClassFigi": "BBG001SM1QT8"
+    },
+    {
+      "id": "ticker:ZZQT",
+      "ok": false,
+      "reason": "not_found"
+    },
+    {
+      "id": "cusip:64990FAB1",
+      "ok": false,
+      "reason": "unavailable",
+      "detail": "OpenFIGI couldn't map this identifier."
+    },
+    {
+      "id": "ticker:VEA",
+      "ok": true,
+      "figi": "BBG000QVFB47",
+      "compositeFigi": "BBG000QVFB47",
+      "shareClassFigi": "BBG001SSPWL4"
+    },
+    {
+      "id": "ticker:BND",
+      "ok": true,
+      "figi": "BBG000BZZS63",
+      "compositeFigi": "BBG000BZZS63",
+      "shareClassFigi": "BBG001SK7DK4"
+    },
+    {
+      "id": "ticker:SCHD",
+      "ok": true,
+      "figi": "BBG0025RWKW5",
+      "compositeFigi": "BBG0025RWKW5",
+      "shareClassFigi": "BBG0025RWLM4"
+    },
+    {
+      "id": "ticker:JNJ",
+      "ok": true,
+      "figi": "BBG000BMHYD1",
+      "compositeFigi": "BBG000BMHYD1",
+      "shareClassFigi": "BBG001S5SHQ9"
+    },
+    {
+      "id": "ticker:KO",
+      "ok": true,
+      "figi": "BBG000BMX289",
+      "compositeFigi": "BBG000BMX289",
+      "shareClassFigi": "BBG001S5SMQ8"
+    },
+    {
+      "id": "ticker:GOOGL",
+      "ok": true,
+      "figi": "BBG009S39JX6",
+      "compositeFigi": "BBG009S39JX6",
+      "shareClassFigi": "BBG009S39JY5"
+    },
+    {
+      "id": "ticker:SPY",
+      "ok": true,
+      "figi": "BBG000BDTBL9",
+      "compositeFigi": "BBG000BDTBL9",
+      "shareClassFigi": "BBG001S72SM3"
+    },
+    {
+      "id": "ticker:BRK.B",
+      "ok": false,
+      "reason": "not_found"
+    },
+    {
+      "id": "ticker:BRK/B",
+      "ok": true,
+      "figi": "BBG000DWG505",
+      "compositeFigi": "BBG000DWG505",
+      "shareClassFigi": "BBG001S90346"
+    },
+    {
+      "id": "isin:US0378331005",
+      "ok": false,
+      "reason": "ambiguous"
+    },
+    {
+      "id": "cusip:594918104",
+      "ok": false,
+      "reason": "ambiguous"
+    },
+    {
+      "id": "isin:US67066G1040",
+      "ok": false,
+      "reason": "ambiguous"
+    },
+    {
+      "id": "isin:US9229087690",
+      "ok": false,
+      "reason": "ambiguous"
+    },
+    {
+      "id": "isin:IE00B4L5Y983",
+      "ok": false,
+      "reason": "ambiguous"
+    },
+    {
+      "id": "figi:BBG000B9XRY4",
+      "ok": true,
+      "figi": "BBG000B9XRY4",
+      "compositeFigi": "BBG000B9XRY4",
+      "shareClassFigi": "BBG001S5N8V8"
+    }
+  ],
+  "accuracy": [
+    {
+      "id": "ticker:AAPL",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:NVDA",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:MSFT",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:VTI",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:VXUS",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:AGG",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:VEA",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:BND",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:SCHD",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:JNJ",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:KO",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:GOOGL",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:SPY",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "ticker:BRK/B",
+      "mapped": true,
+      "tickerMatches": true
+    },
+    {
+      "id": "isin:US0378331005",
+      "mapped": false,
+      "tickerMatches": false
+    },
+    {
+      "id": "cusip:594918104",
+      "mapped": false,
+      "tickerMatches": false
+    },
+    {
+      "id": "isin:US67066G1040",
+      "mapped": false,
+      "tickerMatches": false
+    },
+    {
+      "id": "isin:US9229087690",
+      "mapped": false,
+      "tickerMatches": false
+    },
+    {
+      "id": "figi:BBG000B9XRY4",
+      "mapped": true,
+      "tickerMatches": true
+    }
+  ],
+  "consistency": [
+    {
+      "a": "ticker:AAPL",
+      "b": "isin:US0378331005",
+      "same": false
+    },
+    {
+      "a": "ticker:AAPL",
+      "b": "figi:BBG000B9XRY4",
+      "same": true
+    },
+    {
+      "a": "ticker:MSFT",
+      "b": "cusip:594918104",
+      "same": false
+    },
+    {
+      "a": "ticker:NVDA",
+      "b": "isin:US67066G1040",
+      "same": false
+    },
+    {
+      "a": "ticker:VTI",
+      "b": "isin:US9229087690",
+      "same": false
+    }
+  ],
+  "stable": [
+    {
+      "id": "ticker:AAPL",
+      "stable": true
+    },
+    {
+      "id": "ticker:NVDA",
+      "stable": true
+    },
+    {
+      "id": "ticker:MSFT",
+      "stable": true
+    },
+    {
+      "id": "ticker:VTI",
+      "stable": true
+    },
+    {
+      "id": "ticker:VXUS",
+      "stable": true
+    },
+    {
+      "id": "ticker:AGG",
+      "stable": true
+    },
+    {
+      "id": "ticker:ZZQT",
+      "stable": true
+    },
+    {
+      "id": "cusip:64990FAB1",
+      "stable": true
+    },
+    {
+      "id": "ticker:VEA",
+      "stable": true
+    },
+    {
+      "id": "ticker:BND",
+      "stable": true
+    },
+    {
+      "id": "ticker:SCHD",
+      "stable": true
+    },
+    {
+      "id": "ticker:JNJ",
+      "stable": true
+    },
+    {
+      "id": "ticker:KO",
+      "stable": true
+    },
+    {
+      "id": "ticker:GOOGL",
+      "stable": true
+    },
+    {
+      "id": "ticker:SPY",
+      "stable": true
+    },
+    {
+      "id": "ticker:BRK.B",
+      "stable": true
+    },
+    {
+      "id": "ticker:BRK/B",
+      "stable": true
+    },
+    {
+      "id": "isin:US0378331005",
+      "stable": true
+    },
+    {
+      "id": "cusip:594918104",
+      "stable": true
+    },
+    {
+      "id": "isin:US67066G1040",
+      "stable": true
+    },
+    {
+      "id": "isin:US9229087690",
+      "stable": true
+    },
+    {
+      "id": "isin:IE00B4L5Y983",
+      "stable": true
+    },
+    {
+      "id": "figi:BBG000B9XRY4",
+      "stable": true
+    }
+  ]
+}
