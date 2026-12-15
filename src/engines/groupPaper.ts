@@ -84,7 +84,7 @@ export function groupPaper(full: ProposalInputs, legs: Recommendation[], ctx: { 
 
   const deskBefore = deskWith(inp);
   const deskAfter = deskWith(inp, legs);
-  const exposureOf = (desk: typeof deskBefore) => evaluateExposure({ desk, holdings: inp.holdings, classifications: ctx.classifications });
+  const exposureOf = (desk: typeof deskBefore) => evaluateExposure({ desk, holdings: inp.holdings, classifications: ctx.classifications, recommendations: [...inp.recommendations, ...legs] });
   const eb = exposureOf(deskBefore);
   const ea = exposureOf(deskAfter);
   const exposure = DIMENSIONS.map((d) => {

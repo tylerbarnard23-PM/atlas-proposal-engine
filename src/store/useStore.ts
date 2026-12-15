@@ -48,7 +48,7 @@ import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recom
 import { exampleKind, knownOrigin, withOrigin } from "@/engines/recommendationOrigin";
 import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, needsIntentRestatement, newWorkingDraft, recordInputBasis, scopeAccountIds } from "@/engines/allocationDesk";
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
-import { allocationLegGroups, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
+import { allocationLegGroups, approvalRestriction, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
@@ -619,9 +619,14 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 // approval needs an explicit size first (R07): the approval isn't recorded.
 // PR 6b: an exploratory decision's records are never approved either.
 // PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
-function guardApproval(prev: Recommendation | undefined, next: Recommendation, ws: { recommendations: Recommendation[]; client: ClientProfile }): Recommendation {
+function guardApproval(
+  prev: Recommendation | undefined,
+  next: Recommendation,
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications: SecurityClassification[] }
+): Recommendation {
   const approving = next.approvedByAdvisor && !prev?.approvedByAdvisor;
-  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client))) return next;
+  // Codex review of 7a98738 (P1): nor while it, or its group or decision, would buy what the client now restricts.
+  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws))) return next;
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
 }
 
@@ -904,7 +909,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // Rejected recommendations are a decision already made: not "pending".
         // One saved without an amount needs an explicit size first (R07).
         const only = ids ? new Set(ids) : null;
-        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r, get().recommendations, get().client);
+        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r, get().recommendations, get().client) || approvalRestriction(r, get()) != null;
         const pending = get().recommendations.filter((r) => !skip(r));
         const now = new Date().toISOString();
         set((s) => ({
@@ -1034,7 +1039,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           // A desk edit is the advisor's own; an accepted AI draft arrives with the origin its run stamped.
           const recs = (Array.isArray(input) ? input : [input]).map((r) => withOrigin(s.recommendations.find((x) => x.id === r.id), r, now));
           const ids = new Set(recs.map((r) => r.id));
-          const next = { ...s, recommendations: [...s.recommendations.filter((r) => !ids.has(r.id)), ...recs.map((r) => guardApproval(undefined, r, { recommendations: [...s.recommendations.filter((x) => !ids.has(x.id)), ...recs], client: s.client }))] };
+          const next = { ...s, recommendations: [...s.recommendations.filter((r) => !ids.has(r.id)), ...recs.map((r) => guardApproval(undefined, r, { recommendations: [...s.recommendations.filter((x) => !ids.has(x.id)), ...recs], client: s.client, holdings: s.holdings, classifications: s.classifications }))] };
           return { recommendations: next.recommendations, ...draftChange(next, { memberIds: [...s.workingDraft.memberIds.filter((x) => !ids.has(x)), ...ids] }) };
         }),
       acceptAgentDrafts: (drafts, context) => {

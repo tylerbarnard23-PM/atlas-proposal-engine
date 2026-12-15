@@ -110,7 +110,7 @@ export default function ExposureSection() {
     () => evaluateDesk({ holdings: normalized.holdings, accounts, recommendations, draft, fx: { reportingCurrency, rates: fxRates, now }, view: "draft" }),
     [normalized.holdings, accounts, recommendations, draft, fxRates, reportingCurrency, now]
   );
-  const exposure = React.useMemo(() => evaluateExposure({ desk, holdings, classifications, industryLevel: level }), [desk, holdings, classifications, level]);
+  const exposure = React.useMemo(() => evaluateExposure({ desk, holdings, classifications, industryLevel: level, recommendations }), [desk, holdings, classifications, level, recommendations]);
   const tabs = dimensionTabs(exposure.dimensions);
   const shown = tabs.some((t) => t.id === dimension) ? dimension : "asset_class";
   const view = exposure.dimensions[shown];

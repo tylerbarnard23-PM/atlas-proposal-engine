@@ -29,6 +29,7 @@ import { checkSnapshot } from "@/engines/workspaceBackup";
 import { PDF_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
 import { finalIssuanceBlockers, snapshotFileName, snapshotTemplateProps } from "@/engines/approvedSnapshot";
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
+import type { SecurityClassification } from "@/domain/classification";
 import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { PDF_PRINT_OPTIONS } from "@/pdf/printOptions";
 
@@ -64,6 +65,8 @@ interface RequestBody {
     // recomputes the rates in use and checks the fingerprint and expiry
     // against its own clock; the client's view of validity isn't trusted.
     fxConfirmation?: FxConfirmation | null;
+    /** Codex review of 7a98738 (P1): the workspace's security classifications (shape-checked before the readiness gate). */
+    classifications?: SecurityClassification[];
   };
   // The advisor's time zone (e.g. "America/New_York"), so timestamps such as
   // the prepared date read as in the in-app preview (#28). Calendar dates
@@ -167,6 +170,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       now,
       drafts: [body.state.workingDraft, ...(Array.isArray(body.state.alternatives) ? body.state.alternatives : [])].filter(
         (d): d is WorkingDraft => !!d && typeof d.name === "string" && Array.isArray(d.memberIds)
+      ),
+      // Codex review of 7a98738 (P1): the workspace's classifications, for restricted categories on approved purchases.
+      classifications: (Array.isArray(body.state.classifications) ? (body.state.classifications as unknown[]) : []).filter(
+        (c): c is SecurityClassification =>
+          !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object"
       ),
     });
     if (!readinessOk(checks)) {

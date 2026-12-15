@@ -3,9 +3,9 @@
 // direct and through-fund concentration are never summed, and a Claude suggestion is listed, never counted.
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { FundExposure, IndustryClassification, SecurityClassification } from "@/domain/classification";
-import type { AssetType, CurrencyCode, Holding } from "@/domain/types";
+import type { AssetType, CurrencyCode, Holding, Recommendation } from "@/domain/types";
 import type { DeskPosition, DeskResult } from "./allocationDesk";
-import { canHaveFundExposure, canHaveIndustry, classificationKey, normalClassificationKey as normalKey } from "./securityClassification";
+import { canHaveFundExposure, canHaveIndustry, classificationKey, normalClassificationKey as normalKey, sicIndustry } from "./securityClassification";
 
 export type ExposureDimension = "asset_class" | "industry" | "geography" | "currency";
 export const EXPOSURE_DIMENSIONS: ExposureDimension[] = ["asset_class", "industry", "geography", "currency"];
@@ -406,6 +406,35 @@ function sourcesOf(lines: Line[]): ExposureResult["sources"] {
 }
 
 /**
+ * Codex review of 7a98738 (P2): a reviewed candidate's classification as the record of its proposed-only position (keyed
+ * by the destination's id, which is the position's). The advisor confirmed it, so it reads as their entry, or as
+ * verified when SEC EDGAR was its source. An unreviewed candidate has none: Claude's suggested class never counts.
+ */
+function candidateRecords(recommendations: readonly Pick<Recommendation, "destination">[]): Map<string, SecurityClassification> {
+  const out = new Map<string, SecurityClassification>();
+  for (const r of recommendations) {
+    const d = r.destination;
+    const review = d?.candidate?.review;
+    const c = review?.classification;
+    if (!d || !review || !c) continue;
+    const stated = c.industry ?? (c.advisorCategory?.trim() ? { scheme: "advisor_category" as const, label: c.advisorCategory.trim() } : undefined);
+    const industry = stated?.scheme === "sec_sic" && stated.code ? (sicIndustry(stated.code, stated.label) ?? stated) : stated;
+    out.set(d.id, {
+      key: classificationKey({ id: d.id }),
+      securityType: c.securityType,
+      assetClass: c.assetClass,
+      ...(industry ? { industry } : {}),
+      provenance:
+        c.source === "sec_edgar"
+          ? { status: "verified", source: "sec_edgar", sourceDetail: "SEC EDGAR", reviewedBy: "advisor", reviewedAt: review.reviewedAt }
+          : { status: "advisor_entered", source: "advisor", reviewedBy: "advisor", reviewedAt: review.reviewedAt },
+      corrections: [],
+    });
+  }
+  return out;
+}
+
+/**
  * Exposure for the desk's scope, current versus proposed. `desk` is the shared evaluator's result for the same inputs
  * the page shows; `holdings` are the workspace's current holdings (for identifiers, types and denominations).
  */
@@ -414,17 +443,20 @@ export function evaluateExposure(input: {
   holdings: Holding[];
   classifications: SecurityClassification[];
   industryLevel?: IndustryLevel;
+  /** The records behind the desk, for a reviewed candidate's classification (a proposed-only position has no holding). */
+  recommendations?: readonly Pick<Recommendation, "destination">[];
 }): ExposureResult {
   const { desk } = input;
   const holdings = new Map(input.holdings.map((h) => [h.id, h] as const));
   const records = new Map(input.classifications.map((c) => [normalKey(c.key), c] as const));
+  const candidates = candidateRecords(input.recommendations ?? []);
   const unvaluedIds = new Set(desk.unvalued.map((u) => u.id));
   const lines: Line[] = [];
   for (const p of desk.positions) {
     if (unvaluedIds.has(p.id) || p.current == null || p.proposed == null) continue;
     const h = holdings.get(p.id);
     const key = classificationKey(h ?? { id: p.id });
-    const record = records.get(normalKey(key));
+    const record = records.get(normalKey(key)) ?? (h ? undefined : candidates.get(p.id));
     lines.push({
       position: p as Valued,
       key,

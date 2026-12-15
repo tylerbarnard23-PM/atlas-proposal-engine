@@ -88,6 +88,13 @@ Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/atlas-pro
 
 **Regression tests first:** `tests/codexReview166.test.ts`. They must fail on `7a98738` before the fix.
 
+**Result:** 8 of its 10 tests failed before the fix. The other two cover behaviour that must stay: version 1 still issues, and an unreviewed candidate stays unclassified. All 10 pass after the fix. The Recommendations card now shows "Restricted, not approvable" with the reason, and Approve all doesn't count the record.
+
+**Security review of the launch commits (`eb29389`..`7a98738`) and this fix:** no material finding.
+- The only new outbound path, keyless OpenFIGI, is reached solely through the authenticated connector's `resolve_security`. It sends the identifier only, gives up after 10 s and caches at most 2,000 public answers.
+- `/api/security-data` still refuses lookups in the launch default (503 `security_data_off`). Its new `GET` returns one boolean.
+- The final-PDF route takes the request's classifications only after a shape check, and they can only make the gate stricter.
+
 ## Release review results
 
 - **Security review** of the integrated diff (connector and OAuth, share projection, `/api/security-data`, final-PDF gates, client isolation, SQL): no release-blocking defect.

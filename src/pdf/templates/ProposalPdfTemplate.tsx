@@ -1039,7 +1039,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
 
     // Exposure from the version's own desk and frozen classifications: the engine the Exposure section uses.
-    const exposure = desk ? evaluateExposure({ desk, holdings: props.holdings, classifications: props.classifications ?? [] }) : null;
+    const exposure = desk ? evaluateExposure({ desk, holdings: props.holdings, classifications: props.classifications ?? [], recommendations: props.recommendations }) : null;
     // PR 8: one wording for a version's exposure, shared with Deliver's in-app view.
     const pct = exposurePct;
     const pts = exposurePts;

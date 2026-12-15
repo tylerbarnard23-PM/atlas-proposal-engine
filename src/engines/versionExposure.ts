@@ -54,7 +54,7 @@ export function versionExposure(s: ApprovedSnapshot): VersionExposure {
     modelPin: p.modelPin,
     evaluator: p.evaluator,
   });
-  return { kind: "frozen", desk, exposure: evaluateExposure({ desk, holdings: p.holdings, classifications }) };
+  return { kind: "frozen", desk, exposure: evaluateExposure({ desk, holdings: p.holdings, classifications, recommendations: p.recommendations }) };
 }
 
 /** A weight as the record prints it: one decimal, or a dash for a side with nothing in the bucket. */

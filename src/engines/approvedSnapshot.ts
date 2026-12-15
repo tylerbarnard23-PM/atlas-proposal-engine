@@ -80,6 +80,7 @@ export function workspaceReadiness(ws: SnapshotSource, now: Date): ComplianceChe
     fxConfirmation: ws.fxConfirmation,
     now,
     drafts: [ws.workingDraft, ...ws.alternatives],
+    classifications: ws.classifications,
   });
 }
 

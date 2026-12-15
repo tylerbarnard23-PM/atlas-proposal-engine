@@ -10,7 +10,7 @@ import { draftedInAllocationTask } from "./recommendationOrigin";
 import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
-import { canHaveIndustry } from "./securityClassification";
+import { canHaveIndustry, classificationFor, classificationKey } from "./securityClassification";
 import type { SecurityClassification } from "@/domain/classification";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 
@@ -163,7 +163,7 @@ export function scopeExceptions(inp: ProposalInputs, desk: DeskResult) {
 // ---------------------------------------------------------------------------
 
 const norm = (s: string) => s.trim().toLowerCase();
-const namedIn = (h: NormalizedHolding, list: string[]) => {
+const namedIn = (h: Pick<NormalizedHolding, "assetName" | "identifier">, list: string[]) => {
   const names = new Set(list.map(norm).filter(Boolean));
   return names.has(norm(h.assetName)) || (!!h.identifier?.value && names.has(norm(h.identifier.value)));
 };
@@ -261,7 +261,7 @@ function trustedField<F extends "securityType" | "assetClass" | "industry">(r: S
  * advisor-entered industry. "unchecked": a restricted category needs a classification that isn't recorded, or is only
  * Claude's suggestion ("Can't check", never "no conflict"). Restrictions not reviewed with the client are legProblem's.
  */
-export function legRestriction(client: ClientProfile, h: NormalizedHolding, record: SecurityClassification | undefined): { kind: "blocked" | "unchecked"; text: string } | null {
+export function legRestriction(client: ClientProfile, h: RestrictionHolding, record: SecurityClassification | undefined): { kind: "blocked" | "unchecked"; text: string } | null {
   if (!reviewed(client, "restrictedInvestments")) return null;
   const name = h.assetName;
   if (namedIn(h, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
@@ -287,6 +287,43 @@ export function legRestriction(client: ClientProfile, h: NormalizedHolding, reco
     }
   }
   return open;
+}
+
+/** What the restriction check reads of a holding (a stored or a normalized one). */
+export type RestrictionHolding = Pick<NormalizedHolding, "id" | "assetName" | "assetClass" | "assetType" | "identifier">;
+
+/**
+ * Codex review of 7a98738 (P1): why the client's restrictions now refuse buying more of a holding already owned, or
+ * null. legRestriction with the holding's current classification; only "blocked" refuses ("unchecked" stays the
+ * working paper's warning, as when the group is selected).
+ */
+export function purchaseRestriction(client: ClientProfile, h: RestrictionHolding, classifications: readonly SecurityClassification[] = []): string | null {
+  const x = legRestriction(client, h, classificationFor(classifications, classificationKey(h)));
+  return x?.kind === "blocked" ? x.text : null;
+}
+
+/**
+ * Codex review of 7a98738 (P1): why approving this record is refused by a restricted purchase, or null. A leg is judged
+ * by its own group's purchases of holdings already owned; a strategy by every group of its decision. Records outside an
+ * allocation decision aren't judged here (as approvedLegProblems). Unapproving, rejecting and deleting are never refused.
+ */
+export function approvalRestriction(
+  r: Recommendation,
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: readonly RestrictionHolding[]; classifications?: readonly SecurityClassification[] }
+): string | null {
+  const legGroups = allocationLegGroups([...ws.recommendations.filter((x) => x.id !== r.id), r]);
+  const groupOf = (x: Recommendation) => x.allocationLeg?.groupId ?? legGroups.get(x.id);
+  const own = groupOf(r);
+  const groups = new Set(r.allocationStrategy ? r.allocationStrategy.groupIds : own ? [own] : []);
+  if (groups.size === 0) return null;
+  const members = [...ws.recommendations.filter((x) => x.id !== r.id), r].filter((x) => !x.allocationStrategy && groups.has(groupOf(x) ?? ""));
+  for (const x of members) {
+    if (!PURCHASE_TYPES.has(x.type) || !x.relatedHoldingId) continue;
+    const h = ws.holdings.find((y) => y.id === x.relatedHoldingId);
+    const text = h ? purchaseRestriction(ws.client, h, ws.classifications) : null;
+    if (text) return text;
+  }
+  return null;
 }
 
 /**
@@ -605,6 +642,11 @@ export function approvedLegProblems(input: {
   fx: FxContext;
   recommendations: Recommendation[];
   drafts: WorkingDraft[];
+  /**
+   * Codex review of 7a98738 (P1): the current classifications, for the client's restricted categories on a purchase
+   * (purchaseRestriction). Null for an approved version's own readiness, which keeps the rule it was approved under.
+   */
+  classifications?: readonly SecurityClassification[] | null;
 }): { checked: number; problems: string[] } {
   const legs = allocationLegGroups(input.recommendations);
   const approved = input.recommendations.filter((r) => r.approvedByAdvisor);
@@ -621,7 +663,9 @@ export function approvedLegProblems(input: {
     if (!change) return [];
     const alternative = strategyAlternative(r.id, input.drafts);
     const accountIds = alternative ? scopeAccountIds(input.accounts, alternative) : scopeCandidates(input.accounts).map((a) => a.id);
-    const problem = legProblem(input, { scope: { accountIds } }, { holdingId: r.relatedHoldingId!, change, amount: 1 });
+    const problem =
+      legProblem(input, { scope: { accountIds } }, { holdingId: r.relatedHoldingId!, change, amount: 1 }) ??
+      (change === "increase" && input.classifications !== null ? purchaseRestriction(input.client, input.holdings.find((h) => h.id === r.relatedHoldingId)!, input.classifications) : null);
     return problem ? [problem] : [];
   });
   return { checked: checked.length, problems: [...new Set(problems)] };

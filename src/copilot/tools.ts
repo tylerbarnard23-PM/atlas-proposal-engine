@@ -663,6 +663,7 @@ function checkReadiness(ctx: CopilotContext) {
     fxConfirmation: s.fxConfirmation ?? null,
     now: ctx.now,
     drafts: [...(s.workingDraft ? [s.workingDraft] : []), ...(s.alternatives ?? [])],
+    classifications: s.classifications,
   });
   return {
     ready: readinessOk(checks),

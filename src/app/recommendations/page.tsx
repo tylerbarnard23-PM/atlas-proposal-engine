@@ -37,7 +37,7 @@ import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
-import { candidateGaps, isExploratory } from "@/engines/allocationProposal";
+import { approvalRestriction, candidateGaps, isExploratory } from "@/engines/allocationProposal";
 import { CandidateReview } from "@/components/recommendations/CandidateReview";
 import { focusAnchor } from "@/components/engagement/StageNav";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
@@ -88,6 +88,9 @@ function Inner() {
   // #119 (review finding 4): approved strategies whose material facts changed since the decision or the last re-review.
   const client = useAtlasStore((s) => s.client);
   const rawHoldings = useAtlasStore((s) => s.holdings);
+  const classifications = useAtlasStore((s) => s.classifications);
+  // Codex review of 7a98738 (P1): a purchase the client's restrictions now refuse, judged as the store judges approval.
+  const restrictionOf = (r: Recommendation) => approvalRestriction(r, { recommendations: recs, client, holdings: rawHoldings, classifications });
   const activeDraft = useAtlasStore((s) => s.workingDraft);
   const otherDrafts = useAtlasStore((s) => s.alternatives);
   const staleStrategies = React.useMemo(
@@ -196,7 +199,7 @@ function Inner() {
   const runExamplesShown = shown.filter((r) => exampleKind(r) === "scripted" || exampleKind(r) === "test");
   const samplesShown = shown.filter((r) => exampleKind(r) === "sample");
   const examplesInView = runExamplesShown.length + samplesShown.length;
-  const bulk = bulkApproval(mainShown, { recommendations: recs, client });
+  const bulk = bulkApproval(mainShown, { recommendations: recs, client, holdings: rawHoldings, classifications });
   const nonSampleCount = recs.filter((r) => exampleKind(r) !== "sample").length;
   // An approved example still shapes the proposal and the PDF wherever its card is listed.
   const activeExamples = recs.filter((r) => exampleKind(r) != null && r.approvedByAdvisor && !isRejected(r));
@@ -328,6 +331,11 @@ function Inner() {
               )}
               {/* PR 6b: an exploratory decision is shown for review and never approved. */}
               {isExploratory(r, recs, client) && <ExploratoryNote r={r} />}
+              {restrictionOf(r) && (
+                <p role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-restricted">
+                  <span className="font-medium">Restricted, not approvable.</span> {restrictionOf(r)} Remove that purchase from the proposal, or correct what&apos;s recorded.
+                </p>
+              )}
               {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
               {r.allocationStrategy?.reviews?.length ? (
                 <p className="mt-1 text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
@@ -381,10 +389,12 @@ function Inner() {
                   <Button
                     size="sm"
                     variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && (isExploratory(r, recs, client) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
+                    disabled={!r.approvedByAdvisor && (isExploratory(r, recs, client) || !!restrictionOf(r) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
                     title={
                       !r.approvedByAdvisor && isExploratory(r, recs, client)
                         ? "Exploratory: it can't be approved as part of a complete proposal"
+                        : !r.approvedByAdvisor && restrictionOf(r)
+                        ? "Restricted: the client's restrictions don't allow this purchase"
                         : !r.approvedByAdvisor && restatementMessage(r)
                         ? "Enter an explicit amount first"
                         : !r.approvedByAdvisor && isKeepCurrent(r) && !hasReason(r)

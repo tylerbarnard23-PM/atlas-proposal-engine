@@ -26,6 +26,7 @@ import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
 import type { NormalizedHolding } from "./normalizationEngine";
+import type { SecurityClassification } from "@/domain/classification";
 
 export interface ReadinessInputs {
   /** PR 2: the required discovery set for a live workspace (absent on an approved version's frozen inputs: not checked). */
@@ -394,6 +395,11 @@ export interface WorkspaceReadinessInputs {
   drafts?: WorkingDraft[];
   /** #119: an approved version's frozen inputs (its approval reviewed what it froze; see strategyChanges). */
   frozenVersion?: boolean;
+  /**
+   * Codex review of 7a98738 (P1): the workspace's security classifications, for the client's restricted categories on an
+   * approved purchase. Without them, asset-class and security-type restrictions still apply from the holding.
+   */
+  classifications?: readonly SecurityClassification[];
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -423,7 +429,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
       actions: approved.filter((r) => r.relatedHoldingId).length,
       problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
-    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
+    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [], classifications: ws.frozenVersion ? null : (ws.classifications ?? []) }),
     allocationExecutable: (() => {
       const issued = ws.recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
       return { checked: issued.length, exploratory: [...new Set(issued.filter((r) => isExploratory(r, ws.recommendations, ws.client)).map((r) => r.title))] };
