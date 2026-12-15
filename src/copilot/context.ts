@@ -29,6 +29,24 @@ export interface ContextSource {
   workingDraft: WorkingDraft;
 }
 
+/**
+ * Codex's review of 46f3750 (finding 1): a candidate's recorded price and where it comes from stay in the browser. An
+ * accepted approved-list purchase takes the list entry, price included, as its review, so every record that leaves the
+ * browser (the in-app request) keeps only the valuation's currency and date. Nothing on the server reads the price:
+ * `candidateGaps` checks that a valuation was recorded. The revision is taken over the same projection, so the browser,
+ * the server and an accept agree; a new price still changes it, because recording a review changes its review date.
+ * Records without a reviewed candidate are returned as they are, so their revision is unchanged.
+ */
+export function withoutCandidatePrices(recs: Recommendation[]): Recommendation[] {
+  return recs.map((r) => {
+    const c = r.destination?.candidate;
+    const v = c?.review?.valuation;
+    if (!c || !v) return r;
+    const valuation = { currency: v.currency, asOf: v.asOf } as typeof v;
+    return { ...r, destination: { ...r.destination!, candidate: { ...c, review: { ...c.review!, valuation } } } };
+  });
+}
+
 /** The input revision: a content hash, so the browser and the server agree on the same contents whatever their key order. */
 export function inputRevisionOf(ws: ContextSource): string {
   const d = ws.workingDraft;
@@ -37,7 +55,7 @@ export function inputRevisionOf(ws: ContextSource): string {
     client: ws.client,
     accounts: ws.accounts,
     holdings: ws.holdings,
-    recommendations: ws.recommendations,
+    recommendations: withoutCandidatePrices(ws.recommendations),
     fxRates: ws.fxRates,
     fxConfirmation: ws.fxConfirmation ?? null,
     sourceDocuments: ws.sourceDocuments ?? [],

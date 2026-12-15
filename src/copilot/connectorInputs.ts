@@ -466,6 +466,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
       assetClass: e.assetClass,
       securityType: e.securityType,
       ...(e.industry ? { industry: pick(e.industry, ["scheme", "code", "label"]) } : {}),
+      ...(typeof e.advisorCategory === "string" && e.advisorCategory.trim() ? { advisorCategory: e.advisorCategory.trim().slice(0, 80) } : {}),
       valuation: pick(e.valuation, ["currency", "asOf"]),
       updatedAt: e.updatedAt,
     })) as ApprovedListEntry[],
@@ -573,7 +574,10 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
   for (const r of d?.restrictedCategories ?? []) if (r.scheme === "advisor_category") add("Restricted category (your own)", r.label);
   for (const c of inputs.classifications ?? []) if (c.industry?.scheme === "advisor_category") add("Industry category (your own)", c.industry.label);
   for (const h of inputs.holdings) add(`Restriction on ${h.assetName}`, h.restrictions);
-  for (const e of inputs.approvedEntries ?? []) if (e.industry?.scheme === "advisor_category") add(`Industry category (your own) for ${e.name}`, e.industry.label);
+  for (const e of inputs.approvedEntries ?? []) {
+    if (e.industry?.scheme === "advisor_category") add(`Industry category (your own) for ${e.name}`, e.industry.label);
+    add(`Industry category (your own) for ${e.name}`, e.advisorCategory);
+  }
   const share = inputs.share ?? PRIVATE_SHARE;
   const namedIds = new Set(share.mode === "security_specific" ? share.named : []);
   return {

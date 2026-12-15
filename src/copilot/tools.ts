@@ -796,6 +796,8 @@ function scopeOverview(ctx: CopilotContext) {
       asset_class: e.assetClass,
       security_type: e.securityType,
       ...(e.industry ? { industry: e.industry.scheme === "sec_sic" ? `SEC SIC ${e.industry.code ?? ""} (SEC's industry code, not GICS)`.replace("  ", " ") : `${e.industry.label} (the advisor's own category)` } : {}),
+      // Codex's review of 46f3750: the advisor's own category, beside or instead of a SIC code.
+      ...(e.advisorCategory ? { advisor_category: `${e.advisorCategory} (the advisor's own category)` } : {}),
       valuation_input: `recorded by the advisor in ${e.valuation.currency} as of ${e.valuation.asOf}`,
     })),
     note: d.scope.chosen ? "Weights and totals cover the selected investment scope only; household context is listed separately and is never in a denominator." : undefined,

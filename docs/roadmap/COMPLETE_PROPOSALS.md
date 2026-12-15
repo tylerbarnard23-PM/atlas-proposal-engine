@@ -103,6 +103,18 @@ Implementation addendum (6c-3, after the code):
 
 Tests: the list validator (each refusal, the advisor SIC label); store save, edit, remove and carry into a new client; backup round trip with and without the list; projection (private masks the name and identifier, security-specific names only ticked entries, the price never appears in either, restricted entries relabelled); consent preview; `get_scope_overview`; a list leg (unknown ref refused whole, limits); accept fills the review and makes the decision executable, a changed or removed entry leaves it exploratory; a restricted list entry blocks; the connector round trip (masked ref and label back) on real PostgreSQL.
 
+Codex review of 46f3750 (impact, after the 6c-3 code):
+
+| Area | Impact |
+|---|---|
+| In-app request (finding 1) | **Affected.** An accepted list purchase takes the list entry, price and source included, as its review, and the next in-app request carried the records unchanged. `withoutCandidatePrices(recs)` (`src/copilot/context.ts`) keeps only the currency and date of every reviewed candidate's valuation input (a list purchase or a 6c-2 review), and `copilotSnapshot` sends that. Nothing on the server reads the price: `candidateGaps` checks that a valuation was recorded, so a reviewed purchase stays executable on the server. The connector share already left the candidate out. |
+| Input revision | **Affected, no change for existing records.** `inputRevisionOf` hashes the same projection, so the revision the browser sends, the one the server recomputes from what it received and the one an accept checks against the live workspace agree. Records without a reviewed candidate are passed through as they are, so every existing revision is unchanged. A new price recorded later still changes the revision, because recording a review changes its review date. |
+| Approved-list projection (finding 2) | **Affected, additive.** `ApprovedListEntry` gains `advisorCategory?` (the editor's "Your industry category", stored as `classification.advisorCategory`). `approvedListEntries` copies it; the share carries it (trimmed, at most 80 characters) in both modes; the consent page lists it word for word as "Industry category (your own) for <entry>"; `get_scope_overview` gives it as `advisor_category: "<category> (the advisor's own category)"`, beside an SEC SIC industry when both are recorded. |
+| Persisted state, backups, versions, PDFs | **N/A.** No stored shape changes: the store, the v13 backup and frozen versions keep the full review. |
+| `TOOLS_VERSION` | **Unchanged.** `claude-led-2026-12-15-approved-list` was introduced by this unreleased PR; the added field is part of the same change. |
+
+Tests: `tests/approvedList.test.ts`: after a list purchase is accepted, the next in-app request carries no price or source, the server still finds no gap, the revision agrees with the received snapshot and the live workspace, and a later price changes it; the advisor's own category in the snapshot, the share, the consent page and `get_scope_overview`, alone and with an SEC SIC code.
+
 ## Progress
 
 - [x] 6a: limits, separate one-off count, identical retry (in the app and through the connector), MCP body limit. Tests: `tests/proposalLimits.test.ts`, the identical-retry case in `tests/connectorRevision.test.ts`. Advisor-facing: the 12-group card on desktop and phone is checked in PR 7.
