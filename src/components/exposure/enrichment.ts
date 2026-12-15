@@ -196,3 +196,21 @@ let TAB: EnrichmentHub | null = null;
 export function tabEnrichment(make: () => Omit<RunnerDeps, "show" | "busy">): EnrichmentHub {
   return (TAB ??= enrichmentHub(make()));
 }
+
+/**
+ * Launch configuration (docs/roadmap/LAUNCH_CONFIGURATION.md): whether this server offers the holdings lookup, asked
+ * once per tab. Anything but a clear yes means no: the screen then shows no lookup control or status.
+ */
+export function holdingsLookupAvailability(get: () => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>): () => Promise<boolean> {
+  let answer: Promise<boolean> | null = null;
+  return () =>
+    (answer ??= (async () => {
+      try {
+        const r = await get();
+        if (!r.ok) return false;
+        return ((await r.json()) as { holdingsLookup?: unknown })?.holdingsLookup === true;
+      } catch {
+        return false;
+      }
+    })());
+}

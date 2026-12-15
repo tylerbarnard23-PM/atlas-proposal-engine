@@ -27,7 +27,7 @@ export type LookupOutcome =
 export function lookupOutcome(status: number, body: unknown): LookupOutcome {
   const b = (body ?? {}) as { code?: string; error?: string; results?: SourcedSecurityFacts[] };
   if (status === 503 && b.code === "security_data_off")
-    return { kind: "off", message: "Public data lookup is off in this environment. Enter the classification yourself, or ask the firm to enable it." };
+    return { kind: "off", message: "Public data lookup isn't available. Enter the classification yourself." };
   if (status !== 200) return { kind: "error", message: b.error ? `The lookup failed: ${b.error}` : "The lookup failed. Try again later, or enter the classification yourself." };
   const facts = b.results?.[0];
   if (!facts || facts.sources.length === 0) return { kind: "none", message: "The public sources returned nothing for this identifier." };

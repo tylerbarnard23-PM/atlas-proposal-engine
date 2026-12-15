@@ -17,22 +17,11 @@ import { industryCoverageBase } from "@/engines/versionExposure";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
 import { Concentration } from "./Concentration";
-import { tabEnrichment, type EnrichmentOutcome } from "./enrichment";
+import { holdingsLookupAvailability, tabEnrichment, type EnrichmentOutcome } from "./enrichment";
+import { DIMENSIONS, LEVELS, dimensionTabs, hasKnownData, industryLevelsApply } from "./exposureView";
 
 // PR 4 (spec 7.4): Portfolio › Exposure. Read-only over the shared desk evaluator and the exposure engine: current
 // holdings against the working draft, in the accounts the proposal covers. Nothing here calculates on its own.
-
-const DIMENSIONS: { id: ExposureDimension; label: string; note: string }[] = [
-  { id: "asset_class", label: "Asset class", note: "As recorded on each holding; funds count whole, at fund level. Matches the allocation desk." },
-  { id: "industry", label: "Industry (SEC SIC)", note: "SEC SIC as EDGAR publishes it, or your own category. Not GICS. Funds are not spread by industry: N-PORT has no industry field." },
-  { id: "geography", label: "Geography (issuer)", note: "The issuer's country as a source states it, and funds' holdings by issuer country from N-PORT. Not economic exposure." },
-  { id: "currency", label: "Currency", note: "Denomination for direct holdings; the underlying currencies for funds with N-PORT data, otherwise the fund's denomination." },
-];
-const LEVELS: { id: IndustryLevel; label: string }[] = [
-  { id: "division", label: "SIC division" },
-  { id: "major_group", label: "Major group" },
-  { id: "industry", label: "Industry" },
-];
 
 // PR 8: what this tab has already asked the public sources, per client: switching clients never carries it across. A
 // failure isn't marked tried, so it is asked again only by Look up again.
@@ -51,6 +40,9 @@ const hub = () =>
     record: (_id, records) => useAtlasStore.getState().enrichClassifications(records),
   }));
 const subscribe = (listener: () => void) => hub().subscribe(listener);
+// Launch configuration (docs/roadmap/LAUNCH_CONFIGURATION.md): the lookup runs, and its status shows, only where the
+// server offers it. Elsewhere the screen shows no lookup control, status or setup message.
+const lookupAvailable = holdingsLookupAvailability(() => fetch("/api/security-data", { cache: "no-store" }));
 const IDLE_OUTCOME: EnrichmentOutcome = { kind: "idle" };
 
 function useEnrichment() {
@@ -59,21 +51,29 @@ function useEnrichment() {
   const classifications = useAtlasStore((s) => s.classifications);
   const outcome = React.useSyncExternalStore(subscribe, () => hub().outcome(clientId), () => IDLE_OUTCOME);
   const running = React.useSyncExternalStore(subscribe, () => hub().running(), () => false);
+  const [available, setAvailable] = React.useState(false);
+  React.useEffect(() => {
+    let live = true;
+    void lookupAvailable().then((a) => live && setAvailable(a));
+    return () => {
+      live = false;
+    };
+  }, []);
   // Runs by itself for holdings not yet tried; once tried, a key waits for Look up again.
   React.useEffect(() => {
-    if (hub().outcome(clientId).kind === "off") return;
+    if (!available || hub().outcome(clientId).kind === "off") return;
     void hub().run();
-  }, [clientId, holdings, classifications]);
+  }, [available, clientId, holdings, classifications]);
   const again = () => {
     TRIED.delete(clientId);
     hub().forget(clientId);
     void hub().run();
   };
-  return { outcome, running, again };
+  return { available, outcome, running, again };
 }
 
-function EnrichmentStatus({ outcome, running, again }: ReturnType<typeof useEnrichment>) {
-  if (!running && outcome.kind === "idle") return null;
+function EnrichmentStatus({ available, outcome, running, again }: ReturnType<typeof useEnrichment>) {
+  if (!available || outcome.kind === "off" || (!running && outcome.kind === "idle")) return null;
   const retry = outcome.kind === "error" || (outcome.kind === "done" && outcome.notAvailable.length > 0);
   return (
     <div role="status" data-testid="enrichment-status" className={cn("flex flex-col gap-2 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between", outcome.kind === "error" ? "border-negative-200 bg-negative-50 text-negative-700" : "border-navy-100 bg-navy-50/70 text-ink-800")}>
@@ -111,10 +111,13 @@ export default function ExposureSection() {
     [normalized.holdings, accounts, recommendations, draft, fxRates, reportingCurrency, now]
   );
   const exposure = React.useMemo(() => evaluateExposure({ desk, holdings, classifications, industryLevel: level }), [desk, holdings, classifications, level]);
-  const view = exposure.dimensions[dimension];
+  const tabs = dimensionTabs(exposure.dimensions);
+  const shown = tabs.some((t) => t.id === dimension) ? dimension : "asset_class";
+  const view = exposure.dimensions[shown];
   const money = (n: number) => formatCurrency(n, reportingCurrency, { compact: true });
   const legend = basesIn(view.buckets);
-  const meta = DIMENSIONS.find((d) => d.id === dimension)!;
+  const meta = DIMENSIONS.find((d) => d.id === shown)!;
+  const charted = hasKnownData(view);
   const proposedDiffers = exposure.totals.proposed !== exposure.totals.current || desk.positions.some((p) => p.current !== p.proposed);
   const holdingById = new Map(holdings.map((h) => [h.id, h] as const));
   const review = (positionId: string, name: string) => {
@@ -127,7 +130,7 @@ export default function ExposureSection() {
       <Card>
         <CardBody className="py-10 text-center">
           <p className="text-base font-semibold text-ink-900">No holdings in the proposal&apos;s accounts yet</p>
-          <p className="mx-auto mt-1 max-w-md text-sm text-ink-600">Add a statement or holdings, then exposure shows here by asset class, industry, geography and currency.</p>
+          <p className="mx-auto mt-1 max-w-md text-sm text-ink-600">Add a statement or holdings to see the proposal&apos;s exposure here.</p>
           <Link href="/engagement/portfolio/statements" className="mt-4 inline-block text-sm font-medium text-navy-700 underline-offset-4 hover:underline">
             Add a statement
           </Link>
@@ -142,13 +145,13 @@ export default function ExposureSection() {
     scoped.length === 0 ? "No accounts in scope" : scoped.length <= 3 ? scoped.map((a) => a.name).join(", ") : `${scoped.length} accounts ${desk.scope.chosen ? "chosen for the proposal" : "in scope"}`;
   const coverage = view.coverage.current;
   const coverageText =
-    dimension === "asset_class"
+    shown === "asset_class"
       ? "Every valued holding has an asset class."
       : coverage == null
-        ? dimension === "industry"
+        ? shown === "industry"
           ? "No single-company holdings, so industry doesn't apply."
           : "Nothing here has this kind of data."
-        : `${dimension === "industry" ? "Industry data covers" : dimension === "geography" ? "Issuer country data covers" : "Currency data covers"} ${formatPercent(coverage, 0)} of ${view.coverage.of === "single_company" ? industryCoverageBase(view.coverage) : "the portfolio"}${dimension === "geography" ? " (cash aside)" : ""}.`;
+        : `${shown === "industry" ? "Industry data covers" : shown === "geography" ? "Issuer country data covers" : "Currency data covers"} ${formatPercent(coverage, 0)} of ${view.coverage.of === "single_company" ? industryCoverageBase(view.coverage) : "the portfolio"}${shown === "geography" ? " (cash aside)" : ""}.`;
 
   return (
     <div className="space-y-5">
@@ -166,15 +169,15 @@ export default function ExposureSection() {
       <EnrichmentStatus {...enrichment} />
 
       <div role="tablist" aria-label="Exposure dimension" className="flex gap-1 overflow-x-auto rounded-lg bg-slatey-100 p-1">
-        {DIMENSIONS.map((d) => (
+        {tabs.map((d) => (
           <button
             key={d.id}
             role="tab"
-            aria-selected={d.id === dimension}
+            aria-selected={d.id === shown}
             onClick={() => setDimension(d.id)}
             className={cn(
               "shrink-0 rounded-md px-3 py-1.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-navy-400",
-              d.id === dimension ? "bg-white font-semibold text-ink-900 shadow-sm" : "text-ink-600 hover:text-ink-900"
+              d.id === shown ? "bg-white font-semibold text-ink-900 shadow-sm" : "text-ink-600 hover:text-ink-900"
             )}
           >
             {d.label}
@@ -189,7 +192,7 @@ export default function ExposureSection() {
               <p className="text-sm font-medium text-ink-900">{coverageText}</p>
               <p className="mt-0.5 text-xs text-ink-500">{meta.note}</p>
             </div>
-            {dimension === "industry" && (
+            {shown === "industry" && industryLevelsApply(view.buckets) && (
               <label className="flex shrink-0 items-center gap-2 text-xs text-ink-600">
                 Group by
                 <select className="rounded-md border border-ink-200 bg-white px-2 py-1 text-xs" value={level} onChange={(e) => setLevel(e.target.value as IndustryLevel)}>
@@ -202,11 +205,19 @@ export default function ExposureSection() {
               </label>
             )}
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-2">
-            <BasisLegend present={legend.bases} notApplicable={legend.notApplicable} />
-            {proposedDiffers && <p className="text-xs text-ink-500">Thin bar today, thick bar with the working draft</p>}
-          </div>
-          <BucketRows buckets={view.buckets} totals={exposure.totals} compare={proposedDiffers} />
+          {charted ? (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-ink-100 pb-2">
+                <BasisLegend present={legend.bases} notApplicable={legend.notApplicable} />
+                {proposedDiffers && <p className="text-xs text-ink-500">Thin bar today, thick bar with the working draft</p>}
+              </div>
+              <BucketRows buckets={view.buckets} totals={exposure.totals} compare={proposedDiffers} />
+            </>
+          ) : (
+            <p className="text-sm text-ink-600" data-testid="exposure-none-known">
+              Nothing is recorded for this yet{view.gaps.length ? ": review the holdings listed below to record it." : "."}
+            </p>
+          )}
         </CardBody>
       </Card>
 
@@ -270,7 +281,7 @@ export default function ExposureSection() {
       )}
 
       <Drawer open={!!reviewing} onClose={() => setReviewing(null)} title="Classification review">
-        {reviewing && <ClassificationReview key={reviewing.key} keyName={reviewing.key} holding={holdingById.get(reviewing.positionId)} name={reviewing.name} />}
+        {reviewing && <ClassificationReview key={reviewing.key} keyName={reviewing.key} holding={holdingById.get(reviewing.positionId)} name={reviewing.name} lookupAvailable={enrichment.available} />}
       </Drawer>
     </div>
   );

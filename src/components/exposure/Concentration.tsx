@@ -24,7 +24,7 @@ const directText = (c: ConcentrationRow, side: Side, empty: string) => {
   return value ? formatPercent(side === "current" ? c.direct.currentPct : c.direct.proposedPct) : empty;
 };
 
-const viaText = (c: ConcentrationRow) => c.throughFunds.via.map((v) => `${v.fund}, N-PORT ${formatCalendarDate(v.asOf)}`).join("; ");
+const viaText = (c: ConcentrationRow) => c.throughFunds.via.map((v) => `${v.fund}, holdings as of ${formatCalendarDate(v.asOf)}`).join("; ");
 
 const touched = (c: ConcentrationRow) => !!(c.direct.current || c.direct.proposed);
 const throughTouched = (c: ConcentrationRow) =>
@@ -43,11 +43,14 @@ export function lookThroughNote(lookThrough: LookThrough[]): string | null {
 
 export function Concentration({ rows, lookThrough, compare }: { rows: ConcentrationRow[]; lookThrough: LookThrough[]; compare: boolean }) {
   const note = lookThroughNote(lookThrough);
+  // Launch: with no held fund's holdings recorded, the through-funds column would be empty in every row. It is left out;
+  // the note below still says what isn't known.
+  const through = lookThrough.some((f) => f.holdings !== "not_available");
   return (
     <Card>
       <CardBody>
         <h3 className="text-sm font-semibold text-ink-900">Largest positions</h3>
-        <p className="mt-0.5 text-xs text-ink-500">Held directly and held through funds, shown side by side and never added together.</p>
+        <p className="mt-0.5 text-xs text-ink-500">{through ? "Held directly and held through funds, shown side by side and never added together." : "Held directly."}</p>
         <ul className="mt-2 divide-y divide-ink-100 sm:hidden" aria-label="Largest positions">
           {rows.map((c) => (
             <li key={c.key} className="py-2.5 text-sm" data-testid="concentration-item">
@@ -60,13 +63,13 @@ export function Concentration({ rows, lookThrough, compare }: { rows: Concentrat
                     {compare && touched(c) ? `, draft ${formatPercent(c.direct.proposedPct)}` : ""}
                   </dd>
                 </div>
-                <div>
+                {through && <div>
                   <dt className="inline">Through funds </dt>
                   <dd className="inline tabular-nums text-ink-900">
                     {throughFundText(c, "current", "none")}
                     {compare && throughTouched(c) ? `, draft ${throughFundText(c, "proposed", "none")}` : ""}
                   </dd>
-                </div>
+                </div>}
               </dl>
               {c.throughFunds.via.length > 0 && <p className="mt-0.5 text-xs text-ink-500">{viaText(c)}</p>}
             </li>
@@ -79,8 +82,8 @@ export function Concentration({ rows, lookThrough, compare }: { rows: Concentrat
                 <th className="py-2 pr-3 font-medium">Security</th>
                 <th className="py-2 pr-3 text-right font-medium">{compare ? "Direct today" : "Held directly"}</th>
                 {compare && <th className="py-2 pr-3 text-right font-medium">Direct, draft</th>}
-                <th className={compare ? "py-2 pr-3 text-right font-medium" : "py-2 text-right font-medium"}>{compare ? "Through funds today" : "Through funds"}</th>
-                {compare && <th className="py-2 text-right font-medium">Through funds, draft</th>}
+                {through && <th className={compare ? "py-2 pr-3 text-right font-medium" : "py-2 text-right font-medium"}>{compare ? "Through funds today" : "Through funds"}</th>}
+                {through && compare && <th className="py-2 text-right font-medium">Through funds, draft</th>}
               </tr>
             </thead>
             <tbody className="divide-y divide-ink-100">
@@ -92,8 +95,8 @@ export function Concentration({ rows, lookThrough, compare }: { rows: Concentrat
                   </td>
                   <td className="py-2 pr-3 text-right align-top tabular-nums">{directText(c, "current", "—")}</td>
                   {compare && <td className="py-2 pr-3 text-right align-top tabular-nums">{touched(c) ? formatPercent(c.direct.proposedPct) : "—"}</td>}
-                  <td className={compare ? "py-2 pr-3 text-right align-top tabular-nums" : "py-2 text-right align-top tabular-nums"}>{throughFundText(c, "current", "—")}</td>
-                  {compare && <td className="py-2 text-right align-top tabular-nums">{throughFundText(c, "proposed", "—")}</td>}
+                  {through && <td className={compare ? "py-2 pr-3 text-right align-top tabular-nums" : "py-2 text-right align-top tabular-nums"}>{throughFundText(c, "current", "—")}</td>}
+                  {through && compare && <td className="py-2 text-right align-top tabular-nums">{throughFundText(c, "proposed", "—")}</td>}
                 </tr>
               ))}
             </tbody>

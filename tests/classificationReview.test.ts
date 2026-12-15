@@ -22,7 +22,7 @@ describe("public-data lookup sends identifiers only", () => {
   });
 
   it("says plainly when lookups are off, and never invents a result", () => {
-    expect(lookupOutcome(503, { code: "security_data_off" })).toEqual({ kind: "off", message: "Public data lookup is off in this environment. Enter the classification yourself, or ask the firm to enable it." });
+    expect(lookupOutcome(503, { code: "security_data_off" })).toEqual({ kind: "off", message: "Public data lookup isn't available. Enter the classification yourself." });
     expect(lookupOutcome(200, { results: [] })).toEqual({ kind: "none", message: "The public sources returned nothing for this identifier." });
     expect(lookupOutcome(500, {}).kind).toBe("error");
   });

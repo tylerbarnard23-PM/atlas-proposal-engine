@@ -45,7 +45,8 @@ function Fact({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-export function ClassificationReview({ keyName, holding, name }: { keyName: string; holding?: Holding; name: string }) {
+/** `lookupAvailable`: whether this server offers the public-data lookup (docs/roadmap/LAUNCH_CONFIGURATION.md). */
+export function ClassificationReview({ keyName, holding, name, lookupAvailable = false }: { keyName: string; holding?: Holding; name: string; lookupAvailable?: boolean }) {
   const record = useAtlasStore((s) => classificationFor(s.classifications, keyName));
   const recordClassification = useAtlasStore((s) => s.recordClassification);
   const correct = useAtlasStore((s) => s.correctClassificationField);
@@ -54,7 +55,7 @@ export function ClassificationReview({ keyName, holding, name }: { keyName: stri
   const [message, setMessage] = React.useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const done = (r: { ok: true } | { ok: false; error: string }, ok: string) => setMessage(r.ok ? { tone: "ok", text: ok } : { tone: "error", text: r.error });
 
-  const id = lookupIdentifier(holding);
+  const id = lookupAvailable ? lookupIdentifier(holding) : null;
   const [securityType, setSecurityType] = React.useState<AssetType>(record?.securityType ?? holding?.assetType ?? "stock");
   const [lookup, setLookup] = React.useState<LookupOutcome | null>(null);
   const [busy, setBusy] = React.useState(false);
@@ -155,14 +156,14 @@ export function ClassificationReview({ keyName, holding, name }: { keyName: stri
         </section>
       )}
 
-      <section aria-labelledby="cls-lookup">
+      {lookupAvailable && <section aria-labelledby="cls-lookup">
         <h4 id="cls-lookup" className="text-sm font-semibold text-ink-900">
           Public data
         </h4>
         {id ? (
           <>
             <p className="mt-1 text-sm text-ink-600">
-              Looks up {id.type.toUpperCase()} {id.value} in SEC EDGAR, SEC N-PORT and OpenFIGI. Only the identifier is sent: no name, amount or client detail.
+              Looks up {id.type.toUpperCase()} {id.value} in public sources. Only the identifier is sent: no name, amount or client detail.
             </p>
             <label className="mt-2 block text-sm text-ink-700">
               Security type
@@ -211,7 +212,7 @@ export function ClassificationReview({ keyName, holding, name }: { keyName: stri
         ) : (
           <p className="mt-1 text-sm text-ink-600">A lookup needs a ticker, ISIN or CUSIP on the statement. Enter the classification yourself instead.</p>
         )}
-      </section>
+      </section>}
 
       {!record || record.provenance.status === "unknown" ? (
         <section aria-labelledby="cls-manual">
