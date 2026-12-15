@@ -15,6 +15,7 @@
 
 import type { PersistStorage, StorageValue } from "zustand/middleware";
 import { isDeletedMarker, workspaceLockName } from "@/engines/engagements";
+import { checkSavedEnvelope, UnreadableWorkspaceError } from "@/store/workspaceLoad";
 
 export interface StorageArea {
   getItem(key: string): string | null;
@@ -121,6 +122,14 @@ export interface TabSync<S> {
   /** Stops collecting saves for `mark` (idempotent): every caller of `mark` releases it on every exit. */
   release(mark: SaveMark): void;
   /**
+   * True once this tab couldn't open its saved workspace (unreadable text, or the store's upgrade of it failed). From
+   * then on nothing is written to that key, by a save, a restore or a removal, and no other tab's save is adopted: the
+   * saved text stays exactly as it was until a reload tries again (docs/roadmap/RELEASE_READINESS.md).
+   */
+  loadFailed(): boolean;
+  /** Records that the store couldn't open the saved workspace (e.g. its upgrade threw): every write is refused. */
+  fail(): void;
+  /**
    * Shows the saved copy again after this tab's own save failed, so the state it couldn't save is never written later
    * (Codex's review of 5f31828). Not counted as another tab's save, and no notice is shown.
    */
@@ -139,12 +148,18 @@ export function createTabSync<S>(opts: {
    * whose engagement is missing (another browser's link, or deleted) saves nothing. True for today's single workspace.
    */
   seedWhenMissing?: boolean;
+  /** Throws when a parsed save can't be opened (the launch review); by default, the `{ state, version }` envelope. */
+  check?: (value: unknown) => void;
 }): TabSync<S> {
+  const check = opts.check ?? checkSavedEnvelope;
   const now = opts.now ?? (() => new Date());
   const lockName = workspaceLockName(opts.key);
   const seedWhenMissing = opts.seedWhenMissing ?? true;
   /** Set once this tab finds its engagement deleted or missing; it never saves again. */
   let deleted = false;
+  /** Set once this tab couldn't open its saved workspace; it never writes that key again (until a reload). */
+  let failed = false;
+  const notSaved = (): SaveOutcome => ({ ok: false, why: "failed", error: "this workspace couldn't be opened, so nothing is saved over it" });
   /** Bumped whenever this tab adopts another tab's save: a save queued before it carries discarded state. */
   let epoch = 0;
   /** This tab's saves waiting for the lock, and how many of them carry the advisor's own changes. */
@@ -216,7 +231,7 @@ export function createTabSync<S>(opts: {
 
   /** Adopts the saved copy (unless it is from a newer version); `why` is the notice to show. */
   const adoptLatest = (why: "updated" | "refused") => {
-    if (isNewer(read())) return;
+    if (failed || isNewer(read())) return;
     if (!rehydrate) return;
     epoch += 1;
     adopting = true;
@@ -231,14 +246,33 @@ export function createTabSync<S>(opts: {
 
   const storage: PersistStorage<S> = {
     getItem: (name) => {
-      const raw = area()?.getItem(name) ?? null;
+      let raw: string | null;
+      try {
+        raw = area()?.getItem(name) ?? null;
+      } catch (err) {
+        failed = true;
+        throw new UnreadableWorkspaceError((err as Error)?.message ?? "the browser refused to read it");
+      }
       lastKnown = raw;
       if (isGone(raw)) return null;
       if (raw == null) return null;
+      // An unreadable save is a loading failure, never replaced with defaults or the sample (the launch review).
+      let value: unknown;
+      try {
+        value = JSON.parse(raw);
+        check(value);
+      } catch (err) {
+        failed = true;
+        throw err instanceof UnreadableWorkspaceError ? err : new UnreadableWorkspaceError((err as Error)?.message ?? "not JSON");
+      }
       isNewer(raw);
-      return JSON.parse(raw) as StorageValue<S>;
+      return value as StorageValue<S>;
     },
     setItem: (name, value) => {
+      if (failed) {
+        noted(Promise.resolve(notSaved()));
+        return;
+      }
       if (replacing) return; // the replacement writes the saved copy itself, and reports its own outcome
       if (!area()) {
         noted(Promise.resolve({ ok: false, why: "failed", error: "this browser has no storage for Stratovell" }));
@@ -269,6 +303,7 @@ export function createTabSync<S>(opts: {
         try {
           const s = area();
           if (!s) return;
+          if (failed) return void (outcome = notSaved());
           // This tab adopted another tab's save after this one was made: its state was discarded (already reported).
           if (made !== epoch) return void (outcome = { ok: false, why: "dropped" });
           const saved = s.getItem(name);
@@ -304,13 +339,14 @@ export function createTabSync<S>(opts: {
       return result;
     },
     removeItem: (name) => {
+      if (failed) return;
       area()?.removeItem(name);
       lastKnown = null;
     },
   };
 
   const freshen = (): boolean => {
-    if (adopting || replacing || lastKnown === undefined || newer != null || deleted) return false;
+    if (failed || adopting || replacing || lastKnown === undefined || newer != null || deleted) return false;
     const raw = read();
     if (raw === undefined || raw === lastKnown) return false;
     if (isGone(raw)) return false;
@@ -323,6 +359,7 @@ export function createTabSync<S>(opts: {
     // The workspace the advisor chose to replace: adopting another tab's save while this waits for the lock changes it.
     const made = epoch;
     const op = (): ReplaceOutcome => {
+      if (failed) return notSaved() as ReplaceOutcome;
       const s = area();
       replacing = true;
       try {
@@ -452,6 +489,10 @@ export function createTabSync<S>(opts: {
       return () => listeners.delete(cb);
     },
     adoptions: () => adopted,
+    loadFailed: () => failed,
+    fail: () => {
+      failed = true;
+    },
     mark: () => {
       const m: SaveMark = { saves: [] };
       marks.add(m);
@@ -461,7 +502,7 @@ export function createTabSync<S>(opts: {
       marks.delete(m);
     },
     revert: () => {
-      if (!rehydrate || deleted || isNewer(read())) return;
+      if (failed || !rehydrate || deleted || isNewer(read())) return;
       epoch += 1; // a save still queued from the discarded state is dropped
       adopting = true;
       try {

@@ -12,6 +12,7 @@ import type { ShareView } from "@/server/connector/connector";
 import { activeShares, browserStorage, firmSourceText, loadList, registryDeps, sharesForClient, storageUsedBytes, type ListLoad } from "./clientsData";
 import { DeleteDialog, RenameDialog, RestoreDialog, downloadRowBackup } from "./ClientDialogs";
 import { cn } from "@/utils/cn";
+import { downloadSavedData, hasUnreadableWorkspace } from "@/store/workspaceLoad";
 
 // The application home (docs/roadmap/MULTI_CLIENT_MANAGEMENT.md section 6): every engagement saved in this browser, one
 // row each, with the same status its own top bar shows. Statement-first: Upload a statement creates the engagement and
@@ -36,6 +37,8 @@ export function ClientsHome() {
   const [busy, setBusy] = React.useState(false);
   const [sampleTab, setSampleTab] = React.useState(false);
   const [used, setUsed] = React.useState(0);
+  /** The launch review: a saved workspace this browser holds but the app can't open is named here, never hidden. */
+  const [unreadable, setUnreadable] = React.useState<{ problem: string | null } | null>(null);
   const connector = useConnectorStatus();
   const [shares, setShares] = React.useState<SharesState>({ shares: null, failed: false, checking: true });
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -48,6 +51,7 @@ export function ClientsHome() {
     setLoad(loadList(storage, at));
     setSampleTab(inSample(storage));
     setUsed(storageUsedBytes(storage));
+    setUnreadable((u) => (hasUnreadableWorkspace(storage) ? u ?? { problem: null } : null));
   }, []);
 
   const refreshShares = React.useCallback(() => {
@@ -174,6 +178,18 @@ export function ClientsHome() {
       </header>
 
       <main className="mx-auto w-full max-w-[1180px] px-4 py-8 lg:px-10 lg:py-10" data-testid="clients-page">
+        {unreadable && (
+          <div role="alert" data-testid="clients-unreadable" className="mb-6 rounded-md bg-warning-50 px-4 py-3 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40">
+            <p>
+              <span className="font-semibold text-warning-600">This browser also holds a saved workspace that couldn&apos;t be opened.</span> Nothing was
+              changed or deleted. You can keep an exact copy of it as a file on this computer; nothing is sent anywhere.
+            </p>
+            <button type="button" onClick={() => setUnreadable({ problem: downloadSavedData() })} className={cn(SECONDARY, "mt-2")} data-testid="clients-unreadable-download">
+              Download saved data
+            </button>
+            {unreadable.problem && <p className="mt-2 text-negative-600">{unreadable.problem}</p>}
+          </div>
+        )}
         <div className="flex flex-wrap items-end gap-4">
           <div className="min-w-0">
             <h1 className="font-serif text-[30px] leading-tight text-ink-900">Clients</h1>

@@ -10,7 +10,8 @@ describe("Task 9 screen review: top bar counts", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { useAtlasStore } = await import("@/store/useStore");
     const { Topbar } = await import("@/components/layout/Topbar");
-    useAtlasStore.setState({ accounts: [account(ACC, "Joint brokerage")], holdings: [holding("h1", "Equity fund", "equity", 1000)] } as never);
+    // The counts describe the saved workspace, so they show once it has loaded (the launch review).
+    useAtlasStore.setState({ hasHydrated: true, accounts: [account(ACC, "Joint brokerage")], holdings: [holding("h1", "Equity fund", "equity", 1000)] } as never);
     const one = textOf(renderToStaticMarkup(React.createElement(Topbar)));
     expect(one).toContain("1 account ");
     expect(one).toContain("1 holding ");

@@ -76,6 +76,7 @@ import {
   type SourceConflict,
 } from "@/engines/securityClassification";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
+import { checkSavedWorkspace, markWorkspaceLoadFailed } from "./workspaceLoad";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
@@ -108,6 +109,8 @@ export const tabSync = createTabSync<AtlasState>({
   seedWhenMissing: ENGAGEMENT_BINDING.kind !== "engagement",
   // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
   locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
+  // The launch review: a save without its workspace is a loading failure, never loaded as the sample.
+  check: checkSavedWorkspace,
 });
 /** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
 export const syncWithOtherTabs = (): boolean => tabSync.freshen();
@@ -1265,9 +1268,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       name: ACTIVE_STORAGE_KEY,
       // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.
       storage: typeof window === "undefined" ? undefined : tabSync.storage,
-      onRehydrateStorage: () => (state) => {
+      onRehydrateStorage: () => (state, error) => {
+        // The launch review: a save that can't be read or upgraded is reported, never waited on for ever, and nothing is
+        // written over it (tabSync refuses every write from here on). The page offers its original text for download.
+        if (error !== undefined || !state) {
+          tabSync.fail();
+          markWorkspaceLoadFailed(ACTIVE_STORAGE_KEY, error);
+          return;
+        }
         // Adopting another tab's save writes nothing back, so two tabs never echo each other.
-        if (!tabSync.refreshing()) state?.setHasHydrated(true);
+        if (!tabSync.refreshing()) state.setHasHydrated(true);
       },
       version: STORE_VERSION,
       // v2: the seeded fictional advisor no longer carries real credential
