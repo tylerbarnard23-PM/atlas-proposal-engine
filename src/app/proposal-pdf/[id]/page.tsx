@@ -9,6 +9,7 @@ import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientD
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
+import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import { ProposalPdfTemplate } from "@/pdf/templates/ProposalPdfTemplate";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { reviewedAlternative } from "@/engines/approvedSnapshot";
@@ -66,6 +67,7 @@ function Inner() {
       accountWording={ACCOUNT_WORDING}
       deliveryLayout={DELIVERY_LAYOUT}
       holdingCurrencyLabels={HOLDING_CURRENCY_LABELS}
+      recordLayout={RECORD_LAYOUT}
       now={now.toISOString()}
       variant={variant}
     />

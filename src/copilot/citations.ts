@@ -55,6 +55,18 @@ export function citationStatus(citations: AllocationCitations, facts: FactViews)
   return out;
 }
 
+/** A current fact about an account or holding, named by the record it is about (Claude saw a place, never a name). */
+export function subjectName(f: Citable, s: { holdings: { id: string; assetName: string }[]; accounts: { id: string; name: string }[] }): string | null {
+  if (!f.subject) return null;
+  const tail = f.label.includes(":") ? f.label.slice(f.label.indexOf(":")) : "";
+  if (f.subject.kind === "account") {
+    const acc = s.accounts.find((x) => x.id === f.subject!.id);
+    return acc ? `${acc.name}${tail}` : null;
+  }
+  const h = s.holdings.find((x) => x.id === f.subject!.id);
+  return h ? `${h.assetName}${tail}` : null;
+}
+
 /** What a changed holding or account fact is called: its place may now hold another one, so it isn't named. */
 export function unnamedFact(ref: string): string | null {
   if (!PLACE.test(ref)) return null;

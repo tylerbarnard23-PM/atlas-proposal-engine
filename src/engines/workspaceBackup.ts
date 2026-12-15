@@ -4,6 +4,7 @@ import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
+import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -854,7 +855,10 @@ function schemas(strict: boolean) {
     for (const message of classificationProblems(c as SecurityClassification)) ctx.addIssue({ code: "custom", message });
   });
   // PR 4: a version approved from then on freezes the classifications its exposure reads (same strict record schema).
-  const snapshotV13 = snapshotV12.extend({ inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional(), recommendations: z.array(recommendationV13) }) });
+  // PR 7: and the documents' evidence layout marker.
+  const snapshotV13 = snapshotV12.extend({
+    inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional(), recommendations: z.array(recommendationV13), recordLayout: z.literal(RECORD_LAYOUT).optional() }),
+  });
   // PR 6c-3 (v13 only, unreleased, optional): the advisor's approved list, with the review rules of a candidate.
   const approvedSecurity = obj({
     id,

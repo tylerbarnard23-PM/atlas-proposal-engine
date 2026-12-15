@@ -22,6 +22,10 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { ACCOUNT_TYPE_LABELS, type AccountWording } from "@/domain/accountTaxonomy";
 import type { DeliveryLayout } from "@/domain/deliveryLayout";
 import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
+import type { RecordLayout } from "@/domain/recordLayout";
+import type { SecurityClassification } from "@/domain/classification";
+import { recordReasoning } from "@/copilot/recordReasoning";
+import { EXPOSURE_BASIS_LABEL, EXPOSURE_DIMENSIONS, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
@@ -222,6 +226,14 @@ export interface ProposalPdfTemplateProps {
    * approved before it), the appendix reprints as approved (Currency, Native value).
    */
   holdingCurrencyLabels?: HoldingCurrencyLabels;
+  /**
+   * PR 7 (RECOMMENDATION_EXPERIENCE.md): present on a new version and a workspace draft, the client PDF's Your Proposal
+   * states the approved strategy in plain language, and a version's advisor record adds Claude's Reasoning and Evidence
+   * and an Exposure page; absent (a version approved before it), both reprint as approved.
+   */
+  recordLayout?: RecordLayout;
+  /** PR 7: a version's frozen classifications, read by the advisor record's Exposure page (only with `recordLayout`). */
+  classifications?: SecurityClassification[];
   /** A version's frozen import completeness records (forReadiness), listed in the advisor record. Not persisted here. */
   sourceDocuments?: SourceDocument[];
 }
@@ -386,6 +398,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const isRecord = props.document === "advisor_record" && !!snap;
   // The client-story layout: Your Proposal first, and a version's working record kept for the advisor record.
   const storyLayout = !!props.deliveryLayout;
+  // PR 7: the evidence layout (the strategy in plain language; the record's reasoning and exposure pages).
+  const evidenceLayout = !!props.recordLayout;
   // Branding is re-validated here so an invalid value can never reach the
   // document, whichever caller rendered it.
   const logo = advisor.logoDataUrl && checkLogoDataUrl(advisor.logoDataUrl).ok ? advisor.logoDataUrl : undefined;
@@ -627,6 +641,44 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const h3 = { fontFamily: "Georgia, serif", fontSize: "13pt", margin: "18pt 0 6pt" } as const;
   if (!isRecord && storyLayout) {
     const notValued = `not valued in ${reportingCurrency}`;
+    // PR 7: an approved strategy shown to the client is stated once, under The strategy, in its approved words.
+    const strategyRecs = evidenceLayout ? approvedRecs.filter((r) => r.allocationStrategy) : [];
+    const strategyIds = new Set(strategyRecs.map((r) => r.id));
+    const whyReasons = story.reasons.filter((r) => !strategyIds.has(r.id));
+    // Whether the approved actions reach a strategy's mix, in words: the shared evaluator over the strategy's own scope.
+    const reach = (st: NonNullable<Recommendation["allocationStrategy"]>): string => {
+      const result = evaluateDesk({
+        holdings,
+        accounts,
+        recommendations: proposedRecs,
+        draft: { id: "story_strategy", name: "", scopeAccountIds: st.basis.scopeAccountIds, memberIds: [], targets: {}, inputBasis: null, createdAt: "", updatedAt: "" },
+        fx,
+        view: "approved",
+        evaluator: props.evaluator,
+      });
+      const off = strategyResultRows(st, result.rows).filter((x) => x.notImplementedPts !== 0);
+      const valuedOnly = result.unvalued.length > 0 ? " Some holdings couldn't be valued, so this compares valued holdings only." : "";
+      if (off.length === 0) return `${st.outcome === "maintain" ? "The approved actions keep your current mix." : "The approved actions reach the proposed mix."}${valuedOnly}`;
+      const parts = off.map((x, i) => `${x.label}${i === 0 ? " is" : ""} ${Math.abs(x.notImplementedPts).toFixed(1)} points ${x.notImplementedPts > 0 ? "below" : "above"} it`);
+      const list = parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+      return `The approved actions don't fully reach the proposed mix: ${list}.${valuedOnly}`;
+    };
+    const storyStrategy = strategyRecs.length > 0 && (
+      <>
+        <h3 style={h3}>The strategy</h3>
+        {strategyRecs.map((r) => (
+          <div key={r.id} data-testid="story-strategy">
+            <p className="pdf-text">
+              <strong>{r.title}:</strong> {r.rationale}
+            </p>
+            <p className="pdf-text">
+              {reach(r.allocationStrategy!)}
+              {enabled("recommendations") ? " The proposed mix and the result are set out under Advisor Recommendations." : ""}
+            </p>
+          </div>
+        ))}
+      </>
+    );
     // A household-context balance, saying which figure is current and which is proposed (the version's own results).
     const balances = (now: number | null, after: number | null) =>
       now == null
@@ -636,10 +688,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           : `${pdfMoney(now)} currently, ${pdfMoney(after)} proposed`;
     const storyWhy = (
       <>
-        <h3 style={h3}>Why</h3>
-        {story.reasons.length > 0 && (
+        {storyStrategy}
+        {(!evidenceLayout || whyReasons.length + story.leftOut > 0) && <h3 style={h3}>Why</h3>}
+        {whyReasons.length > 0 && (
           <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
-            {story.reasons.map((r) => (
+            {whyReasons.map((r) => (
               <li key={r.id}>
                 <strong>{r.title}</strong>
                 {r.why ? `: ${r.why}` : "."}
@@ -890,6 +943,177 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               {" "}It doesn&apos;t include compliance notes, implementation steps or where each action came from.
             </p>
           )}
+        </div>
+      </PageWrap>
+    );
+  }
+
+  // ---------- ADVISOR RECORD, PR 7: Claude's reasoning and the exposure, for a version approved with the evidence layout ----------
+  if (snap && isRecord && evidenceLayout) {
+    const reasoning = recordReasoning(
+      {
+        client,
+        advisor,
+        accounts,
+        holdings: props.holdings,
+        fxRates,
+        recommendations,
+        disclosures,
+        sourceDocuments: props.sourceDocuments ?? [],
+        fxConfirmation: props.fxConfirmation ?? null,
+        classifications: props.classifications ?? [],
+        scopeAccountIds: snap.scopeAccountIds,
+        approvedAt: snap.approvedAt,
+      },
+      proposedRecs
+    );
+    const joined = (xs: string[], none: string) => (xs.length ? xs.join("; ") : none);
+    pages.push(
+      <PageWrap key="reasoning" title="Claude's Reasoning and Evidence" eyebrow="R3">
+        <div data-section="record-reasoning" data-record-layout="evidence-v1">
+          {reasoning.length === 0 ? (
+            <p className="pdf-text">No approved recommendation in version {snap.version} is an allocation strategy prepared by Claude.</p>
+          ) : (
+            <p className="pdf-text">
+              Claude prepared {reasoning.length === 1 ? "this strategy" : "these strategies"} and the advisor approved {reasoning.length === 1 ? "it" : "them"} in version {snap.version}. Cited evidence is named from the facts recorded in this version; a fact that changed after Claude cited it says so. Everything labelled as Claude&apos;s is Claude&apos;s own reasoning: it is not a recorded fact.
+            </p>
+          )}
+          {reasoning.map((x, i) => (
+            <div className="pdf-rec" key={i} data-testid="record-strategy">
+              <h4>{x.title}</h4>
+              <p className="pdf-text">{x.rationale}</p>
+              <dl className="pdf-kv" style={{ marginTop: 6 }}>
+                <dt>Rests on</dt>
+                <dd>{x.cited ? joined(x.basis.map((b) => `${b.name}: ${b.supports}`), "No client answer cited") : "Prepared before Claude cited evidence by reference"}</dd>
+                {x.alternative && (
+                  <>
+                    <dt>Considered instead</dt>
+                    <dd>{x.alternative}</dd>
+                  </>
+                )}
+                <dt>Claude is unsure of</dt>
+                <dd>{x.uncertainties.length ? x.uncertainties.join(" ") : "Nothing stated"}</dd>
+              </dl>
+              {x.groups.map((g, gi) => (
+                <div key={gi} style={{ marginTop: 8 }} data-testid="record-group">
+                  <p className="pdf-text">
+                    <strong>{joined(g.actions, "")}</strong>
+                  </p>
+                  <dl className="pdf-kv">
+                    <dt>Cited evidence</dt>
+                    <dd>{joined(g.evidence, "None cited")}</dd>
+                    {g.objective && (
+                      <>
+                        <dt>Serves</dt>
+                        <dd>{g.objective}</dd>
+                      </>
+                    )}
+                    {g.assumptions.length > 0 && (
+                      <>
+                        <dt>Claude assumed</dt>
+                        <dd>{g.assumptions.join(" ")}</dd>
+                      </>
+                    )}
+                    {g.judgement && (
+                      <>
+                        <dt>Claude&apos;s judgement</dt>
+                        <dd>{g.judgement}</dd>
+                      </>
+                    )}
+                    {g.tradeOffs && (
+                      <>
+                        <dt>Claude&apos;s trade-off</dt>
+                        <dd>{g.tradeOffs}</dd>
+                      </>
+                    )}
+                    {g.unresolved.length > 0 && (
+                      <>
+                        <dt>Claude named as open</dt>
+                        <dd>{joined(g.unresolved, "")}</dd>
+                      </>
+                    )}
+                  </dl>
+                </div>
+              ))}
+              {x.notInVersion > 0 && (
+                <p className="pdf-text" style={{ marginTop: 6 }}>
+                  {x.notInVersion === 1 ? "One other group" : `${x.notInVersion} other groups`} Claude proposed with this strategy {x.notInVersion === 1 ? "isn't" : "aren't"} in this version.
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+      </PageWrap>
+    );
+
+    // Exposure from the version's own desk and frozen classifications: the engine the Exposure section uses.
+    const exposure = desk ? evaluateExposure({ desk, holdings: props.holdings, classifications: props.classifications ?? [] }) : null;
+    const DIMENSION_TITLE: Record<ExposureDimension, string> = { asset_class: "Asset class", industry: "Industry (SEC SIC)", geography: "Geography (issuer)", currency: "Currency" };
+    const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
+    const pts = (n: number | null) => (n == null || Math.abs(n) < 0.05 ? "—" : `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)} pts`);
+    const basisOf = (b: ExposureBucket) => (b.kind === "not_applicable" ? "Doesn't apply" : [...new Set(b.parts.map((p) => EXPOSURE_BASIS_LABEL[p.basis]))].join(", ") || EXPOSURE_BASIS_LABEL.not_available);
+    const coverageOf = (d: ExposureDimension): string => {
+      if (!exposure) return "";
+      const c = exposure.dimensions[d].coverage;
+      if (d === "asset_class") return "Every valued holding has an asset class, as recorded on the holding.";
+      if (c.current == null && c.proposed == null) return d === "industry" ? "No single-company holdings, so industry doesn't apply." : "Nothing here has this kind of data.";
+      const of = c.of === "single_company" ? "single-company holdings" : "the investment scope";
+      const what = d === "industry" ? "Industry data" : d === "geography" ? "Issuer country data" : "Currency data";
+      if ((c.current ?? 0) < 0.05 && (c.proposed ?? 0) < 0.05) return `No source states this for ${of} yet: shown as not available, never as zero.`;
+      return `${what} covers ${formatPercent(c.current ?? 0, 0)} of ${of} today and ${formatPercent(c.proposed ?? 0, 0)} as proposed.`;
+    };
+    const NOTE: Record<ExposureDimension, string> = {
+      asset_class: "Funds count whole, at fund level, as on the allocation desk.",
+      industry: "The SEC's Standard Industrial Classification as EDGAR publishes it, or the advisor's own category: not GICS. Funds aren't spread by industry.",
+      geography: "The issuer's country as a source states it, and funds' holdings by issuer country where N-PORT data is recorded. Not economic exposure.",
+      currency: "Denomination for direct holdings; the underlying currencies for funds with N-PORT data, otherwise the fund's denomination.",
+    };
+    pages.push(
+      <PageWrap key="exposure" title="Exposure" eyebrow="R4">
+        <div data-section="record-exposure" data-record-layout="evidence-v1">
+          {exposure ? (
+            <>
+              <p className="pdf-text">
+                The investment scope ({desk!.scope.accounts.map((a) => a.name).join(", ") || "no account"}) today and with the approved actions, from this version&apos;s frozen holdings and classifications. Percent of its valued holdings; a holding no source classifies is shown as not available, never counted as zero.
+                {exposure.unvalued.length > 0 ? ` Not valued, so in no bucket: ${exposure.unvalued.map((u) => u.name).join(", ")}.` : ""}
+              </p>
+              {EXPOSURE_DIMENSIONS.map((d) => (
+                <div key={d} data-testid={`record-exposure-${d}`}>
+                  <h3 style={h3}>{DIMENSION_TITLE[d]}</h3>
+                  <p className="pdf-text">
+                    {coverageOf(d)} {NOTE[d]}
+                  </p>
+                  <table className="pdf-table">
+                    <thead>
+                      <tr>
+                        <th>{DIMENSION_TITLE[d]}</th>
+                        <th>Today</th>
+                        <th>Proposed</th>
+                        <th>Change</th>
+                        <th>Basis</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {exposure.dimensions[d].buckets.map((b) => (
+                        <tr key={b.id}>
+                          <td>{b.label}</td>
+                          <td>{pct(b.currentPct)}</td>
+                          <td>{pct(b.proposedPct)}</td>
+                          <td>{pts(b.deltaPts)}</td>
+                          <td>{basisOf(b)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ))}
+              <p className="pdf-text" style={{ marginTop: 8 }}>
+                {exposure.sources.length > 0
+                  ? `Classification sources: ${exposure.sources.map((x) => `${x.label}${x.asOf ? ` (as of ${formatCalendarDate(x.asOf.slice(0, 10))})` : ""}`).join("; ")}.`
+                  : "No classification source was used: no holding in this version has a verified or advisor-entered classification."}
+              </p>
+            </>
+          ) : null}
         </div>
       </PageWrap>
     );

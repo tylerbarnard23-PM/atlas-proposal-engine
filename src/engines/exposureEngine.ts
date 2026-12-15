@@ -11,6 +11,13 @@ export type ExposureDimension = "asset_class" | "industry" | "geography" | "curr
 export const EXPOSURE_DIMENSIONS: ExposureDimension[] = ["asset_class", "industry", "geography", "currency"];
 /** Where an amount's bucket comes from. "recorded" is the holding's own record, the basis the desk uses. */
 export type ExposureBasis = "verified" | "advisor_entered" | "recorded" | "not_available";
+/** Each basis in words, as the Exposure section and the advisor record name it. */
+export const EXPOSURE_BASIS_LABEL: Record<ExposureBasis, string> = {
+  verified: "Verified source",
+  advisor_entered: "Advisor-entered",
+  recorded: "As recorded on the holding",
+  not_available: "Not available",
+};
 /** "fund_level": a fund taken whole; "look_through": a fund spread by its sourced weights. */
 export type ExposureVia = "direct" | "fund_level" | "look_through";
 export type IndustryLevel = "division" | "major_group" | "industry";

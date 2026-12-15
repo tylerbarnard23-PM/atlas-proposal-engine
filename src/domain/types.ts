@@ -1578,6 +1578,13 @@ export interface SnapshotInputs {
    * Covered by the fingerprint.
    */
   holdingCurrencyLabels?: "original-approved-reporting-v1";
+  /**
+   * PR 7 (RECOMMENDATION_EXPERIENCE.md): the documents' evidence layout, frozen at approval (domain/recordLayout).
+   * Present: the advisor record adds Claude's Reasoning and Evidence and an Exposure page, and the client PDF's Your
+   * Proposal states the approved strategy in plain language. Absent (a version approved before it): both reprint exactly
+   * as approved. Covered by the fingerprint.
+   */
+  recordLayout?: "evidence-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

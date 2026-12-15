@@ -8,8 +8,7 @@ import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
 import { groupPaper, type GroupPaper } from "@/engines/groupPaper";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
-import { citableFactViews, citationStatus, citedFact, unnamedFact, type CitationState } from "@/copilot/citations";
-import type { Citable } from "@/copilot/evidenceRegister";
+import { citableFactViews, citationStatus, citedFact, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
 import { referenceWarning } from "@/copilot/shareReferences";
@@ -356,18 +355,6 @@ export function AllocationProposal(props: {
       </CardBody>
     </Card>
   );
-}
-
-// PR 5c: a cited holding or account reads by its real name in the browser; Claude only ever saw its label.
-function subjectName(f: Citable, s: { holdings: { id: string; assetName: string }[]; accounts: { id: string; name: string }[] }): string | null {
-  if (!f.subject) return null;
-  const tail = f.label.includes(":") ? f.label.slice(f.label.indexOf(":")) : "";
-  if (f.subject.kind === "account") {
-    const acc = s.accounts.find((x) => x.id === f.subject!.id);
-    return acc ? `${acc.name}${tail}` : null;
-  }
-  const h = s.holdings.find((x) => x.id === f.subject!.id);
-  return h ? `${h.assetName}${tail}` : null;
 }
 
 const CHANGED = (st: Exclude<CitationState, "current">, ref: string) =>

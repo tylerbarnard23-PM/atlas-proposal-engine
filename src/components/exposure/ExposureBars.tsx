@@ -1,19 +1,14 @@
 "use client";
 
 import * as React from "react";
-import type { ExposureBasis, ExposureBucket, ExposurePart } from "@/engines/exposureEngine";
+import { EXPOSURE_BASIS_LABEL, type ExposureBasis, type ExposureBucket, type ExposurePart } from "@/engines/exposureEngine";
 import { formatPercent } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
 
 // PR 4: one row per bucket: a thin current bar over a thicker proposed bar, each segmented by basis. Tiers differ by
 // fill pattern, not by hue, so they read in greyscale and for colour-blind advisors.
 
-export const BASIS_LABEL: Record<ExposureBasis, string> = {
-  verified: "Verified source",
-  advisor_entered: "Advisor-entered",
-  recorded: "As recorded on the holding",
-  not_available: "Not available",
-};
+export const BASIS_LABEL = EXPOSURE_BASIS_LABEL;
 const BASIS_ORDER: ExposureBasis[] = ["verified", "advisor_entered", "recorded", "not_available"];
 
 const fill = (basis: ExposureBasis): React.CSSProperties => {

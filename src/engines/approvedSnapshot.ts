@@ -2,6 +2,7 @@ import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
+import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import type {
   Account,
   AdvisorProfile,
@@ -137,6 +138,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     deliveryLayout: DELIVERY_LAYOUT,
     // #137: this version's holdings appendix names the currency of each amount (statement, approved, reporting).
     holdingCurrencyLabels: HOLDING_CURRENCY_LABELS,
+    // PR 7: this version's advisor record prints Claude's reasoning and the exposure; its client PDF states the strategy.
+    recordLayout: RECORD_LAYOUT,
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -238,6 +241,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
   // And one approved before the holding currency labels (#137).
   if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
+  // And one approved before the record layout marker (PR 7).
+  if (s.inputs.recordLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).recordLayout;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
@@ -307,6 +312,9 @@ export function snapshotTemplateProps(
     ...(i.deliveryLayout ? { deliveryLayout: i.deliveryLayout } : {}),
     // #137: only a version approved with the marker gets the labelled holdings appendix; an older one reprints as approved.
     ...(i.holdingCurrencyLabels ? { holdingCurrencyLabels: i.holdingCurrencyLabels } : {}),
+    // PR 7: only a version approved with the marker gets the evidence pages and the strategy paragraph, read from its frozen
+    // classifications; an older one reprints as approved.
+    ...(i.recordLayout ? { recordLayout: i.recordLayout, classifications: i.classifications ?? [] } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,
