@@ -57,6 +57,37 @@ The owner revised the launch requirements: no technical configuration for the ad
 - **OpenFIGI identifier mapping on by default**, for new investment candidates only, keyless. Validated live ([evidence](../evidence/openfigi-live-2026-12-15/README.md)): tickers correct, about 140 ms a lookup, 25 a minute respected, 24-hour cache, ambiguous and not-found answers stay honest, outages report "couldn't be checked". Candidate review and the approved investment universe are unchanged.
 - **Product completeness.** Every advisor screen walked on desktop and phone; unavailable options, setup wording and empty exposure tables are hidden conditionally ([evidence](../evidence/launch-walk-2026-12-15/README.md)).
 
+## Codex review of 7a98738: impact note (written before the fix)
+
+Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166) on `7a98738`. Both are confirmed in the code.
+
+- **P1. Category restrictions aren't enforced again before approval and issuance.** `legRestriction` runs only when Claude's group is selected (`groupPaper`). The approval guards (`guardApproval`, `approveAllRecommendations`, the Recommendations page and `bulkApproval`) use `isExploratory`. Readiness and issuance use `approvedLegProblems` → `legProblem`. Neither checks category restrictions on a holding already owned. So a purchase added before the advisor recorded a restricted category can still be approved and issued.
+- **P2. Reviewed candidates' classifications are missing from exposure.** A reviewed candidate's classification is kept on `destination.candidate.review.classification`. `evaluateExposure` looks positions up only in the holdings and the classification list, so a proposed-only candidate has no security type and no industry. This affects the working paper, Portfolio › Exposure and the advisor record.
+
+**Fix (narrow):**
+- **P1:** one engine rule, `purchaseRestriction`: `legRestriction` with the current classification, counting only `blocked`. `unchecked` stays a warning, as on selection. It is applied:
+  - in `approvedLegProblems` (readiness: dashboard, PDF Preview, final-PDF route, Copilot, version creation);
+  - in a new `approvalRestriction` used by every approval path.
+- **P1, historical versions:** an approved version's own readiness (`snapshotReadiness`, `frozenVersion: true`) doesn't apply the new rule. A version approved earlier reprints and issues as approved.
+- **P2:** `evaluateExposure` takes the decision's records (optional). A proposed-only position whose candidate the advisor has reviewed reads the reviewed asset class, security type and industry, labelled as the advisor's entry, or "verified" when SEC EDGAR was the source. An unreviewed candidate stays unclassified.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected:** `allocationProposal.ts` (`purchaseRestriction`, `approvalRestriction`, `approvedLegProblems`) and `exposureEngine.ts` (candidate records). No calculation or order changes; only an eligibility check and exposure labels |
+| Desk and previews | **Evidence:** the working paper (`groupPaper`) gets the group's legs, so a reviewed candidate's industry appears before and after |
+| Store paths | **Affected:** `guardApproval` and `approveAllRecommendations` refuse a restricted purchase, its strategy and the other legs of its group. Unapprove, reject and delete are unchanged. Holdings never change |
+| Readiness | **Affected:** `evaluateWorkspaceReadiness` takes `classifications` (optional; without them, asset-class and security-type restrictions still apply from the holding). Passed by the browser hook, the final-PDF route (from the request's state, shape-checked), `workspaceReadiness` (version creation), the engagement summary and the Copilot snapshot. `snapshotReadiness` is unchanged (frozen) |
+| Copilot | **N/A for the contract:** no tool input or output changes, and `TOOLS_VERSION` is unchanged. `propose_allocation` already reports a blocked group through the working paper. `check_readiness` uses the shared evaluation, so it now reports a restricted approved purchase |
+| Backups | **N/A:** no persisted shape changes |
+| Transitions | **Evidence:** a classification corrected after approval changes the readiness result live, never an approved version |
+| Alternatives | **N/A:** per-record and per-group checks |
+| Money semantics | **N/A:** no amounts, currencies or dates change |
+| Privacy and authority | **Unchanged:** Claude's `get_exposures` keeps its inputs, so nothing new is shared. Advisor approval only becomes stricter |
+
+**Production data:** category restrictions and candidates are new in this release, so no production workspace or approved version contains either. Nothing released is reinterpreted.
+
+**Regression tests first:** `tests/codexReview166.test.ts`. They must fail on `7a98738` before the fix.
+
 ## Release review results
 
 - **Security review** of the integrated diff (connector and OAuth, share projection, `/api/security-data`, final-PDF gates, client isolation, SQL): no release-blocking defect.
