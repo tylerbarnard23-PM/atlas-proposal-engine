@@ -20,7 +20,7 @@ import { cn } from "@/utils/cn";
 import { formatCalendarDate } from "@/utils/formatting";
 
 // Label, today, approved and change share one line on a phone; the basis drops below. Five columns from `sm` up.
-const ROW = "grid grid-cols-[minmax(0,1fr)_4rem_4rem_4.5rem] sm:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_5rem_minmax(0,1.1fr)] gap-x-3 items-baseline";
+const ROW = "grid grid-cols-[minmax(0,1fr)_3.5rem_3.75rem_3.75rem] sm:grid-cols-[minmax(0,1fr)_4.5rem_4.5rem_5rem_minmax(0,1.1fr)] gap-x-2 sm:gap-x-3 items-baseline";
 
 export function VersionExposure({ snapshot }: { snapshot: ApprovedSnapshot }) {
   const x = React.useMemo(() => versionExposure(snapshot), [snapshot]);
@@ -62,7 +62,7 @@ export function VersionExposure({ snapshot }: { snapshot: ApprovedSnapshot }) {
                   </div>
                   {x.exposure.dimensions[d].buckets.map((b) => (
                     <div role="row" key={b.id} className={cn(ROW, "border-b border-ink-50 py-1 last:border-b-0", b.kind !== "known" && "text-ink-600")}>
-                      <span role="cell" className="break-words text-ink-900">{b.label}</span>
+                      <span role="cell" className="hyphens-auto break-words text-ink-900">{b.label}</span>
                       <span role="cell" className="text-right tabular-nums">{exposurePct(b.currentPct)}</span>
                       <span role="cell" className="text-right tabular-nums">{exposurePct(b.proposedPct)}</span>
                       <span role="cell" className="text-right tabular-nums">{exposurePts(b.deltaPts)}</span>

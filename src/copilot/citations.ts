@@ -3,6 +3,7 @@ import type { ShareSettings } from "./connectorInputs";
 import type { Citable } from "./evidenceRegister";
 import type { CopilotSnapshot } from "./snapshot";
 import { citableFactsOf, CopilotContext } from "./tools";
+import { formatTimestampDate } from "@/utils/formatting";
 
 // PR 5c (MCP_EVIDENCE.md R20): which facts Claude cited have changed since it saw them. The browser recomputes every
 // ref's hash from the workspace (ID-free, R19), through the same register Claude's tools read; nothing is re-based.
@@ -76,4 +77,35 @@ export function unnamedFact(ref: string): string | null {
   if (ref.endsWith(".class")) return "the classification of a holding Claude cited";
   if (ref.endsWith(".tax")) return "the tax treatment of an account Claude cited";
   return holding ? "a holding Claude cited" : "an account Claude cited";
+}
+
+// Found in the Okafor run (docs/roadmap/OKAFOR_ACCEPTANCE.md): the risk records are the advisor's own reviewed answers.
+const RISK_QUESTION: Record<string, string> = { willingness: "lossWillingness", capacity: "lossAbility", overall: "riskAssessment", external: "externalProfiles" };
+const camel = (snake: string) => snake.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
+
+/**
+ * "Show evidence": where a cited discovery-side fact comes from, in words, or null when nothing can be said. Holdings
+ * and accounts are named by the caller. Only what Stratovell computes is called a calculation; an assessment never is.
+ */
+export function citedSource(ref: string, answers: Partial<Record<string, { review?: { reviewedAt?: string } }>> | undefined): string | null {
+  const [kind, part] = ref.split(".");
+  const question = kind === "client" ? camel(part ?? "") : kind === "risk" ? RISK_QUESTION[part ?? ""] : undefined;
+  if (question) {
+    const at = answers?.[question]?.review?.reviewedAt;
+    return at ? `you reviewed it on ${formatTimestampDate(at)}` : null;
+  }
+  switch (kind) {
+    case "exposure":
+      return "calculated by Stratovell from the recorded holdings";
+    case "capacity":
+      return "calculated by Stratovell from your recorded answers and the holdings in scope";
+    case "restriction":
+      return "a restriction you recorded";
+    case "gap":
+      return "an open item in your recorded answers";
+    case "conflict":
+      return "found by Stratovell in your recorded answers";
+    default:
+      return null;
+  }
 }

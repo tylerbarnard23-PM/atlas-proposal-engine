@@ -8,7 +8,7 @@ import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
 import { groupPaper, type GroupPaper } from "@/engines/groupPaper";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
-import { citableFactViews, citationStatus, citedFact, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
+import { citableFactViews, citationStatus, citedFact, citedSource, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
 import { referenceWarning } from "@/copilot/shareReferences";
@@ -107,12 +107,7 @@ export function AllocationProposal(props: {
       if (!acc) return null;
       return acc.taxTreatment ? `tax treatment you reviewed on ${formatTimestampDate(acc.taxTreatment.reviewedAt)}` : "tax treatment not recorded";
     }
-    if (found.ref.startsWith("client.")) {
-      const q = found.ref.split(".")[1] as keyof NonNullable<typeof s.client.discovery>["answers"];
-      const at = s.client.discovery?.answers?.[q]?.review?.reviewedAt;
-      return at ? `you reviewed it on ${formatTimestampDate(at)}` : null;
-    }
-    return "calculated by Stratovell from the recorded holdings";
+    return citedSource(found.ref, s.client.discovery?.answers);
   };
 
   const toAdd = [...(strategy ? [strategy.id] : []), ...legsOf(chosen).map((d) => d.id)];

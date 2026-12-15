@@ -16,7 +16,7 @@ import { cn } from "@/utils/cn";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
 import { Concentration } from "./Concentration";
-import { runEnrichment, type EnrichmentOutcome } from "./enrichment";
+import { enrichmentRunner, type EnrichmentOutcome } from "./enrichment";
 
 // PR 4 (spec 7.4): Portfolio › Exposure. Read-only over the shared desk evaluator and the exposure engine: current
 // holdings against the working draft, in the accounts the proposal covers. Nothing here calculates on its own.
@@ -43,32 +43,29 @@ function useEnrichment() {
   const clientId = useAtlasStore((s) => s.client.id);
   const holdings = useAtlasStore((s) => s.holdings);
   const classifications = useAtlasStore((s) => s.classifications);
-  const enrich = useAtlasStore((s) => s.enrichClassifications);
   const [outcome, setOutcome] = React.useState<EnrichmentOutcome>(() => LAST.get(clientId) ?? { kind: "idle" });
   const [running, setRunning] = React.useState(false);
-  const busy = React.useRef(false);
-  const run = React.useCallback(async () => {
-    if (busy.current) return;
-    busy.current = true;
-    setRunning(true);
-    try {
-      const { holdings: hs, classifications: cs } = useAtlasStore.getState();
-      const next = await runEnrichment({
-        holdings: hs,
-        classifications: cs,
-        tried: triedFor(clientId),
+  // One runner per mount: each run reads the client shown when it starts and is discarded if the client changes before
+  // it answers; a run asked for meanwhile happens after it (enrichmentRunner).
+  const runner = React.useMemo(
+    () =>
+      enrichmentRunner({
+        current: () => {
+          const s = useAtlasStore.getState();
+          return { clientId: s.client.id, holdings: s.holdings, classifications: s.classifications };
+        },
+        tried: triedFor,
         post: (body) => fetch("/api/security-data", { method: "POST", headers: { "content-type": "application/json" }, body }),
-        record: (records) => (useAtlasStore.getState().client.id === clientId ? enrich(records) : { recorded: [], kept: records.map((r) => r.key) }),
-      });
-      if (next.kind !== "idle") {
-        LAST.set(clientId, next);
-        setOutcome(next);
-      }
-    } finally {
-      busy.current = false;
-      setRunning(false);
-    }
-  }, [clientId, enrich]);
+        record: (_id, records) => useAtlasStore.getState().enrichClassifications(records),
+        show: (id, next) => {
+          LAST.set(id, next);
+          if (useAtlasStore.getState().client.id === id) setOutcome(next);
+        },
+        busy: setRunning,
+      }),
+    []
+  );
+  const run = runner.run;
   React.useEffect(() => {
     setOutcome(LAST.get(clientId) ?? { kind: "idle" });
   }, [clientId]);

@@ -233,6 +233,8 @@ function industryDimension(lines: Line[], totals: ExposureResult["totals"], leve
   for (const l of lines) {
     const { current, proposed } = l.position;
     if (!l.type) {
+      // A holding with no recorded type may be a single company, so it counts in the coverage it lacks (PR 8).
+      single = { current: single.current + current, proposed: single.proposed + proposed };
       b.notAvailable("direct", current, proposed);
       gaps.push(gap(l, "Security type not recorded"));
       continue;

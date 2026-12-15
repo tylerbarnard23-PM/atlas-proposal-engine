@@ -54,6 +54,28 @@ It is read-only and reads only the version's own frozen data. Changing the live 
 - **Real tickers.** The Okafor statement holds real tickers. In `recorded` mode they honestly come back Not available, because there is no recorded public response for them until a live recording run with an SEC contact (a release prerequisite).
 - **Showing a real enrichment.** The run adds one fictional holding with a recorded identifier (ZZQT, Quartzline, a synthetic SEC fixture) to the household. Step 3 therefore records one verified SIC classification from the synthetic fixture, labelled as synthetic data for testing, and reports the rest as Not available. No real security is given data a source didn't return.
 
+## Findings from the Okafor run
+
+The run found three product defects. Each was fixed with a failing test first.
+
+- **Enrichment wrote for the wrong client (defect).** Opening Exposure right after the household was created could start a lookup before the client's workspace was bound. Its write was refused because the client didn't match, the stale result was shown ("1 kept as you recorded it"), and the guard against a second lookup dropped the real client's run. Quartzline was never recorded.
+  - **Fix:** `enrichmentRunner` in `src/components/exposure/enrichment.ts` runs one lookup at a time and reads the client shown when each run starts. If the client changed while a lookup was in flight, the answer is not written, marked as tried or shown, and the lookup runs again for the client now shown. A request made during a run is queued, never dropped.
+- **Show evidence named the wrong source (defect).** On the Proposal-stage card, the cited overall risk assessment read "calculated by Stratovell from the recorded holdings". A client answer cited in snake case (`client.loss_willingness`) found no review date.
+  - **Fix:** `citedSource` in `src/copilot/citations.ts` names each cited fact's source from what it is. A client or risk answer reads "you reviewed it on <date>", or nothing when it was never reviewed. An exposure, a capacity fact, a restriction, an open item or a conflict each gets its own wording. It now reads "Overall risk assessment (you reviewed it on Dec 15, 2026)".
+
+- **Industry coverage overstated (defect).** Exposure read "Industry data covers 100% of single-company holdings" while Apple, NVIDIA and Microsoft had no industry. Statements print no security type, and the engine left a holding with no recorded type out of the single-company base. Only Quartzline, whose type SEC EDGAR stated, was counted.
+  - **Fix:** in `src/engines/exposureEngine.ts`, a holding with no recorded type counts in the industry coverage base, because it can't be ruled out as a single company. The same desk feeds Exposure, Deliver, the advisor record and `get_exposures`, so all four now read about 1%.
+  - **Ruling:** the sentence still says "of single-company holdings". The base can include untyped holdings, which may be bonds or funds, so the figure can understate coverage but never overstate it. Each untyped holding is listed with "Security type not recorded". Cost if wrong: an advisor reads the base as known companies only; the listed gaps show which holdings are in it.
+
+The rest were prerequisites the product already enforces. The script was changed to meet them, and the product rule stands:
+
+- **Willingness and capacity need a rationale before review.** This is the PR 2 rule (`RATIONALE_AT_REVIEW`).
+- **A new candidate needs a source of cash.** It can't be bought in an account until the advisor chooses that account's eligible cash funding rule. Until then the proposal engine says "no eligible cash source chosen". The script sets the Joint Brokerage's rule before sharing.
+- **Bulk approval skips test-client examples.** "Approve all" never includes a test client's examples, so the script approves each one by its own button.
+- **The final PDF needs the advisor's name and firm.** The script records them, both fictional, on Firm branding.
+- **Positions are shown to Claude by masked account.** Each position carries an account label ("Account 1", "Account 2", "Account 3"), never an account number or a client's name. The script finds positions by security name and that label. The privacy check over every connector response passed.
+- **The client proposal reproduces the approved strategy word for word.** Whatever the advisor approves, the strategy text appears in the client document exactly as approved. The script's own prose had said "Test client (not Claude)", which put the word Claude into the client document. The script's prose was changed; the check that the client proposal never names Claude stands.
+
 ## Tests
 
 - `tests/classificationEnrichment.test.ts`:
@@ -65,10 +87,13 @@ It is read-only and reads only the version's own frozen data. Changing the live 
 - `tests/classificationEnrichmentStore.test.ts`: the store keeps an advisor record made in the meantime, fills an open unknown record, and refuses an unverified result.
 - `tests/securityDataRoute.test.ts` (extended): `recorded` mode answers from fixtures with no network, labelled synthetic; off by default; the schema and the limit of 25 still hold.
 - `tests/recordLayout.test.ts` ("PR 8: each approved version's exposure in the app"): the in-app view shows the record's coverage, rows and basis for the same version, and an edit to the live workspace doesn't change it. A version approved before PR 7 says its exposure wasn't kept and never shows Not available.
+- `tests/classificationEnrichment.test.ts` ("enrichmentRunner"): a client change mid-lookup writes and shows nothing for the earlier client, then records and shows the client now open; a run requested during a run is not dropped.
+- `tests/exposureEngine.test.ts` ("industry coverage counts a holding with no recorded type"): an untyped holding is in the coverage base and listed as a gap.
+- `tests/citedSource.test.ts`: risk and snake-case client refs read as reviewed answers with their date; an unreviewed answer names no source; calculated facts say what calculated them.
 - The 12-step Okafor run on desktop and phone: `docs/evidence/okafor-acceptance-2026-12-15/`.
 
 ## Progress
 
 - [x] 8a: automatic enrichment (engine, store action, recorded route mode, Exposure status line and retry). Unit and store tests pass; the advisor-facing run is part of 8c.
 - [x] 8b: version exposure view on Deliver (tests pass; desktop and phone screens in 8c).
-- [ ] 8c: the 12-step Okafor run on desktop and phone, full checks and evidence.
+- [x] 8c: the 12-step Okafor run passes on desktop and phone ([evidence](../evidence/okafor-acceptance-2026-12-15/README.md)). It found three defects, each fixed with a failing test first (see Findings). Full suite, eval, PostgreSQL suites and build pass; see the PR for counts.

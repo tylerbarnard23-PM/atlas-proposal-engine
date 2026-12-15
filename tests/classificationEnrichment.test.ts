@@ -214,3 +214,76 @@ describe("runEnrichment: the lookup Exposure starts, and what the advisor is tol
     expect(tried.size).toBe(0);
   });
 });
+
+// Found in the Okafor run (OKAFOR_ACCEPTANCE.md): Exposure's first lookup can start before the client's workspace is
+// bound. Its answer must not be written or shown for another client, and the lookup for the client now shown must
+// still happen, not be dropped because one was running.
+describe("enrichmentRunner: one lookup at a time, always for the client shown", () => {
+  const ok = (results: SourcedSecurityFacts[]) => ({ status: 200, json: async () => ({ results }) });
+  const zzqt = facts("ticker:ZZQT", { industry: { scheme: "sec_sic", code: "3829", label: "MEASURING & CONTROLLING DEVICES, NEC" }, sources: [{ source: "synthetic_fixture", detail: "Synthetic recorded response", retrievedAt: "2026-12-15T12:00:00.000Z" }] });
+
+  it("a lookup answered after the client changed is neither written nor shown, and the new client's lookup runs", async () => {
+    const { enrichmentRunner } = await import("@/components/exposure/enrichment");
+    let client = "cli_seed";
+    const holdingsOf: Record<string, Holding[]> = { cli_seed: [h("s", { identifier: ticker("AAPL") })], cli_okafor: [h("q", { identifier: ticker("ZZQT") })] };
+    const written: [string, string[]][] = [];
+    const shown: [string, string][] = [];
+    const tried = new Map<string, Set<string>>();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const posts: string[] = [];
+    const runner = enrichmentRunner({
+      current: () => ({ clientId: client, holdings: holdingsOf[client], classifications: [] }),
+      tried: (id) => tried.get(id) ?? tried.set(id, new Set()).get(id)!,
+      post: async (body) => {
+        posts.push(body);
+        if (posts.length === 1) await gate;
+        return ok(body.includes("ZZQT") ? [zzqt] : [facts("ticker:AAPL", { notes: ["SEC EDGAR doesn't list this ticker."] })]);
+      },
+      record: (id, records) => {
+        written.push([id, records.map((r) => r.key)]);
+        return { recorded: records.map((r) => r.key), kept: [] };
+      },
+      show: (id, outcome) => shown.push([id, outcome.kind === "done" ? outcome.text : outcome.kind]),
+    });
+    const first = runner.run();
+    client = "cli_okafor";
+    const second = runner.run();
+    release();
+    await Promise.all([first, second]);
+    await runner.idle();
+    expect(posts).toHaveLength(2);
+    expect(written).toEqual([["cli_okafor", ["ticker:ZZQT"]]]);
+    expect(shown).toHaveLength(1);
+    expect(shown[0][0]).toBe("cli_okafor");
+    expect(shown[0][1]).toMatch(/^Recorded 1 classification .*: Fictional q\.$/);
+    expect(tried.get("cli_seed")?.size ?? 0).toBe(0);
+    expect([...tried.get("cli_okafor")!]).toEqual(["ticker:ZZQT"]);
+  });
+
+  it("a run asked for while one is running isn't lost: it runs once the first ends", async () => {
+    const { enrichmentRunner } = await import("@/components/exposure/enrichment");
+    let holdings: Holding[] = [h("q", { identifier: ticker("ZZQT") })];
+    const posts: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const runner = enrichmentRunner({
+      current: () => ({ clientId: "cli_okafor", holdings, classifications: [] }),
+      tried: (() => { const t = new Set<string>(); return () => t; })(),
+      post: async (body) => {
+        posts.push(body);
+        if (posts.length === 1) await gate;
+        return ok([]);
+      },
+      record: () => ({ recorded: [], kept: [] }),
+      show: () => {},
+    });
+    const first = runner.run();
+    holdings = [...holdings, h("x", { identifier: ticker("AAPL") })];
+    void runner.run();
+    release();
+    await first;
+    await runner.idle();
+    expect(posts).toEqual([JSON.stringify({ securities: [{ type: "ticker", value: "ZZQT" }] }), JSON.stringify({ securities: [{ type: "ticker", value: "AAPL" }] })]);
+  });
+});

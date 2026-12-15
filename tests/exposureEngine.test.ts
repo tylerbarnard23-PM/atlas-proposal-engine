@@ -144,6 +144,18 @@ describe("exposure engine (spec 7.3)", () => {
     expect(JSON.stringify(r)).not.toMatch(/GICS/i);
   });
 
+  it("industry coverage counts a holding with no recorded type, which may be a single company (PR 8 Okafor run)", () => {
+    // Statements print no security type. An untyped holding can't be ruled out as a single company, so coverage
+    // must not leave it out (the Okafor run read "covers 100%" with Apple, NVIDIA and Microsoft unclassified).
+    const untyped = HOLDINGS.map((h) => (h.id === "h_unk" ? h : h.id === "h_bond" ? ({ ...h, assetType: undefined } as Holding) : h));
+    untyped.push(holding("h_untyped", "Untyped Holdings Co", undefined as unknown as Holding["assetType"], "equity", 100_000, { identifier: { type: "ticker", value: "ZZNT" } }));
+    const r = evaluateExposure({ desk: deskOf(untyped), holdings: untyped, classifications: [STOCK, FUND, UNKNOWN] });
+    const ind = r.dimensions.industry;
+    // 100,000 classified of 100,000 + 100,000 (h_unk) + 50,000 (untyped bond) + 100,000 (untyped equity).
+    expect(ind.coverage.current).toBeCloseTo((100_000 / 350_000) * 100, 6);
+    expect(ind.gaps.map((g) => g.positionId).sort()).toEqual(["h_bond", "h_unk", "h_untyped"]);
+  });
+
   it("keeps a Claude suggestion apart: listed, never counted, its value stays Not available", () => {
     const r = exposure();
     expect(r.dimensions.industry.suggestions).toEqual([

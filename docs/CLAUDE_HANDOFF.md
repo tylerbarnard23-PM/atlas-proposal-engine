@@ -1,6 +1,6 @@
 # Handoff
 
-## 15 December 2026 (latest): approved direction, PRs 1–7 in draft
+## 15 December 2026 (latest): approved direction, PRs 1–8 in draft
 
 **Direction (owner, 14 December):** an AI-native investment proposal platform. Stratovell owns client facts, portfolio calculations, approvals and documents; Claude reasons over structured, reviewed evidence. Approved roadmap: [ROADMAP.md](../ROADMAP.md#approved-product-roadmap--14-december-2026). The decisions and their changes are in [EVIDENCE_BASED_PROPOSALS.md section 0](roadmap/EVIDENCE_BASED_PROPOSALS.md#0-owner-decisions-of-14-december-2026); the slices are PR 1 to PR 8 in [the plan](superpowers/plans/2026-12-13-evidence-based-proposals-plan.md).
 
@@ -23,10 +23,11 @@ Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor e
 | [#162](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/162) | 5 MCP evidence and sharing modes | `claude/mcp-evidence` | [note](roadmap/MCP_EVIDENCE.md) |
 | [#163](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/163) | 6 Complete proposals (12/6/40, exploratory, candidates, approved list) | `claude/complete-proposals` | Cleared at `a765f6d` ([note](roadmap/COMPLETE_PROPOSALS.md)) |
 | [#164](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/164) | 7 Recommendation experience and documents | `claude/recommendation-experience` | Cleared at `fd36018` after the c8f860a round (group baseline, record sharing view) ([note](roadmap/RECOMMENDATION_EXPERIENCE.md), [evidence](evidence/recommendation-experience-2026-12-15/README.md)) |
+| PR 8 (draft) | 8 Okafor end-to-end acceptance | `claude/okafor-acceptance` | Twelve steps pass on desktop and phone ([note](roadmap/OKAFOR_ACCEPTANCE.md), [evidence](evidence/okafor-acceptance-2026-12-15/README.md)) |
 
 None of it has been exercised with a real Claude session (needs the owner's approval).
 
-**Next:** PR 8 (`claude/okafor-acceptance`, stacked on #164; [note](roadmap/OKAFOR_ACCEPTANCE.md)). In code with tests: automatic enrichment on opening Exposure and each version's exposure on Deliver. Remaining: the 12-step Okafor run (EVIDENCE_BASED_PROPOSALS.md section 11.7) on desktop and phone, run with `STRATOVELL_SECURITY_DATA=recorded`. A Codex finding on a lower PR is fixed there and merged up (`git merge`, never rebase).
+**Next:** review of PR 8, then the owner's decisions: merge order of the stack (#155 up to PR 8), the SEC contact for a live recording run, OpenFIGI supplementary-field rights, a real Claude session, and production migrations. A Codex finding on a lower PR is fixed there and merged up (`git merge`, never rebase). Video 2 can resume once the owner accepts the Okafor run.
 
 ## Working agreements
 

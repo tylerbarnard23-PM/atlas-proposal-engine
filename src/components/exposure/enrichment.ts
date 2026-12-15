@@ -96,3 +96,54 @@ export async function runEnrichment(deps: {
     text: summary(recorded, names, notAvailable, needsType, written.kept, plan.skipped),
   };
 }
+
+/**
+ * Found in the Okafor run (docs/roadmap/OKAFOR_ACCEPTANCE.md): one lookup at a time, always for the client shown.
+ * A lookup answered after the client changed writes nothing, marks nothing tried and shows nothing; a run asked for
+ * while one is running happens once it ends (with the state as it is then), never dropped.
+ */
+export function enrichmentRunner(deps: {
+  current: () => { clientId: string; holdings: readonly Holding[]; classifications: readonly SecurityClassification[] };
+  tried: (clientId: string) => Set<string>;
+  post: (body: string) => Promise<{ status: number; json: () => Promise<unknown> }>;
+  record: (clientId: string, records: SecurityClassification[]) => { recorded: string[]; kept: string[] };
+  show: (clientId: string, outcome: EnrichmentOutcome) => void;
+  busy?: (running: boolean) => void;
+}): { run: () => Promise<void>; idle: () => Promise<void> } {
+  let active: Promise<void> | null = null;
+  let again = false;
+  const loop = async () => {
+    deps.busy?.(true);
+    try {
+      do {
+        again = false;
+        const { clientId, holdings, classifications } = deps.current();
+        const tried = new Set(deps.tried(clientId));
+        const next = await runEnrichment({
+          holdings,
+          classifications,
+          tried,
+          post: deps.post,
+          record: (records) => (deps.current().clientId === clientId ? deps.record(clientId, records) : { recorded: [], kept: [] }),
+        });
+        if (deps.current().clientId !== clientId) {
+          again = true;
+          continue;
+        }
+        for (const k of tried) deps.tried(clientId).add(k);
+        if (next.kind !== "idle") deps.show(clientId, next);
+      } while (again);
+    } finally {
+      deps.busy?.(false);
+    }
+  };
+  const run = () => {
+    if (active) {
+      again = true;
+      return active;
+    }
+    active = loop().finally(() => (active = null));
+    return active;
+  };
+  return { run, idle: async () => { while (active) await active; } };
+}
