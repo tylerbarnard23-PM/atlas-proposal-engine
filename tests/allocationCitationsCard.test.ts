@@ -76,7 +76,7 @@ describe("PR 5c: the allocation card shows the cited evidence apart from Claude'
     const text = textOf(html);
     expect(text).toMatch(/Rests on .*Liquidity.*Fictional Core Bond Fund/);
     expect(text).toMatch(/Serves .*Objectives/i);
-    expect(text).toMatch(/Reasoning Claude's judgment, not a recorded fact: Assumes: The bond fund's recorded value is current\. Judgement: Holding the withdrawal in cash /);
+    expect(text).toMatch(/Reasoning Claude's judgment, not a recorded fact: Assumes: The bond fund's recorded value is current\. Judgment: Holding the withdrawal in cash /);
     // PR 7: the trade-off is on the group's working paper, labelled as Claude's.
     expect(text).toMatch(/Trade-off A little less income for money ready when it is needed\. \(Claude's judgment\)/);
     expect(text).toMatch(/What this decision is unsure of \(Claude's judgment\): Whether the withdrawal date will move\./);

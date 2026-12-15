@@ -123,7 +123,7 @@ describe("PR 7c: the advisor record prints Claude's reasoning and the exposure",
     expect(page).toMatch(/Cited evidence Liquidity needs; Fictional Core Bond Fund/);
     expect(page).toMatch(/Serves Objectives/);
     expect(page).toMatch(/Claude assumed The bond fund's recorded value is current\./);
-    expect(page).toMatch(/Claude's judgement Holding the withdrawal in cash is a judgement about timing/);
+    expect(page).toMatch(/Claude's judgment Holding the withdrawal in cash is a judgement about timing/);
     expect(page).toMatch(/Claude's trade-off A little less income for money ready when it is needed\./);
     expect(page).toMatch(/Claude is unsure of Whether the withdrawal date will move\./);
     expect(page).toMatch(/Considered instead Keep today's mix and sell when the withdrawal is due\./);

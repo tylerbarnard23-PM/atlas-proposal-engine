@@ -1016,7 +1016,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                     )}
                     {g.judgement && (
                       <>
-                        <dt>Claude&apos;s judgement</dt>
+                        <dt>Claude&apos;s judgment</dt>
                         <dd>{g.judgement}</dd>
                       </>
                     )}

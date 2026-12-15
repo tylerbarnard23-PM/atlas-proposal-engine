@@ -407,7 +407,7 @@ function ChangedBasis({ citations, status, plain }: { citations: AllocationCitat
  * own assumptions and judgement. The trade-off and what is still open are on the working paper itself.
  */
 function GroupCitations({ cites, status, plain, judgment, sourceOf }: { cites: AllocationCitations["groups"][number]; status: Map<string, CitationState>; plain: (c: CitedRef) => string; judgment: string; sourceOf: SourceOf }) {
-  const reasoning = [...cites.assumptions.map((x) => ({ k: "Assumes", x })), ...(cites.judgement ? [{ k: "Judgement", x: cites.judgement }] : [])];
+  const reasoning = [...cites.assumptions.map((x) => ({ k: "Assumes", x })), ...(cites.judgement ? [{ k: "Judgment", x: cites.judgement }] : [])];
   return (
     <dl className="mt-2 grid gap-1 border-t border-ink-100 pt-2 text-[13px] sm:grid-cols-[8rem_1fr]" data-testid="allocation-group-citations">
       {cites.evidence.length > 0 && (
