@@ -117,7 +117,7 @@ export function focusAnchor(id: string, attempts = 40) {
 
 /**
  * The one next action. On a phone it is a bar fixed to the bottom of the screen; on a wide screen it heads the page.
- * "Show me" moves to the item when it is on this page; otherwise the button opens the page that holds it. When the item is
+ * Its button names the action (discovery guidance) and moves to the item on this page, or opens the page that holds it. When the item is
  * on this page but needs another query (Accounts and ?review=1), the address is updated in place first, so the page
  * opens the item, and focus then lands on the control that resolves it.
  */
@@ -147,7 +147,7 @@ export function useStepTarget(href: string) {
 export function NextStep() {
   const hydrated = useAtlasStore((s) => s.hasHydrated);
   const { action } = useNextAction();
-  const { t, go } = useStepTarget(action.href);
+  const { go } = useStepTarget(action.href);
   if (!hydrated) return null;
   return (
     <section
@@ -168,7 +168,7 @@ export function NextStep() {
           data-testid="next-go"
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
         >
-          {t.button} <ArrowRight className="h-4 w-4" aria-hidden />
+          {action.button} <ArrowRight className="h-4 w-4" aria-hidden />
         </button>
       </div>
     </section>

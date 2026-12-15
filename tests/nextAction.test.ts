@@ -15,7 +15,7 @@ const view = (failing: string[]) => readinessTasks(["recommendation_approved", "
 describe("nextAction", () => {
   it("starts statement-first when there are no holdings", () => {
     const a = nextAction({ holdings: 0, view: view(["holdings_present", "client_profile"]), latest: null });
-    expect(a).toEqual({ label: "Upload the client's statements", href: "/onboarding", stage: "portfolio" });
+    expect(a).toEqual({ label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" });
   });
 
   it("then names the first required item in stage order, linking to its stage", () => {
@@ -30,7 +30,7 @@ describe("nextAction", () => {
 
   it("ignores optional and informational items", () => {
     const a = nextAction({ holdings: 8, view: view([]), latest: null });
-    expect(a).toEqual({ label: "Approve version 1", href: "/engagement/deliver/review#approve-version", stage: "deliver" });
+    expect(a).toEqual({ label: "Approve version 1", href: "/engagement/deliver/review#approve-version", stage: "deliver", button: "Approve the version" });
   });
 
   it("asks for a new version when the latest no longer matches the workspace", () => {
@@ -43,11 +43,13 @@ describe("nextAction", () => {
       label: "Download the client proposal for version 1",
       href: "/engagement/deliver/review#latest-version",
       stage: "deliver",
+      button: "Download the proposal",
     });
     expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true } })).toEqual({
       label: "Present version 1",
       href: "/meeting/s1",
       stage: "deliver",
+      button: "Present",
     });
   });
 
@@ -69,7 +71,7 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
   const approvalLeft = view(["approved_recs"]);
   it("Claude's open question outranks the generic approval instruction", () => {
     const a = nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, questionOpen: true }) });
-    expect(a).toEqual({ label: "Answer Claude's question", href: "/engagement/proposal#question-answers", stage: "proposal" });
+    expect(a).toEqual({ label: "Answer Claude's question", href: "/engagement/proposal#question-answers", stage: "proposal", button: "Answer the question" });
   });
 
   it("Client and Portfolio items still come first", () => {
@@ -78,22 +80,22 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
   });
 
   it("a failed share leads back to Retry, on the question card when Claude asked", () => {
-    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true }) })).toEqual({ label: "Retry sharing the update", href: "/engagement/proposal#share-control", stage: "proposal" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true }) })).toEqual({ label: "Retry sharing the update", href: "/engagement/proposal#share-control", stage: "proposal", button: "Retry sharing" });
     expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, shareFailed: true, questionOpen: true }) }).href).toBe("/engagement/proposal#question-answers");
   });
 
   it("a returned draft is reviewed before anything is approved", () => {
-    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, draftReturned: true }) })).toEqual({ label: "Review Claude's draft", href: "/engagement/proposal#allocation-review", stage: "proposal" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, draftReturned: true }) })).toEqual({ label: "Review Claude's draft", href: "/engagement/proposal#allocation-review", stage: "proposal", button: "Review the draft" });
   });
 
   it("while Claude has the latest update and nothing is back: Continue in Claude; a change not yet shared: share it", () => {
-    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true }) })).toEqual({ label: "Continue in Claude", href: "/engagement/proposal#share-control", stage: "proposal" });
+    expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true }) })).toEqual({ label: "Continue in Claude", href: "/engagement/proposal#share-control", stage: "proposal", button: "Continue in Claude" });
     expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: facts({ shared: true, unsharedChanges: true }) }).label).toBe("Share the update with Claude");
   });
 
   it("recommendations waiting for the advisor are approved on the Proposal screen, Claude or not", () => {
     for (const p of [facts({ shared: true, pending: 2 }), facts({ pending: 1 }), facts({})]) {
-      expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: p })).toEqual({ label: "Approve a recommendation and include it in the PDF", href: "/engagement/proposal?step=review", stage: "proposal" });
+      expect(nextAction({ holdings: 8, view: approvalLeft, latest: null, proposal: p })).toEqual({ label: "Approve a recommendation and include it in the PDF", href: "/engagement/proposal?step=review", stage: "proposal", button: "Review recommendations" });
     }
   });
 

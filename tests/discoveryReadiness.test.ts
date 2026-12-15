@@ -113,7 +113,8 @@ describe("unified readiness: a direct link to each question, recommended items a
     const v = readinessTasks(checks, { notDiscussed: 0, unreviewed: 0, conflicts: [], discovery: facts });
     expect(v.count).toBe(checks.filter((x) => !x.passed).length);
     const item = v.required.find((i) => i.code === "client_discovery")!;
-    expect(item).toMatchObject({ stage: "client", href: "/engagement/client/goals#client-discovery" });
+    // Discovery guidance: the next step opens the guided questions on the first open item, with its own button.
+    expect(item).toMatchObject({ stage: "client", href: "/engagement/client/goals?discovery=guided#discovery-guided", action: "Finish required questions" });
     expect(item.links!.map((l) => l.href)).toEqual(expect.arrayContaining(["/engagement/client/goals#dq-riskAssessment", "/engagement/client/goals#dq-behaviour"]));
     expect(item.links!.every((l) => l.issue.length > 0)).toBe(true);
   });

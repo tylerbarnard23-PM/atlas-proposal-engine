@@ -9,6 +9,8 @@ export interface NextAction {
   label: string;
   href: string;
   stage: Stage | null;
+  /** Discovery guidance: the button's own words for this step ("Finish required questions"), never a generic "Show me". */
+  button: string;
 }
 
 export interface NextActionInput {
@@ -27,30 +29,31 @@ const PROPOSAL = "/engagement/proposal";
  * question outranks everything else on the Proposal screen; Continue in Claude only while nothing waits for approval.
  */
 function proposalStep(p: ProposalFacts): NextAction | null {
-  const at = (label: string, anchor: string): NextAction => ({ label, href: `${PROPOSAL}#${anchor}`, stage: "proposal" });
-  if (p.shared && p.shareFailed) return at("Retry sharing the update", p.questionOpen ? "question-answers" : "share-control");
-  if (p.questionOpen) return at("Answer Claude's question", "question-answers");
+  const at = (label: string, anchor: string, button: string): NextAction => ({ label, href: `${PROPOSAL}#${anchor}`, stage: "proposal", button });
+  if (p.shared && p.shareFailed) return at("Retry sharing the update", p.questionOpen ? "question-answers" : "share-control", "Retry sharing");
+  if (p.questionOpen) return at("Answer Claude's question", "question-answers", "Answer the question");
   // Review of #150: a draft prepared before the advisor's latest changes asks for the update first.
-  if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control") : at("Review Claude's draft", "allocation-review");
-  if (p.shared && p.pending === 0 && p.approved === 0) return at(p.unsharedChanges ? "Share the update with Claude" : "Continue in Claude", "share-control");
+  if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Review Claude's draft", "allocation-review", "Review the draft");
+  if (p.shared && p.pending === 0 && p.approved === 0)
+    return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Continue in Claude", "share-control", "Continue in Claude");
   return null;
 }
 
 export function nextAction({ holdings, view, latest, proposal }: NextActionInput): NextAction {
-  if (holdings === 0) return { label: "Upload the client's statements", href: "/onboarding", stage: "portfolio" };
+  if (holdings === 0) return { label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" };
   const before = READINESS_STAGES.filter((st) => st === "client" || st === "portfolio").map((st) => view.byStage[st][0]).find(Boolean);
-  if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage };
+  if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage, button: before.action ?? "Open it" };
   const fromShare = proposal ? proposalStep(proposal) : null;
   if (fromShare) return fromShare;
   const first = READINESS_STAGES.map((st) => view.byStage[st][0]).find(Boolean);
-  if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage };
+  if (first) return { label: first.todo, href: stageHref(first.href), stage: first.stage, button: first.action ?? "Open it" };
   // Review of #150: recommendations waiting for approval come before any version step, also when an issued version
   // still matches (the status then reads Awaiting advisor approval, not Delivered).
   if (proposal && proposal.pending > 0) {
     const n = proposal.pending;
-    return { label: `Approve ${n} recommendation${n === 1 ? "" : "s"}`, href: `${PROPOSAL}#review`, stage: "proposal" };
+    return { label: `Approve ${n} recommendation${n === 1 ? "" : "s"}`, href: `${PROPOSAL}#review`, stage: "proposal", button: "Review recommendations" };
   }
-  if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver" };
-  if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver" };
-  return { label: `Present version ${latest.version}`, href: `/meeting/${latest.id}`, stage: "deliver" };
+  if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver", button: "Approve the version" };
+  if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver", button: "Download the proposal" };
+  return { label: `Present version ${latest.version}`, href: `/meeting/${latest.id}`, stage: "deliver", button: "Present" };
 }
