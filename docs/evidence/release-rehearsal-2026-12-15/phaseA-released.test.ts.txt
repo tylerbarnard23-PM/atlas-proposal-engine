@@ -1,0 +1,183 @@
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { migrate, pgSql, type Sql } from "@/server/hosted/db";
+import type { ConnectorDeps } from "@/server/connector/connector";
+import { load, portfolio, store, type M } from "./support/allocationFixture";
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+
+// Release rehearsal, phases A and C: the RELEASED code (main at 507048f), copied into a detached worktree of 507048f
+// as tests/rehearsalReleased.test.ts and run there against an isolated local PostgreSQL. Fictional data only; no model,
+// no network, no production credential.
+//   REHEARSAL_PHASE=A  migrate with the released migrations, then create fictional shares through the released handlers
+//   REHEARSAL_PHASE=C  after the release migration: the released code serving again (the deploy window, or a rollback)
+// The handles (grant ids, owner keys, tokens of this throwaway database) are passed between phases in REHEARSAL_STATE.
+
+const URL_ = process.env.REHEARSAL_PG!;
+const STATE = process.env.REHEARSAL_STATE!;
+const PHASE = process.env.REHEARSAL_PHASE!;
+const ORIGIN = "https://rehearsal.stratovell.test";
+const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback";
+const RING = `k1:${Buffer.alloc(32, 9).toString("base64")}`;
+const T0 = new Date("2026-12-15T12:00:00Z");
+const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/rehearsal", STRATOVELL_CREDENTIAL_KEYS: RING };
+
+let sql: Sql;
+let clock = T0;
+const deps = (): ConnectorDeps => ({ env, now: () => clock, openSql: async () => sql });
+const C = () => import("@/server/connector/connector");
+type Handle = { grantId: string; key: string; token: string; refresh: string; salt: string; clientId: string };
+type State = Record<string, unknown> & { shares: Record<string, Handle> };
+const state: State = existsSync(STATE) ? JSON.parse(readFileSync(STATE, "utf8")) : { shares: {} };
+const log = (k: string, v: unknown) => ((state[`${PHASE}:${k}`] = v), console.log(`[${PHASE}] ${k}: ${JSON.stringify(v)}`));
+
+async function fictional() {
+  const m = await load();
+  portfolio(m, "cash_and_caution");
+  return m;
+}
+/** The advisor's saved workspace (store version 11), kept so later phases continue the same engagement. */
+const saved = (m: M) => JSON.parse(JSON.stringify(store(m))) as Record<string, unknown>;
+async function reopen(name: string) {
+  const m = await load();
+  m.useAtlasStore.setState((state.workspaces as Record<string, Record<string, unknown>>)[name] as never);
+  return m;
+}
+async function consentBody(m: M, salt?: string) {
+  const { copilotRequest } = await import("@/copilot/request");
+  const { connectorInputs } = await import("@/copilot/connectorInputs");
+  const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
+  const r = copilotRequest(store(m), "");
+  const s = salt ?? newShareSalt();
+  return { inputs: connectorInputs(r.snapshot, { salt: s }), engagement: shareEngagement(r.context, s, false), share_salt: s };
+}
+async function connect(m: M): Promise<Handle> {
+  const c = await C();
+  const reg = await c.handleRegister(new Request(`${ORIGIN}/api/oauth/register`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ client_name: "Claude", redirect_uris: [CLAUDE_CB] }) }), deps());
+  const clientId = ((await reg.json()) as { client_id: string }).client_id;
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const key = randomBytes(32).toString("base64url");
+  const body = await consentBody(m);
+  const res = await c.handleAuthorizeDecision(
+    new Request(`${ORIGIN}/api/oauth/authorize`, {
+      method: "POST",
+      headers: { "content-type": "application/json", origin: ORIGIN },
+      body: JSON.stringify({ response_type: "code", client_id: clientId, redirect_uri: CLAUDE_CB, state: "s", code_challenge: challenge, code_challenge_method: "S256", resource: `${ORIGIN}/api/mcp`, scope: "stratovell.allocation", decision: "approve", owner_key: key, ...body }),
+    }),
+    deps()
+  );
+  expect(res.status, await res.clone().text()).toBe(200);
+  const consent = (await res.json()) as { redirect: string; grantId: string };
+  const t = await c.handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ grant_type: "authorization_code", code: new URL(consent.redirect).searchParams.get("code")!, code_verifier: verifier, client_id: clientId, redirect_uri: CLAUDE_CB }).toString() }), deps());
+  const tokens = (await t.json()) as { access_token: string; refresh_token: string };
+  return { grantId: consent.grantId, key, token: tokens.access_token, refresh: tokens.refresh_token, salt: body.share_salt, clientId };
+}
+let rpc = 0;
+async function call(token: string, name: string, args: Record<string, unknown> = {}) {
+  // The released route has no handler for a database refusal: the error escapes and Next answers 500.
+  const res = await (await C()).handleMcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }) }), deps()).catch((e: Error) => new Response(`unhandled: ${e.message}`, { status: 500 }));
+  const text = await res.text();
+  let parsed: { result?: { content?: { text: string }[]; isError?: boolean }; error?: { message: string } } = {};
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    /* a non-JSON answer is reported as is */
+  }
+  return { status: res.status, isError: parsed.result?.isError ?? null, text: parsed.result?.content?.map((x) => x.text).join("\n") ?? parsed.error?.message ?? text.slice(0, 300) };
+}
+async function claudeProposes(token: string) {
+  const overview = await call(token, "get_portfolio_overview");
+  const scope = await call(token, "get_scope_overview");
+  if (overview.isError || scope.isError) return { overview, scope, proposed: null };
+  const brief = (JSON.parse(overview.text.split("\n")[0]) as { client: { client_brief: object } }).client.client_brief;
+  const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
+  const proposed = await call(token, "propose_allocation", scriptedAllocationDecision(brief as never, JSON.parse(scope.text.split("\n")[0]) as never));
+  return { overview, scope, proposed };
+}
+async function owner(body: Record<string, unknown>) {
+  const res = await (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), deps());
+  return { status: res.status, body: (await res.json()) as { shares?: { id: string; hasDraft: boolean }[]; result?: unknown; updated?: boolean; stopped?: boolean; error?: string } };
+}
+
+beforeAll(async () => {
+  sql = await pgSql(URL_);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+});
+afterAll(async () => {
+  vi.useRealTimers();
+  writeFileSync(STATE, JSON.stringify(state, null, 2));
+  await sql.end?.();
+});
+
+it.runIf(PHASE === "A")("A: the released schema and fictional shares, made by the released code", async () => {
+  const applied = await migrate(sql);
+  log("migrations applied", applied);
+  expect(applied).toEqual(["0001_hosted_claude", "0002_connector"]);
+  // Share 1: consented, Claude read it and saved a proposal (a historical draft after the migration).
+  const m1 = await fictional();
+  const s1 = await connect(m1);
+  const p1 = await claudeProposes(s1.token);
+  log("share1 propose_allocation", { isError: p1.proposed?.isError, head: p1.proposed?.text.slice(0, 80) });
+  expect(p1.proposed?.isError).toBe(false);
+  // Share 2: consented, Claude read it, no proposal yet (Claude's conversation is mid-way at the deploy).
+  const m2 = await fictional();
+  const s2 = await connect(m2);
+  const w2 = saved(m2); // saved now: the fixture's later loads replace the live workspace
+  const r2 = await call(s2.token, "get_portfolio_overview");
+  expect(r2.isError).toBe(false);
+  // Share 3: shared, then stopped by the advisor.
+  const s3 = await connect(await fictional());
+  expect((await owner({ action: "revoke", owner_key: s3.key, grant_id: s3.grantId })).body.stopped).toBe(true);
+  // Share 4: shared, then an update shared from the released page (its draft cleared).
+  const m4 = await fictional();
+  const s4 = await connect(m4);
+  await claudeProposes(s4.token);
+  const up = await owner({ action: "update", owner_key: s4.key, grant_id: s4.grantId, ...(await consentBody(m4, s4.salt)), from_sample: false });
+  log("share4 released update", up);
+  expect(up.body.updated).toBe(true);
+  const w4 = saved(m4);
+  state.shares = { s1, s2, s3, s4 };
+  state.workspaces = { s2: w2, s4: w4 };
+  const { STORE_VERSION } = await import("@/store/useStore");
+  log("workspace store version", STORE_VERSION);
+  const counts = (await sql.query<{ grants: number; drafts: number; tokens: number }>("select (select count(*)::int from stratovell_connector_grants) as grants, (select count(*)::int from stratovell_connector_grants where draft is not null) as drafts, (select count(*)::int from stratovell_connector_tokens) as tokens")).rows[0];
+  log("rows before the release migration", counts);
+  expect(counts).toMatchObject({ grants: 3, drafts: 1 });
+  const listed = await owner({ action: "list", owner_key: s1.key });
+  log("share1 listed by the released code", listed.body.shares?.map((s) => ({ hasDraft: s.hasDraft })));
+});
+
+it.runIf(PHASE === "C")("C: the released code on the migrated schema (deploy window, or rollback)", async () => {
+  const { s1, s2, s4, s5 } = state.shares;
+  // Reads keep working, for a legacy share and for a share the release code created.
+  for (const [name, s] of Object.entries({ s1, s2, s5 })) {
+    const r = await call(s.token, "get_portfolio_overview");
+    log(`${name} read by the released code`, { isError: r.isError });
+    expect(r.isError).toBe(false);
+  }
+  const l1 = await owner({ action: "list", owner_key: s1.key });
+  log("share1 list by the released code", l1.body.shares?.map((s) => ({ hasDraft: s.hasDraft })));
+  expect(l1.body.shares?.[0]?.hasDraft).toBe(true);
+  const d1 = await owner({ action: "draft", owner_key: s1.key, grant_id: s1.grantId });
+  log("share1 historical draft opened by the released code", { status: d1.status, hasResult: !!d1.body.result });
+  expect(d1.body.result).toBeTruthy();
+  // The released page shares an update: accepted, and recorded by the database as an untracked revision.
+  const m2 = await reopen("s2");
+  const up = await owner({ action: "update", owner_key: s2.key, grant_id: s2.grantId, ...(await consentBody(m2, s2.salt)), from_sample: false });
+  log("share2 update by the released page", up);
+  expect(up.body.updated).toBe(true);
+  // A proposal through the released code is refused by the database: nothing saved.
+  const p = await claudeProposes(s5.token);
+  log("share5 propose_allocation through the released code", { status: p.proposed?.status, isError: p.proposed?.isError, text: p.proposed?.text.slice(0, 160) });
+  const drafts = (await sql.query<{ draft: boolean }>("select (draft is not null) as draft from stratovell_connector_grants where id = $1", [s5.grantId])).rows[0];
+  log("share5 has a draft after the released proposal", drafts.draft);
+  expect(drafts.draft).toBe(false);
+  // A new share made by the released code during the window.
+  const s6 = await connect(await fictional());
+  state.shares.s6 = s6;
+  log("share6 created by the released code", { ok: !!s6.grantId });
+  void s4;
+});

@@ -1,0 +1,203 @@
+{
+  "A:migrations applied": [
+    "0001_hosted_claude",
+    "0002_connector"
+  ],
+  "A:share1 propose_allocation": {
+    "isError": false,
+    "head": "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":500000,\"mi"
+  },
+  "A:share4 released update": {
+    "status": 200,
+    "body": {
+      "updated": true
+    }
+  },
+  "A:workspace store version": 11,
+  "A:rows before the release migration": {
+    "grants": 3,
+    "drafts": 1,
+    "tokens": 6
+  },
+  "A:share1 listed by the released code": [
+    {
+      "hasDraft": true
+    }
+  ],
+  "B0:MCP read before the migration": {
+    "status": 503,
+    "text": "{\"error\":\"Use in Claude isn't available on this site right now.\"}"
+  },
+  "B0:owner list before the migration": {
+    "status": 503,
+    "body": {
+      "error": "Use in Claude isn't available on this site right now.",
+      "code": "unavailable",
+      "retryable": true
+    }
+  },
+  "B:migrations applied": [
+    "0003_share_revision"
+  ],
+  "B:second run applies": [],
+  "B:rows before / after": {
+    "before": {
+      "grants": 3,
+      "drafts": 1,
+      "tokens": 6
+    },
+    "after": {
+      "grants": 3,
+      "drafts": 1,
+      "tokens": 6,
+      "events": 3,
+      "legacy": 3
+    }
+  },
+  "B:share1 after the migration": {
+    "revision": 1,
+    "hasDraft": true,
+    "decided": false,
+    "revisionMode": "legacy",
+    "draftProvenance": "historical",
+    "timeline": [
+      "shared@1"
+    ]
+  },
+  "B:share1 draft opened by the release code": {
+    "status": 200,
+    "hasResult": true,
+    "draftProvenance": "historical"
+  },
+  "B:share3 (stopped before the release)": {
+    "listed": false
+  },
+  "B:share2 old conversation propose_allocation without share_revision": {
+    "isError": true,
+    "text": "propose_allocation needs share_revision: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call propose_allocation again with share_revision 1."
+  },
+  "B:share2 overview revision note": "Stratovell share revision: 1. When you call propose_allocation, set share_revision to 1.",
+  "B:share2 decision at revision 1": {
+    "isError": false
+  },
+  "B:share2 after its decision": {
+    "revision": 1,
+    "hasDraft": true,
+    "decided": true,
+    "revisionMode": "legacy",
+    "draftProvenance": "verified",
+    "timeline": [
+      "shared@1",
+      "retrieved@1",
+      "refused@1(missing)",
+      "decided@1(proposal)"
+    ]
+  },
+  "B:workspace s4 upgraded": {
+    "from": 11,
+    "to": 13,
+    "client": true
+  },
+  "B:older tab update to the release code": {
+    "status": 400,
+    "body": {
+      "error": "This page is out of date. Reload Stratovell and share again.",
+      "code": "invalid",
+      "retryable": false
+    }
+  },
+  "B:reloaded tab update": {
+    "updated": true,
+    "revision": 2,
+    "sharedAt": "2026-12-15T12:30:00.000Z",
+    "contentHash": "363ae7f0a7a25e9b6c1ab6f6016f2691b91db223e5057204f218ced611b4b4ed"
+  },
+  "B:share4 refresh with a released-code token": {
+    "status": 200
+  },
+  "B:share5 created by the release code": {
+    "revision": 1,
+    "hasDraft": false,
+    "decided": false,
+    "revisionMode": "tracked",
+    "draftProvenance": null,
+    "timeline": [
+      "shared@1"
+    ]
+  },
+  "C:s1 read by the released code": {
+    "isError": false
+  },
+  "C:s2 read by the released code": {
+    "isError": false
+  },
+  "C:s5 read by the released code": {
+    "isError": false
+  },
+  "C:share1 list by the released code": [
+    {
+      "hasDraft": true
+    }
+  ],
+  "C:share1 historical draft opened by the released code": {
+    "status": 200,
+    "hasResult": true
+  },
+  "C:share2 update by the released page": {
+    "status": 200,
+    "body": {
+      "updated": true
+    }
+  },
+  "C:share5 propose_allocation through the released code": {
+    "status": 500,
+    "isError": null,
+    "text": "unhandled: Stratovell connector: this share is revision-aware; proposals are saved only by the revision-aware connector"
+  },
+  "C:share5 has a draft after the released proposal": false,
+  "C:share6 created by the released code": {
+    "ok": true
+  },
+  "D:share2 after the released page's update": {
+    "revision": 2,
+    "hasDraft": false,
+    "decided": false,
+    "revisionMode": "legacy",
+    "draftProvenance": null,
+    "timeline": [
+      "shared@1",
+      "retrieved@1",
+      "refused@1(missing)",
+      "decided@1(proposal)",
+      "updated@2(untracked)"
+    ]
+  },
+  "D:share2 decision at the replaced revision": {
+    "isError": true,
+    "text": "This decision is for update 1, but the advisor's latest update is 2. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 2, then call propose_allocation again with sha"
+  },
+  "D:share5 after the refused released proposal": {
+    "revision": 1,
+    "hasDraft": false,
+    "decided": false,
+    "revisionMode": "tracked",
+    "draftProvenance": null,
+    "timeline": [
+      "shared@1"
+    ]
+  },
+  "D:share6 (released code, after the migration)": {
+    "revision": 1,
+    "hasDraft": false,
+    "decided": false,
+    "revisionMode": "legacy",
+    "draftProvenance": null,
+    "timeline": [
+      "shared@1(untracked)"
+    ]
+  },
+  "D:share1 stopped": {
+    "stopped": true,
+    "eventsLeft": 0
+  }
+}
