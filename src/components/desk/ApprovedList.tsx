@@ -53,7 +53,7 @@ export function approvedInputFromForm(f: ApprovedForm): { ok: true; input: Appro
   const price = raw === "" ? NaN : Number(raw);
   if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "Enter the price as a positive number." };
   const sic = f.sicCode.trim();
-  if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the SEC SIC code as four digits." };
+  if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the industry code (SIC) as four digits." };
   const category = f.category.trim();
   return {
     ok: true,
@@ -93,7 +93,7 @@ function formOf(e: ApprovedSecurity): ApprovedForm {
 function classificationText(e: ApprovedSecurity): string {
   const c = e.classification;
   const parts = [`${ASSET_CLASS_LABELS[c.assetClass] ?? c.assetClass}, ${ASSET_TYPE_LABELS[c.securityType] ?? c.securityType}`];
-  if (c.industry?.scheme === "sec_sic") parts.push(`SEC SIC ${c.industry.code ?? ""} (your entry)`);
+  if (c.industry?.scheme === "sec_sic") parts.push(`SIC ${c.industry.code ?? ""} (your entry)`);
   else if (c.industry?.scheme === "advisor_category" && c.industry.label !== c.advisorCategory) parts.push(c.industry.label);
   if (c.advisorCategory) parts.push(`your category: ${c.advisorCategory}`);
   return parts.join("; ");
@@ -190,14 +190,14 @@ function EntryForm({ base, onSave, onDone }: { base?: ApprovedSecurity; onSave: 
           </Select>
         </div>
         <div>
-          <Label htmlFor={fid("sic")}>SEC SIC code</Label>
+          <Label htmlFor={fid("sic")}>Industry code (SIC)</Label>
           <Input id={fid("sic")} inputMode="numeric" maxLength={4} autoComplete="off" value={form.sicCode} onChange={(e) => set("sicCode", e.target.value)} className="tabular" placeholder="Optional" data-testid="approved-sic" />
         </div>
         <div>
           <Label htmlFor={fid("category")}>Your industry category</Label>
           <Input id={fid("category")} maxLength={80} autoComplete="off" value={form.category} onChange={(e) => set("category", e.target.value)} placeholder="Optional" data-testid="approved-category" />
         </div>
-        <p className="col-span-full text-[12px] text-ink-500">An industry is needed only to check a client&apos;s restriction on industries. A SIC code you enter is kept as your entry; SEC SIC is not GICS.</p>
+        <p className="col-span-full text-[12px] text-ink-500">An industry is needed only to check a client&apos;s restriction on industries. A code you enter is kept as your own entry.</p>
       </fieldset>
 
       {errors.length > 0 && (

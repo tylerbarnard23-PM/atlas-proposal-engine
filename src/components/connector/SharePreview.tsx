@@ -27,7 +27,7 @@ export function PreviewApproved({ approved }: { approved: ConnectorPreview["appr
   return (
     <li data-testid="connector-preview-approved">
       {approved.count === 1 ? "1 security" : `${approved.count} securities`} from your approved list, as &ldquo;Approved security 1&rdquo;, &ldquo;Approved security 2&rdquo;…: asset class, security type, your industry
-      category or SEC SIC code, the valuation&apos;s currency and date, and when you last changed the entry; never the price or where it comes from.
+      category or industry code (SIC), the valuation&apos;s currency and date, and when you last changed the entry; never the price or where it comes from.
       {approved.named.length > 0 ? ` Named by you, with its identifier: ${approved.named.map((n) => `${n.label} as ${n.name}`).join("; ")}.` : " Names and identifiers stay here."}
     </li>
   );
@@ -63,7 +63,7 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         )}
         {preview.classifications > 0 && (
           <li data-testid="connector-preview-classifications">
-            How {preview.classifications} of them {preview.classifications === 1 ? "is" : "are"} classified: security type, asset class, issuer country, currency, SEC SIC industry and fund weights by country and currency, each with its source, date and status. Never a CIK or FIGI.
+            How {preview.classifications} of them {preview.classifications === 1 ? "is" : "are"} classified: security type, asset class, issuer country, currency, industry and fund weights by country and currency, each with its source, date and status. Never a CIK or FIGI.
           </li>
         )}
         <PreviewApproved approved={preview.approved} />

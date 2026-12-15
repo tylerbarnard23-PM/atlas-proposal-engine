@@ -381,6 +381,9 @@ describe("Codex review of ac050d7", () => {
     const { m, legId } = await described([SIC_3571]);
     expect(store(m).reviewCandidate(legId, own({ industry: { scheme: "advisor_category", label: "Instruments" } }) as never).ok).toBe(true);
     expect((await gaps(m, legId)).join(" ")).toMatch(/can't be checked/);
+    // Launch configuration: what to record is named without SEC (docs/roadmap/LAUNCH_CONFIGURATION.md).
+    expect((await gaps(m, legId)).join(" ")).toMatch(/industry code \(SIC\)/);
+    expect((await gaps(m, legId)).join(" ")).not.toMatch(/SEC|GICS/);
   });
 
   it("the advisor can record the SEC SIC code themselves, kept as their own entry, and the restriction is then checked", async () => {

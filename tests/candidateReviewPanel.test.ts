@@ -166,7 +166,7 @@ describe("the review panel", () => {
     expect(h).toContain("A short-duration US Treasury fund with daily liquidity");
     expect(h).toContain('data-testid="candidate-identifier-value"');
     expect(h).not.toContain('value="sec_edgar"');
-    expect(h).toMatch(/SEC EDGAR didn(&#x27;|')t identify/);
+    expect(h).toMatch(/No public source classifies this candidate/);
   });
 
   it("a reviewed candidate shows the recorded review and a way to change it, and warns that changing an approved one returns it to review", () => {

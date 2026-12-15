@@ -42,7 +42,7 @@ const ID_TYPES: { value: CandidateIdentifierRef["type"]; label: string }[] = [
   { value: "figi", label: "FIGI" },
 ];
 const idLabel = (t: CandidateIdentifierRef["type"]) => ID_TYPES.find((x) => x.value === t)?.label ?? t;
-const SOURCE_LABEL = { openfigi: "OpenFIGI (identifiers only)", sec_edgar: "SEC EDGAR" } as const;
+const SOURCE_LABEL = { openfigi: "OpenFIGI", sec_edgar: "SEC EDGAR" } as const;
 
 /** Whether SEC EDGAR identified the candidate, so its SIC can be the classification's source. */
 export const secIdentified = (c: CandidateRecord) => !!c.resolution?.sources.some((s) => s.source === "sec_edgar");
@@ -59,10 +59,10 @@ export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord, needs: { 
   if (f.clsSource === "sec_edgar" && !secIdentified(c)) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
   // Codex review of b074d41: SEC EDGAR gives a fund no industry, so a SIC restriction needs the advisor's own entry.
   if (f.clsSource === "sec_edgar" && needs.sic && !c.resolution?.industry)
-    return { ok: false, error: "SEC EDGAR gave no industry for it, so this client's industry restriction can't be checked. Choose your own classification and enter its SEC SIC code." };
+    return { ok: false, error: "SEC EDGAR gave no industry for it, so this client's industry restriction can't be checked. Choose your own classification and enter its industry code (SIC)." };
   // With SEC EDGAR as the source its own industry is used, so a typed code is only the advisor's own entry.
   const sic = f.clsSource === "advisor" ? f.sicCode.trim() : "";
-  if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the SEC SIC code as four digits." };
+  if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the industry code (SIC) as four digits." };
   const category = f.category.trim();
   return {
     ok: true,
@@ -102,7 +102,7 @@ function formOf(c: CandidateRecord): ReviewForm {
 
 const priceText = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 8 });
 const industryText = (i: { scheme: string; code?: string; label: string }) =>
-  i.scheme !== "sec_sic" ? i.label : i.label === ADVISOR_SIC_LABEL ? `SEC SIC ${i.code ?? ""} (your entry)` : `SEC SIC ${i.code ?? ""} ${i.label}`.replace(/\s+/g, " ");
+  i.scheme !== "sec_sic" ? i.label : i.label === ADVISOR_SIC_LABEL ? `SIC ${i.code ?? ""} (your entry)` : `SEC SIC ${i.code ?? ""} ${i.label}`.replace(/\s+/g, " ");
 
 type Restriction = { kind: "blocked" | "unchecked"; text: string } | null;
 
@@ -385,7 +385,7 @@ export function CandidateReviewView({
                 </label>
                 {!sec && (
                   <p className="text-[12px] text-ink-500">
-                    {fromList ? "A security from your approved list isn't looked up, so the classification is yours." : "SEC EDGAR didn't identify this candidate, so the classification is yours."}
+                    {fromList ? "A security from your approved list isn't looked up, so the classification is yours." : "No public source classifies this candidate, so the classification is yours."}
                   </p>
                 )}
               </div>
@@ -420,7 +420,7 @@ export function CandidateReviewView({
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-[12rem_12rem]">
                   {needs.sic && form.clsSource !== "sec_edgar" && (
                     <div>
-                      <Label htmlFor={fid("sic")}>SEC SIC code</Label>
+                      <Label htmlFor={fid("sic")}>Industry code (SIC)</Label>
                       <Input id={fid("sic")} inputMode="numeric" maxLength={4} autoComplete="off" value={form.sicCode} onChange={(e) => set("sicCode", e.target.value)} className="tabular" data-testid="candidate-sic-code" />
                     </div>
                   )}
@@ -430,7 +430,7 @@ export function CandidateReviewView({
                       <Input id={fid("category")} maxLength={80} autoComplete="off" value={form.category} onChange={(e) => set("category", e.target.value)} data-testid="candidate-category" />
                     </div>
                   )}
-                  <p className="col-span-2 text-[12px] text-ink-500">Needed to check this client&apos;s restriction on industries. A SIC code you enter is kept as your entry, not as SEC EDGAR&apos;s.</p>
+                  <p className="col-span-2 text-[12px] text-ink-500">Needed to check this client&apos;s restriction on industries. A code you enter is kept as your own entry.</p>
                 </div>
               )}
             </div>

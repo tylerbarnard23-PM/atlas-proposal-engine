@@ -242,7 +242,7 @@ export function candidateRestriction(client: ClientProfile, c: CandidateRecord):
           ? industries.filter((i) => i.scheme === "sec_sic" && !!i.code).map((i) => norm(i.code!))
           : [...industries.filter((i) => i.scheme === "advisor_category").map((i) => norm(i.label)), ...(cls?.advisorCategory ? [norm(cls.advisorCategory)] : [])];
       if (known.includes(value)) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
-      if (known.length === 0) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s ${scheme === "sec_sic" ? "SEC SIC code" : "industry category"} is recorded.` };
+      if (known.length === 0) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s ${scheme === "sec_sic" ? "industry code (SIC)" : "industry category"} is recorded.` };
     }
   }
   return null;
@@ -301,7 +301,7 @@ export function candidateGaps(rec: Pick<Recommendation, "destination">, client?:
   if (!r) gaps.push(c.identifier ? "Confirm the candidate's identification." : "Give the candidate's identifier and confirm its identification.");
   else if (!(r.identifier ?? c.identifier)) gaps.push("Give the candidate's identifier and confirm its identification.");
   if (!r?.valuation) gaps.push("Record a valuation input: price, currency, date and source.");
-  if (!r?.classification) gaps.push("Record its classification from SEC EDGAR or your own (Claude's suggested class doesn't count).");
+  if (!r?.classification) gaps.push(c.resolution?.sources.some((s) => s.source === "sec_edgar") ? "Record its classification from SEC EDGAR or your own (Claude's suggested class doesn't count)." : "Record its classification (Claude's suggested class doesn't count).");
   if (client) {
     const x = candidateRestriction(client, c);
     if (x) gaps.push(x.text);
