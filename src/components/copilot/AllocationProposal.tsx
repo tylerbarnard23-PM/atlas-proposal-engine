@@ -523,7 +523,11 @@ function WorkingPaper({ paper, money, tradeOff, open, judgment }: { paper: Group
               </React.Fragment>
             ))}
           </span>
-          {d.coverage.after != null && d.coverage.after < 99.95 && <span className="block text-2xs text-ink-500">Known for {pct(d.coverage.after)} of the value it applies to; the rest is not available, never counted as zero.</span>}
+          {d.coverage.after != null && d.coverage.after < 99.95 && (
+            <span className="block text-2xs text-ink-500">
+              {d.coverage.after < 0.05 ? "No source states this for these holdings yet: shown as not available, never as zero." : `Known for ${pct(d.coverage.after)} of the value it applies to; the rest is not available, never counted as zero.`}
+            </span>
+          )}
         </Row>
       ))}
       {(paper.largest.before || paper.largest.after) && (
