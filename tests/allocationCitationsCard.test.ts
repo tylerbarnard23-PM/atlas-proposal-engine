@@ -76,7 +76,9 @@ describe("PR 5c: the allocation card shows the cited evidence apart from Claude'
     const text = textOf(html);
     expect(text).toMatch(/Rests on .*Liquidity.*Fictional Core Bond Fund/);
     expect(text).toMatch(/Serves .*Objectives/i);
-    expect(text).toMatch(/Reasoning Claude's judgment, not a recorded fact: Assumes: The bond fund's recorded value is current\. Judgement: Holding the withdrawal in cash .* Trade-off: A little less income/);
+    expect(text).toMatch(/Reasoning Claude's judgment, not a recorded fact: Assumes: The bond fund's recorded value is current\. Judgement: Holding the withdrawal in cash /);
+    // PR 7: the trade-off is on the group's working paper, labelled as Claude's.
+    expect(text).toMatch(/Trade-off A little less income for money ready when it is needed\. \(Claude's judgment\)/);
     expect(text).toMatch(/What this decision is unsure of \(Claude's judgment\): Whether the withdrawal date will move\./);
     // Nothing cited has changed, so no warning, and the default view carries no refs or hashes.
     expect(html).not.toContain("cited-fact-changed");
@@ -100,7 +102,8 @@ describe("PR 5c: the allocation card shows the cited evidence apart from Claude'
     // The bond fund (H2) is removed, so Cash moves into H2: the card must not call the cited fact "Cash".
     m.useAtlasStore.setState({ holdings: store(m).holdings.filter((h) => h.id !== BONDS) });
     const text = textOf(await card(m, r));
-    expect(text).toMatch(/Rests on Liquidity needs , a holding Claude cited Changed or removed since Claude saw it/);
+    // PR 7: a current fact carries its source and date; the removed one carries none.
+    expect(text).toMatch(/Rests on Liquidity needs \(you reviewed it on [A-Z][a-z]{2} \d+, \d{4}\) , a holding Claude cited Changed or removed since Claude saw it/);
     expect(text).not.toMatch(/Rests on[^.]*Cash/);
   });
 
