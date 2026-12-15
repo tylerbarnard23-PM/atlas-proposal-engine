@@ -95,6 +95,42 @@ Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/atlas-pro
 - `/api/security-data` still refuses lookups in the launch default (503 `security_data_off`). Its new `GET` returns one boolean.
 - The final-PDF route takes the request's classifications only after a shape check, and they can only make the gate stricter.
 
+## Workspace loading failure: impact note (written before the fix)
+
+**Defect (launch-blocking, owner 15 Dec).** The app can stay on "Loading workspace…" forever, in production (`507048f`) and in this release candidate (`12b225e`). This blocks the owner from exporting a backup.
+- Reproduced in a cloud browser on both builds when the saved workspace text can't be parsed or can't be migrated (for example, a `state` that isn't an object, or a recommendation list holding `null`).
+- Cause: zustand's persist runs the loader, which throws. It then calls `onRehydrateStorage` with `(undefined, error)`. Our callback only handles success (`state?.setHasHydrated(true)`), so `hasHydrated` stays false and `ClientOnly` waits for ever.
+- A second defect, found while reproducing: on both builds, a saved workspace whose `state` is `null`, `{}` or not an object loads as the fictional sample household, and the first save then writes the sample over the original text.
+
+**Contract change (persisted workspace, all consumers):**
+1. **What counts as a readable save.** A saved workspace is readable only if its text parses and holds `{ state, version }`, where `state` is an object with a `client` object and `version` is a number. Anything else is a loading failure, never a substitution. Every build since v1 saves the whole state, so a real save always has `client`.
+2. **Nothing is written after a failure.**
+   - Once this tab fails to load its workspace, `tabSync` refuses every write to that key: store saves, backup restores and their rollbacks, and `removeItem`. It also stops adopting other tabs' saves.
+   - The saved text stays exactly as it was. Only a full reload tries again.
+   - The engagement registry is not touched by this change; the release candidate's existing adoption step already leaves an unreadable workspace unlisted rather than rewriting it.
+3. **What the advisor sees.**
+   - Instead of the endless spinner, every `ClientOnly` page shows **"Your saved workspace couldn't be opened"**, with **Download saved data** and **Try again** (a reload).
+   - The download is the browser's original text for every Stratovell key (`atlas-proposal-engine*`, `stratovell-*`), byte for byte, inside a dated JSON wrapper. Nothing is parsed, migrated or sanitised, and nothing is sent anywhere.
+   - The screen says plainly that nothing was changed or deleted, and that sample data was not loaded in its place.
+4. **Anything else that stalls loading** (a script error before the app starts, for example) is covered by a small static fallback.
+   - If a "Loading workspace…" placeholder is still on screen after 15 seconds and the app hasn't marked the workspace loaded or failed, the page offers the same download and reload.
+   - The fallback is plain inline script in the root layout, so it works even when the app bundle can't run.
+5. **Unchanged.**
+   - A successful load, including the additive migrations v11→v13 that the release-candidate upgrade runs, writes the migrated workspace exactly as before.
+   - Cross-tab guards, the newer-version guard and the deleted-engagement marker behave as before.
+   - Backups, financial calculations, readiness gates and the final-PDF route do not change.
+
+**Rollback note.**
+- Once a workspace has been opened by this release (store v13), a rollback to `507048f` (store v11) treats it as saved by a newer version. That build shows the workspace but refuses to save it, via the existing newer-version guard. Nothing is lost.
+- Rolling forward again restores normal saving.
+
+**Consumers checked:**
+- `tabSync.storage` (getItem, setItem, removeItem), `tabSync.replace`, `freshen`, `revert`;
+- the persist `onRehydrateStorage` and `migrate` path;
+- `ClientOnly` and the other `hasHydrated` readers (`Topbar`, `StageNav`), which keep their loading state while the recovery screen shows;
+- `restoreWorkspace`, `startNewClient` and the client dialogs' writes (all go through `tabSync`);
+- the engagement registry adoption (`ensureAdopted`).
+
 ## Release review results
 
 - **Security review** of the integrated diff (connector and OAuth, share projection, `/api/security-data`, final-PDF gates, client isolation, SQL): no release-blocking defect.
