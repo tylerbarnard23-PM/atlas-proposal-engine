@@ -621,6 +621,11 @@ export interface AllocationCitations {
   }[];
   /** What Claude says it is unsure of. */
   uncertainties: string[];
+  /**
+   * #164 (Codex review of c8f860a): the sharing view the hashes were checked under when the advisor added the decision,
+   * when it named holdings (IDs in this workspace). Absent: the private view. Never projected to Claude.
+   */
+  sharedAs?: { mode: "security_specific"; named: string[] };
 }
 
 /** #119: fingerprints of an allocation strategy's material facts (not a security measure). */

@@ -143,6 +143,26 @@ describe("groupPaper: one group as the advisor's working paper, from the shared 
     expect(r.allocation.groups[0].legs.length).toBe(legs.length);
   });
 
+  it("Codex review of c8f860a: once the advisor adds the group, its paper still shows the group's own effect, not 'no change'", async () => {
+    const { m, r, inp, legs } = await prepared();
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { inputs } = await import("./support/allocationFixture");
+    const fresh = groupPaper(inp, legs, { classifications: [] });
+    expect(store(m).acceptAgentDrafts(legs, r.context)).toMatchObject({ ok: true });
+    const added = inputs(m) as never as { recommendations: { id: string }[]; draft: { memberIds: string[] } };
+    // The legs are now saved and members of the alternative.
+    for (const l of legs) {
+      expect(added.recommendations.some((x) => x.id === l.id)).toBe(true);
+      expect(added.draft.memberIds).toContain(l.id);
+    }
+    const after = groupPaper(added as never, legs, { classifications: [] });
+    expect(after.mix).toEqual(fresh.mix);
+    expect(after.mix.some((x) => Math.abs(x.deltaPts) >= 0.05)).toBe(true);
+    expect(after.exposure).toEqual(fresh.exposure);
+    expect(after.largest).toEqual(fresh.largest);
+    expect(after.cash).toEqual(fresh.cash);
+  });
+
   it("exposure it moves comes from evaluateExposure without and with the group; a bucket no source states stays 'not available', never zero", async () => {
     const { inp, legs } = await prepared();
     const { groupPaper } = await import("@/engines/groupPaper");

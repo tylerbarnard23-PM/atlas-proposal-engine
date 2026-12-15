@@ -61,7 +61,16 @@ function largestOf(r: ExposureResult): GroupPaper["largest"]["before"] {
   return best ? { name: best.name, pct: best.direct.proposedPct == null ? null : round1(best.direct.proposedPct) } : null;
 }
 
-export function groupPaper(inp: ProposalInputs, legs: Recommendation[], ctx: { classifications: SecurityClassification[] }): GroupPaper {
+/** The alternative without these legs: once the advisor adds a group, its legs are saved and members of the draft, so
+ * the group's own effect is measured against the alternative with them taken out (Codex review of c8f860a). */
+function withoutLegs(inp: ProposalInputs, legs: Recommendation[]): ProposalInputs {
+  const ids = new Set(legs.map((l) => l.id));
+  if (!inp.recommendations.some((r) => ids.has(r.id)) && !inp.draft.memberIds.some((x) => ids.has(x))) return inp;
+  return { ...inp, recommendations: inp.recommendations.filter((r) => !ids.has(r.id)), draft: { ...inp.draft, memberIds: inp.draft.memberIds.filter((x) => !ids.has(x)) } };
+}
+
+export function groupPaper(full: ProposalInputs, legs: Recommendation[], ctx: { classifications: SecurityClassification[] }): GroupPaper {
+  const inp = withoutLegs(full, legs);
   const before = evaluateSelection(inp, [], null);
   const after = evaluateSelection(inp, legs, null);
   const classes = new Set<AssetClass>([...before.rows, ...after.rows].map((r) => r.assetClass));

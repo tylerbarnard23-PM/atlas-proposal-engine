@@ -469,6 +469,8 @@ function schemas(strict: boolean) {
     basis: z.array(obj({ ref: text(), hash: text(), supports: text() })),
     groups: z.array(obj({ groupId: id, evidence: z.array(citedRef), objective: citedRef.optional(), assumptions: z.array(text()), judgement: text().optional(), tradeOffs: text().optional(), unresolved: z.array(citedRef) })),
     uncertainties: z.array(text()),
+    // #164 (Codex review of c8f860a): the security-specific view the decision was added under.
+    sharedAs: obj({ mode: z.literal("security_specific"), named: z.array(id).min(1) }).optional(),
   });
   // PR 6b (v13 only, unreleased): an exploratory decision's reasons; absent means executable.
   const exploratory = obj({ claude: text().nullable(), stratovell: z.array(text()) });

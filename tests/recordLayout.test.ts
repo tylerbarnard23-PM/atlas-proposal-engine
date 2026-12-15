@@ -60,11 +60,18 @@ const cashGroup = (amount: number) => ({
 });
 
 type R = typeof import("@/engines/snapshotRecord");
-async function approvedVersion(amount = 25_000): Promise<{ m: M & R; v: ApprovedSnapshot }> {
+/** `named`: the decision is made as the connector sees a security-specific share naming these holdings (#164 Codex). */
+async function approvedVersion(amount = 25_000, named: string[] = []): Promise<{ m: M & R; v: ApprovedSnapshot }> {
   const m = { ...(await load()), ...(await import("@/engines/snapshotRecord")) };
   portfolio(m, "cash_and_caution");
   const client = scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: { ...base, groups: [cashGroup(amount)] } }] }), () => ({ text: "Decision returned." })]);
-  const r = await runScripted(m, client);
+  let r: Awaited<ReturnType<typeof runScripted>>;
+  if (named.length) {
+    store(m).setShareSettings({ mode: "security_specific", named });
+    const share = store(m).shareSettings!;
+    const { snapshotOf } = await import("./support/allocationFixture");
+    r = (await m.runAgent({ ...snapshotOf(m), share } as never, "Prepare allocation proposal", { client: client as never, mode: "live", provider: "anthropic", now: NOW, task: "allocation_proposal" })) as typeof r;
+  } else r = await runScripted(m, client);
   expect(r.allocation?.groups.length, JSON.stringify(r.allocation ?? r.answer)).toBe(1);
   const strategy = r.drafts.find((d) => d.id === r.allocation.strategyDraftId)!;
   expect(store(m).acceptAgentDrafts([strategy, ...legsOf(r, 0)], r.context)).toMatchObject({ ok: true });
@@ -129,6 +136,43 @@ describe("PR 7c: the advisor record prints Claude's reasoning and the exposure",
     expect(page).toMatch(/Considered instead Keep today's mix and sell when the withdrawal is due\./);
     // No refs, hashes, internal IDs or tool names.
     expect(page).not.toMatch(/client\.liquidity|holding\.H\d|@[0-9a-f]{8}|\b[0-9a-f]{16,}\b|rec_ai_|propose_allocation|get_client_evidence/);
+  });
+
+  it("Codex review of c8f860a: a decision made over a security-specific share names its unchanged holding in the record, and a backup keeps the view", async () => {
+    const { m, v } = await approvedVersion(25_000, [BONDS]);
+    const st = v.inputs.recommendations.find((r) => r.allocationStrategy)!.allocationStrategy!;
+    expect(st.citations?.sharedAs).toEqual({ mode: "security_specific", named: [BONDS] });
+    const page = section(html(m, v, "advisor_record"), "record-reasoning")!;
+    expect(page).toMatch(/Cited evidence Liquidity needs; Fictional Core Bond Fund/);
+    expect(page).not.toMatch(/\((changed before this version was approved|changed after Claude cited it)\)/);
+    // Read through the private view alone (as before the fix), the unchanged named holding would print as changed.
+    const { recordReasoning } = await import("@/copilot/recordReasoning");
+    const i = json(v).inputs;
+    for (const r of i.recommendations) if (r.allocationStrategy?.citations) delete r.allocationStrategy.citations.sharedAs;
+    const [privateOnly] = recordReasoning(
+      { client: i.client, advisor: i.advisor, accounts: i.accounts, holdings: i.holdings, fxRates: i.fxRates, recommendations: i.recommendations, disclosures: i.disclosures, sourceDocuments: i.sourceDocuments, fxConfirmation: i.fxConfirmation, classifications: i.classifications ?? [], scopeAccountIds: v.alternative.scopeAccountIds, approvedAt: v.approvedAt },
+      i.recommendations
+    );
+    expect(privateOnly.groups[0].evidence).toContain("a holding Claude cited (changed before this version was approved)");
+    expect(m.snapshotIntegrity(v)).toBeNull();
+    const parsed = m.parseBackup(m.serializeBackup(m.createBackup(store(m), NOW)), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    if (!parsed.ok) throw new Error(parsed.errors.join("; "));
+    expect(JSON.stringify(parsed.backup.engagement.snapshots.find((x) => x.id === v.id))).toBe(JSON.stringify(v));
+  });
+
+  it("a private decision records no view, and a holding that really changed still reads as changed under the recorded view", async () => {
+    const { v: plain } = await approvedVersion();
+    expect(plain.inputs.recommendations.find((r) => r.allocationStrategy)!.allocationStrategy!.citations?.sharedAs).toBeUndefined();
+    const { v } = await approvedVersion(25_000, [BONDS]);
+    const { recordReasoning } = await import("@/copilot/recordReasoning");
+    const i = json(v).inputs;
+    // The bond fund's recorded value changed after Claude saw it: no view may present it as current.
+    i.holdings = i.holdings.map((h) => (h.id === BONDS ? { ...h, nativeMarketValue: h.nativeMarketValue + 1_000 } : h));
+    const [x] = recordReasoning(
+      { client: i.client, advisor: i.advisor, accounts: i.accounts, holdings: i.holdings, fxRates: i.fxRates, recommendations: i.recommendations, disclosures: i.disclosures, sourceDocuments: i.sourceDocuments, fxConfirmation: i.fxConfirmation, classifications: i.classifications ?? [], scopeAccountIds: v.alternative.scopeAccountIds, approvedAt: v.approvedAt },
+      i.recommendations
+    );
+    expect(x.groups[0].evidence).toEqual(["Liquidity needs", "a holding Claude cited (changed before this version was approved)"]);
   });
 
   it("a cited fact that changed before approval is said to have changed, never renamed or presented as current", async () => {

@@ -3,8 +3,8 @@
 // read (citableFacts), so a fact that changed between Claude's decision and the approval is never named as if it hadn't.
 // Claude's own words (assumptions, judgement, trade-offs, uncertainties) are carried as given and kept apart from facts.
 // Refs, hashes and IDs never leave this module.
-import type { CitedRef, Recommendation, WorkingDraft } from "@/domain/types";
-import { citableFacts, citedFact, subjectName, unnamedFact } from "./citations";
+import type { AllocationCitations, CitedRef, Recommendation, WorkingDraft } from "@/domain/types";
+import { citableFacts, citedFact, subjectName, unnamedFact, type FactViews } from "./citations";
 import type { CopilotSnapshot } from "./snapshot";
 
 export interface RecordReasoning {
@@ -39,19 +39,32 @@ export function recordReasoning(inputs: ReasoningInputs, approved: Recommendatio
   const draft: WorkingDraft = { id: "record", name: "", scopeAccountIds: inputs.scopeAccountIds, memberIds: approved.map((r) => r.id), targets: {}, inputBasis: null, createdAt: inputs.approvedAt, updatedAt: inputs.approvedAt };
   const { scopeAccountIds: _scope, approvedAt, ...snapshot } = inputs;
   void _scope;
-  const facts = citableFacts({ ...snapshot, workingDraft: draft, alternatives: [] }, new Date(approvedAt));
+  const viewOf = (share: AllocationCitations["sharedAs"]) => citableFacts({ ...snapshot, workingDraft: draft, alternatives: [], ...(share ? { share } : {}) } as CopilotSnapshot, new Date(approvedAt));
+  const privateView = viewOf(undefined);
   const names = { holdings: inputs.holdings, accounts: inputs.accounts };
+  return strategies.map((r) => {
+    const st = r.allocationStrategy!;
+    const c = st.citations;
+    // #164 (Codex review of c8f860a): the view the decision was added under first, then private. A hash match proves the
+    // content is the same, so the second view only removes a false change.
+    const facts: FactViews = c?.sharedAs ? [viewOf(c.sharedAs), privateView] : privateView;
+    return reasoningOf(r, approved, facts, names);
+  });
+}
+
+function reasoningOf(r: Recommendation, approved: Recommendation[], facts: FactViews, names: Parameters<typeof subjectName>[1]): RecordReasoning {
+  const now = facts instanceof Map ? facts : facts[0];
   // A cited fact by its name in this version; one that changed before approval is said to have changed, never renamed.
   const name = (c: CitedRef, open = false): string => {
     const found = citedFact(c, facts);
     if (found) return subjectName(found.fact, names) ?? found.fact.label;
     const unnamed = unnamedFact(c.ref);
     if (unnamed) return `${unnamed} (changed before this version was approved)`;
-    const now = facts.get(c.ref);
-    if (now) return `${now.label} (changed after Claude cited it)`;
+    const here = now.get(c.ref);
+    if (here) return `${here.label} (changed after Claude cited it)`;
     return open ? "an open item Claude named, no longer open when this version was approved" : "a fact Claude cited, no longer recorded when this version was approved";
   };
-  return strategies.map((r) => {
+  {
     const st = r.allocationStrategy!;
     const c = st.citations;
     const legsOf = (groupId: string) => approved.filter((x) => x.allocationLeg?.groupId === groupId).map((x) => x.title);
@@ -74,5 +87,5 @@ export function recordReasoning(inputs: ReasoningInputs, approved: Recommendatio
       notInVersion: (c ? c.groups.map((g) => g.groupId) : st.groupIds).filter((id) => legsOf(id).length === 0).length,
       uncertainties: c?.uncertainties ?? [],
     };
-  });
+  }
 }

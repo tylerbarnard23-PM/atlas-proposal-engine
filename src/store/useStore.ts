@@ -1048,8 +1048,14 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // origin is the one the server stamped from the run (Claude, a script or
         // the test provider); one without such an origin is never Claude's or the advisor's.
         const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example" || d.origin.kind === "connector") ? d.origin : { kind: "unrecorded" as const });
+        // #164 (Codex review of c8f860a): a strategy's citations keep the security-specific view the card checked them
+        // under (the engagement's, then private), so the frozen record rebuilds the same view.
+        const ids = new Set([...s.holdings.map((h) => h.id), ...(s.approvedList ?? []).map((e) => e.id)]);
+        const named = s.shareSettings?.mode === "security_specific" ? s.shareSettings.named.filter((x) => ids.has(x)) : [];
+        const viewed = (d: Recommendation): Recommendation =>
+          d.allocationStrategy?.citations && named.length ? { ...d, allocationStrategy: { ...d.allocationStrategy, citations: { ...d.allocationStrategy.citations, sharedAs: { mode: "security_specific", named } } } } : d;
         // PR 6c-3: a purchase from the approved list takes the entry as its review, if unchanged since Claude saw it.
-        get().addDraftEdit(fresh.map((d) => ({ ...withApprovedEntry(d, s.approvedList), origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
+        get().addDraftEdit(fresh.map((d) => ({ ...withApprovedEntry(viewed(d), s.approvedList), origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
         return { ok: true, added: fresh.map((d) => d.id), skipped };
       },
       setAccountFunding: (accountId, funding) =>
