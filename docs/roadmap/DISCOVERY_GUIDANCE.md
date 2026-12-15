@@ -42,7 +42,7 @@ Consumers checked: `client-objectives/page.tsx` (Client › Goals), `onboarding/
    scrolls to the exact field, rings the question and focuses the input that resolves it (the level buttons, the years
    field, the Unknown note, the rationale box, the missing behaviour answer or concentration intent, or "Mark reviewed").
 2. **Two modes.**
-   - *Finish required questions* (guided): one outstanding question at a time with "Question 2 of 3", the overall count,
+   - *Finish required questions* (guided): one outstanding question at a time with "3 required questions left", the overall count,
      what is missing, related answers already on file (for example willingness and capacity beside the overall
      assessment), the question's normal editor, and a prominent **Save & next**. Answers save as they are typed, so a
      reload or switching modes loses nothing. Review stays an explicit "Mark reviewed" click.
@@ -62,6 +62,21 @@ Consumers checked: `client-objectives/page.tsx` (Client › Goals), `onboarding/
    **Continue to Proposal** is the primary action. The next-step bar's generic "Show me" becomes the item's own action
    ("Finish required questions", "Confirm values", "Review rates", …). Routine guidance is one line; the longer
    explanation is behind "How this works".
+
+## Settled during implementation
+
+- **What remains after review.** For an answered but unreviewed question, the evaluator reports only "not reviewed",
+  because it checks coverage after review (for example concentrations with an intent for one position of three). To
+  say precisely what is still needed, `discoveryGuidance.afterReview` asks the same evaluator what it would report if
+  that one question were reviewed: `requiredDiscovery(recordReview(client, epoch, [q]), facts)` on a copy. Nothing is
+  written; the row then reads "Add details: No intent recorded for NVIDIA Corporation, Microsoft Corporation. Then
+  review it." The outstanding list and its count are still the evaluator's open items.
+- **Mark reviewed stays on the question.** Guided mode moves on only when the advisor chooses Save & next.
+- **One count.** The full Client brief card no longer repeats "N of M answered"; the compact brief on Proposal keeps it.
+- **One primary action in guided mode.** Once the guided view is open, the next-step bar keeps its label ("Complete 4
+  required discovery questions") and drops its button, because Save & next is the primary action there
+  (`viewAlreadyOpen` in `src/lib/nextStepTarget.ts`, only for the `discovery` view key; Accounts `?review=1` keeps its
+  button). The bar now reads the address with `useSearchParams` inside its own Suspense boundary in `Workstation`.
 
 ## Not changed
 

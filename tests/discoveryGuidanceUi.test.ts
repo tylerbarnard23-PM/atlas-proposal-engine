@@ -61,7 +61,7 @@ function guide(m: M) {
   const s = store(m);
   const facts = m.discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency);
   const overview = m.discoveryOverview(s.client, facts);
-  return { overview, guide: m.outstandingDiscovery(s.client, overview) };
+  return { facts, overview, guide: m.outstandingDiscovery(s.client, overview, facts) };
 }
 
 /** A new client with no holdings (so the concentration question stays hidden). */
@@ -153,9 +153,9 @@ describe("plain statuses", () => {
     store(m).recordDiscoveryReview(["objectives"]);
     store(m).setDiscoveryAnswer("otherConstraints", { text: "None (synthetic)." });
     const page = questionnaire(m);
-    const { overview } = guide(m);
+    const { overview, facts } = guide(m);
     for (const s of overview.sections)
-      for (const q of s.questions) expect(attr(page, q.id, "data-plain-status"), q.id).toBe(m.plainStatus(store(m).client, q));
+      for (const q of s.questions) expect(attr(page, q.id, "data-plain-status"), q.id).toBe(m.plainStatus(store(m).client, q, facts));
     expect(attr(page, "objectives", "data-plain-status")).toBe("complete");
     expect(attr(page, "timeHorizon", "data-plain-status")).toBe("needs_review");
     expect(section(page, "otherConstraints")).toContain("Doesn’t block progress");
@@ -228,7 +228,7 @@ describe("guided view", () => {
     const page = questionnaire(m);
     const { guide: g } = guide(m);
     expect(page).toContain('id="discovery-guided"');
-    expect(page).toMatch(new RegExp(`data-testid="guided-position"[^>]*>Question 1 of ${g.items.length}`));
+    expect(page).toMatch(new RegExp(`data-testid="guided-position"[^>]*>${g.items.length} required questions left`));
     expect(page).toContain(`data-question="${g.items[0].question}"`);
     expect(page).toMatch(/data-testid="guided-missing"/);
     expect(page).toMatch(/data-testid="guided-save-next"[^>]*>[\s\S]*?Save &amp; next/);
@@ -247,7 +247,7 @@ describe("guided view", () => {
     expect(page).toContain('data-testid="discovery-guided" data-question="lossAbility"');
     expect(page).toMatch(/data-testid="guided-related"[\s\S]*?Time horizon[\s\S]*?15/);
     // Changing the capacity reopens the overall assessment for review too (the existing re-review rule), so two remain.
-    expect(page).toMatch(/data-testid="guided-position"[^>]*>Question 1 of 2/);
+    expect(page).toMatch(/data-testid="guided-position"[^>]*>2 required questions left/);
     expect(page).toMatch(/data-testid="guided-save-next"[^>]*>Save &amp; next/);
     // With one question left, the button finishes.
     store(m).setDiscoveryClarification("lossAbility", "15-year horizon, no withdrawals (synthetic).");
@@ -276,6 +276,9 @@ describe("the page's one primary action", () => {
     fresh(m);
     const page = objectivesPage(m);
     expect(page).toMatch(/data-testid="finish-required"[^>]*>Finish required questions/);
+    const status = page.match(/data-testid="objectives-status"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
+    expect(status).not.toContain('data-testid="finish-required"'); // once per screen: the next-step bar has it
+    expect(page).not.toMatch(/\d+ of \d+ answered/); // the brief adds no second count
     expect(page).toMatch(/data-testid="continue-to-ai"[^>]*>Draft a preliminary proposal/);
     expect(page).toContain("Approval waits until required discovery is complete.");
     expect(page).not.toMatch(/>Continue to Proposal/);

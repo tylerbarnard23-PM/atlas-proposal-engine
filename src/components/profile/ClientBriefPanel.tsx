@@ -27,8 +27,19 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
       <CardHeader>
         <CardTitle>Client brief for analysis</CardTitle>
         <CardSubtitle>
-          {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed{b.counts.stale ? ` · ${b.counts.stale} changed since review` : ""}
-          {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
+          {/* Discovery guidance: on Client objectives the questionnaire's count is the one progress figure; the brief
+              says only what it is built from. The compact brief (Proposal) keeps its counts, with no count beside it. */}
+          {compact ? (
+            <>
+              {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed{b.counts.stale ? ` · ${b.counts.stale} changed since review` : ""}
+              {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
+            </>
+          ) : (
+            <>
+              Built from the answers recorded above.
+              {b.conflicts.length ? ` ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"} to check.` : ""}
+            </>
+          )}
         </CardSubtitle>
       </CardHeader>
       <CardBody className="space-y-4 text-[13px]">

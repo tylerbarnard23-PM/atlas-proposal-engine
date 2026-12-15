@@ -54,8 +54,9 @@ function Inner() {
   }, []);
 
   const ready = discovery.overview.ready;
-  const next = (
+  const next = (finish: boolean) => (
     <DiscoveryNextAction
+      finish={finish}
       ready={ready}
       mode={mode}
       onFinish={() => go("guided", discovery.guide.items[0]?.question)}
@@ -86,7 +87,8 @@ function Inner() {
           </span>
           {/* #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
               updated brief through that share, with fresh consent, on the Proposal screen. */}
-          {next}
+          {/* The next-step bar above already offers Finish required questions; this box adds only the draft route. */}
+          {next(false)}
         </div>
 
         <DiscoveryQuestionnaire />
@@ -110,7 +112,7 @@ function Inner() {
 
         <EarlierProfile />
 
-        <div className="flex justify-end">{next}</div>
+        <div className="flex justify-end">{next(true)}</div>
       </div>
     </>
   );

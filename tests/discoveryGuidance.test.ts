@@ -49,7 +49,7 @@ function view(m: M) {
   const s = store(m);
   const facts = m.discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency);
   const overview = m.discoveryOverview(s.client, facts);
-  return { facts, overview, guide: m.outstandingDiscovery(s.client, overview) };
+  return { facts, overview, guide: m.outstandingDiscovery(s.client, overview, facts) };
 }
 const item = (m: M, q: string) => view(m).guide.items.find((i) => i.question === q);
 
@@ -177,7 +177,14 @@ describe("outstanding required questions come from the evaluator, not a second c
     const { facts } = view(m);
     const [first, second] = facts.concentratedPositions;
     store(m).setDiscoveryAnswer("concentrations", { positions: [{ key: first.key, label: first.label, intent: "reduce_gradually", reasons: [] }] });
-    // Recorded with one intent: the review is not the first thing it needs while a position has no intent.
+    // Recorded with one intent and not yet reviewed: the list names the uncovered position before asking for the review,
+    // from what the evaluator would still hold open after a review (the evaluator reports one issue at a time).
+    const before = JSON.stringify(store(m).client);
+    const unreviewed = item(m, "concentrations")!;
+    expect(unreviewed).toMatchObject({ kind: "information", status: "required", action: "Add details" });
+    expect(unreviewed.missing[0]).toContain(second.label);
+    expect(unreviewed.missing.join(" ")).toMatch(/then review/i);
+    expect(JSON.stringify(store(m).client)).toBe(before); // asked, never written
     store(m).recordDiscoveryReview(["concentrations"]);
     const partial = item(m, "concentrations")!;
     expect(partial).toMatchObject({ kind: "information", status: "required", action: "Add details" });

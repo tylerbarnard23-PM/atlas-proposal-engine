@@ -39,7 +39,12 @@ export default function Workstation({ children }: { children: React.ReactNode })
       <SampleBanner />
       <TabSyncBanner />
       <main className={cn("mx-auto w-full max-w-[1500px] flex-1 px-4 py-5 lg:px-10 lg:py-8", showNext && "pb-28 lg:pb-8")}>
-        {showNext && <NextStep />}
+        {showNext && (
+          // NextStep reads the address (useSearchParams), so it renders inside its own Suspense boundary.
+          <React.Suspense fallback={null}>
+            <NextStep />
+          </React.Suspense>
+        )}
         <SectionTabs />
         {children}
       </main>

@@ -1,4 +1,13 @@
-import { SECTION_LABEL, reviewBlockers, type DiscoverySection, type OverviewQuestion, type OverviewSection } from "@/engines/clientDiscovery";
+import {
+  SECTION_LABEL,
+  recordReview,
+  requiredDiscovery,
+  reviewBlockers,
+  type DiscoveryFacts,
+  type DiscoverySection,
+  type OverviewQuestion,
+  type OverviewSection,
+} from "@/engines/clientDiscovery";
 import type { ClientProfile, DiscoveryQuestionId } from "@/domain/types";
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): what the advisor still has to do, read from the discovery
@@ -60,8 +69,18 @@ function detailField(q: DiscoveryQuestionId, detail: string): { kind: WorkKind; 
   return { kind: "information", field: null };
 }
 
+/**
+ * What the evaluator would still hold open if this answer were reviewed now. The evaluator reports one issue per
+ * question and puts "not reviewed" first, so an answer that misses a concentrated position would otherwise only say so
+ * after the advisor reviewed it. Asked of a copy (the same recordReview the store uses), never written.
+ */
+function afterReview(c: ClientProfile, q: DiscoveryQuestionId, facts: DiscoveryFacts | undefined): string | null {
+  if (!facts) return null;
+  return requiredDiscovery(recordReview(c, "1970-01-01T00:00:00.000Z", [q]), facts).items.find((i) => i.question === q)?.issue ?? null;
+}
+
 /** How one open required question is explained; null when the evaluator holds it complete. */
-function explain(c: ClientProfile, q: OverviewQuestion, blocker: string | undefined): Omit<OutstandingItem, "section" | "sectionLabel"> | null {
+function explain(c: ClientProfile, q: OverviewQuestion, blocker: string | undefined, facts?: DiscoveryFacts): Omit<OutstandingItem, "section" | "sectionLabel"> | null {
   if (q.requirement !== "required" || q.issue == null) return null;
   const base = { question: q.id, label: q.label };
   const make = (kind: WorkKind, missing: string[], field: string | null, action = ACTION[kind]) => ({
@@ -84,13 +103,17 @@ function explain(c: ClientProfile, q: OverviewQuestion, blocker: string | undefi
     const { kind, field } = detailField(q.id, q.details[0]);
     return make(kind, details, field);
   }
-  if (q.status === "recorded" || q.status === "review_stale") return make("review", [issue], `${q.id}-review`);
+  if (q.status === "recorded" || q.status === "review_stale") {
+    const remains = afterReview(c, q.id, facts);
+    if (remains) return make("information", [plain(q.label, remains), "Then review it."], null);
+    return make("review", [issue], `${q.id}-review`);
+  }
   // Reviewed but still open (a concentrated position without an intent): the evaluator's sentence says what.
   return make("information", [issue], null);
 }
 
 /** Every open required question for this client, in questionnaire order, with the evaluator's count. */
-export function outstandingDiscovery(c: ClientProfile, overview: { sections: OverviewSection[]; ready: boolean }): DiscoveryGuidance {
+export function outstandingDiscovery(c: ClientProfile, overview: { sections: OverviewSection[]; ready: boolean }, facts?: DiscoveryFacts): DiscoveryGuidance {
   const all = overview.sections.flatMap((s) => s.questions);
   const blockers = new Map(
     reviewBlockers(
@@ -101,7 +124,7 @@ export function outstandingDiscovery(c: ClientProfile, overview: { sections: Ove
   const items: OutstandingItem[] = [];
   for (const s of overview.sections)
     for (const q of s.questions) {
-      const e = explain(c, q, blockers.get(q.id));
+      const e = explain(c, q, blockers.get(q.id), facts);
       if (e) items.push({ ...e, section: s.id, sectionLabel: SECTION_LABEL[s.id] });
     }
   return {
@@ -112,12 +135,17 @@ export function outstandingDiscovery(c: ClientProfile, overview: { sections: Ove
   };
 }
 
+/** One question's explanation, for its own editor: what is still needed, or null when nothing is. */
+export function explainQuestion(c: ClientProfile, q: OverviewQuestion, facts?: DiscoveryFacts) {
+  return explain(c, q, reviewBlockers(c, [q.id])[0]?.reason, facts);
+}
+
 /** The plain status of any question shown: required ones from the evaluator's issue, others never block. */
-export function plainStatus(c: ClientProfile, q: OverviewQuestion): PlainStatus {
+export function plainStatus(c: ClientProfile, q: OverviewQuestion, facts?: DiscoveryFacts): PlainStatus {
   if (q.requirement === "required") {
     if (q.issue == null) return "complete";
     const blocker = reviewBlockers(c, [q.id])[0]?.reason;
-    return explain(c, q, blocker)?.status ?? "required";
+    return explain(c, q, blocker, facts)?.status ?? "required";
   }
   if (q.status === "not_discussed") return "optional";
   return q.status === "reviewed" ? "complete" : "needs_review";

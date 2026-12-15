@@ -19,7 +19,7 @@ import {
 import type { ClientProfile, CurrencyCode, DiscoveryFrequency, DiscoveryLevel, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
-import { PLAIN_STATUS_WORD, plainStatus, type PlainStatus } from "./discoveryGuidance";
+import { PLAIN_STATUS_WORD, explainQuestion, plainStatus, type PlainStatus } from "./discoveryGuidance";
 
 // PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the pieces every discovery editor shares. A question shows its requirement
 // and what keeps it open only inside the sectioned questionnaire (the overview context); on Claude's question card it
@@ -174,7 +174,8 @@ export function Question({
   children: React.ReactNode;
 }) {
   const { P } = useEditing();
-  const ov = useOverview()?.questions.get(q);
+  const overview = useOverview();
+  const ov = overview?.questions.get(q);
   const status = questionStatus(client, q);
   const state = answerState(client, q);
   const reviewedAt = client.discovery?.answers[q]?.review?.reviewedAt;
@@ -183,10 +184,15 @@ export function Question({
   // What keeps a required item open, then any other gaps in what was recorded (never blocking unless required), without
   // the question's own name in front and without repeating what the status badge already says.
   const L = questionLabel(q);
+  const strip = (x: string) => (x.startsWith(`${L}: `) ? x.charAt(L.length + 2).toUpperCase() + x.slice(L.length + 3) : x);
   const open = (ov && status !== "not_discussed" ? [...(ov.issue ? [ov.issue] : []), ...ov.details.filter((d) => d !== ov.issue)] : [])
     .filter((x) => !x.endsWith(": recorded but not reviewed by the advisor."))
-    .map((x) => (x.startsWith(`${L}: `) ? x.charAt(L.length + 2).toUpperCase() + x.slice(L.length + 3) : x));
-  const plain = ov ? plainStatus(client, ov) : null;
+    .map(strip);
+  // What a review alone wouldn't settle (a concentrated position without an intent), from the same evaluator.
+  const guidance = ov ? explainQuestion(client, ov, overview?.facts) : null;
+  if (guidance?.kind === "information" && (status === "recorded" || status === "review_stale"))
+    for (const m of guidance.missing) if (m !== "Then review it." && !open.includes(m)) open.push(m);
+  const plain = ov ? plainStatus(client, ov, overview?.facts) : null;
   return (
     <section
       aria-labelledby={`${P}-${q}`}

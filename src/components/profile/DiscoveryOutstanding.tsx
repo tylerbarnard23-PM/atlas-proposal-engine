@@ -81,20 +81,20 @@ export function OutstandingList({ items, onOpen }: { items: OutstandingItem[]; o
             data-testid={`outstanding-${i.question}`}
             data-kind={i.kind}
           >
-            <div className="min-w-0">
+            <div className="col-start-1 row-start-1 min-w-0">
               <p className="text-[13px] font-medium text-ink-900">{i.label}</p>
               <p className="flex items-center gap-1.5 text-2xs text-ink-500">
                 {i.sectionLabel} <PlainStatusBadge status={i.status} />
               </p>
             </div>
-            <p className="col-span-2 row-start-2 text-[13px] text-ink-700 sm:col-span-1 sm:row-start-auto" data-testid={`outstanding-missing-${i.question}`}>
+            <p className="col-span-2 col-start-1 row-start-2 text-[13px] text-ink-700 sm:col-span-1 sm:col-start-2 sm:row-start-1" data-testid={`outstanding-missing-${i.question}`}>
               {i.missing[0]}
               {i.missing.length > 1 && <span className="text-ink-500"> And {i.missing.length - 1} more.</span>}
             </p>
             <Button
               size="sm"
               variant={i.kind === "review" ? "secondary" : "primary"}
-              className="col-start-2 row-start-1 justify-self-end sm:col-start-auto"
+              className="col-start-2 row-start-1 justify-self-end sm:col-start-3"
               onClick={() => onOpen(i)}
               data-testid={`outstanding-go-${i.question}`}
             >
@@ -128,6 +128,7 @@ export function DiscoveryNextAction({
   continueLabel,
   draftLabel,
   linkAs: LinkAs,
+  finish = true,
 }: {
   ready: boolean;
   mode: DiscoveryMode;
@@ -137,6 +138,8 @@ export function DiscoveryNextAction({
   continueLabel: string;
   draftLabel: string;
   linkAs: React.ComponentType<{ href: string; className?: string; children: React.ReactNode; "data-testid"?: string }>;
+  /** False where the page's next-step bar already offers Finish required questions, so it isn't shown twice. */
+  finish?: boolean;
 }) {
   if (ready)
     return (
@@ -148,7 +151,7 @@ export function DiscoveryNextAction({
     );
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-next="finish">
-      {mode === "full" && (
+      {finish && mode === "full" && (
         <button type="button" onClick={onFinish} className={primaryLink} data-testid="finish-required">
           Finish required questions <ArrowRight className="h-4 w-4" aria-hidden />
         </button>

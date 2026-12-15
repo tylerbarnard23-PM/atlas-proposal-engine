@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { useNextAction } from "@/hooks/useNextAction";
 import { stageMarkers } from "@/engines/deliverState";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { FIRM_PAGES, STAGE_SECTIONS, STAGES, sectionHref, stageOfPath, type Stage } from "@/lib/legacyRoutes";
-import { stepTarget } from "@/lib/nextStepTarget";
+import { stepTarget, viewAlreadyOpen } from "@/lib/nextStepTarget";
 import { cn } from "@/utils/cn";
 
 // Task 3: the engagement's primary navigation. Four stages, each one screen (the household is named in the top bar). Stages are not
@@ -148,6 +148,11 @@ export function NextStep() {
   const hydrated = useAtlasStore((s) => s.hasHydrated);
   const { action } = useNextAction();
   const { go } = useStepTarget(action.href);
+  // Discovery guidance: when the view the action opens is already showing (the guided questionnaire), that view holds
+  // the one primary action, so the bar keeps the label and drops its button.
+  const pathname = usePathname() ?? "";
+  const params = useSearchParams();
+  const atView = viewAlreadyOpen({ pathname, search: params ? `?${params.toString()}` : "" }, action.href);
   if (!hydrated) return null;
   return (
     <section
@@ -162,14 +167,14 @@ export function NextStep() {
             {action.label}
           </div>
         </div>
-        <button
+        {!atView && <button
           type="button"
           onClick={go}
           data-testid="next-go"
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
         >
           {action.button} <ArrowRight className="h-4 w-4" aria-hidden />
-        </button>
+        </button>}
       </div>
     </section>
   );

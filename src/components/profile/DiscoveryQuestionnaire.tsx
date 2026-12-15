@@ -128,7 +128,7 @@ export function useDiscoveryOverview() {
   const { holdings } = useNormalizedHoldings();
   const facts = React.useMemo(() => discoveryFactsOfNormalized(holdings), [holdings]);
   const overview = React.useMemo(() => discoveryOverview(client, facts), [client, facts]);
-  const guide = React.useMemo(() => outstandingDiscovery(client, overview), [client, overview]);
+  const guide = React.useMemo(() => outstandingDiscovery(client, overview, facts), [client, overview, facts]);
   const required = guide.required;
   const requiredDone = guide.complete;
   return { client, facts, overview, guide, required, requiredDone };
@@ -456,6 +456,11 @@ function GuidedStep({
   React.useEffect(() => {
     if (q) focusQuestion(q, fieldRef.current);
   }, [q]);
+  // Opened without a question in the address (a readiness link): pin the first one, so resolving it (Mark reviewed)
+  // keeps the advisor on it until they choose Save & next, rather than jumping ahead on its own.
+  React.useEffect(() => {
+    if (!current && q) go("guided", q);
+  }, [current, q, go]);
   if (!q)
     return (
       <div id="discovery-guided" data-testid="discovery-guided" data-done="true" className="space-y-3 py-2 text-center">
@@ -470,7 +475,6 @@ function GuidedStep({
   const at = order.indexOf(q);
   const next = items.find((i) => order.indexOf(i.question) > at) ?? items.find((i) => i.question !== q) ?? null;
   const previous = [...items].reverse().find((i) => order.indexOf(i.question) < at) ?? null;
-  const position = item ? items.indexOf(item) + 1 : null;
   const section = overview.sections.find((s) => s.questions.some((x) => x.id === q))!;
   const related = (RELATED[q] ?? []).filter((r) => order.includes(r));
   const saveAndNext = () => {
@@ -479,10 +483,21 @@ function GuidedStep({
     go("guided", next?.question ?? null);
   };
   return (
-    <div id="discovery-guided" data-testid="discovery-guided" data-question={q} className="scroll-mt-24 space-y-5">
+    <div
+      id="discovery-guided"
+      data-testid="discovery-guided"
+      data-question={q}
+      className="scroll-mt-24 space-y-5"
+      // A link to this view (the next-step bar's Finish required questions) focuses the container; pass focus on to
+      // the field the current question needs, whichever runs last.
+      onFocus={(e) => {
+        if (e.target === e.currentTarget) focusQuestion(q, fieldRef.current);
+      }}
+    >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[13px] font-medium text-navy-800" data-testid="guided-position">
-          {position ? `Question ${position} of ${items.length}` : items.length ? `Done · ${items.length} still outstanding` : "Done"}
+          {/* How many are left, which only ever goes down as the advisor works (a "1 of n" total would shrink). */}
+          {item ? `${items.length} required ${items.length === 1 ? "question" : "questions"} left` : items.length ? `This one is done · ${items.length} left` : "This one is done"}
           <span className="font-normal text-ink-500"> · {section.label}</span>
         </p>
       </div>

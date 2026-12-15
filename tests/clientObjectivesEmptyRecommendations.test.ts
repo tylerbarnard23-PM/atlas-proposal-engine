@@ -452,7 +452,8 @@ describe("Client objectives has its own page", () => {
     const status = obj.match(/<[^>]*data-testid="objectives-status"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
     expect(status).toContain('data-ready="false"');
     expect(status).toContain("Approval waits until required discovery is complete.");
-    expect(status).toContain('data-testid="finish-required"');
+    expect(status).not.toContain('data-testid="finish-required"'); // the next-step bar offers it
+    expect(obj).toContain('data-testid="finish-required"'); // and the page's end, after the questionnaire
     expect(status).not.toMatch(/answered|reviewed ·/);
     expect(obj).toMatch(/\d+ of \d+ required questions complete/);
     expect(obj).toContain('data-testid="outstanding-taxSensitivity"');
@@ -478,7 +479,7 @@ describe("Client objectives has its own page", () => {
     store(m).recordDiscoveryReview();
     store(m).setClient({ advisorDiscoveryNotes: "Never sent (synthetic)." });
     const obj = render(m, m.ClientObjectivesPage, "/client-objectives");
-    expect(obj).toMatch(/1 of 10 answered/);
+    expect(obj).not.toMatch(/of 10 answered/); // Discovery guidance: one count on this page, the questionnaire's
     expect(obj).toContain("Not discussed yet");
     const sent = obj.match(/data-testid="client-brief-sent"[^>]*>([\s\S]*?)<\/pre>/)?.[1] ?? "";
     expect(sent).toContain("12");
