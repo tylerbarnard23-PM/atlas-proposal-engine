@@ -33,6 +33,7 @@ import {
 } from "@/engines/allocationDesk";
 import { previewRecommendation, type PreviewWarning } from "@/engines/recommendationPreview";
 import { ModelsAndSleeves } from "@/components/desk/ModelsAndSleeves";
+import { ApprovedList } from "@/components/desk/ApprovedList";
 import { CopilotPanel } from "@/components/copilot/CopilotPanel";
 import { scopeLabel } from "@/copilot/request";
 import { Bot, Pencil } from "lucide-react";
@@ -428,6 +429,9 @@ function Desk() {
 
       <SectionDivider>Models and manager sleeves</SectionDivider>
       <ModelsAndSleeves d={d} compared={compared} holdings={holdings} fx={fx} />
+
+      <SectionDivider>Your approved list</SectionDivider>
+      <ApprovedList />
 
       <SectionDivider>Compare alternatives</SectionDivider>
       <Card>

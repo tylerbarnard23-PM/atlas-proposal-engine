@@ -126,6 +126,9 @@ export function CandidateReviewView({
   const id = c.review?.identifier ?? c.identifier;
   const set = <K extends keyof ReviewForm>(k: K, v: ReviewForm[K]) => setForm((f) => ({ ...f, [k]: v }));
   const fid = (k: string) => `cand-${rec.id}-${k}`;
+  // PR 6c-3: a purchase Claude took from the advisor's approved list. Its review is the list entry (filled when the
+  // decision was added, only if the entry hadn't changed since Claude saw it); otherwise it is reviewed here.
+  const fromList = c.origin === "approved" ? c.approved : undefined;
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -145,15 +148,25 @@ export function CandidateReviewView({
     >
       <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 px-4 pt-3">
         <h5 id={fid("h")} className="font-serif text-[16px] text-ink-900">
-          {review ? "New candidate, reviewed" : "Review this new candidate"}
+          {fromList ? (review ? "From your approved list" : "From your approved list: review it here") : review ? "New candidate, reviewed" : "Review this new candidate"}
         </h5>
-        <p className="text-[12px] text-ink-500">Claude can propose it. Only your review makes it executable.</p>
+        <p className="text-[12px] text-ink-500">{fromList
+            ? review
+              ? "Your list entry is the review. Nothing is approved until you approve the purchase."
+              : "Your list entry changed, so it isn't the review. Only your review makes it executable."
+            : "Claude can propose it. Only your review makes it executable."}</p>
       </header>
 
       <div className="mt-2 grid border-y border-ink-100 sm:grid-cols-2">
         <div className="px-4 py-3">
           <h6 className="text-[12px] font-semibold text-ink-700">What Claude proposed</h6>
           <dl className="mt-1.5 space-y-1 text-[13px] text-ink-800">
+            {fromList && (
+              <div>
+                <dt className="sr-only">Approved-list entry</dt>
+                <dd className="font-medium">{fromList.name}</dd>
+              </div>
+            )}
             {c.identifier ? (
               <div>
                 <dt className="sr-only">Identifier</dt>
@@ -165,10 +178,19 @@ export function CandidateReviewView({
                 <dd>{c.description}</dd>
               </div>
             )}
-            <div>
-              <dt className="sr-only">Suggested asset class</dt>
-              <dd className="text-ink-600">{`Claude suggested ${ASSET_CLASS_LABELS[c.suggested.assetClass] ?? c.suggested.assetClass}: a suggestion, not a classification.`}</dd>
-            </div>
+            {fromList ? (
+              <div>
+                <dt className="sr-only">Your entry</dt>
+                <dd className="text-ink-600">
+                  From your approved list. <span className="whitespace-nowrap">{`Your entry of ${fromList.updatedAt.slice(0, 10)}.`}</span>
+                </dd>
+              </div>
+            ) : (
+              <div>
+                <dt className="sr-only">Suggested asset class</dt>
+                <dd className="text-ink-600">{`Claude suggested ${ASSET_CLASS_LABELS[c.suggested.assetClass] ?? c.suggested.assetClass}: a suggestion, not a classification.`}</dd>
+              </div>
+            )}
           </dl>
         </div>
         <div className="border-t border-ink-100 px-4 py-3 sm:border-l sm:border-t-0">
@@ -208,7 +230,9 @@ export function CandidateReviewView({
               </div>
             </dl>
           ) : (
-            <p className="mt-1.5 text-[13px] text-ink-600">{review ? "Not looked up: you identified it in your review." : "Not looked up: a described candidate is identified by you, with the identifier you give below."}</p>
+            <p className="mt-1.5 text-[13px] text-ink-600">
+              {fromList ? "Not looked up: you identified it when you added it to your approved list." : review ? "Not looked up: you identified it in your review." : "Not looked up: a described candidate is identified by you, with the identifier you give below."}
+            </p>
           )}
           <p className="mt-2 text-[12px] text-ink-500">Stratovell supplies no price, fee, performance or tax figure for it.</p>
         </div>
@@ -221,6 +245,12 @@ export function CandidateReviewView({
           className={cn("mx-4 mt-3 rounded px-2 py-1 text-[13px] ring-1 ring-inset", restriction.kind === "blocked" ? "bg-negative-50 text-negative-600 ring-negative-500/30" : "bg-warning-50 text-ink-800 ring-warning-500/40")}
         >
           {restriction.text}
+        </p>
+      )}
+
+      {fromList && !review && (
+        <p role="note" data-testid="candidate-approved-changed" className="mx-4 mt-3 rounded bg-warning-50 px-2 py-1 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40">
+          Your approved-list entry for {fromList.name} changed or was removed after Claude proposed it, so it isn&apos;t used as the review. Review the purchase here.
         </p>
       )}
 
@@ -344,7 +374,11 @@ export function CandidateReviewView({
                   <input type="radio" name={fid("cls")} value="advisor" className="mt-0.5 accent-navy-700" checked={form.clsSource === "advisor"} onChange={() => set("clsSource", "advisor")} />
                   <span>My own classification</span>
                 </label>
-                {!sec && <p className="text-[12px] text-ink-500">SEC EDGAR didn&apos;t identify this candidate, so the classification is yours.</p>}
+                {!sec && (
+                  <p className="text-[12px] text-ink-500">
+                    {fromList ? "A security from your approved list isn't looked up, so the classification is yours." : "SEC EDGAR didn't identify this candidate, so the classification is yours."}
+                  </p>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[12rem_12rem]">
                 <div>

@@ -2,6 +2,7 @@ import { forReadiness } from "@/engines/importCompleteness";
 import { scopeAccountIds, scopeCandidates } from "@/engines/allocationDesk";
 import { agentContextOf, type AgentContext } from "./context";
 import type { CopilotSnapshot } from "./snapshot";
+import { approvedListEntries } from "@/engines/allocationProposal";
 import type { AtlasState } from "@/store/useStore";
 import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
 
@@ -14,7 +15,7 @@ type Workspace = Pick<
   AtlasState,
   "client" | "advisor" | "accounts" | "holdings" | "fxRates" | "recommendations" | "disclosures" | "sourceDocuments" | "fxConfirmation" | "workingDraft" | "alternatives"
 > &
-  Partial<Pick<AtlasState, "classifications">>;
+  Partial<Pick<AtlasState, "classifications" | "approvedList">>;
 
 export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft: WorkingDraft } {
   return {
@@ -32,6 +33,8 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     alternatives: s.alternatives,
     // PR 5a: classifications travel with the snapshot; a share masks them (connectorInputs).
     classifications: s.classifications,
+    // PR 6c-3: the approved list, by ref and without the price (the price stays in the browser).
+    approvedEntries: approvedListEntries(s.approvedList),
   };
 }
 

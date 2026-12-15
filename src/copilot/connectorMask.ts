@@ -84,6 +84,10 @@ export function unmaskShareResult(
     if (typeof v === "string") {
       if (MASKED.test(v)) {
         if (ids[v]) return ids[v];
+        // PR 6c-3: an approved-list entry removed since the share names nothing here, so it stays as written; that purchase
+        // then has no list entry to take as its review and waits for the advisor's (withApprovedEntry), instead of the
+        // whole result being refused.
+        if (v.startsWith("appr_")) return v;
         unmatched += 1;
         return v;
       }
@@ -188,6 +192,11 @@ function indexLabels(index: ShareIndex, ids: Record<string, string>, ws: Connect
     const dest = ws.recommendations.find((r) => r.id === ids[d.rec])?.destination;
     const real = d.part === "name" ? dest?.name : d.part === "manager" ? dest?.strategy?.manager : dest?.strategy?.name;
     if (real && real !== d.label) labels.push([d.label, real]);
+  }
+  // PR 6c-3: "Approved security N" is the entry that was shared as it, found here by its share-scoped ID.
+  for (const a of index.approved ?? []) {
+    const real = (ws.approvedEntries ?? []).find((e) => e.id === ids[a.id]);
+    if (real && real.name !== a.label) labels.push([a.label, real.name]);
   }
   return { labels: labels.sort((a, b) => b[0].length - a[0].length), refs };
 }

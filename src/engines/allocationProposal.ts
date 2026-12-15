@@ -1,4 +1,4 @@
-import type { Account, AllocationStrategy, AssetClass, AssetType, CandidateRecord, CandidateReview, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
+import type { Account, AllocationStrategy, ApprovedListEntry, ApprovedSecurity, AssetClass, AssetType, CandidateIdentifierRef, CandidateRecord, CandidateReview, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
 import { ASSET_CLASS_LABELS, ASSET_TYPE_LABELS } from "@/domain/assetTaxonomy";
 import { CURRENCIES } from "@/domain/currencyConfigs";
 import type { NormalizedHolding } from "./normalizationEngine";
@@ -198,6 +198,8 @@ export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg
 export function candidateName(c: CandidateRecord): string {
   const id = c.review?.identifier ?? c.identifier;
   if (c.resolution?.issuerName) return `${c.resolution.issuerName}${id ? ` (${id.value})` : ""}`;
+  // PR 6c-3: an approved-list purchase is called what the advisor named it.
+  if (c.approved?.name) return `${c.approved.name}${id ? ` (${id.value})` : ""}`;
   if (id) return id.value;
   const d = (c.description ?? "New candidate").trim();
   return d.length > 80 ? `${d.slice(0, 77)}...` : d;
@@ -207,7 +209,7 @@ const candidateNamed = (c: CandidateRecord, list: string[]) => {
   const names = new Set(list.map(norm).filter(Boolean));
   const id = c.review?.identifier ?? c.identifier;
   const ids = c.resolution?.identifiers;
-  return [id?.value, c.resolution?.issuerName, ids?.figi, ids?.compositeFigi].some((x) => !!x && names.has(norm(x)));
+  return [id?.value, c.resolution?.issuerName, c.approved?.name, ids?.figi, ids?.compositeFigi].some((x) => !!x && names.has(norm(x)));
 };
 
 /**
@@ -289,35 +291,17 @@ const IDENTIFIER = /^[A-Za-z0-9.\-/]{1,40}$/;
 export function reviewedCandidate(rec: Recommendation | undefined, input: CandidateReviewInput, now: string): { ok: true; rec: Recommendation } | { ok: false; error: string } {
   const c = rec?.destination?.candidate;
   if (!rec || !c) return { ok: false, error: "There is no candidate purchase with that ID." };
-  const v = input?.valuation;
-  const cls = input?.classification;
-  if (!v || !(typeof v.price === "number" && Number.isFinite(v.price) && v.price > 0)) return { ok: false, error: "Enter the price as a positive number." };
-  if (!CURRENCIES.some((x) => x.code === v.currency)) return { ok: false, error: "Choose the price's currency." };
-  if (typeof v.asOf !== "string" || !ISO_DAY.test(v.asOf) || Number.isNaN(Date.parse(`${v.asOf}T00:00:00Z`)) || new Date(`${v.asOf}T00:00:00Z`).toISOString().slice(0, 10) !== v.asOf)
-    return { ok: false, error: "Enter the price's date as YYYY-MM-DD." };
-  if (v.asOf > now.slice(0, 10)) return { ok: false, error: "The price's date can't be in the future." };
-  if (typeof v.source !== "string" || !v.source.trim() || v.source.length > 200) return { ok: false, error: "Say where the price comes from (up to 200 characters)." };
-  if (!cls || (cls.source !== "sec_edgar" && cls.source !== "advisor")) return { ok: false, error: "The classification must come from SEC EDGAR or be your own; Claude's suggestion doesn't count." };
-  if (cls.source === "sec_edgar" && !c.resolution?.sources.some((s) => s.source === "sec_edgar")) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
-  if (!(cls.assetClass in ASSET_CLASS_LABELS) || cls.assetClass === "liability") return { ok: false, error: "Choose the asset class." };
-  if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
-  // PR 6c-2: an SEC EDGAR classification carries the industry SEC EDGAR returned, never one typed in; the advisor's own
-  // industry is an advisor category, never labelled SEC SIC or a licensed vendor's.
-  // Codex review of ac050d7: the advisor may enter a SIC code themselves (kept as their entry, with them as the source).
-  const own = cls.source === "advisor" ? cls.industry : undefined;
-  if (own && !(own.scheme === "advisor_category" ? typeof own.label === "string" && !!own.label.trim() && own.label.length <= 80 : own.scheme === "sec_sic" && typeof own.code === "string" && /^\d{4}$/.test(own.code)))
-    return { ok: false, error: "Your industry is your own category or a four-digit SEC SIC code you entered; it can't be a vendor's." };
-  const industry = cls.source === "sec_edgar" ? c.resolution?.industry : own && (own.scheme === "sec_sic" ? { scheme: "sec_sic" as const, code: own.code!, label: ADVISOR_SIC_LABEL } : { scheme: "advisor_category" as const, label: own.label.trim() });
-  const category = typeof cls.advisorCategory === "string" ? cls.advisorCategory.trim() : "";
-  if (category.length > 80) return { ok: false, error: "Keep your industry category to 80 characters." };
+  if (input?.classification?.source === "sec_edgar" && !c.resolution?.sources.some((s) => s.source === "sec_edgar")) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  const checked = checkedReviewFields(input?.valuation, input?.classification, now, c.resolution?.industry);
+  if (!checked.ok) return checked;
   const id = input.identifier ?? c.identifier;
   if (!id) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
-  if (!["ticker", "isin", "cusip", "figi"].includes(id.type) || typeof id.value !== "string" || !IDENTIFIER.test(id.value.trim())) return { ok: false, error: "The identifier isn't valid." };
+  if (!validIdentifier(id)) return { ok: false, error: "The identifier isn't valid." };
   const review: CandidateReview = {
     identifiedAt: now,
     ...(input.identifier ? { identifier: { type: input.identifier.type, value: input.identifier.value.trim().toUpperCase() } } : {}),
-    valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
-    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}), ...(category ? { advisorCategory: category } : {}) },
+    valuation: checked.valuation,
+    classification: checked.classification,
     reviewedAt: now,
   };
   const candidate = { ...c, review };
@@ -330,6 +314,112 @@ export function reviewedCandidate(rec: Recommendation | undefined, input: Candid
       updatedAt: now,
     },
   };
+}
+
+/**
+ * PR 6c-3: the valuation input and the classification, validated once for a candidate's review and an approved-list
+ * entry: a positive price with its currency, date (not in the future) and source; a classification from SEC EDGAR (its
+ * industry is the one SEC EDGAR returned, never typed in) or the advisor (never Claude's suggestion), whose own industry
+ * is an advisor category or a four-digit SEC SIC code they entered (Codex review of ac050d7), never a vendor's.
+ */
+function checkedReviewFields(
+  v: CandidateReviewInput["valuation"] | undefined,
+  cls: CandidateReviewInput["classification"] | undefined,
+  now: string,
+  secIndustry?: CandidateReview["classification"]["industry"]
+): { ok: true; valuation: CandidateReview["valuation"]; classification: CandidateReview["classification"] } | { ok: false; error: string } {
+  if (!v || !(typeof v.price === "number" && Number.isFinite(v.price) && v.price > 0)) return { ok: false, error: "Enter the price as a positive number." };
+  if (!CURRENCIES.some((x) => x.code === v.currency)) return { ok: false, error: "Choose the price's currency." };
+  if (typeof v.asOf !== "string" || !ISO_DAY.test(v.asOf) || Number.isNaN(Date.parse(`${v.asOf}T00:00:00Z`)) || new Date(`${v.asOf}T00:00:00Z`).toISOString().slice(0, 10) !== v.asOf)
+    return { ok: false, error: "Enter the price's date as YYYY-MM-DD." };
+  if (v.asOf > now.slice(0, 10)) return { ok: false, error: "The price's date can't be in the future." };
+  if (typeof v.source !== "string" || !v.source.trim() || v.source.length > 200) return { ok: false, error: "Say where the price comes from (up to 200 characters)." };
+  if (!cls || (cls.source !== "sec_edgar" && cls.source !== "advisor")) return { ok: false, error: "The classification must come from SEC EDGAR or be your own; Claude's suggestion doesn't count." };
+  if (!(cls.assetClass in ASSET_CLASS_LABELS) || cls.assetClass === "liability") return { ok: false, error: "Choose the asset class." };
+  if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
+  const own = cls.source === "advisor" ? cls.industry : undefined;
+  if (own && !(own.scheme === "advisor_category" ? typeof own.label === "string" && !!own.label.trim() && own.label.length <= 80 : own.scheme === "sec_sic" && typeof own.code === "string" && /^\d{4}$/.test(own.code)))
+    return { ok: false, error: "Your industry is your own category or a four-digit SEC SIC code you entered; it can't be a vendor's." };
+  const industry = cls.source === "sec_edgar" ? secIndustry : own && (own.scheme === "sec_sic" ? { scheme: "sec_sic" as const, code: own.code!, label: ADVISOR_SIC_LABEL } : { scheme: "advisor_category" as const, label: own.label.trim() });
+  const category = typeof cls.advisorCategory === "string" ? cls.advisorCategory.trim() : "";
+  if (category.length > 80) return { ok: false, error: "Keep your industry category to 80 characters." };
+  return {
+    ok: true,
+    valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
+    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}), ...(category ? { advisorCategory: category } : {}) },
+  };
+}
+
+const validIdentifier = (id: CandidateIdentifierRef | undefined): id is CandidateIdentifierRef =>
+  !!id && ["ticker", "isin", "cusip", "figi"].includes(id.type) && typeof id.value === "string" && IDENTIFIER.test(id.value.trim());
+
+/** PR 6c-3: what the advisor enters for an approved-list entry (the ID and date are Stratovell's). */
+export type ApprovedSecurityInput = Omit<ApprovedSecurity, "id" | "updatedAt">;
+
+/** PR 6c-3: the most entries the approved list holds. */
+export const MAX_APPROVED_LIST = 100;
+
+/**
+ * PR 6c-3: an approved-list entry, validated with the candidate review's rules: a name, an identifier, a valuation
+ * input and the advisor's own classification. The problems, or the entry.
+ */
+export function approvedSecurity(input: ApprovedSecurityInput | undefined, id: string, now: string): { ok: true; entry: ApprovedSecurity } | { ok: false; error: string } {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 120) return { ok: false, error: "Give the security's name (up to 120 characters)." };
+  if (!validIdentifier(input?.identifier)) return { ok: false, error: "Give a valid identifier (ticker, ISIN, CUSIP or FIGI: letters, digits, '.', '-' or '/')." };
+  if (input!.classification?.source !== "advisor") return { ok: false, error: "An approved-list classification is your own; Claude's suggestion or a vendor's doesn't count." };
+  const checked = checkedReviewFields(input!.valuation, input!.classification, now);
+  if (!checked.ok) return checked;
+  return {
+    ok: true,
+    entry: {
+      id,
+      name,
+      identifier: { type: input!.identifier.type, value: input!.identifier.value.trim().toUpperCase() },
+      valuation: checked.valuation,
+      classification: { ...checked.classification, source: "advisor" },
+      updatedAt: now,
+    },
+  };
+}
+
+/** PR 6c-3: what Claude may see of the list: refs in order, never the price or its source; the in-app run names every entry. */
+export function approvedListEntries(list: ApprovedSecurity[] | undefined): ApprovedListEntry[] {
+  return (list ?? []).map((e, i) => ({
+    id: e.id,
+    ref: `approved.A${i + 1}`,
+    name: e.name,
+    identifier: { ...e.identifier },
+    assetClass: e.classification.assetClass,
+    securityType: e.classification.securityType,
+    ...(e.classification.industry ? { industry: { ...e.classification.industry } } : {}),
+    valuation: { currency: e.valuation.currency, asOf: e.valuation.asOf },
+    updatedAt: e.updatedAt,
+  }));
+}
+
+/**
+ * PR 6c-3: an accepted purchase from the approved list takes the entry as its review, but only when the entry still
+ * has the date it had when Claude saw it. Changed or removed since, it stays unreviewed for the advisor to review.
+ */
+export function withApprovedEntry(rec: Recommendation, list: ApprovedSecurity[] | undefined): Recommendation {
+  const c = rec.destination?.candidate;
+  if (!c || c.origin !== "approved" || !c.approved) return rec;
+  const e = (list ?? []).find((x) => x.id === c.approved!.id);
+  if (!e || e.updatedAt !== c.approved.updatedAt) {
+    const { review: _drop, ...unreviewed } = c;
+    return { ...rec, destination: { ...rec.destination!, candidate: unreviewed } };
+  }
+  const candidate: CandidateRecord = {
+    ...c,
+    identifier: { ...e.identifier },
+    approved: { id: e.id, name: e.name, updatedAt: e.updatedAt },
+    suggested: { assetClass: e.classification.assetClass },
+    review: { identifiedAt: e.updatedAt, valuation: { ...e.valuation }, classification: structuredClone(e.classification), reviewedAt: e.updatedAt },
+  };
+  const name = candidateName(candidate);
+  const money = `${rec.currency} ${(rec.actionAmount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return { ...rec, title: `Buy ${money} of ${name} (from your approved list)`, destination: { ...rec.destination!, name, assetClass: e.classification.assetClass, candidate } };
 }
 
 /** The groups of the decision a record belongs to (its strategy's), or its own group. */
@@ -421,7 +511,7 @@ export function candidateRecommendation(inp: Pick<ProposalInputs, "holdings" | "
   const money = `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
   return {
     id,
-    title: `Buy ${money} of ${leg.name} (new candidate)`,
+    title: `Buy ${money} of ${leg.name} ${leg.candidate.origin === "approved" ? "(from your approved list)" : "(new candidate)"}`,
     type: "buy",
     relatedAccountId: leg.accountId,
     actionAmount: amount,

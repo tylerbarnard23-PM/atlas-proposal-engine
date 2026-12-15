@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { AdvisorProfile, AllocationStrategy, ApprovedSnapshot, Disclosure, Holding, ModelRevision, Recommendation, SnapshotInputs, SourceDocument, StrategyRevision, WorkingDraft } from "@/domain/types";
+import type { AdvisorProfile, AllocationStrategy, ApprovedSecurity, ApprovedSnapshot, Disclosure, Holding, ModelRevision, Recommendation, SnapshotInputs, SourceDocument, StrategyRevision, WorkingDraft } from "@/domain/types";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
@@ -479,8 +479,10 @@ function schemas(strict: boolean) {
   const candidateId = obj({ type: z.enum(["ticker", "isin", "cusip", "figi"]), value: text() });
   const candidateIndustry = obj({ scheme: z.enum(["sec_sic", "advisor_category", "licensed_vendor"]), code: text().optional(), label: text(), division: text().optional(), majorGroup: text().optional() });
   const candidate = obj({
-    origin: z.enum(["research", "described"]),
+    origin: z.enum(["research", "described", "approved"]),
     identifier: candidateId.optional(),
+    // PR 6c-3: the approved-list entry a purchase was drafted from, as Claude saw it.
+    approved: obj({ id, name: text().min(1), updatedAt: date }).optional(),
     resolution: obj({
       identifiers: obj({ figi: text().optional(), compositeFigi: text().optional(), shareClassFigi: text().optional(), cik: text().optional(), seriesId: text().optional(), classId: text().optional() }),
       issuerName: text().optional(),
@@ -853,7 +855,16 @@ function schemas(strict: boolean) {
   });
   // PR 4: a version approved from then on freezes the classifications its exposure reads (same strict record schema).
   const snapshotV13 = snapshotV12.extend({ inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional(), recommendations: z.array(recommendationV13) }) });
-  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), recommendations: z.array(recommendationV13), snapshots: z.array(snapshotV13) });
+  // PR 6c-3 (v13 only, unreleased, optional): the advisor's approved list, with the review rules of a candidate.
+  const approvedSecurity = obj({
+    id,
+    name: text().min(1),
+    identifier: candidateId,
+    valuation: obj({ price: finite.positive(), currency, asOf: dateText, source: text().min(1) }),
+    classification: obj({ source: z.literal("advisor"), assetClass, securityType: assetType, industry: candidateIndustry.optional(), advisorCategory: text().optional() }),
+    updatedAt: date,
+  });
+  const engagementV13 = engagementV12.extend({ classifications: z.array(classification), recommendations: z.array(recommendationV13), snapshots: z.array(snapshotV13), approvedList: z.array(approvedSecurity).max(100).optional() });
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
@@ -954,6 +965,8 @@ export interface WorkspaceData {
   snapshots: ApprovedSnapshot[];
   /** PR 3: one classification per security. */
   classifications: SecurityClassification[];
+  /** PR 6c-3: the advisor's approved list (absent from older workspaces). */
+  approvedList?: ApprovedSecurity[];
 }
 
 /**
@@ -1014,6 +1027,9 @@ export function createBackup(state: WorkspaceData, now: Date): WorkspaceBackup {
     models: state.models,
     snapshots: state.snapshots,
     classifications: state.classifications ?? [],
+    // Written only when the advisor has an approved list, so a backup without
+    // one stays byte-identical to the format before the list existed.
+    ...(state.approvedList?.length ? { approvedList: state.approvedList } : {}),
   };
   return {
     format: BACKUP_FORMAT,
@@ -1327,6 +1343,7 @@ export function restoredState(
     models: e.models as ModelRevision[],
     snapshots: e.snapshots as ApprovedSnapshot[],
     classifications: e.classifications as SecurityClassification[],
+    approvedList: (e.approvedList ?? []) as ApprovedSecurity[],
     disclosures: current.disclosures,
     insights: [],
     marketDataByIdentifier: {},

@@ -27,6 +27,7 @@ import type {
   SourceDocument,
   StrategyRevision,
   WorkingDraft,
+  ApprovedSecurity,
 } from "@/domain/types";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
@@ -46,7 +47,7 @@ import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recom
 import { exampleKind, knownOrigin, withOrigin } from "@/engines/recommendationOrigin";
 import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, needsIntentRestatement, newWorkingDraft, recordInputBasis, scopeAccountIds } from "@/engines/allocationDesk";
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
-import { allocationLegGroups, isExploratory, reviewedCandidate, type CandidateReviewInput } from "@/engines/allocationProposal";
+import { allocationLegGroups, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
@@ -232,6 +233,8 @@ export interface AtlasState {
   /** D2a: the library of immutable strategy and model revisions (append-only; kept when a new client starts). */
   strategies: StrategyRevision[];
   models: ModelRevision[];
+  /** PR 6c-3: the advisor's approved list (reference data, like the models): identified, valued and classified. */
+  approvedList: ApprovedSecurity[];
   /** D3: the engagement's approved versions, append-only; a later edit never rewrites one. */
   snapshots: ApprovedSnapshot[];
   /** PR 3: one classification per security (spec 7.1), with source, date, corrections and any AI suggestion apart. */
@@ -328,6 +331,10 @@ export interface AtlasActions {
   approveAllRecommendations: (ids?: string[]) => number;
   /** PR 6c-1: records the advisor's review of a candidate purchase (validated). It never approves. */
   reviewCandidate: (recommendationId: string, review: CandidateReviewInput) => { ok: true } | { ok: false; error: string };
+  /** PR 6c-3: adds an approved-list entry, or replaces the one with `id`. Returns the problems; nothing is saved while there are any. */
+  saveApprovedSecurity: (input: ApprovedSecurityInput, id?: string) => string[];
+  /** PR 6c-3: removes an approved-list entry. A purchase already drafted from it keeps what it recorded. */
+  removeApprovedSecurity: (id: string) => void;
   /**
    * #113: takes examples (prewritten samples, scripted or test-provider
    * examples) out of the working proposal: withdraws their approval and PDF
@@ -467,6 +474,7 @@ const seedState = (): AtlasState => ({
   alternatives: [],
   strategies: [],
   models: [],
+  approvedList: [],
   snapshots: [],
   classifications: [],
   hasHydrated: false,
@@ -570,6 +578,8 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   if (version < 10 && state && !Array.isArray(state.snapshots)) {
     state.snapshots = [];
   }
+  // PR 6c-3: an empty approved list (additive, no version change). Nothing existing changes. Idempotent.
+  if (state && !Array.isArray(state.approvedList)) state.approvedList = [];
   // v13 (PR 3): an empty classification list. Nothing existing changes. Idempotent.
   if (version < 13 && state && !Array.isArray(state.classifications)) {
     state.classifications = [];
@@ -677,7 +687,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setShareSettings: (next) =>
         set((s) => {
           if (next.mode !== "private" && next.mode !== "security_specific") return {};
-          const ids = new Set(s.holdings.map((h) => h.id));
+          // PR 6c-3: an approved-list entry can be named like a holding.
+          const ids = new Set([...s.holdings.map((h) => h.id), ...s.approvedList.map((e) => e.id)]);
           return { shareSettings: { mode: next.mode, named: next.mode === "security_specific" ? [...new Set(next.named)].filter((id) => ids.has(id)) : [] } };
         }),
       reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
@@ -865,6 +876,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         set({ recommendations: s.recommendations.map((x) => (x.id === recommendationId ? r.rec : x)) });
         return { ok: true };
       },
+      saveApprovedSecurity: (input, id) => {
+        const s = get();
+        if (id && !s.approvedList.some((e) => e.id === id)) return ["That approved-list entry no longer exists."];
+        if (!id && s.approvedList.length >= MAX_APPROVED_LIST) return [`The approved list holds at most ${MAX_APPROVED_LIST} securities.`];
+        const r = approvedSecurity(input, id ?? safeId("appr"), new Date().toISOString());
+        if (!r.ok) return [r.error];
+        set({ approvedList: id ? s.approvedList.map((e) => (e.id === id ? r.entry : e)) : [...s.approvedList, r.entry] });
+        return [];
+      },
+      removeApprovedSecurity: (id) => set((s) => ({ approvedList: s.approvedList.filter((e) => e.id !== id) })),
       approveAllRecommendations: (ids) => {
         // Rejected recommendations are a decision already made: not "pending".
         // One saved without an amount needs an explicit size first (R07).
@@ -894,7 +915,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         set((s) => {
           const fresh = blankForThisEngagement(s);
           // The strategy/model library is the advisor's reference data, kept like the firm.
-          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
+          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
@@ -908,6 +929,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             advisor: s.advisor,
             strategies: s.strategies,
             models: s.models,
+            approvedList: s.approvedList,
             client: { ...fresh.client, fullName: name, householdName: name },
             accounts: imported.accounts,
             holdings: imported.holdings,
@@ -1026,7 +1048,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // origin is the one the server stamped from the run (Claude, a script or
         // the test provider); one without such an origin is never Claude's or the advisor's.
         const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example" || d.origin.kind === "connector") ? d.origin : { kind: "unrecorded" as const });
-        get().addDraftEdit(fresh.map((d) => ({ ...d, origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
+        // PR 6c-3: a purchase from the approved list takes the entry as its review, if unchanged since Claude saw it.
+        get().addDraftEdit(fresh.map((d) => ({ ...withApprovedEntry(d, s.approvedList), origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
         return { ok: true, added: fresh.map((d) => d.id), skipped };
       },
       setAccountFunding: (accountId, funding) =>

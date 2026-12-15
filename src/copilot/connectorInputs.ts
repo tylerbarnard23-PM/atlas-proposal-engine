@@ -1,4 +1,4 @@
-import type { Account, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Recommendation, SourceDocument, ValuationSource, WorkingDraft } from "@/domain/types";
+import type { Account, ApprovedListEntry, ClientProfile, DiscoveryQuestionId, FxRate, Holding, Recommendation, SourceDocument, ValuationSource, WorkingDraft } from "@/domain/types";
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import type { CorrectableField, SecurityClassification } from "@/domain/classification";
 import { ALL_QUESTIONS, QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
@@ -95,7 +95,7 @@ const completenessFor = (doc: SourceDocument) => {
 /** The active alternative's shared name: the advisor's own name for it stays in the browser. */
 export const SHARED_ALTERNATIVE_NAME = "Active proposal";
 /** The prefixes of share-scoped identifiers (src/copilot/connectorMask.ts recognises them). */
-export const MASK_PREFIXES = ["client", "acc", "h", "rec", "grp", "dest", "strat", "alt"] as const;
+export const MASK_PREFIXES = ["client", "acc", "h", "rec", "grp", "dest", "strat", "alt", "appr"] as const;
 export type MaskPrefix = (typeof MASK_PREFIXES)[number];
 
 /** A share-scoped identifier: opaque, stable for this share's salt, never the real one. */
@@ -214,6 +214,8 @@ export interface ConnectorSource {
   classifications?: SecurityClassification[];
   /** PR 5a: a stored share's recorded mode (absent before this change: private). */
   share?: ShareSettings;
+  /** PR 6c-3: the advisor's approved list, by ref and without a price (absent from older snapshots). */
+  approvedEntries?: ApprovedListEntry[];
 }
 
 export type ConnectorInputs = CopilotSnapshot & { workingDraft: WorkingDraft; share: ShareSettings; classifications: SecurityClassification[] };
@@ -276,6 +278,12 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
   const named = new Set(settings.mode === "security_specific" ? settings.named.filter((id) => holdingIds.has(id)) : []);
   const sharedName = (h: Holding) => (named.has(h.id) ? h.assetName : holdingLabel.get(h.id)!);
   for (const h of holdings) if (named.has(h.id)) refs[h.assetName] = h.id;
+  // PR 6c-3: the approved list. An entry is "Approved security N" unless the advisor ticked it (security-specific); its
+  // price and source never leave the browser (copilotSnapshot doesn't carry them, and only these fields are picked).
+  const approved = (ws.approvedEntries ?? []).slice(0, 100);
+  const namedEntries = new Set(settings.mode === "security_specific" ? settings.named.filter((id) => approved.some((e) => e.id === id)) : []);
+  const entryLabel = new Map(approved.map((e, i) => [e.id, label(`Approved security ${i + 1}`, namedEntries.has(e.id) ? undefined : e.name)]));
+  const sharedEntryName = (e: ApprovedListEntry) => (namedEntries.has(e.id) ? e.name : entryLabel.get(e.id)!);
   // A named security to retain, or a restricted one, that is a holding in scope: relabelled, so the engines still match it.
   const relabel = (list: string[] | undefined) => {
     if (!list) return list;
@@ -283,7 +291,8 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
       ...new Set(
         list.flatMap((entry) => {
           const hit = holdings.filter((h) => norm(h.assetName) === norm(entry) || (!!h.identifier?.value && norm(h.identifier.value) === norm(entry)));
-          return hit.length ? hit.map(sharedName) : [entry];
+          const onList = approved.filter((e) => norm(e.name) === norm(entry) || (!!e.identifier?.value && norm(e.identifier.value) === norm(entry)));
+          return hit.length || onList.length ? [...hit.map(sharedName), ...onList.map(sharedEntryName)] : [entry];
         })
       ),
     ];
@@ -449,8 +458,22 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
     } as unknown as WorkingDraft,
     alternatives: [],
     classifications,
+    approvedEntries: approved.map((e) => ({
+      id: m("appr", e.id)!,
+      ref: e.ref,
+      name: sharedEntryName(e),
+      ...(namedEntries.has(e.id) && e.identifier ? { identifier: pick(e.identifier, ["type", "value"]) } : {}),
+      assetClass: e.assetClass,
+      securityType: e.securityType,
+      ...(e.industry ? { industry: pick(e.industry, ["scheme", "code", "label"]) } : {}),
+      valuation: pick(e.valuation, ["currency", "asOf"]),
+      updatedAt: e.updatedAt,
+    })) as ApprovedListEntry[],
     // Security-specific with nothing named in scope shares exactly as private, and says so.
-    share: named.size ? { mode: "security_specific", named: holdings.filter((h) => named.has(h.id)).map((h) => m("h", h.id)!) } : { mode: "private", named: [] },
+    share:
+      named.size || namedEntries.size
+        ? { mode: "security_specific", named: [...holdings.filter((h) => named.has(h.id)).map((h) => m("h", h.id)!), ...approved.filter((e) => namedEntries.has(e.id)).map((e) => m("appr", e.id)!)] }
+        : { mode: "private", named: [] },
   };
   return { inputs, map: salt ? { ids, refs, labels: labels.sort((a, b) => b[0].length - a[0].length), alternativeName: ws.workingDraft.name } : null };
 }
@@ -466,9 +489,11 @@ export interface ShareIndex {
   holdings: { label: string; id: string; fact: string | null; account?: string }[];
   /** The proposed-investment, manager and strategy labels, by the shared action they belong to. */
   destinations: { label: string; rec: string; part: "name" | "manager" | "strategy" }[];
+  /** PR 6c-3: each approved-list entry as shared, by its share-scoped ID (absent from an older share's index). */
+  approved?: { label: string; id: string }[];
 }
 
-export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings" | "recommendations">): ShareIndex {
+export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings" | "recommendations" | "approvedEntries">): ShareIndex {
   const destinations: ShareIndex["destinations"] = [];
   for (const r of inputs.recommendations ?? []) {
     const d = r.destination;
@@ -481,6 +506,7 @@ export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings"
     accounts: (inputs.accounts ?? []).map((a) => ({ label: a.name, id: a.id, fact: accountFact(a) })),
     holdings: (inputs.holdings ?? []).map((h) => ({ label: h.assetName, id: h.id, fact: holdingFact(h), account: h.accountId })),
     destinations,
+    approved: (inputs.approvedEntries ?? []).map((e) => ({ label: e.name, id: e.id })),
   };
 }
 
@@ -494,6 +520,8 @@ export interface ConnectorPreview {
   namedSecurities: { label: string; name: string }[];
   /** PR 5a: how many holdings travel with a classification. */
   classifications: number;
+  /** PR 6c-3: how many approved-list entries are shared, and those named (with the label they would otherwise have). */
+  approved: { count: number; named: { label: string; name: string }[] };
   briefShared: number;
   briefWithheld: string[];
   accounts: { label: string; type: string; currency: string }[];
@@ -545,12 +573,17 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
   for (const r of d?.restrictedCategories ?? []) if (r.scheme === "advisor_category") add("Restricted category (your own)", r.label);
   for (const c of inputs.classifications ?? []) if (c.industry?.scheme === "advisor_category") add("Industry category (your own)", c.industry.label);
   for (const h of inputs.holdings) add(`Restriction on ${h.assetName}`, h.restrictions);
+  for (const e of inputs.approvedEntries ?? []) if (e.industry?.scheme === "advisor_category") add(`Industry category (your own) for ${e.name}`, e.industry.label);
   const share = inputs.share ?? PRIVATE_SHARE;
   const namedIds = new Set(share.mode === "security_specific" ? share.named : []);
   return {
     mode: share.mode,
     namedSecurities: inputs.holdings.flatMap((h, i) => (namedIds.has(h.id) ? [{ label: `Holding ${i + 1}`, name: h.assetName }] : [])),
     classifications: (inputs.classifications ?? []).length,
+    approved: {
+      count: (inputs.approvedEntries ?? []).length,
+      named: (inputs.approvedEntries ?? []).flatMap((e, i) => (namedIds.has(e.id) ? [{ label: `Approved security ${i + 1}`, name: e.name }] : [])),
+    },
     briefShared: Object.values(answers).filter((a) => a?.status === "answered").length,
     briefWithheld: (d?.withheldFromShare ?? []).map((q) => ALL_QUESTIONS.find((x) => x.id === q)?.label ?? q),
     accounts: inputs.accounts.map((a) => ({ label: a.name, type: String(a.type), currency: String(a.baseCurrency) })),

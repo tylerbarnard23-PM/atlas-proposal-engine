@@ -69,6 +69,7 @@ export const blankWorkspace = (): AtlasState => {
     alternatives: [],
     strategies: [],
     models: [],
+    approvedList: [],
     snapshots: [],
     classifications: [],
     // PR 5a: a new engagement's shares start private (explicit, so starting a client never keeps the last one's choice).

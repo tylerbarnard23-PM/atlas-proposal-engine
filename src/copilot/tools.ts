@@ -117,7 +117,7 @@ export interface AllocationRunView {
     legIds: string[];
     problem: string | null;
     /** PR 6c-1: a candidate leg has no holding; `candidate` says how it was named and what the advisor still confirms. */
-    legs: { holdingId: string | null; name: string; accountName: string; change: "reduce" | "increase"; amount: number; candidate?: { origin: "research" | "described"; gaps: string[] } }[];
+    legs: { holdingId: string | null; name: string; accountName: string; change: "reduce" | "increase"; amount: number; candidate?: { origin: "research" | "described" | "approved"; gaps: string[] } }[];
   }[];
   unclassified: { id: string; name: string }[];
 }
@@ -787,6 +787,17 @@ function scopeOverview(ctx: CopilotContext) {
     shortfalls: d.shortfalls.map((s) => ({ account: s.accountName, shortfall: cents(s.shortfall) })),
     reserves: d.reserves.map((r) => ({ account: r.accountName, reserve: r.reserve, reserve_currency: r.reserveCurrency, available: r.available == null ? null : cents(r.available), currency: r.currency, breached: r.breached })),
     completeness: completenessNote(ctx),
+    // PR 6c-3: the advisor's approved list: already identified, valued and classified by the advisor. Buy one in
+    // propose_allocation by its ref. Never a price (Stratovell supplies none); a private share doesn't name an entry.
+    approved_list: (ctx.snapshot.approvedEntries ?? []).map((e) => ({
+      ref: e.ref,
+      name: e.name,
+      ...(e.identifier ? { identifier: `${e.identifier.type.toUpperCase()} ${e.identifier.value}` } : {}),
+      asset_class: e.assetClass,
+      security_type: e.securityType,
+      ...(e.industry ? { industry: e.industry.scheme === "sec_sic" ? `SEC SIC ${e.industry.code ?? ""} (SEC's industry code, not GICS)`.replace("  ", " ") : `${e.industry.label} (the advisor's own category)` } : {}),
+      valuation_input: `recorded by the advisor in ${e.valuation.currency} as of ${e.valuation.asOf}`,
+    })),
     note: d.scope.chosen ? "Weights and totals cover the selected investment scope only; household context is listed separately and is never in a denominator." : undefined,
   };
 }
@@ -995,6 +1006,15 @@ const CandidateLegIn = z
     amount: z.number().finite().positive(),
   })
   .strict();
+// PR 6c-3: a purchase from the advisor's approved list, by the ref get_scope_overview gave. It can only be bought.
+const ApprovedLegIn = z
+  .object({
+    approved: z.object({ ref: z.string().regex(/^approved\.A\d{1,3}$/, "approved.ref is an approved_list ref from get_scope_overview (approved.A1, ...)") }).strict(),
+    account_id: z.string().max(200),
+    change: z.literal("increase", { message: "An approved-list security isn't held, so its leg can only be an increase (a purchase)." }),
+    amount: z.number().finite().positive(),
+  })
+  .strict();
 const ResolveSecurityInput = z
   .object({ identifier: z.object({ type: z.enum(["ticker", "isin", "cusip", "figi"]), value: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9.\-/]+$/) }).strict() })
   .strict();
@@ -1017,7 +1037,7 @@ const ProposeAllocationInput = z.object({
         title: z.string().min(3).max(160),
         rationale: z.string().min(3).max(1000),
         legs: z
-          .array(z.union([HoldingLegIn, CandidateLegIn]))
+          .array(z.union([HoldingLegIn, CandidateLegIn, ApprovedLegIn]))
           .min(1)
           .max(MAX_LEGS_PER_GROUP, `A decision carries at most ${MAX_LEGS_PER_GROUP} trade legs per group; nothing was saved. Split the group, or propose fewer changes.`),
         // PR 5c: the refs the group rests on, the objective it serves, and Claude's own words, kept apart.
@@ -1061,10 +1081,26 @@ const weightsOf = (w: z.infer<typeof WeightIn>[]): ClassWeight[] => w.map((x) =>
 const DECISION_INPUTS = ["get_portfolio_overview", "get_scope_overview"] as const;
 
 /** PR 6c-1: what the advisor confirms for a candidate (the identifier too, for a described one). */
-const candidateNeeds = (origin: "research" | "described") => [...(origin === "described" ? ["identifier"] : []), "identification", "valuation_input", "classification", "restriction_check"];
+const candidateNeeds = (origin: "research" | "described" | "approved") =>
+  origin === "approved" ? ["the advisor adds it (the list entry is its review if unchanged since you saw it)", "restriction_check"] : [...(origin === "described" ? ["identifier"] : []), "identification", "valuation_input", "classification", "restriction_check"];
+
+/** PR 6c-3: the approved-list entry a ref names in this run's snapshot. */
+const approvedEntry = (ctx: CopilotContext, ref: string) => (ctx.snapshot.approvedEntries ?? []).find((e) => e.ref === ref);
 
 /** A decision's leg: a holding already owned, or a candidate (a resolved ref, or a description). */
-function decisionLeg(ctx: CopilotContext, l: z.infer<typeof HoldingLegIn> | z.infer<typeof CandidateLegIn>): DecisionLeg {
+function decisionLeg(ctx: CopilotContext, l: z.infer<typeof HoldingLegIn> | z.infer<typeof CandidateLegIn> | z.infer<typeof ApprovedLegIn>): DecisionLeg {
+  if ("approved" in l) {
+    // PR 6c-3: checked whole beforehand, so the entry exists. No review here: the price stays in the browser, where the
+    // entry becomes the review when the advisor adds the decision.
+    const e = approvedEntry(ctx, l.approved.ref)!;
+    const candidate: CandidateLeg["candidate"] = {
+      origin: "approved",
+      ...(e.identifier ? { identifier: { ...e.identifier } } : {}),
+      approved: { id: e.id, name: e.name, updatedAt: e.updatedAt },
+      suggested: { assetClass: e.assetClass },
+    };
+    return { candidate, accountId: l.account_id, name: candidateName(candidate), change: "increase", amount: cents(l.amount) };
+  }
   if (!("candidate" in l)) return { holdingId: l.holding_id, change: l.change, amount: cents(l.amount) };
   const c = l.candidate;
   const r = "ref" in c ? ctx.candidates.get(c.ref)! : null;
@@ -1253,6 +1289,10 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   for (const g of input.groups ?? []) for (const l of g.legs) if ("candidate" in l && "ref" in l.candidate && !ctx.candidates.has(l.candidate.ref))
     throw new ToolInputError(`${l.candidate.ref} wasn't resolved in this conversation: resolve it with resolve_security first (Stratovell names a candidate only from public identifiers), or describe the candidate instead. Nothing was saved.`);
 
+  // PR 6c-3: every approved ref must be on the list this run was given; checked whole before anything else.
+  for (const g of input.groups ?? []) for (const l of g.legs) if ("approved" in l && !approvedEntry(ctx, l.approved.ref))
+    throw new ToolInputError(`${l.approved.ref} isn't on the advisor's approved list (get_scope_overview lists approved_list). Nothing was saved.`);
+
   const now = ctx.now.toISOString();
   const revision = ctx.context.inputRevision;
   const groups = (input.groups ?? []).map((g, gi) => {
@@ -1309,7 +1349,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   const accountName = (hid: string) => ctx.accountName(ctx.holding(hid)?.accountId ?? "");
   // PR 6c-1: what each candidate still needs before the decision is executable (computed; the advisor's review clears it).
   const candidateNotes = groups.flatMap((g, i) =>
-    g.legs ? g.group.legs.filter((l): l is CandidateLeg => "candidate" in l).map((l) => ({ group: i + 1, candidate: l.candidate.origin === "research" ? [...ctx.candidates].find(([, r]) => candidateKey(r.identifier) === candidateKey(l.candidate.identifier!))?.[0] ?? "resolved" : "described", still_needed: candidateNeeds(l.candidate.origin) })) : []
+    g.legs ? g.group.legs.filter((l): l is CandidateLeg => "candidate" in l).map((l) => ({ group: i + 1, candidate: l.candidate.origin === "approved" ? `approved list: ${l.candidate.approved!.name}` : l.candidate.origin === "research" ? [...ctx.candidates].find(([, r]) => candidateKey(r.identifier) === candidateKey(l.candidate.identifier!))?.[0] ?? "resolved" : "described", still_needed: candidateNeeds(l.candidate.origin) })) : []
   );
   ctx.allocation = {
     ...base,
@@ -1356,7 +1396,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
     })),
     groups: groups.map((g, i) => ({ group: i + 1, feasible: g.problem == null, not_feasible_reason: g.problem })),
     ...(candidateNotes.length
-      ? { candidates: { executable: false, note: "Each candidate stays exploratory (shown, never approved) until the advisor confirms its identification, records a valuation input (price, currency, date, source) and its classification, and the restriction check passes. Stratovell supplies no price for it.", items: candidateNotes } }
+      ? { candidates: { executable: false, note: "Each candidate stays exploratory (shown, never approved) until the advisor confirms its identification, records a valuation input (price, currency, date, source) and its classification, and the restriction check passes. A purchase from the approved list takes the advisor's list entry as that review when the advisor adds the decision, if the entry is unchanged since you saw it. Stratovell supplies no price for it.", items: candidateNotes } }
       : {}),
     combined_problems: selection.problems,
     still_unknown: brief.unknowns,
@@ -1521,7 +1561,7 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview), or a purchase of a candidate the client doesn't hold (candidate.ref from resolve_security, or candidate.description in a private share, with account_id); a candidate keeps the decision exploratory until the advisor reviews it. A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview), a purchase from the advisor's approved list (approved.ref from get_scope_overview's approved_list, with account_id), or a purchase of a candidate the client doesn't hold (candidate.ref from resolve_security, or candidate.description in a private share, with account_id); a candidate keeps the decision exploratory until the advisor reviews it, and an approved-list purchase takes the advisor's list entry as that review. A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
@@ -1563,7 +1603,7 @@ const TOOLS: Record<string, ToolSpec> = {
                   type: "array",
                   maxItems: MAX_LEGS_PER_GROUP,
                   items: {
-                    // PR 6c-1: a leg on a holding, or a purchase of a candidate the client doesn't hold.
+                    // PR 6c-1: a leg on a holding, or a purchase of a candidate the client doesn't hold. PR 6c-3: or from the approved list.
                     anyOf: [
                       {
                         type: "object",
@@ -1586,6 +1626,17 @@ const TOOLS: Record<string, ToolSpec> = {
                           amount: { type: "number", description: "In the reporting currency." },
                         },
                         required: ["candidate", "account_id", "change", "amount"],
+                      },
+                      {
+                        type: "object",
+                        description: "A purchase from the advisor's approved list, in one in-scope account.",
+                        properties: {
+                          approved: { type: "object", properties: { ref: { type: "string", maxLength: 20, description: "An approved_list ref from get_scope_overview (approved.A1, ...)." } }, required: ["ref"] },
+                          account_id: { type: "string", maxLength: 200 },
+                          change: { type: "string", enum: ["increase"] },
+                          amount: { type: "number", description: "In the reporting currency." },
+                        },
+                        required: ["approved", "account_id", "change", "amount"],
                       },
                     ],
                   },

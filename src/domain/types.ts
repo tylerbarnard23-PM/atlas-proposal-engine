@@ -673,8 +673,11 @@ export interface CandidateIdentifierRef {
  * Claude's asset class is a suggestion and never counts as a classification.
  */
 export interface CandidateRecord {
-  origin: "research" | "described";
+  /** PR 6c-3: "approved": bought from the advisor's approved list; its review is the list entry, taken when accepted. */
+  origin: "research" | "described" | "approved";
   identifier?: CandidateIdentifierRef;
+  /** PR 6c-3: the list entry Claude bought, as it was when Claude saw it (its ID, name and last change). */
+  approved?: { id: string; name: string; updatedAt: string };
   /** What the public sources returned (identifiers only from OpenFIGI; issuer name and SIC from SEC EDGAR). */
   resolution?: {
     identifiers: import("./classification").SecurityIdentifiers;
@@ -703,6 +706,34 @@ export interface CandidateReview {
     advisorCategory?: string;
   };
   reviewedAt: string;
+}
+
+/**
+ * PR 6c-3 (EVIDENCE_BASED_PROPOSALS.md 8.3): a security on the advisor's approved list, already identified, valued and
+ * classified by the advisor. Reference data, like the model library. The price stays in the browser.
+ */
+export interface ApprovedSecurity {
+  id: string;
+  name: string;
+  identifier: CandidateIdentifierRef;
+  valuation: CandidateReview["valuation"];
+  classification: Omit<CandidateReview["classification"], "source"> & { source: "advisor" };
+  updatedAt: string;
+}
+
+/** PR 6c-3: what Claude may see of an approved-list entry: never the price or where it comes from. */
+export interface ApprovedListEntry {
+  id: string;
+  /** "approved.A1", "approved.A2"…, in the list's order. */
+  ref: string;
+  name: string;
+  /** Absent when the entry isn't named (a private share). */
+  identifier?: CandidateIdentifierRef;
+  assetClass: AssetClass;
+  securityType: AssetType;
+  industry?: import("./classification").IndustryClassification;
+  valuation: { currency: CurrencyCode; asOf: string };
+  updatedAt: string;
 }
 
 /**

@@ -197,6 +197,8 @@ export function newEngagementText(from: string | null, now: Date): { text: strin
           advisor: source.advisor,
           strategies: Array.isArray(source.strategies) ? source.strategies : [],
           models: Array.isArray(source.models) ? source.models : [],
+          // PR 6c-3: the advisor's approved list is reference data too.
+          approvedList: Array.isArray(source.approvedList) ? source.approvedList : [],
           proposal: { ...fresh.proposal, advisorId: source.advisor.id },
         }
       : fresh;
