@@ -1,0 +1,79 @@
+# Discovery guidance: finish the required questions without training
+
+Owner request, 15 Dec 2026, after the production walkthrough: the next step read "Complete 3 required discovery
+questions" and its "Show me" button only ringed the whole questionnaire card. Nothing named the three questions, what
+was missing from each, or where to type. This is a usability change to Client › Goals, not an architectural one.
+
+Before (released main d979b4c, fictional Okafor household, three required questions open):
+`docs/evidence/discovery-guidance-2026-12-15/before/` (desktop `d-*`, mobile `m-*`). The next-step button focused
+`#client-discovery` (the whole card); the first section on screen was Household and finances, where nothing is required.
+
+## Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md). The change reads the discovery evaluator; it adds no
+rule, writes nothing new and changes no gate.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **N/A.** `src/engines/clientDiscovery.ts` is not edited: question definitions, requirements, conditions (`CONDITIONS`), `SATISFIED_BY`, `requiredDiscovery`, `reviewBlockers`, `discoveryOverview`, risk methodology and wording are unchanged. |
+| Readiness | **Affected, wording and links only.** `client_discovery` is still the same compliance check computed by `complianceEngine` from `requiredDiscovery`; the count is unchanged. `readinessTasks.ts` gains a button label per item (`action`) and the discovery item links to the guided view (`/engagement/client/goals?discovery=guided#discovery-guided`) instead of the whole card. Evidence: readiness tests still pass with the same codes and counts; a new test pins the outstanding list's length to the evaluator's open required items and to `discoveryTaskFacts().blocked`. |
+| Outstanding list | **New view, derived only.** `src/components/profile/discoveryGuidance.ts` maps each required `OverviewQuestion` whose `issue` is not null (from `discoveryOverview`) and the evaluator's `reviewBlockers` into: what is missing (the evaluator's own sentence), the kind of work (answer, information, rationale, review), a plain status and the field to focus. It never decides whether an item is open; it only explains items the evaluator already lists. |
+| Store paths | **N/A for the schema.** No new store, slice or persisted field; the store version is unchanged. Guided mode reuses `DiscoveryField` editors and the existing actions (`setDiscoveryAnswer`, `setDiscoveryState`, `setDiscoveryClarification`, `setDiscoveryNotDiscussed`, `recordDiscoveryReview`), which already save on every change. A per-question "Mark reviewed" calls the existing `recordDiscoveryReview([q])`, only on the advisor's click, and only where `reviewBlockers` allows it (same rule as "Review section"). Save & next never reviews, answers or assigns a level. The view's mode and current question live in the address (`?discovery=guided&q=…`), not in storage. |
+| Copilot / Claude evidence | **N/A.** No change to `src/copilot/`, the connector, share projection, evidence refs or `TOOLS_VERSION`. The same stored answers and reviews produce the same brief. Evidence: existing share/evidence suites unchanged and green; the acceptance run completes discovery through guided mode and compares the brief Claude's test client receives. |
+| Backups | **N/A.** No persisted shape change. |
+| Transitions | **N/A.** No holding, account or recommendation reference changes. |
+| Alternatives | **N/A.** |
+| Money semantics | **N/A.** No amounts, currencies or FX touched. |
+| Privacy and authority | **Unchanged.** Fictional Okafor data only; no new service, key or provider; the advisor still records every answer, Unknown/Declined note, rationale and review. Client isolation is untouched (the questionnaire reads the active engagement's client only). |
+| Final-PDF route and approvals | **N/A.** Approved versions, PDF history and historical approvals are not read or written by this change. |
+
+Consumers checked: `client-objectives/page.tsx` (Client › Goals), `onboarding/goals/page.tsx`, `QuestionCard` (reuses
+`DiscoveryField`; keeps its own plain editor because it has no overview context), `ShareStatus` and readiness links to
+`#dq-<question>` (still land on the question, now expanding its section first), `ClientBriefPanel`, `AnalysisInputs`,
+`NextStep`/`ReadinessPill`, launch and acceptance scripts (testids kept: `discovery-progress`, `record-review`,
+`review-section-*`, `continue-to-ai`, `continue-to-share`, `prepare-with-claude`, `objectives-status`, `goals-status`,
+`section[data-question]` and its data attributes, `#dq-*` field ids).
+
+## What changes for the advisor
+
+1. **Outstanding questions, at the top.** One row per open required question, in questionnaire order: the question,
+   its section, a plain status, what is missing (the evaluator's sentence without the question's name), and one
+   specific action ("Answer", "Add the reason", "Add rationale", "Add details", "Review"). The action opens the section,
+   scrolls to the exact field, rings the question and focuses the input that resolves it (the level buttons, the years
+   field, the Unknown note, the rationale box, the missing behaviour answer or concentration intent, or "Mark reviewed").
+2. **Two modes.**
+   - *Finish required questions* (guided): one outstanding question at a time with "Question 2 of 3", the overall count,
+     what is missing, related answers already on file (for example willingness and capacity beside the overall
+     assessment), the question's normal editor, and a prominent **Save & next**. Answers save as they are typed, so a
+     reload or switching modes loses nothing. Review stays an explicit "Mark reviewed" click.
+   - *View full questionnaire*: every section, freely editable.
+3. **Plain statuses** on every question in the questionnaire: **Required** (missing information), **Needs review**
+   (answered, not reviewed, or changed since review), **Complete** (answered and reviewed), **Optional** (doesn't block).
+   Unknown and Declined keep their current behaviour and notes; conditional questions (concentrations, retirement)
+   appear and become required exactly as the evaluator says.
+4. **Sections** collapse and expand. A section with open required questions starts expanded; a complete one starts
+   collapsed with its completion shown on the header ("Complete", "2 of 4 required complete", "Nothing required").
+   Inside a section, required questions come first and recommended or optional ones sit in their own group labelled as
+   never blocking. An **Outstanding only** filter shows just the open required questions.
+5. **One count and one primary action.** The questionnaire shows one count ("9 of 12 required questions complete").
+   The redundant counts (the page status line, the side-nav ticks, the footer tally) go. While questions are open the
+   page's primary action is **Finish required questions**; drafting stays available as a secondary "Draft a preliminary
+   proposal" link, labelled as drafting, with approval still locked by readiness. When required discovery is complete,
+   **Continue to Proposal** is the primary action. The next-step bar's generic "Show me" becomes the item's own action
+   ("Finish required questions", "Confirm values", "Review rates", …). Routine guidance is one line; the longer
+   explanation is behind "How this works".
+
+## Not changed
+
+Questionnaire definitions and required-answer policies; risk methodology; Claude evidence references and sharing
+contracts; calculation engines; saved workspace schemas and historical approvals; readiness and approval safeguards;
+client isolation and privacy protections. No roadmap expansion; Video 2 stays paused.
+
+## Acceptance (fictional Okafor household, desktop and mobile)
+
+Script `docs/evidence/discovery-guidance-2026-12-15/after.cjs`, screenshots and a short screen recording in the same
+folder. It demonstrates: every outstanding required question is listed; each link lands on its exact field; all required
+discovery can be completed in guided mode; counts follow answers and reviews; a conditional requirement and a changed
+answer update the list; answers survive reloads and mode switches; optional questions never block; completed discovery
+leads to Proposal; the brief Claude's test client receives matches the full-questionnaire path; existing workspaces and
+approvals are untouched.

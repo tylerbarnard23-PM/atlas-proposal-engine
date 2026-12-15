@@ -1,0 +1,5 @@
+21:58:44 next step  Complete 3 required discovery questions | Show me
+21:58:44 PASS before: the next step counts open required questions without naming them  Complete 3 required discovery questions
+21:58:44 after the next-step button  {"id":"client-discovery","tag":"DIV","ring":true}
+21:58:44 PASS before: the button focuses the whole questionnaire card, not a question  {"id":"client-discovery","tag":"DIV","ring":true}
+21:58:45 required questions  objectives:reviewed timeHorizon:reviewed income:reviewed liquidity:reviewed lossWillingness:reviewed lossAbility:reviewed behaviour:not_discussed riskAssessment:not_discussed taxSensitivity:reviewed concentrations:not_discussed securitiesToRetain:reviewed restrictedInvestments:reviewed
