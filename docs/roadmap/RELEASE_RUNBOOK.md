@@ -31,14 +31,18 @@ The release code, until the migration runs, fails closed: Claude and the advisor
 ### Release
 
 4. **Back up the database.** In the Neon console, create a branch of the production database at the current point in time (for example `pre-0003-2026-12-xx`). This is the restore point if something unexpected happens. The rehearsal never needed one.
-5. **Back up the workspace.** In the advisor's browser, download a backup from Clients. This is the advisor's own data, kept only in that browser.
-6. **Migrate.**
-   - Check out the release SHA in a cloud shell, not the Gateway.
-   - Run: `DATABASE_URL=<production connection string> npm run hosted:migrate`
-   - The owner provides the connection string at release time. Use Neon's direct (unpooled) connection, `DATABASE_URL_UNPOOLED`. The script never prints the string or any data.
-   - Expected output: `Applied: 0003_share_revision`.
-   - A second run prints `The schema is already up to date.`
-   - Each migration runs in one transaction. A failure applies nothing, and the released code keeps running unaffected.
+5. **Back up the workspace if the released build can open it.** In the advisor's browser, download a backup from Settings › Backup & restore (Clients in this release). This is the advisor's own data, kept only in that browser.
+   - **If the released build stays on "Loading workspace…"** (the defect fixed in this release, 15 Dec), skip this step; it doesn't block the release.
+   - Neither the migration nor the deployment touches browser storage. This release never writes over a workspace it can't open.
+   - After step 8, open the app in that browser. If the workspace opens, download a backup from Clients. If it doesn't, the page shows "Your saved workspace couldn't be opened" with **Download saved data**, the browser's original text, byte for byte.
+6. **Migrate, inside the production build (owner decision, 15 Dec: no connection string leaves Vercel).**
+   - Before the merge, set the production project's build command (Vercel project settings, or the API) to:
+     `if [ "$VERCEL_ENV" = production ] && [ -n "$DATABASE_URL_UNPOOLED" ]; then DATABASE_URL="$DATABASE_URL_UNPOOLED" npm run hosted:migrate; fi && npm run build`
+   - The merge's production build then runs the migration with the project's own direct (unpooled) connection before building. Preview builds skip it. The script never prints the connection string or any data.
+   - Expected in the build log: `Applied: 0003_share_revision`. A later production build prints `The schema is already up to date.`
+   - Each migration runs in one transaction. If it fails, nothing is applied, the build stops, and the released code keeps serving.
+   - After step 8, set the build command back to the default (empty).
+   - The alternative, when the owner chooses to provide the connection string: from a cloud shell on the release SHA, never the Gateway, run `DATABASE_URL=<direct connection string> npm run hosted:migrate` before the merge.
 7. **Merge, pinned to the reviewed head, straight away:**
 
    ```bash
@@ -60,6 +64,7 @@ All checks use fictional data.
 2. **Schema:** `stratovell_schema_migrations` lists 0001, 0002 and 0003. Owner, read-only.
 3. **Workspace:**
    - The advisor's browser opens Clients, and the existing workspace appears as a client with its data.
+   - If it can't be opened, the page says so and offers Download saved data, with nothing written (rehearsed on unreadable, unmigratable and empty saves).
    - A downloaded backup restores in a separate test browser profile.
 4. **Connector:** Stratovell AI lists the existing shares. A share made before the release shows its earlier proposal, if it had one, as historical.
 5. **Claude:** only with the owner's approval, because it is a real Claude call. In a new conversation on a fictional share:

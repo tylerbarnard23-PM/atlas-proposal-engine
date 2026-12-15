@@ -131,6 +131,19 @@ Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/atlas-pro
 - `restoreWorkspace`, `startNewClient` and the client dialogs' writes (all go through `tabSync`);
 - the engagement registry adoption (`ensureAdopted`).
 
+**Result:**
+- The 15 new tests in `tests/workspaceLoadFailure.test.ts` all failed on `12b225e`.
+- After the fix, 20 pass, including the top bar and clients-list follow-ups found in the browser.
+- Cloud browser runs on the rebuilt release candidate:
+  - Unparsable, unmigratable, null and empty saves each show the recovery screen with no endless wait.
+  - **Download saved data** returns the original text exactly.
+  - **Try again** fails the same way, and the saved text stays byte-identical throughout.
+- **Upgrade 507048f → release:** run on one origin and one browser profile.
+  - Production 507048f saved two workspaces at version 11.
+  - The release then opened them in two tabs at once. Both were ready, the client, accounts and holdings were byte-identical, the saves were upgraded to version 13, and both appear on Clients.
+- **Rollback:** 507048f then opened the upgraded workspace, showed its existing newer-version notice and wrote nothing.
+- **Static fallback:** with every app script blocked, the fallback appeared at 15 s and its download matched exactly. A healthy page never shows it.
+
 ## Release review results
 
 - **Security review** of the integrated diff (connector and OAuth, share projection, `/api/security-data`, final-PDF gates, client isolation, SQL): no release-blocking defect.
