@@ -1,0 +1,2 @@
+22:21:44 saved keys  stratovell-engagement:eng_gclk8e29abbbg1o6 stratovell-engagements stratovell-last-engagement stratovell-engagement-opened
+22:21:44 PASS the saved workspace was captured  ["stratovell-engagement:eng_gclk8e29abbbg1o6","stratovell-engagements","stratovell-last-engagement","stratovell-engagement-opened"]

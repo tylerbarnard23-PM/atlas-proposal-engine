@@ -1,0 +1,27 @@
+{
+  "reference": "docs/evidence/discovery-guidance-2026-12-15/evidence/main/workspace-d.json",
+  "compared": [
+    {
+      "file": "docs/evidence/discovery-guidance-2026-12-15/evidence/branch/workspace-d.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    },
+    {
+      "file": "docs/evidence/discovery-guidance-2026-12-15/after/workspace-guided-d.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    },
+    {
+      "file": "docs/evidence/discovery-guidance-2026-12-15/after/workspace-guided-m.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    }
+  ],
+  "shareInputsBytes": 12082
+}

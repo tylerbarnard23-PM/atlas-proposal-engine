@@ -1,0 +1,2 @@
+22:22:08 saved keys  stratovell-engagements stratovell-last-engagement stratovell-engagement-opened stratovell-engagement:eng_czyf900rj068ip72
+22:22:08 PASS the saved workspace was captured  ["stratovell-engagements","stratovell-last-engagement","stratovell-engagement-opened","stratovell-engagement:eng_czyf900rj068ip72"]

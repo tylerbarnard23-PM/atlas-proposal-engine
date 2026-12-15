@@ -1,0 +1,71 @@
+22:31:01 onboarding goals status  Drafting can start now. Approval waits until required discovery is complete. Finish required questions Prepare a preliminary draft with Claude Opens the Proposal screen. Nothing is shared with Claude until you consent there.
+22:31:01 PASS onboarding: the primary action is Finish required questions  Drafting can start now. Approval waits until required discovery is complete. Finish required questions Prepare a preliminary draft with Claude Opens the Proposal screen. Nothing is shared with Claude until you consent there.
+22:31:01 PASS onboarding: preparing with Claude stays available, labelled as a preliminary draft  Prepare a preliminary draft with Claude
+22:31:03 next step  Complete 3 required discovery questions | Finish required questions
+22:31:03 PASS 1: the next step's button is specific, not Show me  Finish required questions
+22:31:03 outstanding  behaviour riskAssessment concentrations
+22:31:03 PASS 1: the list names exactly the three open required questions  ["behaviour","riskAssessment","concentrations"]
+22:31:03 row behaviour  Response to a market decline Risk Required Not discussed yet. Answer : Response to a market decline
+22:31:03 PASS 1: behaviour says what is missing and what to do  Response to a market decline Risk Required Not discussed yet. Answer : Response to a market decline
+22:31:03 row riskAssessment  Overall risk assessment Risk Required Not discussed yet. Answer : Overall risk assessment
+22:31:03 PASS 1: riskAssessment says what is missing and what to do  Overall risk assessment Risk Required Not discussed yet. Answer : Overall risk assessment
+22:31:03 row concentrations  Concentrated positions Tax and holdings Required Not discussed yet. Answer : Concentrated positions
+22:31:03 PASS 1: concentrations says what is missing and what to do  Concentrated positions Tax and holdings Required Not discussed yet. Answer : Concentrated positions
+22:31:03 count  9 of 12 required questions complete
+22:31:03 PASS 1: one completion count  9 of 12 required questions complete
+22:31:04 go behaviour  {"question":"behaviour","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}
+22:31:04 PASS 2: behaviour: focus lands in that question, highlighted and on screen  {"question":"behaviour","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}
+22:31:05 go riskAssessment  {"question":"riskAssessment","highlighted":true,"tag":"TEXTAREA","id":"dq-riskAssessment-rationale","onScreen":true}
+22:31:05 PASS 2: riskAssessment: focus lands in that question, highlighted and on screen  {"question":"riskAssessment","highlighted":true,"tag":"TEXTAREA","id":"dq-riskAssessment-rationale","onScreen":true}
+22:31:06 go concentrations  {"question":"concentrations","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}
+22:31:06 PASS 2: concentrations: focus lands in that question, highlighted and on screen  {"question":"concentrations","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}
+22:31:07 after changing tax sensitivity  {"afterChange":["behaviour","riskAssessment","taxSensitivity","concentrations"],"changedRow":"Tax sensitivity Tax and holdings Needs review Changed since the advisor's review. Review : Tax sensitivity","count":"8 of 12 required questions complete"}
+22:31:07 PASS 5: a changed answer returns to the list as Review  Tax sensitivity Tax and holdings Needs review Changed since the advisor's review. Review : Tax sensitivity
+22:31:07 PASS 4: the count drops when a reviewed answer changes  8 of 12 required questions complete
+22:31:07 outstanding only shows  behaviour riskAssessment taxSensitivity concentrations
+22:31:07 PASS 4: Outstanding only shows just the outstanding questions  ["behaviour","riskAssessment","taxSensitivity","concentrations"]
+22:31:08 guided opens on  {"firstGuided":"behaviour","f":{"question":"behaviour","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}}
+22:31:08 PASS 3: guided opens on the first outstanding question, focused  {"question":"behaviour","highlighted":true,"tag":"BUTTON","id":null,"onScreen":true}
+22:31:08 PASS 5: one primary action in guided mode (Save & next; the bar keeps its label, drops its button)  {"barButtons":0,"primaries":1}
+22:31:09 guided step 1  behaviour · 4 required questions left · Risk
+22:31:09   needs  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:09 PASS 3: behaviour: Mark reviewed is the advisor's own click  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:10 PASS 3: behaviour: stays on screen after review until Save & next  behaviour
+22:31:11 reload  {"before":"9 of 12 required questions complete","after":"9 of 12 required questions complete","url":"http://proposal.localhost:3979/engagement/client/goals?discovery=guided&q=behaviour#discovery-guided"}
+22:31:11 PASS 6: reload keeps the answers, the review and the guided question  {"before":"9 of 12 required questions complete","after":"9 of 12 required questions complete"}
+22:31:11 PASS 6: the full view shows the same count  9 of 12 required questions complete
+22:31:12   count  9 of 12 required questions complete
+22:31:12 guided step 2  taxSensitivity · 3 required questions left · Tax and holdings
+22:31:13   needs  What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed.
+22:31:13 PASS 3: taxSensitivity: Mark reviewed is the advisor's own click  What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed.
+22:31:13 PASS 3: taxSensitivity: stays on screen after review until Save & next  taxSensitivity
+22:31:13   count  10 of 12 required questions complete
+22:31:14 guided step 3  concentrations · 2 required questions left · Tax and holdings
+22:31:15 concentrations after one of  {"n":3,"partial":"What’s needed: No intent recorded for NVIDIA Corporation, Microsoft Corporation. Then review it."}
+22:31:15 PASS 5: a conditional answer covering one position still names what remains  What’s needed: No intent recorded for NVIDIA Corporation, Microsoft Corporation. Then review it.
+22:31:15   needs  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:15 PASS 3: concentrations: Mark reviewed is the advisor's own click  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:15 PASS 3: concentrations: stays on screen after review until Save & next  concentrations
+22:31:15   count  10 of 12 required questions complete
+22:31:16 guided step 4  securitiesToRetain · 2 required questions left · Tax and holdings
+22:31:17   needs  What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed.
+22:31:17 PASS 3: securitiesToRetain: Mark reviewed is the advisor's own click  What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed.
+22:31:17 PASS 3: securitiesToRetain: stays on screen after review until Save & next  securitiesToRetain
+22:31:17   count  11 of 12 required questions complete
+22:31:18 guided step 5  riskAssessment · 1 required question left · Risk
+22:31:18   needs  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:18 PASS 3: riskAssessment: Mark reviewed is the advisor's own click  What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.
+22:31:19 PASS 3: riskAssessment: stays on screen after review until Save & next  riskAssessment
+22:31:19   count  Required discovery complete
+22:31:19 guided order  behaviour taxSensitivity concentrations securitiesToRetain riskAssessment
+22:31:19 PASS 3: guided mode reached every outstanding question without searching  ["behaviour","taxSensitivity","concentrations","securitiesToRetain","riskAssessment"]
+22:31:19 PASS 3/4: guided mode ends with required discovery complete  Required discovery complete
+22:31:20 experience  needs_review
+22:31:20 PASS 7: an unreviewed recommended answer reads Needs review and does not block  {"expStatus":"needs_review","count":"Required discovery complete"}
+22:31:20 PASS 7: the outstanding list stays empty  []
+22:31:20 objectives status  Required discovery is complete. Continue to Proposal
+22:31:20 PASS 8: Continue to Proposal is the primary action once discovery is complete  Required discovery is complete. Continue to Proposal
+22:31:20 next step after  Confirm values for 14 holdings
+22:31:20 PASS 8: the next step no longer asks for discovery  Confirm values for 14 holdings
+22:31:22 PASS 8: Continue to Proposal opens the Proposal stage  http://proposal.localhost:3979/engagement/proposal
+22:31:22 saved keys  stratovell-engagements stratovell-last-engagement stratovell-engagement-opened stratovell-engagement:eng_ybj8nquxhxk28sdi
