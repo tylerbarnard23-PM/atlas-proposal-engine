@@ -1,6 +1,6 @@
 import { forReadiness } from "@/engines/importCompleteness";
 import { scopeAccountIds, scopeCandidates } from "@/engines/allocationDesk";
-import { agentContextOf, type AgentContext } from "./context";
+import { agentContextOf, withoutCandidatePrices, type AgentContext } from "./context";
 import type { CopilotSnapshot } from "./snapshot";
 import { approvedListEntries } from "@/engines/allocationProposal";
 import type { AtlasState } from "@/store/useStore";
@@ -24,7 +24,8 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     accounts: s.accounts,
     holdings: s.holdings,
     fxRates: s.fxRates,
-    recommendations: s.recommendations,
+    // Codex's review of 46f3750: a reviewed candidate's price and its source stay in the browser.
+    recommendations: withoutCandidatePrices(s.recommendations),
     disclosures: s.disclosures,
     sourceDocuments: s.sourceDocuments.map(forReadiness),
     fxConfirmation: s.fxConfirmation,

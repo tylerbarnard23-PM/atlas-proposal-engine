@@ -164,6 +164,67 @@ describe("PR 6c-3: what is shared of the approved list", () => {
     }
   });
 
+  // Codex's review of 46f3750 (finding 1): an accepted list purchase takes the entry, price and source included, as its
+  // review. The next in-app request carries the records, so it must not carry that price either. The revision the
+  // browser sends, the one the server recomputes and the one an accept checks against the live workspace still agree.
+  it("after a list purchase is accepted, the next in-app request still carries no price or price source", async () => {
+    const m = await withList();
+    const { ctx } = run(m);
+    expect(m.executeTool(ctx, "propose_allocation", PROPOSE("approved.A1")).isError).toBe(false);
+    expect(store(m).acceptAgentDrafts(ctx.drafts as never, m.agentContextOf(snapshotOf(m) as never))).toMatchObject({ ok: true });
+    const leg = listLeg(ctx.drafts as Rec[]);
+    expect(store(m).recommendations.find((r) => r.id === leg.id)!.destination!.candidate!.review!.valuation).toEqual(DIVIDEND.valuation);
+
+    const { copilotRequest } = await import("@/copilot/request");
+    const { contextMismatch } = await import("@/copilot/context");
+    const { forReadiness } = await import("@/engines/importCompleteness");
+    const req = copilotRequest(store(m), "What next?");
+    expect(JSON.stringify(req)).not.toMatch(/52\.17|Custodian quote/);
+    const sent = req.snapshot.recommendations.find((r) => r.id === leg.id)!;
+    expect(sent.destination!.candidate!.review!.valuation).toEqual({ currency: "USD", asOf: "2026-11-20" });
+    // The server reads the request as it came: still reviewed, still executable.
+    const { candidateGaps } = await import("@/engines/allocationProposal");
+    expect(candidateGaps(sent, req.snapshot.client)).toEqual([]);
+    // The revision agrees: on the server (what it received) and on accept (the live workspace).
+    expect(contextMismatch(req.context, req.snapshot)).toBeNull();
+    const s = store(m);
+    expect(contextMismatch(req.context, { ...s, sourceDocuments: s.sourceDocuments.map(forReadiness) })).toBeNull();
+    // A new price recorded on the review still changes the revision (its review date changes with it).
+    const before = req.context.inputRevision;
+    vi.setSystemTime(new Date("2026-11-27T13:00:00Z"));
+    expect(s.reviewCandidate(leg.id, { valuation: { ...DIVIDEND.valuation, price: 53 }, classification: { source: "advisor", assetClass: "equity", securityType: "etf" } } as never)).toMatchObject({ ok: true });
+    expect(copilotRequest(store(m), "").context.inputRevision).not.toBe(before);
+  });
+
+  // Codex's review of 46f3750 (finding 2): the editor keeps "Your industry category" as classification.advisorCategory,
+  // beside or instead of an SEC SIC code. It travels with the entry, is listed word for word on the consent page, and
+  // get_scope_overview gives it labelled as the advisor's own category.
+  it("the advisor's own industry category travels with the entry, on the consent page and in get_scope_overview", async () => {
+    const m = await withList((mm) => {
+      store(mm).saveApprovedSecurity({ ...DIVIDEND, classification: { ...DIVIDEND.classification, advisorCategory: "Dividend income" } } as never, list(mm)[0].id);
+      store(mm).saveApprovedSecurity({ ...TREASURY, classification: { ...TREASURY.classification, advisorCategory: "Cash alternatives" } } as never, list(mm)[1].id);
+    });
+    const { copilotSnapshot } = await import("@/copilot/request");
+    const { connectorShare, connectorPreview } = await import("@/copilot/connectorInputs");
+    const snap = copilotSnapshot(store(m));
+    expect(snap.approvedEntries!.map((e) => e.advisorCategory)).toEqual(["Dividend income", "Cash alternatives"]);
+    const inputs = connectorShare(snap, { salt: "s".repeat(32) }).inputs;
+    expect(inputs.approvedEntries!.map((e) => e.advisorCategory)).toEqual(["Dividend income", "Cash alternatives"]);
+    expect(inputs.approvedEntries![1].industry).toMatchObject({ scheme: "sec_sic", code: "6189" });
+    expect(connectorShare(inputs as never).inputs.approvedEntries).toEqual(inputs.approvedEntries);
+    expect(connectorPreview(inputs).freeText).toEqual(
+      expect.arrayContaining([
+        { what: "Industry category (your own) for Approved security 1", text: "Dividend income" },
+        { what: "Industry category (your own) for Approved security 2", text: "Cash alternatives" },
+      ])
+    );
+    const { scope } = run(m);
+    const out = JSON.parse(scope.content) as { approved_list: { ref: string; industry?: string; advisor_category?: string }[] };
+    expect(out.approved_list[0]).toMatchObject({ ref: "approved.A1", advisor_category: "Dividend income (the advisor's own category)" });
+    expect(out.approved_list[0].industry).toBeUndefined();
+    expect(out.approved_list[1]).toMatchObject({ industry: "SEC SIC 6189 (SEC's industry code, not GICS)", advisor_category: "Cash alternatives (the advisor's own category)" });
+  });
+
   it("private: each entry is 'Approved security N' with no identifier; security-specific: only the ticked entries are named", async () => {
     const m = await withList();
     const { copilotSnapshot } = await import("@/copilot/request");

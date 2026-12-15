@@ -732,6 +732,8 @@ export interface ApprovedListEntry {
   assetClass: AssetClass;
   securityType: AssetType;
   industry?: import("./classification").IndustryClassification;
+  /** Codex's review of 46f3750: the advisor's own industry category ("Your industry category" in the editor). */
+  advisorCategory?: string;
   valuation: { currency: CurrencyCode; asOf: string };
   updatedAt: string;
 }

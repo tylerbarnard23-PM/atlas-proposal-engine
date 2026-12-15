@@ -393,6 +393,7 @@ export function approvedListEntries(list: ApprovedSecurity[] | undefined): Appro
     assetClass: e.classification.assetClass,
     securityType: e.classification.securityType,
     ...(e.classification.industry ? { industry: { ...e.classification.industry } } : {}),
+    ...(e.classification.advisorCategory ? { advisorCategory: e.classification.advisorCategory } : {}),
     valuation: { currency: e.valuation.currency, asOf: e.valuation.asOf },
     updatedAt: e.updatedAt,
   }));
