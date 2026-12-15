@@ -53,13 +53,12 @@ describe("enrichmentPlan: which holdings are looked up", () => {
     expect(plan.targets.map((t) => t.key)).toEqual(["ticker:ZZE"]);
   });
 
-  it("cash, liabilities, a holding with no identifier and one with no recorded security type are named, never guessed", () => {
+  it("cash, liabilities and a holding with no identifier are named, never guessed", () => {
     const plan = enrichmentPlan(
       [
         h("cash", { identifier: ticker("CASH"), assetClass: "cash", assetType: "cash" }),
         h("loan", { identifier: ticker("ZZLN"), isLiability: true } as Partial<Holding>),
         h("none"),
-        h("typeless", { identifier: ticker("ZZTY"), assetType: undefined }),
       ],
       []
     );
@@ -68,8 +67,13 @@ describe("enrichmentPlan: which holdings are looked up", () => {
       ["cash", "cash"],
       ["loan", "liability"],
       ["none", "no_identifier"],
-      ["typeless", "no_security_type"],
     ]);
+  });
+
+  it("a statement holding with no security type is still looked up: statements rarely print one", () => {
+    const plan = enrichmentPlan([h("typeless", { identifier: ticker("ZZQT"), assetType: undefined })], []);
+    expect(plan.targets.map((t) => t.key)).toEqual(["ticker:ZZQT"]);
+    expect(plan.skipped).toEqual([]);
   });
 
   it("a key already tried in this tab is left for Look up again", () => {
@@ -113,6 +117,31 @@ describe("enrichmentRecords: what a source states, and nothing it didn't", () =>
     expect(JSON.stringify(out.records)).not.toMatch(/Common Stock|marketSector|exchCode/);
   });
 
+  describe("a holding whose statement gives no security type", () => {
+    const company = { source: "sec_edgar" as const, detail: "SEC EDGAR company filings", retrievedAt: "2026-12-15T12:00:00.000Z" };
+    const typeless = (id: string, value: string, extra: Partial<Holding> = {}) => h(id, { identifier: ticker(value), assetType: undefined, ...extra });
+
+    it("is recorded as a stock only when SEC EDGAR lists the ticker for an operating company and the statement shows equity, and the record says so", () => {
+      const hs = [typeless("q", "ZZQT")];
+      const out = enrichmentRecords(enrichmentPlan(hs, []).targets, hs, [facts("ticker:ZZQT", { secListing: "company", industry, issuerCountry: "US", sources: [company] })]);
+      expect(out.records).toHaveLength(1);
+      expect(out.records[0]).toMatchObject({ securityType: "stock", industry, provenance: { status: "verified", source: "sec_edgar" } });
+      expect(out.records[0].provenance.methodology).toMatch(/Security type: stock, because SEC EDGAR lists this ticker for an operating company and the statement shows it as equity\./);
+      expect(out.needsType).toEqual([]);
+    });
+
+    it("a fund, a non-equity holding, or one only OpenFIGI found is not recorded: the advisor records its type", () => {
+      const hs = [typeless("f", "ZZBF"), typeless("b", "ZZBD", { assetClass: "fixed_income" }), typeless("o", "ZZOF")];
+      const out = enrichmentRecords(enrichmentPlan(hs, []).targets, hs, [
+        facts("ticker:ZZBF", { secListing: "fund", sources: [{ source: "sec_edgar", detail: "SEC EDGAR fund list", retrievedAt: "2026-12-15T12:00:00.000Z" }] }),
+        facts("ticker:ZZBD", { secListing: "company", sources: [company] }),
+        facts("ticker:ZZOF", { identifiers: { figi: "BBG0ZZOF0001" }, sources: [{ source: "openfigi", detail: "OpenFIGI identifiers", retrievedAt: "2026-12-15T12:00:00.000Z" }] }),
+      ]);
+      expect(out.records).toEqual([]);
+      expect(out.needsType.map((n) => n.name)).toEqual(["Fictional f", "Fictional b", "Fictional o"]);
+    });
+  });
+
   it("no source means no record: the holding stays Not available, with the source's own reason", () => {
     const out = enrichmentRecords(plan.targets, holdings, results);
     expect(out.notAvailable).toEqual([{ key: "ticker:AAPL", name: "Fictional x", notes: ["SEC EDGAR doesn't list this ticker."] }]);
@@ -153,6 +182,19 @@ describe("runEnrichment: the lookup Exposure starts, and what the advisor is tol
     expect(out.kind === "done" && out.text).toBe(
       "Recorded 1 classification from synthetic recorded responses (not real data), retrieved Dec 15, 2026: Fictional q. Not available from any public source: Fictional x (SEC EDGAR doesn't list this ticker.). Cash isn't looked up."
     );
+  });
+
+  it("a holding a source found but whose type isn't on the statement is named, with what to do", async () => {
+    const { runEnrichment } = await import("@/components/exposure/enrichment");
+    const out = await runEnrichment({
+      holdings: [h("f", { identifier: ticker("ZZBF"), assetType: undefined })],
+      classifications: [],
+      tried: new Set(),
+      post: async () => ok([facts("ticker:ZZBF", { secListing: "fund", sources: [{ source: "sec_edgar", detail: "SEC EDGAR fund list", retrievedAt: "2026-12-15T12:00:00.000Z" }] })]),
+      record: () => ({ recorded: [], kept: [] }),
+    });
+    expect(out).toMatchObject({ kind: "done", recorded: [], needsType: [{ name: "Fictional f" }] });
+    expect(out.kind === "done" && out.text).toBe("Found, but the statement doesn't say what kind of security it is, so nothing was recorded: Fictional f. Use Review in the list below to record it.");
   });
 
   it("nothing to look up says so and sends nothing", async () => {

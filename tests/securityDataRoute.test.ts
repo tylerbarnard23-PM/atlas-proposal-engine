@@ -86,6 +86,8 @@ describe("PR 8: STRATOVELL_SECURITY_DATA=recorded", () => {
     expect(r.status).toBe(200);
     const [q, real] = r.json.results as { key: string; sources: { source: string; detail: string }[]; industry?: { code: string }; notes: string[] }[];
     expect(q.industry?.code).toMatch(/^\d{4}$/);
+    // What kind of SEC listing it is (an operating company's ticker or a fund's), as SEC EDGAR's own lists state it.
+    expect((q as { secListing?: string }).secListing).toBe("company");
     // Never presented as SEC EDGAR or OpenFIGI: these are synthetic fixtures in the sources' shape.
     expect(q.sources.length).toBeGreaterThan(0);
     for (const x of q.sources) {

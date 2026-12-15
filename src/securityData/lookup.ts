@@ -18,6 +18,8 @@ export interface SourcedSecurityFacts {
   issuerCountry?: CountryCode;
   issuerLocationCode?: string;
   fund?: FundExposure;
+  /** PR 8: which of SEC EDGAR's lists has the ticker: an operating company's, or a registered fund's. */
+  secListing?: "company" | "fund";
   sources: { source: ProvenanceSource; detail: string; effectiveDate?: string; retrievedAt: string }[];
   /** Plain sentences on what each source could not say, and why. */
   notes: string[];
@@ -37,6 +39,7 @@ export async function lookupSecurities(ids: LookupIdentifier[], deps: { sec: Sec
       if (s.ok) {
         identifiers.cik = s.cik;
         facts.issuerName = s.issuerName || undefined;
+        facts.secListing = s.kind;
         if (s.kind === "company") {
           if (s.industry) facts.industry = s.industry;
           if (s.issuerCountry) facts.issuerCountry = s.issuerCountry;

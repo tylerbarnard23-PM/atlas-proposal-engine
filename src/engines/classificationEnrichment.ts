@@ -17,7 +17,7 @@ export interface EnrichmentTarget {
   /** The holdings that are this security (one key across accounts). */
   holdingIds: string[];
 }
-export type EnrichmentSkip = "cash" | "liability" | "no_identifier" | "no_security_type";
+export type EnrichmentSkip = "cash" | "liability" | "no_identifier";
 export interface EnrichmentPlan {
   targets: EnrichmentTarget[];
   skipped: { holdingId: string; name: string; reason: EnrichmentSkip }[];
@@ -49,11 +49,6 @@ export function enrichmentPlan(holdings: readonly Holding[], classifications: re
       skip("no_identifier");
       continue;
     }
-    // The record's security type is the holding's; an unrecorded one is never assumed.
-    if (!h.assetType) {
-      skip("no_security_type");
-      continue;
-    }
     const key = normalClassificationKey(classificationKey(h));
     if (!openToSource(classificationFor(classifications, key)) || triedKeys.has(key)) continue;
     const t = targets.get(key);
@@ -75,20 +70,41 @@ export function enrichmentRecords(
   targets: readonly EnrichmentTarget[],
   holdings: readonly Holding[],
   results: readonly SourcedSecurityFacts[]
-): { records: SecurityClassification[]; notAvailable: { key: string; name: string; notes: string[] }[] } {
+): { records: SecurityClassification[]; notAvailable: { key: string; name: string; notes: string[] }[]; needsType: { key: string; name: string }[] } {
   const byKey = new Map(results.map((r) => [normalClassificationKey(r.key), r] as const));
   const records: SecurityClassification[] = [];
   const notAvailable: { key: string; name: string; notes: string[] }[] = [];
+  const needsType: { key: string; name: string }[] = [];
   for (const t of targets) {
     const facts = byKey.get(t.key);
     if (!facts) continue;
     const h = holdings.find((x) => x.id === t.holdingIds[0]);
-    if (!h?.assetType) continue;
+    if (!h) continue;
     if (facts.sources.length === 0) {
       notAvailable.push({ key: t.key, name: h.assetName, notes: facts.notes });
       continue;
     }
-    records.push(proposedClassification({ securityType: h.assetType, assetClass: h.assetClass, currency: h.currency }, { ...facts, key: t.key }).record);
+    const type = securityTypeOf(h, facts);
+    if (!type) {
+      needsType.push({ key: t.key, name: h.assetName });
+      continue;
+    }
+    const record = proposedClassification({ securityType: type.securityType, assetClass: h.assetClass, currency: h.currency }, { ...facts, key: t.key }).record;
+    if (type.why && record.provenance.methodology) record.provenance = { ...record.provenance, methodology: `${record.provenance.methodology} ${type.why}` };
+    records.push(record);
   }
-  return { records, notAvailable };
+  return { records, notAvailable, needsType };
+}
+
+/**
+ * The record's security type: the holding's, or, when the statement gives none, only what SEC EDGAR states: a ticker
+ * on its list of operating companies' tickers that the statement shows as equity is that company's stock. A fund
+ * (EDGAR doesn't say ETF or mutual fund), anything else, or a security only OpenFIGI found (its descriptive fields
+ * are not used, L3) gets no type, so nothing is recorded and the advisor records it.
+ */
+function securityTypeOf(h: Holding, facts: SourcedSecurityFacts): { securityType: NonNullable<Holding["assetType"]>; why?: string } | null {
+  if (h.assetType) return { securityType: h.assetType };
+  if (facts.secListing === "company" && h.assetClass === "equity")
+    return { securityType: "stock", why: "Security type: stock, because SEC EDGAR lists this ticker for an operating company and the statement shows it as equity." };
+  return null;
 }
