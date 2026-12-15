@@ -35,7 +35,18 @@ Design: [EVIDENCE_BASED_PROPOSALS.md section 6](EVIDENCE_BASED_PROPOSALS.md#6-re
 - Card render: no `@`-hash, ref or tool name in the default view; "Show evidence" lists sources and dates; a blocked group's box is disabled; "can't check" shown.
 - Documents: with the marker, the advisor record prints the citations, uncertainties and exposure table and the client PDF prints the strategy; without it, an earlier version's output is unchanged; the fingerprint covers the marker; backup round trip.
 
+## Rulings made during implementation
+
+- **Funding is shown per group, not per leg.** The card shows the cash lines the evaluator moves for the group as a whole (the desk without and with the group), not each leg's standalone `previewRecommendation` funding: a purchase funded by its sibling sale would otherwise read as underfunded. Cost if wrong: an advisor who wants each leg's own funding reads it in the recommendation editor.
+- **A restriction is checked on purchases only.** A sale is never blocked by a purchase restriction. Cost if wrong: none found; restrictions on file apply to new purchases.
+- **Trade-off and Still open are in the default view**; rests-on, serves, assumptions and judgement are behind "Show evidence".
+- **`groupPaper` lives in its own module** (`src/engines/groupPaper.ts`), so the card and tests import it without an import cycle through `allocationProposal`.
+- **The record names cited facts from the version's own inputs** (`src/copilot/recordReasoning.ts`, through `citableFacts`, the register Claude's tools read). A fact whose hash no longer matches at approval is said to have changed ("changed after Claude cited it"; a holding or account place "changed before this version was approved"), never renamed. The record is read through the private view: a holding Claude saw by name under a security-specific share reads as "a holding Claude cited" if its private label differs. Cost if wrong: a less specific name in the record, never a wrong one.
+- **The record's new pages follow R2** (R3 Claude's Reasoning and Evidence, R4 Exposure). The client PDF states an approved strategy once, under The strategy, and no longer repeats it under Why; a strategy left out of the client PDF (`includeInPdf: false`) isn't named there. Both only with the marker.
+- **The exposure basis wording moved to the engine** (`EXPOSURE_BASIS_LABEL`), shared by the Exposure section and the advisor record.
+
 ## Progress
 
-- [ ] 7a: `groupPaper` and `legRestriction`, and the working-paper card with evidence on demand (desktop and phone, including 12 groups).
-- [ ] 7b: the advisor record's reasoning and exposure pages and the client PDF's strategy, behind `recordLayout`.
+- [x] 7a: `groupPaper` and `legRestriction`, and the working-paper card with evidence on demand (desktop and phone, including 12 groups). Tests: `tests/groupPaper.test.ts`, `tests/groupPaperCard.test.ts`.
+- [x] 7b: the advisor record's reasoning and exposure pages and the client PDF's strategy, behind `recordLayout`. Tests: `tests/recordLayout.test.ts`; the recorded golden hashes of a historical version still match (`tests/approvedSnapshot.test.ts`).
+- Evidence: [docs/evidence/recommendation-experience-2026-12-15](../evidence/recommendation-experience-2026-12-15/README.md). Not done here: a real Claude session (needs the owner's approval) and the Okafor 12-step run (PR 8).
