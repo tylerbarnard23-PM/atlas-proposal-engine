@@ -114,3 +114,99 @@ describe("legRestriction: buying more of a holding already owned", () => {
     void BONDS;
   });
 });
+
+describe("groupPaper: one group as the advisor's working paper, from the shared engines", () => {
+  // The brief's page 2: group 0 moves 25,000 from the equity fund to cash; group 1 from the equity fund to the bond fund.
+  async function prepared(edit?: Parameters<typeof portfolio>[2], group = 0) {
+    const m = await load();
+    portfolio(m, "cash_and_caution", edit);
+    const { prepare, inputs, legsOf } = await import("./support/allocationFixture");
+    const r = await prepare(m);
+    expect(r.allocation.groups.length).toBeGreaterThan(0);
+    return { m, r, inp: inputs(m) as never, legs: legsOf(r, group) };
+  }
+
+  it("the group's own before and after by asset class is the evaluator's, with the group's legs alone", async () => {
+    const { r, inp, legs } = await prepared();
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { evaluateSelection } = await import("@/engines/allocationProposal");
+    const paper = groupPaper(inp, legs, { classifications: [] });
+    const before = evaluateSelection(inp, [], null).rows;
+    const after = evaluateSelection(inp, legs, null).rows;
+    for (const row of paper.mix) {
+      expect(row.beforePct).toBe(before.find((x) => x.assetClass === row.assetClass)?.resultPct ?? 0);
+      expect(row.afterPct).toBe(after.find((x) => x.assetClass === row.assetClass)?.resultPct ?? 0);
+    }
+    // The fixture's group moves money between classes: at least one row moves, and none is invented.
+    expect(paper.mix.some((x) => Math.abs(x.deltaPts) >= 0.05)).toBe(true);
+    expect(new Set(paper.mix.map((x) => x.assetClass))).toEqual(new Set([...before, ...after].map((x) => x.assetClass)));
+    expect(r.allocation.groups[0].legs.length).toBe(legs.length);
+  });
+
+  it("exposure it moves comes from evaluateExposure without and with the group; a bucket no source states stays 'not available', never zero", async () => {
+    const { inp, legs } = await prepared();
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { deskWith } = await import("@/engines/allocationProposal");
+    const { evaluateExposure } = await import("@/engines/exposureEngine");
+    const paper = groupPaper(inp, legs, { classifications: [] });
+    const without = evaluateExposure({ desk: deskWith(inp), holdings: (inp as { holdings: never[] }).holdings, classifications: [] });
+    const withGroup = evaluateExposure({ desk: deskWith(inp, legs), holdings: (inp as { holdings: never[] }).holdings, classifications: [] });
+    expect(paper.exposure.map((d) => d.dimension)).toEqual(["industry", "geography", "currency"]);
+    const industry = paper.exposure.find((d) => d.dimension === "industry")!;
+    for (const b of industry.moved) {
+      expect(b.beforePct).toBe(without.dimensions.industry.buckets.find((x) => x.id === b.id)?.proposedPct ?? null);
+      expect(b.afterPct).toBe(withGroup.dimensions.industry.buckets.find((x) => x.id === b.id)?.proposedPct ?? null);
+    }
+    // Nothing in the fixture is classified: the equity fund's industry is not available, and its weight is shown as such.
+    const na = industry.moved.find((b) => b.kind === "not_available");
+    expect(na).toBeDefined();
+    expect(na!.afterPct).not.toBeNull();
+    expect(industry.coverage).toEqual({ before: without.dimensions.industry.coverage.proposed, after: withGroup.dimensions.industry.coverage.proposed });
+    // One currency: nothing moves there.
+    expect(paper.exposure.find((d) => d.dimension === "currency")!.moved).toEqual([]);
+  });
+
+  it("the largest single position before and after the group, directly held only", async () => {
+    const { inp, legs } = await prepared();
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const paper = groupPaper(inp, legs, { classifications: [] });
+    expect(paper.largest.before).toMatchObject({ name: "Fictional Equity Fund", pct: 70 });
+    expect(paper.largest.after).toMatchObject({ name: "Fictional Equity Fund", pct: 65 });
+  });
+
+  it("per leg: the cash it moves, its direction, and the missing tax facts actionTaxFacts reports; no gain is estimated", async () => {
+    const { m, inp, legs } = await prepared();
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const { actionTaxFacts } = await import("@/engines/actionTaxFacts");
+    const { previewRecommendation } = await import("@/engines/recommendationPreview");
+    const paper = groupPaper(inp, legs, { classifications: [] });
+    expect(paper.legs.map((l) => l.id)).toEqual(legs.map((l) => l.id));
+    const s = store(m);
+    for (const l of paper.legs) {
+      const rec = legs.find((x) => x.id === l.id)!;
+      const preview = previewRecommendation({ rec, holdings: (inp as { holdings: never[] }).holdings, recommendations: s.recommendations, accounts: s.accounts, fx: { reportingCurrency: "USD", rates: [] }, sourceDocuments: [] });
+      expect(l.tax).toEqual(actionTaxFacts(rec, { holdings: (inp as { holdings: never[] }).holdings, accounts: s.accounts, preview }));
+      expect(l.restriction).toBeNull();
+      expect(["reduce", "increase"]).toContain(l.change);
+    }
+    // The group's cash: the account's cash line before and after, from the evaluator.
+    for (const c of paper.cash) expect(c.change).toBeCloseTo(c.after - c.before, 2);
+    expect(paper.problems).toEqual([]);
+    expect(JSON.stringify(paper)).not.toMatch(/gain|loss estimate/i);
+  });
+
+  it("a restricted category on a purchase blocks the group; the restriction is per leg, and a sale is never blocked by it", async () => {
+    // A restricted asset class isn't a named security, so Claude's group is proposed; the card's check is what stops it.
+    const { inp, legs } = await prepared((s) => {
+      s.setDiscoveryAnswer("restrictedInvestments", { securities: [], categories: [{ kind: "asset_class", value: "fixed_income", label: "Bonds", appliesTo: "new_purchases" }] as never });
+    }, 1);
+    const { groupPaper } = await import("@/engines/groupPaper");
+    const paper = groupPaper(inp, legs, { classifications: [] });
+    const buy = paper.legs.find((l) => l.change === "increase")!;
+    const sell = paper.legs.find((l) => l.change === "reduce")!;
+    expect(buy.name).toBe("Fictional Core Bond Fund");
+    expect(buy.restriction).toMatchObject({ kind: "blocked", text: expect.stringMatching(/Bonds/) });
+    expect(sell.restriction).toBeNull();
+    expect(paper.restriction).toBe("blocked");
+  });
+});
