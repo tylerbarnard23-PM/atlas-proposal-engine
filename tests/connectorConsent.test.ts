@@ -5,6 +5,10 @@ import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import { BONDS, CASH, EQUITY, load, portfolio, store, type M } from "./support/allocationFixture";
+import { shareRevisionIn } from "./support/shareRevision";
+
+// The revision contract: every owner update names the revision it was based on and its request key.
+const newKey = () => `upd_${randomBytes(12).toString("hex")}`;
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
@@ -63,7 +67,7 @@ async function propose(token: string, decide?: (brief: object, scope: Record<str
   const brief = (JSON.parse(overview.first) as { client: { client_brief: Record<string, unknown> } }).client.client_brief;
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
   const scopeData = JSON.parse(scope.first) as Record<string, unknown>;
-  return { brief, overview, scope, decision: await call(token, "propose_allocation", decide ? decide(brief, scopeData) : scriptedAllocationDecision(brief, scopeData)) };
+  return { brief, overview, scope, decision: await call(token, "propose_allocation", { ...(decide ? decide(brief, scopeData) : scriptedAllocationDecision(brief, scopeData)), share_revision: shareRevisionIn(scope.text) }) };
 }
 async function owner(body: Record<string, unknown>) {
   const res = await (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), deps());
@@ -104,7 +108,8 @@ describe("finding 2: only the reviewed brief is shared; unknowns are explicit; r
     expect(d.withheldFromShare).toEqual(["liquidity"]);
     expect(JSON.stringify(b.inputs.client)).not.toMatch(/80000|50000/);
     expect(b.preview.briefWithheld).toEqual(["Liquidity needs"]);
-    expect(b.preview.briefShared).toBe(9);
+    // The nine reviewed core answers still shared, and (PR 5a) the reviewed overall assessment and decline answers.
+    expect(b.preview.briefShared).toBe(11);
     // Reviewed answers stay reviewed in the share.
     expect(questionStatus(b.inputs.client, "objectives")).toBe("reviewed");
 
@@ -153,7 +158,7 @@ describe("finding 2: only the reviewed brief is shared; unknowns are explicit; r
             { asset_class: "cash", pct: 5 },
           ],
           alternative: { summary: "Keep today's mix." },
-          groups: [{ title: "Shift", rationale: "Fictional.", legs: [{ holding_id: equity, change: "reduce", amount: 50_000 }, { holding_id: bonds, change: "increase", amount: 50_000 }] }],
+          groups: [{ title: "Shift", rationale: "Fictional.", legs: [{ holding_id: equity, change: "reduce", amount: 50_000 }, { holding_id: bonds, change: "increase", amount: 50_000 }], evidence: ["client.objectives"] }],
         }).text
       ) as { groups: { feasible: boolean; not_feasible_reason: string }[] };
     };
@@ -234,9 +239,10 @@ describe("finding 3: the updated brief is shared again through the same share, w
     const update = await build(m, s.salt);
     expect(update.preview.briefWithheld).toEqual([]);
     // Refused from another browser, for another engagement, or with an empty scope.
-    expect((await owner({ action: "update", owner_key: ownerKey(), grant_id: s.grantId, ...update.body })).status).toBe(404);
-    expect((await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, engagement: { ...update.body.engagement, clientId: "client_0000000000000000" } })).status).toBe(400);
-    const ok = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body });
+    const versioned = () => ({ base_revision: 1, idempotency_key: newKey() });
+    expect((await owner({ action: "update", owner_key: ownerKey(), grant_id: s.grantId, ...update.body, ...versioned() })).status).toBe(404);
+    expect((await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, engagement: { ...update.body.engagement, clientId: "client_0000000000000000" }, ...versioned() })).status).toBe(400);
+    const ok = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, ...versioned() });
     expect(ok).toMatchObject({ status: 200, body: { updated: true } });
     expect((await owner({ action: "draft", owner_key: s.key, grant_id: s.grantId })).body.result).toBeNull(); // the earlier draft is cleared
 
@@ -311,7 +317,7 @@ describe("Codex's review of ade5f00", () => {
     portfolio(m, "growth"); // a new fictional client, B
     const b = await share(m, key);
     const bBody = await build(m, b.salt);
-    const send = (grant: string, body: Record<string, unknown>) => owner({ action: "update", owner_key: key, grant_id: grant, ...body });
+    const send = (grant: string, body: Record<string, unknown>) => owner({ action: "update", owner_key: key, grant_id: grant, ...body, base_revision: 1, idempotency_key: newKey() });
 
     for (const [why, body] of [
       ["engagement B through A's share", bBody.body],

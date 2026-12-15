@@ -60,7 +60,7 @@ function Inner() {
   if (!snapshot || !props) {
     return (
       <div style={{ padding: 24, fontFamily: "ui-sans-serif, system-ui, sans-serif" }}>
-        This approved version isn&apos;t in this browser&apos;s workspace. <a href="/review">Back to Review &amp; present</a>
+        This approved version isn&apos;t in this browser&apos;s workspace. <a href="/engagement/deliver">Back to Deliver</a>
       </div>
     );
   }
@@ -76,8 +76,8 @@ function Inner() {
               {mode === "fit" ? "Actual size" : "Fit to screen"}
             </button>
           )}
-          <a href="/review" style={{ color: "white", textDecoration: "underline" }}>
-            Back to Review &amp; present
+          <a href="/engagement/deliver" style={{ color: "white", textDecoration: "underline" }}>
+            Back to Deliver
           </a>
         </span>
       </div>

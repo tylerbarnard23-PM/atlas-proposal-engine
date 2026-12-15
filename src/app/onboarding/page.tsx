@@ -186,7 +186,7 @@ function Inner() {
 
         <p className="text-[13px] text-ink-600">
           No statements to hand?{" "}
-          <Link href="/accounts-assets" className="underline" data-testid="enter-manually">
+          <Link href="/engagement/portfolio/accounts" className="underline" data-testid="enter-manually">
             Enter holdings manually
           </Link>
           .

@@ -235,7 +235,7 @@ export function ValueReviewTable({
           Compare each value with its source, then click <span className="font-medium text-ink-800">Confirm</span>. If a value
           is wrong, click it to type the correct amount. <span className="font-medium text-ink-800">Details</span> shows
           everything about a holding. This is a data check; recommendations are approved separately on{" "}
-          <Link href="/recommendations" className="font-medium text-navy-700 hover:underline">Recommendations →</Link>
+          <Link href="/engagement/proposal?step=review" className="font-medium text-navy-700 hover:underline">Recommendations →</Link>
         </p>
 
         {reconciled.map((d) => {
@@ -287,7 +287,7 @@ export function ValueReviewTable({
             <span className="inline-flex items-center gap-1.5 font-semibold text-positive-600">
               <CheckCircle2 className="h-4 w-4" /> All {holdings.length} holding values are confirmed.
             </span>
-            <Link href="/pdf-preview" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
+            <Link href="/engagement/deliver/documents" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
           </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2 rounded-md bg-slatey-50 px-3 py-2">
@@ -303,7 +303,7 @@ export function ValueReviewTable({
               Confirm selected ({selectedClean.length})
             </Button>
             {cleanPending.length > 1 && (
-              <Button size="sm" variant="secondary" iconLeft={<CheckCheck className="h-4 w-4" />} onClick={() => bulkConfirm(cleanPending.map((h) => h.id), "values")}>
+              <Button size="sm" variant="secondary" data-resolve iconLeft={<CheckCheck className="h-4 w-4" />} onClick={() => bulkConfirm(cleanPending.map((h) => h.id), "values")}>
                 Confirm all without flags ({cleanPending.length})
               </Button>
             )}
@@ -513,7 +513,7 @@ function ReviewRow({
             )}
           </>
         ) : (
-          <Button size="sm" onClick={onConfirm} aria-label={`Confirm ${h.assetName}`}>Confirm</Button>
+          <Button size="sm" data-resolve onClick={onConfirm} aria-label={`Confirm ${h.assetName}`}>Confirm</Button>
         )}
         <button className="text-[12px] font-medium text-navy-700 hover:underline" onClick={onDetails}>Details</button>
       </div>

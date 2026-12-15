@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Profile and portfolio — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .card { margin-top: 24px; padding: 22px; }
+  .hdr { display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+  .hdr .tag { margin-left: auto; }
+  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
+  th { text-align: left; font-weight: 500; font-size: 12.5px; color: var(--ink-500); padding: 8px 0; border-bottom: 1px solid var(--ink-100); }
+  th.n, td.n { text-align: right; }
+  td { padding: 12px 0; border-bottom: 1px solid var(--ink-100); vertical-align: middle; }
+  .bar { position: relative; height: 8px; background: var(--ink-50); border-radius: 4px; width: 100%; min-width: 120px; }
+  .bar b { position: absolute; top: 0; height: 8px; border-radius: 4px; }
+  .bar .cur { background: var(--ink-200); }
+  .bar .pro { background: var(--navy-700); height: 4px; top: 2px; }
+  .bar .rng { position: absolute; top: -4px; height: 16px; border-left: 1px dashed var(--gold-400); border-right: 1px dashed var(--gold-400); background: rgba(184,151,58,.08); }
+  .cov { font-size: 12px; color: var(--ink-500); }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--ink-500); margin-top: 10px; flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 14px; height: 6px; border-radius: 3px; margin-right: 6px; vertical-align: middle; }
+  .illus { margin-top: 16px; padding: 16px; border: 1px dashed var(--ink-200); border-radius: 10px; }
+  .illus .fig { display: flex; gap: 32px; margin-top: 10px; flex-wrap: wrap; }
+  .illus .fig div { font-family: var(--serif); font-size: 22px; }
+  .illus .fig small { display: block; font-family: var(--sans); font-size: 12px; color: var(--ink-500); }
+  .na { margin-top: 14px; font-size: 12.5px; color: var(--ink-500); }
+  @media (max-width: 640px) { .hide-sm-col { display: none; } .bar { min-width: 70px; } }
+</style></head>
+<body>
+<div class="top"><div class="logo"><b>S</b>Stratovell</div><div class="sep"></div><span class="muted hide-sm">Engagement</span><span>Halvorsen Family Trust</span><div class="right"><div class="avatar">MW</div></div></div>
+<div class="stages"><span class="done"><i>✓</i>Client</span><span class="done"><i>✓</i>Portfolio</span><span class="here"><i>3</i>Proposal</span><span><i>4</i>Deliver</span></div>
+<main>
+  <h1>Profile and portfolio</h1>
+  <div class="sub">The adopted profile beside what the portfolio holds today and under the working proposal.</div>
+  <section class="panel card">
+    <div class="hdr"><h3>Adopted profile: band 2 — small declines</h3><span class="note">Capacity governs · documented 12 Dec 2026</span><span class="tag gold">Firm guideline set</span></div>
+    <table>
+      <thead><tr><th style="width:34%">Measured composition</th><th class="n">Current</th><th class="n">Proposed</th><th class="hide-sm-col" style="width:34%;padding-left:24px">&nbsp;</th></tr></thead>
+      <tbody>
+        <tr><td>Growth assets<div class="cov">Equity and equity-like</div></td><td class="n">71%</td><td class="n">44%</td><td class="hide-sm-col" style="padding-left:24px"><div class="bar"><span class="rng" style="left:20%;width:20%"></span><b class="cur" style="width:71%"></b><b class="pro" style="width:44%"></b></div></td></tr>
+        <tr><td>Defensive assets<div class="cov">Fixed income and cash</div></td><td class="n">25%</td><td class="n">52%</td><td class="hide-sm-col" style="padding-left:24px"><div class="bar"><b class="cur" style="width:25%"></b><b class="pro" style="width:52%"></b></div></td></tr>
+        <tr><td>Illiquid assets</td><td class="n">0%</td><td class="n">0%</td><td class="hide-sm-col" style="padding-left:24px"><div class="bar"></div></td></tr>
+        <tr><td>Largest single holding<div class="cov">Apple Inc.</div></td><td class="n">19%</td><td class="n">6%</td><td class="hide-sm-col" style="padding-left:24px"><div class="bar"><b class="cur" style="width:19%"></b><b class="pro" style="width:6%"></b></div></td></tr>
+        <tr><td>Outside USD</td><td class="n">4%</td><td class="n">4%</td><td class="hide-sm-col" style="padding-left:24px"><div class="bar"><b class="cur" style="width:4%"></b><b class="pro" style="width:4%"></b></div></td></tr>
+      </tbody>
+    </table>
+    <div class="legend"><span><i style="background:var(--ink-200)"></i>Current</span><span><i style="background:var(--navy-700)"></i>Proposed</span><span><i style="background:rgba(184,151,58,.25);border:1px dashed var(--gold-400)"></i>Firm guideline for band 2: growth assets 20–40%</span></div>
+    <div class="cov" style="margin-top:8px">Coverage: 2 holdings unclassified (4% of value) are left out of growth and defensive shares.</div>
+    <div class="note" style="margin-top:12px"><b style="color:var(--amber-ink)">Proposed growth assets (44%) are above the firm guideline for band 2.</b> Record why, or adjust the proposal. Stratovell doesn't decide suitability.</div>
+    <div class="illus">
+      <h3>Illustration with fixed assumptions</h3>
+      <div class="note">If growth assets fell 30% and defensive assets 5%, on USD 1.35M; unclassified holdings held unchanged. Not a forecast, not a historical result and not a measure of risk.</div>
+      <div class="fig"><div>−USD 304,000<small>Current portfolio (−23%)</small></div><div>−USD 213,000<small>Working proposal (−16%)</small></div></div>
+    </div>
+    <div class="na">Not available: volatility, value at risk and probability of loss. They need return histories and a chosen method, which Stratovell doesn't have.</div>
+  </section>
+</main>
+<div class="mock">Design mockup · fictional data</div>
+</body></html>

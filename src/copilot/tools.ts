@@ -13,6 +13,8 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
+import { connectorInputs, type ConnectorSource } from "./connectorInputs";
+import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
 import { redactIdentity } from "./redaction";
@@ -20,23 +22,32 @@ import { clientStatedAmounts, describeAnswer, modelBoundClientBrief, QUESTIONS, 
 import { materialBasis } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { AssetClass, ClassWeight, DiscoveryQuestionId } from "@/domain/types";
-import type { QuestionAbout } from "./questionFacts";
+import type { AllocationCitations, AllocationExploratory, AssetClass, CitedRef, ClassWeight, CoreDiscoveryQuestionId, DiscoveryQuestionId } from "@/domain/types";
+import type { QuestionAbout, QuestionFactKind } from "./questionFacts";
+import { candidateKey, normalizeIdentifier, type CandidateResolution, type CandidateResolver } from "@/securityData/candidates";
 import {
   briefReadiness,
+  candidateGaps,
+  candidateName,
   checkGroup,
   deskWith,
   evaluateSelection,
   groupLegs,
   legIdOf,
   legProblem,
+  legUnevaluable,
   MAX_GROUPS,
+  MAX_LEGS_PER_GROUP,
+  MAX_DECISION_LEGS,
+  MAX_ONE_OFF_DRAFTS,
   recordedWeights,
   scopeExceptions,
   strategyRecommendation,
   strategyRecordProblems,
   weightProblems,
   type AllocationOutcome,
+  type CandidateLeg,
+  type DecisionLeg,
   type GroupInput,
   type ProposalInputs,
 } from "@/engines/allocationProposal";
@@ -48,7 +59,6 @@ import {
 // in the same run evaluated (D4). Nothing here approves, finalizes, shares or
 // executes anything.
 
-export const MAX_DRAFTS_PER_RUN = 5;
 
 /** A tool result kept as engine evidence: a safe summary for the trace, and its numbers for checking the answer's figures. */
 export interface EvidenceRecord {
@@ -68,15 +78,16 @@ export interface AllocationRunView {
   outcome: AllocationOutcome;
   headline: string;
   rationale: string;
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   /** What the client said (the recorded answer, quoted by Stratovell) and how it supports the decision (the model's words). */
-  clientBasis: { question: DiscoveryQuestionId; label: string; said: string; supports: string }[];
+  clientBasis: { question: CoreDiscoveryQuestionId; label: string; said: string; supports: string }[];
   /**
    * The question, when the outcome is ask. `about` (advisor UX phase 1): the accounts and holdings it names, as this
    * workspace's IDs, read in the browser from a Use in Claude draft before its labels are translated; never sent.
    * Codex's review of 54743d3: with any reference it couldn't resolve, and the facts Claude had when it asked.
+   * Task 6: `fields`, the recorded fields Claude says the answer goes in, so the card opens those editors.
    */
-  question: { text: string; decides: string; about?: QuestionAbout } | null;
+  question: { text: string; decides: string; fields?: QuestionField[]; about?: QuestionAbout } | null;
   briefReady: boolean;
   briefIssues: string[];
   /** Questions outside the materiality rule that aren't reviewed: shown as unknown, never assumed. */
@@ -95,13 +106,18 @@ export interface AllocationRunView {
   proposedWeights: ClassWeight[] | null;
   alternative: { summary: string; weights?: ClassWeight[] } | null;
   strategyDraftId: string | null;
+  /** PR 5c: what Claude cited and its own words, kept apart (a v2 decision only). */
+  citations?: AllocationCitations;
+  /** PR 6b: set when the decision is exploratory: shown and addable for review, never approved. */
+  exploratory?: AllocationExploratory;
   groups: {
     id: string;
     title: string;
     rationale: string;
     legIds: string[];
     problem: string | null;
-    legs: { holdingId: string; name: string; accountName: string; change: "reduce" | "increase"; amount: number }[];
+    /** PR 6c-1: a candidate leg has no holding; `candidate` says how it was named and what the advisor still confirms. */
+    legs: { holdingId: string | null; name: string; accountName: string; change: "reduce" | "increase"; amount: number; candidate?: { origin: "research" | "described" | "approved"; gaps: string[] } }[];
   }[];
   unclassified: { id: string; name: string }[];
 }
@@ -138,8 +154,27 @@ export class CopilotContext {
   forbiddenAttempts = 0;
   /** #119: the run's allocation decision (at most one). */
   allocation: AllocationRunView | null = null;
+  /** PR 6a: the decision's input (content hash) and result, so an identical retry returns the first result. */
+  allocationCall: { key: string; result: unknown; evidenceId?: string } | null = null;
+  /** PR 6a: one-off drafts (draft_recommendation) saved in the run, counted apart from a decision's records. */
+  oneOffDrafts = 0;
   /** #119: the run's task; the allocation task has its own tool set. */
   task: "allocation_proposal" | null = null;
+  /**
+   * PR 5c (R3, R18): the citation rules a decision is checked under. 2 for every new call; a share's replay sets 1 for a
+   * call recorded before them (no `v`), so an existing share's replay never starts failing.
+   */
+  citationRules: 1 | 2 = 2;
+  /**
+   * PR 6c-1: what Stratovell's resolver returned for each identifier, set by prepareToolCall (or a replay) before
+   * resolve_security runs; the model can't supply one. `candidates`: the refs resolve_security named, in order.
+   */
+  readonly resolutions = new Map<string, CandidateResolution>();
+  readonly candidates = new Map<string, Extract<CandidateResolution, { status: "resolved" }>>();
+  /** PR 6c-1: the share's mode. A run without a share (the in-app Copilot) is private: nothing is looked up. */
+  get shareMode(): "private" | "security_specific" {
+    return this.snapshot.share?.mode ?? "private";
+  }
   /** The agent loop's current turn (the response whose tool calls are running). */
   turn = 0;
   private delivered = new Map<string, number>();
@@ -628,6 +663,7 @@ function checkReadiness(ctx: CopilotContext) {
     fxConfirmation: s.fxConfirmation ?? null,
     now: ctx.now,
     drafts: [...(s.workingDraft ? [s.workingDraft] : []), ...(s.alternatives ?? [])],
+    classifications: s.classifications,
   });
   return {
     ready: readinessOk(checks),
@@ -667,8 +703,41 @@ function scopeSummary(d: DeskResult) {
   };
 }
 
+/**
+ * PR 5b: the evidence register over the shared inputs. A connector run's inputs are already the share (re-applying is
+ * idempotent without the salt); the in-app run's are minimised the same way, so no path reads an unshared field.
+ */
+const SHARED = new WeakMap<CopilotContext, { reg: EvidenceRegister; view: CopilotContext }>();
+function sharedView(ctx: CopilotContext) {
+  let s = SHARED.get(ctx);
+  if (!s) {
+    const inputs = connectorInputs({ ...ctx.snapshot, workingDraft: ctx.draft } as ConnectorSource);
+    s = { reg: evidenceRegister(inputs), view: new CopilotContext(inputs, ctx.now) };
+    SHARED.set(ctx, s);
+  }
+  return s;
+}
+
+/** PR 5c: every ref the shared revision names, with its hash and why it can't be cited (if it can't). */
+export function citableFactsOf(ctx: CopilotContext): Map<string, Citable> {
+  const { reg, view } = sharedView(ctx);
+  return citableOf(reg, view.desk(), ctx.now);
+}
+
+/** PR 5c: Claude's own words in a decision's citations, figure-checked like the rationale. */
+export const citationTexts = (c: AllocationCitations | undefined) =>
+  c ? [...c.basis.map((b) => b.supports), ...c.groups.flatMap((g) => [...g.assumptions, g.judgement ?? "", g.tradeOffs ?? ""]), ...c.uncertainties] : [];
+
+const ExposuresInput = z.object({ industry_level: z.enum(["division", "major_group", "industry"]).optional() });
+function getExposures(ctx: CopilotContext, input: z.infer<typeof ExposuresInput>) {
+  const { reg, view } = sharedView(ctx);
+  // A share made before classifications travelled has no list at all.
+  return exposureResult(reg, view.desk(), { inputRevision: ctx.context.inputRevision, classificationsShared: Array.isArray(ctx.snapshot.classifications), industryLevel: input.industry_level });
+}
+
 function scopeOverview(ctx: CopilotContext) {
   const d = ctx.desk();
+  const { reg } = sharedView(ctx);
   return {
     context: {
       alternative: ctx.draft.name,
@@ -676,7 +745,15 @@ function scopeOverview(ctx: CopilotContext) {
       scope: d.scope.chosen ? "selected accounts" : "every investment account",
     },
     reporting_currency: ctx.reportingCurrency,
-    scope_accounts: d.scope.accounts.map((a) => ({ account_id: a.id, name: a.name, tax_treatment: accountTaxTreatment(ctx, a.id), current: money2(a.current), proposed: money2(a.proposed) })),
+    scope_accounts: d.scope.accounts.map((a) => ({
+      account_id: a.id,
+      account_ref: reg.accounts.get(a.id)?.cite ?? null,
+      name: a.name,
+      tax_treatment: accountTaxTreatment(ctx, a.id),
+      tax_ref: reg.accounts.get(a.id)?.taxCite ?? null,
+      current: money2(a.current),
+      proposed: money2(a.proposed),
+    })),
     ...scopeSummary(d),
     // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts.
     targets_note:
@@ -691,6 +768,12 @@ function scopeOverview(ctx: CopilotContext) {
       proposed: money2(p.proposed),
       proposed_only: p.proposedOnly,
       ...holdingCostBasis(p.proposedOnly ? undefined : ctx.holding(p.id)),
+      // PR 5b: the holding's references and its classification record's status (verified, advisor_entered,
+      // ai_suggested, unknown, or none recorded); get_exposures reads the records.
+      holding_ref: reg.holdings.get(p.id)?.cite ?? null,
+      cost_basis_ref: reg.holdings.get(p.id)?.costBasisCite ?? null,
+      classification: reg.holdings.get(p.id)?.classification ?? "none",
+      classification_ref: reg.holdings.get(p.id)?.classCite ?? null,
     })),
     tax_facts_note: TAX_FACTS_NOTE,
     // Outside the scope: shown as context, never in the weights.
@@ -705,6 +788,19 @@ function scopeOverview(ctx: CopilotContext) {
     shortfalls: d.shortfalls.map((s) => ({ account: s.accountName, shortfall: cents(s.shortfall) })),
     reserves: d.reserves.map((r) => ({ account: r.accountName, reserve: r.reserve, reserve_currency: r.reserveCurrency, available: r.available == null ? null : cents(r.available), currency: r.currency, breached: r.breached })),
     completeness: completenessNote(ctx),
+    // PR 6c-3: the advisor's approved list: already identified, valued and classified by the advisor. Buy one in
+    // propose_allocation by its ref. Never a price (Stratovell supplies none); a private share doesn't name an entry.
+    approved_list: (ctx.snapshot.approvedEntries ?? []).map((e) => ({
+      ref: e.ref,
+      name: e.name,
+      ...(e.identifier ? { identifier: `${e.identifier.type.toUpperCase()} ${e.identifier.value}` } : {}),
+      asset_class: e.assetClass,
+      security_type: e.securityType,
+      ...(e.industry ? { industry: e.industry.scheme === "sec_sic" ? `SEC SIC ${e.industry.code ?? ""} (SEC's industry code, not GICS)`.replace("  ", " ") : `${e.industry.label} (the advisor's own category)` } : {}),
+      // Codex's review of 46f3750: the advisor's own category, beside or instead of a SIC code.
+      ...(e.advisorCategory ? { advisor_category: `${e.advisorCategory} (the advisor's own category)` } : {}),
+      valuation_input: `recorded by the advisor in ${e.valuation.currency} as of ${e.valuation.asOf}`,
+    })),
     note: d.scope.chosen ? "Weights and totals cover the selected investment scope only; household context is listed separately and is never in a denominator." : undefined,
   };
 }
@@ -771,9 +867,37 @@ function simulateScopeChange(ctx: CopilotContext, input: z.infer<typeof ScopeCha
     drafts_already_included: prior.map((d) => d.title),
     scope_before: scopeSummary(start),
     scope_after: scopeSummary(after),
+    exposure: simulatedExposure(ctx, prior, candidate),
     draftable: reason == null,
     not_draftable_reason: reason,
     note: "Simulated in the active alternative with the shared evaluator; nothing was saved.",
+  };
+}
+
+/**
+ * R13, R23: how one simulated change moves the active alternative's proposed exposures, from the engine get_exposures
+ * reads (the same share view, so the same classifications and coverage). Only the buckets that move are listed.
+ */
+function simulatedExposure(ctx: CopilotContext, prior: Recommendation[], candidate: Recommendation) {
+  const { reg, view } = sharedView(ctx);
+  const o = { inputRevision: ctx.context.inputRevision, classificationsShared: Array.isArray(ctx.snapshot.classifications) };
+  const before = exposureResult(reg, view.desk(prior), o);
+  const after = exposureResult(reg, view.desk([...prior, candidate]), o);
+  const r1 = (n: number) => Math.round(n * 10) / 10;
+  const changes = after.dimensions.flatMap((d) => {
+    const was = new Map((before.dimensions.find((x) => x.dimension === d.dimension)?.buckets ?? []).map((b) => [b.label, b.proposed_pct] as const));
+    const now = new Map(d.buckets.map((b) => [b.label, b.proposed_pct] as const));
+    return [...new Set([...was.keys(), ...now.keys()])].flatMap((label) => {
+      const b = was.get(label) ?? null;
+      const a = now.get(label) ?? null;
+      const delta = a != null && b != null ? r1(a - b) : null;
+      return delta === 0 || (a == null && b == null) ? [] : [{ dimension: d.dimension, label, before_pct: b, after_pct: a, delta_pts: delta }];
+    });
+  });
+  return {
+    basis: "The proposed mix of the active alternative (its actions, the drafts already included and this change), before and after this change; percentages of the in-scope portfolio. Unclassified value stays unclassified, never spread.",
+    coverage_after: Object.fromEntries(after.dimensions.map((d) => [d.dimension, d.coverage.proposed_pct])),
+    changes,
   };
 }
 
@@ -790,8 +914,8 @@ const DraftInput = z.object({
 });
 
 function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInput>) {
-  if (ctx.drafts.length >= MAX_DRAFTS_PER_RUN) {
-    throw new ToolInputError(`Draft limit reached (${MAX_DRAFTS_PER_RUN} per request).`);
+  if (ctx.oneOffDrafts >= MAX_ONE_OFF_DRAFTS) {
+    throw new ToolInputError(`Draft limit reached: at most ${MAX_ONE_OFF_DRAFTS} one-off drafts per request.`);
   }
   if (input.holding_id && !ctx.holding(input.holding_id)) {
     throw new ToolInputError(`No holding with id ${input.holding_id}`);
@@ -852,6 +976,7 @@ function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInp
     updatedAt: now,
   } as Recommendation;
   ctx.drafts.push(rec);
+  ctx.oneOffDrafts += 1;
   return {
     draft_id: rec.id,
     status: "needs_review (advisor approval required)",
@@ -865,36 +990,201 @@ function draftRecommendation(ctx: CopilotContext, input: z.infer<typeof DraftInp
 // ---------------------------------------------------------------------------
 
 const ALLOCATION_CLASSES = (Object.keys(ASSET_CLASS_LABELS) as AssetClass[]).filter((c) => c !== "liability") as [AssetClass, ...AssetClass[]];
-const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [DiscoveryQuestionId, ...DiscoveryQuestionId[]];
+const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [CoreDiscoveryQuestionId, ...CoreDiscoveryQuestionId[]];
+/** Task 6: a field an answer to Claude's question is recorded in: a client-brief answer, or a fact on the accounts or holdings. */
+export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
+const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
 const WeightIn = z.object({ asset_class: z.enum(ALLOCATION_CLASSES), pct: z.number().finite() });
+const HoldingLegIn = z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }).strict();
+// PR 6c-1: a security not held, named by the ref resolve_security returned (a security-specific share), or described for
+// the advisor to identify. Claude's asset class is a suggestion. It can only be bought.
+const CandidateLegIn = z
+  .object({
+    candidate: z.union([
+      z.object({ ref: z.string().regex(/^candidate\.C\d{1,3}$/, "candidate.ref is the candidate_ref resolve_security returned (candidate.C1, ...)"), asset_class: z.enum(ALLOCATION_CLASSES) }).strict(),
+      z.object({ description: z.string().trim().min(10).max(300), asset_class: z.enum(ALLOCATION_CLASSES) }).strict(),
+    ]),
+    account_id: z.string().max(200),
+    change: z.literal("increase", { message: "A candidate isn't held, so its leg can only be an increase (a purchase)." }),
+    amount: z.number().finite().positive(),
+  })
+  .strict();
+// PR 6c-3: a purchase from the advisor's approved list, by the ref get_scope_overview gave. It can only be bought.
+const ApprovedLegIn = z
+  .object({
+    approved: z.object({ ref: z.string().regex(/^approved\.A\d{1,3}$/, "approved.ref is an approved_list ref from get_scope_overview (approved.A1, ...)") }).strict(),
+    account_id: z.string().max(200),
+    change: z.literal("increase", { message: "An approved-list security isn't held, so its leg can only be an increase (a purchase)." }),
+    amount: z.number().finite().positive(),
+  })
+  .strict();
+const ResolveSecurityInput = z
+  .object({ identifier: z.object({ type: z.enum(["ticker", "isin", "cusip", "figi"]), value: z.string().trim().min(1).max(40).regex(/^[A-Za-z0-9.\-/]+$/) }).strict() })
+  .strict();
 const ProposeAllocationInput = z.object({
   outcome: z.enum(["propose_changes", "maintain_current_mix", "ask_question"]),
   headline: z.string().min(3).max(160),
   rationale: z.string().min(10).max(3000),
   // The client's recorded answers the decision rests on (Stratovell quotes them) and how each supports it.
-  client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS), supports: z.string().min(10).max(600) })).max(10).optional(),
+  // PR 5c: or by evidence ref (client.*, risk.*, capacity.*), optionally with @hash.
+  client_basis: z.array(z.object({ question: z.enum(QUESTION_IDS).optional(), ref: z.string().min(3).max(120).optional(), supports: z.string().min(10).max(600) })).max(10).optional(),
+  uncertainties: z.array(z.string().min(3).max(600)).max(10).optional(),
+  // PR 6b: Claude marks a mix or a hold incomplete; it is then exploratory (shown, never approved).
+  incomplete: z.object({ reason: z.string().trim().min(3).max(600) }).optional(),
   proposed_weights: z.array(WeightIn).max(20).optional(),
   alternative: z.object({ summary: z.string().min(3).max(1000), weights: z.array(WeightIn).max(20).optional() }).optional(),
-  question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600) }).optional(),
+  question: z.object({ text: z.string().min(5).max(600), decides: z.string().min(3).max(600), fields: z.array(z.enum(QUESTION_FIELDS)).max(QUESTION_FIELDS.length).optional() }).optional(),
   groups: z
     .array(
       z.object({
         title: z.string().min(3).max(160),
         rationale: z.string().min(3).max(1000),
-        legs: z.array(z.object({ holding_id: z.string(), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() })).min(1).max(4),
+        legs: z
+          .array(z.union([HoldingLegIn, CandidateLegIn, ApprovedLegIn]))
+          .min(1)
+          .max(MAX_LEGS_PER_GROUP, `A decision carries at most ${MAX_LEGS_PER_GROUP} trade legs per group; nothing was saved. Split the group, or propose fewer changes.`),
+        // PR 5c: the refs the group rests on, the objective it serves, and Claude's own words, kept apart.
+        evidence: z.array(z.string().min(3).max(120)).max(20).optional(),
+        objective: z.string().min(3).max(120).optional(),
+        assumptions: z.array(z.string().min(3).max(600)).max(10).optional(),
+        judgement: z.string().min(3).max(1500).optional(),
+        trade_offs: z.string().min(3).max(1500).optional(),
+        unresolved: z.array(z.string().min(3).max(120)).max(20).optional(),
       })
     )
-    .max(MAX_GROUPS)
+    .max(MAX_GROUPS, `A decision carries at most ${MAX_GROUPS} groups; nothing was saved. Propose fewer groups.`)
     .optional(),
 });
+
+// PR 5c (R17): where each kind of ref may be cited, and the refusal that names the right place.
+const CORE_BY_REF = new Map(QUESTION_IDS.map((q) => [questionRef(q), q] as const));
+type Place = (ref: string) => string | null;
+const BASIS_PLACE: Place = (r) => (/^(client|risk|capacity)\./.test(r) ? null : `client_basis cites ${r}: it takes client.*, risk.* or capacity.* refs (what the client said, the risk records and capacity facts).`);
+const EVIDENCE_PLACE: Place = (r) => (/^(gap|conflict)\./.test(r) ? `${r} is missing or conflicting information: list it in the group's unresolved, not its evidence.` : null);
+const OBJECTIVE_PLACE: Place = (r) => (/^client\./.test(r) ? null : `objective cites ${r}: it takes a client.* ref (the objective the group serves).`);
+const UNRESOLVED_PLACE: Place = (r) => (/^(gap|conflict)\./.test(r) ? null : `unresolved cites ${r}: it takes gap.* or conflict.* refs (missing or conflicting information).`);
+const refOf = (raw: string) => raw.split("@")[0].trim();
+
+/** A cited ref, checked: in the right place, named by the share, unchanged, and a fact that can be relied on. */
+function citeRef(citable: Map<string, Citable>, raw: string, place: Place): CitedRef {
+  const ref = refOf(raw);
+  const claimed = raw.includes("@") ? raw.slice(raw.indexOf("@") + 1).trim() : null;
+  const misplaced = place(ref);
+  if (misplaced) throw new ToolInputError(misplaced);
+  const c = citable.get(ref);
+  if (!c) throw new ToolInputError(`Stratovell can't find ${ref}: the share doesn't name it. Cite a ref from get_client_evidence, get_scope_overview or get_exposures.`);
+  if (claimed && claimed !== c.hash) throw new ToolInputError(`${ref} changed since you read it (Stratovell now holds ${ref}@${c.hash}): read it again before citing it.`);
+  if (c.problem) throw new ToolInputError(c.problem);
+  return { ref, hash: c.hash };
+}
 
 const OUTCOME: Record<z.infer<typeof ProposeAllocationInput>["outcome"], AllocationOutcome> = { propose_changes: "propose", maintain_current_mix: "maintain", ask_question: "ask" };
 const weightsOf = (w: z.infer<typeof WeightIn>[]): ClassWeight[] => w.map((x) => ({ assetClass: x.asset_class, pct: x.pct }));
 /** The tools whose results must reach the model, on an earlier turn, before it decides (review finding 1). */
 const DECISION_INPUTS = ["get_portfolio_overview", "get_scope_overview"] as const;
 
+/** PR 6c-1: what the advisor confirms for a candidate (the identifier too, for a described one). */
+const candidateNeeds = (origin: "research" | "described" | "approved") =>
+  origin === "approved" ? ["the advisor adds it (the list entry is its review if unchanged since you saw it)", "restriction_check"] : [...(origin === "described" ? ["identifier"] : []), "identification", "valuation_input", "classification", "restriction_check"];
+
+/** PR 6c-3: the approved-list entry a ref names in this run's snapshot. */
+const approvedEntry = (ctx: CopilotContext, ref: string) => (ctx.snapshot.approvedEntries ?? []).find((e) => e.ref === ref);
+
+/** A decision's leg: a holding already owned, or a candidate (a resolved ref, or a description). */
+function decisionLeg(ctx: CopilotContext, l: z.infer<typeof HoldingLegIn> | z.infer<typeof CandidateLegIn> | z.infer<typeof ApprovedLegIn>): DecisionLeg {
+  if ("approved" in l) {
+    // PR 6c-3: checked whole beforehand, so the entry exists. No review here: the price stays in the browser, where the
+    // entry becomes the review when the advisor adds the decision.
+    const e = approvedEntry(ctx, l.approved.ref)!;
+    const candidate: CandidateLeg["candidate"] = {
+      origin: "approved",
+      ...(e.identifier ? { identifier: { ...e.identifier } } : {}),
+      approved: { id: e.id, name: e.name, updatedAt: e.updatedAt },
+      suggested: { assetClass: e.assetClass },
+    };
+    return { candidate, accountId: l.account_id, name: candidateName(candidate), change: "increase", amount: cents(l.amount) };
+  }
+  if (!("candidate" in l)) return { holdingId: l.holding_id, change: l.change, amount: cents(l.amount) };
+  const c = l.candidate;
+  const r = "ref" in c ? ctx.candidates.get(c.ref)! : null;
+  const candidate: CandidateLeg["candidate"] = r
+    ? {
+        origin: "research",
+        identifier: r.identifier,
+        resolution: { identifiers: r.identifiers, ...(r.issuerName ? { issuerName: r.issuerName } : {}), ...(r.industry ? { industry: r.industry } : {}), sources: r.sources },
+        suggested: { assetClass: c.asset_class },
+      }
+    : { origin: "described", description: (c as { description: string }).description, suggested: { assetClass: c.asset_class } };
+  return { candidate, accountId: l.account_id, name: candidateName(candidate), change: "increase", amount: cents(l.amount) };
+}
+
+/**
+ * PR 6c-1: names a security Claude proposes outside the holdings, from the resolution Stratovell made before the call
+ * (prepareToolCall). Only identifiers, SEC's issuer name and SEC SIC come back; never a price.
+ */
+function resolveSecurity(ctx: CopilotContext, input: z.infer<typeof ResolveSecurityInput>) {
+  const id = normalizeIdentifier(input.identifier);
+  const label = `${id.type} ${id.value}`;
+  if (ctx.shareMode === "private")
+    throw new ToolInputError("This share is private, so Stratovell doesn't look securities up for it. To propose a security the client doesn't hold, describe it in propose_allocation (candidate.description and asset_class); the advisor identifies it.");
+  const r = ctx.resolutions.get(candidateKey(id));
+  if (!r || r.status === "unavailable")
+    throw new ToolInputError(`${label} couldn't be checked${r ? `: ${r.detail.replace(/\.$/, "")}` : ""}. That doesn't mean it doesn't exist. Don't name it as a candidate; describe the candidate instead, for the advisor to identify.`);
+  if (r.status !== "resolved")
+    throw new ToolInputError(`Stratovell couldn't identify ${label} from public sources (${r.status === "ambiguous" ? "it matches more than one listing: give its US ticker instead" : "no public identifier source knows it"}). Don't propose it: check the identifier, or describe the candidate for the advisor to identify.`);
+  let ref = [...ctx.candidates].find(([, c]) => candidateKey(c.identifier) === candidateKey(id))?.[0];
+  if (!ref) {
+    ref = `candidate.C${ctx.candidates.size + 1}`;
+    ctx.candidates.set(ref, r);
+  }
+  const ids = r.identifiers;
+  return {
+    candidate_ref: ref,
+    identifier: id,
+    identifiers: { figi: ids.figi ?? null, composite_figi: ids.compositeFigi ?? null, share_class_figi: ids.shareClassFigi ?? null, cik: ids.cik ?? null },
+    issuer_name: r.issuerName ?? null,
+    industry: r.industry?.code ? { scheme: "SEC SIC", code: r.industry.code, description: r.industry.label } : null,
+    sources: r.sources.map((s) => ({ source: s.source === "openfigi" ? "OpenFIGI (identifiers only)" : "SEC EDGAR", retrieved_at: s.retrievedAt })),
+    note: `Identified from public identifiers only.${r.industry?.code ? " SEC SIC is SEC's industry code, not GICS." : " No issuer name or industry is stated: the advisor classifies it on review."} Stratovell supplies no price, fee or tax figure for a candidate: buy it in propose_allocation by this candidate_ref, sized in the reporting currency; it stays exploratory until the advisor reviews it.`,
+  };
+}
+
+/**
+ * PR 6c-1: the asynchronous step before a tool runs. For resolve_security in a security-specific share, Stratovell
+ * looks the identifier up (once per identifier) and keeps the answer, so executeTool stays synchronous and replayable.
+ * Nothing is looked up for a private share, another task, another tool or an invalid input.
+ */
+export async function prepareToolCall(ctx: CopilotContext, name: string, input: unknown, resolver: CandidateResolver | null): Promise<CandidateResolution | null> {
+  if (name !== "resolve_security" || ctx.task !== "allocation_proposal" || ctx.shareMode === "private" || !resolver) return null;
+  const parsed = ResolveSecurityInput.safeParse(input ?? {});
+  if (!parsed.success) return null;
+  const key = candidateKey(parsed.data.identifier);
+  // An answer is reused (the same identifier, the same answer), except "couldn't be checked": a later call asks again.
+  const known = ctx.resolutions.get(key);
+  if (known && known.status !== "unavailable") return known;
+  let r: CandidateResolution;
+  try {
+    r = await resolver.resolve(parsed.data.identifier);
+  } catch {
+    r = { status: "unavailable", identifier: normalizeIdentifier(parsed.data.identifier), detail: "The public sources couldn't be reached." };
+  }
+  ctx.resolutions.set(key, r);
+  return r;
+}
+
 function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
-  if (ctx.allocation) throw new ToolInputError("An allocation decision was already returned in this request; there is one per request.");
+  // PR 6a: one decision per request. The same decision again (a retry) returns the first result and saves nothing new.
+  const key = contentHash(input);
+  if (ctx.allocation) {
+    if (ctx.allocationCall?.key === key) return ctx.allocationCall.result;
+    throw new ToolInputError("An allocation decision was already returned in this request; there is one per request. The first is kept for the advisor's review.");
+  }
+  const result = decideAllocation(ctx, input);
+  ctx.allocationCall = { key, result };
+  return result;
+}
+
+function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllocationInput>) {
   // The decision must be made on inputs the model has actually received: tool results delivered on an earlier turn.
   const unseen = DECISION_INPUTS.filter((t) => !(ctx.deliveredTurn(t) < ctx.turn));
   if (unseen.length)
@@ -923,7 +1213,8 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   if (outcome === "ask") {
     if (!input.question) throw new ToolInputError("ask_question needs question.text (one specific question for the advisor) and question.decides (what the answer would decide).");
     if (input.proposed_weights?.length || input.groups?.length) throw new ToolInputError("A question carries no weights or actions: nothing is ready to approve until it is answered.");
-    ctx.allocation = { ...base, outcome, objectiveRefs: [], clientBasis: [], question: input.question, proposedWeights: null, alternative: null, strategyDraftId: null, groups: [] };
+    if (input.incomplete) throw new ToolInputError("A question proposes nothing, so it can't be marked incomplete: remove incomplete, or return a mix or a hold marked incomplete.");
+    ctx.allocation = { ...base, outcome, objectiveRefs: [], clientBasis: [], question: { text: input.question.text, decides: input.question.decides, ...(input.question.fields?.length ? { fields: [...new Set(input.question.fields)] } : {}) }, proposedWeights: null, alternative: null, strategyDraftId: null, groups: [] };
     return { outcome: "ask_question", brief_ready: brief.ready, brief_issues: brief.issues, note: "No mix is proposed and nothing is drafted; the advisor answers the question first." };
   }
 
@@ -934,15 +1225,27 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   if (!(desk.totals.current > 0)) throw new ToolInputError("Nothing in the investment scope is valued, so there is no mix to propose.");
   // Why, in the client's terms: each basis quotes a recorded answer; naming a question isn't enough.
   if (!input.client_basis?.length) throw new ToolInputError("Give client_basis: the recorded answers the decision rests on (question), and how each supports it (supports).");
-  const clientBasis = input.client_basis.map((b) => {
-    const said = describeAnswer(client, b.question);
-    if (said == null) throw new ToolInputError(`${questionLabel(b.question)} wasn't answered, so it can't be cited as what the client said.`);
-    // Re-review finding 2: only an answer the advisor reviewed (and that hasn't changed since) is client evidence.
-    const status = questionStatus(client, b.question);
-    if (status !== "reviewed")
-      throw new ToolInputError(`${questionLabel(b.question)} ${status === "review_stale" ? "changed since the advisor's review" : "isn't reviewed by the advisor"}, so it can't be cited as reviewed client evidence: leave it out of client_basis (it is listed as still unknown) or ask for it to be reviewed.`);
-    return { question: b.question, said, supports: b.supports };
-  });
+  // PR 5c (R17): every ref is checked against the revision this decision is made on.
+  const citable = citableFactsOf(ctx);
+  const clientBasis: { question: CoreDiscoveryQuestionId; said: string; supports: string }[] = [];
+  const basisCites: AllocationCitations["basis"] = [];
+  for (const b of input.client_basis) {
+    if (!b.question && !b.ref) throw new ToolInputError("Each client_basis item needs a question or a ref (client.*, risk.* or capacity.*), and supports.");
+    const raw = b.ref ?? questionRef(b.question!);
+    const ref = refOf(raw);
+    if (b.question && b.ref && ref !== questionRef(b.question)) throw new ToolInputError(`client_basis gives question ${b.question} and ref ${ref}: give one, or the question's own ref (${questionRef(b.question)}).`);
+    const q = b.question ?? CORE_BY_REF.get(ref);
+    if (q) {
+      const said = describeAnswer(client, q);
+      if (said == null) throw new ToolInputError(`${questionLabel(q)} wasn't answered, so it can't be cited as what the client said.`);
+      // Re-review finding 2: only an answer the advisor reviewed (and that hasn't changed since) is client evidence.
+      const status = questionStatus(client, q);
+      if (status !== "reviewed")
+        throw new ToolInputError(`${questionLabel(q)} ${status === "review_stale" ? "changed since the advisor's review" : "isn't reviewed by the advisor"}, so it can't be cited as reviewed client evidence: leave it out of client_basis (it is listed as still unknown) or ask for it to be reviewed.`);
+      clientBasis.push({ question: q, said, supports: b.supports });
+    }
+    basisCites.push({ ...citeRef(citable, raw, BASIS_PLACE), supports: b.supports });
+  }
   const objectiveRefs = [...new Set(clientBasis.map((b) => b.question))];
 
   const held = desk.rows.filter((r) => r.current > 0.005).map((r) => r.assetClass);
@@ -961,31 +1264,72 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
       if (alt.length) throw new ToolInputError(`Alternative weights not usable: ${alt.join(" ")}`);
     }
   }
-  // The five-record limit covers the strategy and every leg: a decision over it is refused whole, never trimmed.
+  // PR 5c: each group's citations, checked whole before anything is drafted.
+  const groupCites = (input.groups ?? []).map((g, i) => {
+    const evidence = (g.evidence ?? []).map((r) => citeRef(citable, r, EVIDENCE_PLACE));
+    const objective = g.objective ? citeRef(citable, g.objective, OBJECTIVE_PLACE) : undefined;
+    const unresolved = (g.unresolved ?? []).map((r) => citeRef(citable, r, UNRESOLVED_PLACE));
+    // R18: under v2 no trade rests on portfolio facts alone.
+    if (ctx.citationRules === 2 && ![...evidence, ...(objective ? [objective] : [])].some((c) => /^(client|risk)\./.test(c.ref)))
+      throw new ToolInputError(`Group ${i + 1} ("${g.title}") needs at least one client.* or risk.* ref in evidence or objective: the client facts it rests on (read get_client_evidence).`);
+    return {
+      evidence,
+      ...(objective ? { objective } : {}),
+      assumptions: g.assumptions ?? [],
+      ...(g.judgement ? { judgement: g.judgement } : {}),
+      ...(g.trade_offs ? { tradeOffs: g.trade_offs } : {}),
+      unresolved,
+    };
+  });
+
+  // PR 6a: the leg limit covers every leg of every group (the groups and legs per group are checked by the schema). A
+  // decision over it is refused whole, never trimmed. One-off drafts are counted apart (draft_recommendation).
   const legCount = (input.groups ?? []).reduce((n, g) => n + g.legs.length, 0);
-  if (1 + legCount > MAX_DRAFTS_PER_RUN)
-    throw new ToolInputError(`A decision can carry at most ${MAX_DRAFTS_PER_RUN} records: the strategy plus ${MAX_DRAFTS_PER_RUN - 1} trade legs. This one has ${1 + legCount}; propose fewer groups (a funded group's legs stay together).`);
+  if (legCount > MAX_DECISION_LEGS)
+    throw new ToolInputError(`A decision carries at most ${MAX_DECISION_LEGS} trade legs in total across its groups. This decision has ${legCount}; nothing was saved. Propose fewer groups (a funded group's legs stay together).`);
+
+  // PR 6c-1: every candidate ref must name a security resolved in this conversation; checked whole before anything else.
+  for (const g of input.groups ?? []) for (const l of g.legs) if ("candidate" in l && "ref" in l.candidate && !ctx.candidates.has(l.candidate.ref))
+    throw new ToolInputError(`${l.candidate.ref} wasn't resolved in this conversation: resolve it with resolve_security first (Stratovell names a candidate only from public identifiers), or describe the candidate instead. Nothing was saved.`);
+
+  // PR 6c-3: every approved ref must be on the list this run was given; checked whole before anything else.
+  for (const g of input.groups ?? []) for (const l of g.legs) if ("approved" in l && !approvedEntry(ctx, l.approved.ref))
+    throw new ToolInputError(`${l.approved.ref} isn't on the advisor's approved list (get_scope_overview lists approved_list). Nothing was saved.`);
 
   const now = ctx.now.toISOString();
   const revision = ctx.context.inputRevision;
   const groups = (input.groups ?? []).map((g, gi) => {
-    const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => ({ holdingId: l.holding_id, change: l.change, amount: cents(l.amount) })) };
+    const group: GroupInput = { title: g.title, rationale: g.rationale, legs: g.legs.map((l) => decisionLeg(ctx, l)) };
     const gid = `grp_ai_${contentHash({ revision, gi, group })}`;
-    const first = group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
+    // PR 6b: what Stratovell can't evaluate comes first; such a group makes the decision exploratory.
+    const unevaluable = group.legs.map((l) => legUnevaluable(inp, l)).find((p) => p != null) ?? null;
+    const first = unevaluable ?? group.legs.map((l) => legProblem(inp, desk, l)).find((p) => p != null) ?? null;
     const legs = first ? null : groupLegs(inp, group, { group: gid, leg: (i) => legIdOf(gid, i) }, now);
     const { problem } = checkGroup(inp, desk, group, legs);
-    return { gid, group, legs: problem ? null : legs, problem };
+    return { gid, group, legs: problem ? null : legs, problem, unevaluable, cites: groupCites[gi] };
   });
+  // PR 6b: exploratory when Claude marked it incomplete, or when Stratovell couldn't evaluate a group. Its strategy and
+  // every leg carry the marker, so neither approval path, readiness nor the final-PDF route treats it as executable.
+  const stratovellReasons = groups.filter((g) => g.unevaluable).map((g) => `"${g.group.title}": ${g.unevaluable}`);
+  const exploratory: AllocationExploratory | undefined = input.incomplete || stratovellReasons.length ? { claude: input.incomplete?.reason ?? null, stratovell: stratovellReasons } : undefined;
+  if (exploratory) for (const g of groups) g.legs = g.legs?.map((l) => ({ ...l, allocationLeg: { ...l.allocationLeg!, exploratory: true as const } })) ?? null;
   const feasibleLegs = groups.flatMap((g) => g.legs ?? []);
   const selection = evaluateSelection(inp, feasibleLegs, proposed);
   const strategyScope = desk.scope.accountIds;
   const strategyId = `rec_ai_${contentHash({ revision, outcome, headline: input.headline, proposed })}`;
+  // R21: stored for the feasible groups the strategy keeps; only a decision under the v2 rules carries them.
+  const citations: AllocationCitations | undefined =
+    ctx.citationRules === 2
+      ? { schema: EVIDENCE_SCHEMA, basis: basisCites, groups: groups.filter((g) => g.legs).map((g) => ({ groupId: g.gid, ...g.cites })), uncertainties: input.uncertainties ?? [] }
+      : undefined;
   const strategy = strategyRecommendation({
     id: strategyId,
     decision: { outcome, headline: input.headline, rationale: input.rationale, objectiveRefs, proposedWeights: proposed, alternative: input.alternative ? { summary: input.alternative.summary, ...(input.alternative.weights ? { weights: weightsOf(input.alternative.weights) } : {}) } : undefined },
     currentWeights: current,
     groupIds: groups.filter((g) => g.legs).map((g) => g.gid),
     clientBasis,
+    citations,
+    exploratory,
     basis: {
       inputRevision: revision,
       // The accounts actually in scope at decision time (review finding 4), and what a material change is measured against.
@@ -1006,6 +1350,10 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
   for (const r of [strategy, ...feasibleLegs]) ctx.drafts.push({ ...r, complianceNote: note, status: "needs_review", approvedByAdvisor: false, includeInPdf: false });
 
   const accountName = (hid: string) => ctx.accountName(ctx.holding(hid)?.accountId ?? "");
+  // PR 6c-1: what each candidate still needs before the decision is executable (computed; the advisor's review clears it).
+  const candidateNotes = groups.flatMap((g, i) =>
+    g.legs ? g.group.legs.filter((l): l is CandidateLeg => "candidate" in l).map((l) => ({ group: i + 1, candidate: l.candidate.origin === "approved" ? `approved list: ${l.candidate.approved!.name}` : l.candidate.origin === "research" ? [...ctx.candidates].find(([, r]) => candidateKey(r.identifier) === candidateKey(l.candidate.identifier!))?.[0] ?? "resolved" : "described", still_needed: candidateNeeds(l.candidate.origin) })) : []
+  );
   ctx.allocation = {
     ...base,
     outcome,
@@ -1015,6 +1363,8 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
     proposedWeights: proposed,
     alternative: input.alternative ? { summary: input.alternative.summary, ...(input.alternative.weights ? { weights: weightsOf(input.alternative.weights) } : {}) } : null,
     strategyDraftId: strategyId,
+    ...(citations ? { citations } : {}),
+    ...(exploratory ? { exploratory } : {}),
     // Addable only once the run completes (set by the agent loop).
     addable: false,
     groups: groups.map((g) => ({
@@ -1023,7 +1373,11 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
       rationale: g.group.rationale,
       legIds: (g.legs ?? []).map((l) => l.id),
       problem: g.problem,
-      legs: g.group.legs.map((l) => ({ holdingId: l.holdingId, name: ctx.holding(l.holdingId)?.assetName ?? l.holdingId, accountName: accountName(l.holdingId), change: l.change, amount: l.amount })),
+      legs: g.group.legs.map((l) =>
+        "candidate" in l
+          ? { holdingId: null, name: l.name, accountName: ctx.accountName(l.accountId), change: l.change, amount: l.amount, candidate: { origin: l.candidate.origin, gaps: candidateGaps({ destination: { candidate: l.candidate } as never }, client) } }
+          : { holdingId: l.holdingId, name: ctx.holding(l.holdingId)?.assetName ?? l.holdingId, accountName: accountName(l.holdingId), change: l.change, amount: l.amount }
+      ),
     })),
   };
   // Review finding 3: nothing the model wrote is echoed back (titles, headline, rationale), and its own weights and the
@@ -1044,9 +1398,15 @@ function proposeAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAll
       no_eligible_candidate: r.noEligibleCandidate,
     })),
     groups: groups.map((g, i) => ({ group: i + 1, feasible: g.problem == null, not_feasible_reason: g.problem })),
+    ...(candidateNotes.length
+      ? { candidates: { executable: false, note: "Each candidate stays exploratory (shown, never approved) until the advisor confirms its identification, records a valuation input (price, currency, date, source) and its classification, and the restriction check passes. A purchase from the approved list takes the advisor's list entry as that review when the advisor adds the decision, if the entry is unchanged since you saw it. Stratovell supplies no price for it.", items: candidateNotes } }
+      : {}),
     combined_problems: selection.problems,
     still_unknown: brief.unknowns,
     unclassified_in_scope: unclassified.map((u) => u.name),
+    ...(exploratory
+      ? { exploratory: { ...exploratory, note: "Saved as exploratory: the advisor can review it, but it can't be approved as a complete executable proposal. A new decision on corrected facts is needed for that." } }
+      : {}),
     note:
       "claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).",
   };
@@ -1079,7 +1439,7 @@ const TOOLS: Record<string, ToolSpec> = {
     definition: {
       name: "get_portfolio_overview",
       description:
-        "The client brief (the advisor's discovery records: objectives, time horizon, liquidity and income needs, loss willingness and ability, tax sensitivity and constraints, each with its review status, plus what wasn't discussed and possible conflicts), net worth, allocation by asset class and currency, the ten largest positions and the recommendations already on file, all valued by the Stratovell valuation and FX engines in the proposal's reporting currency. Call this first.",
+        "The client brief (the advisor's discovery records: objectives, time horizon, liquidity and income needs, loss willingness and ability, tax sensitivity and constraints, each with its review status, plus what wasn't discussed and possible conflicts), net worth, allocation by asset class and currency, the ten largest positions and the recommendations already on file, all valued by the Stratovell valuation and FX engines in the proposal's reporting currency. Call this first; get_client_evidence gives each fact's reference (to cite) and its structured value.",
       input_schema: { type: "object", properties: {} },
     },
     run: (ctx) => getPortfolioOverview(ctx),
@@ -1136,11 +1496,32 @@ const TOOLS: Record<string, ToolSpec> = {
     },
     run: (ctx) => scopeOverview(ctx),
   },
+  get_client_evidence: {
+    definition: {
+      name: "get_client_evidence",
+      description:
+        "The structured discovery evidence, each fact with a reference to cite (cite = ref@hash; the hash changes when the fact changes). For every question shown for this client: its ref (client.<question>), section, requirement (required, recommended or optional), state (reviewed, unknown, declined, not_discussed or withheld_until_reviewed), the structured value only when reviewed (amounts with currency and period, lists, levels), the advisor's note, the review date and item refs for list answers. Also capacity facts (capacity.*: calculated from recorded answers and the investable assets, with formula and input refs; never scored), the risk records (risk.willingness, risk.capacity and risk.overall, the advisor's own assessments; nothing is scored), external risk profiles as given, gaps (gap.*, blocking when a required item is open), conflicts (conflict.*) and restrictions (restriction.*). Unknown and declined stay unknown: never assume a value. Ask one targeted question for a blocking gap. Never state suitability.",
+      input_schema: { type: "object", properties: {} },
+    },
+    run: (ctx) => {
+      const { reg, view } = sharedView(ctx);
+      return clientEvidenceResult(reg, ctx.context.inputRevision, capacityEvidence(reg, view.desk(), ctx.now));
+    },
+  },
+  get_exposures: {
+    definition: {
+      name: "get_exposures",
+      description:
+        "Calculated exposures for the investment scope from Stratovell's one exposure engine: asset class, industry (SEC SIC division, major group or industry, or the advisor's category; never GICS), geography (issuer) and currency, current and proposed for the active alternative, each bucket with a ref (exposure.<dimension>.<bucket>), value, percent, basis (verified, advisor_entered, recorded, not_available) and coverage. Single-security concentration lists direct and through-fund figures separately (never added; floor means at least). Unclassified positions are listed, never counted as zero. Cite exposures by ref; every figure is Stratovell's.",
+      input_schema: { type: "object", properties: { industry_level: { type: "string", enum: ["division", "major_group", "industry"], description: "SIC level for the industry dimension (default division)." } } },
+    },
+    run: (ctx, input) => getExposures(ctx, ExposuresInput.parse(input)),
+  },
   simulate_scope_change: {
     definition: {
       name: "simulate_scope_change",
       description:
-        "Evaluate one position change (reduce or increase by an amount in the reporting currency, or exit) in the active alternative with the shared desk evaluator: the position and cash before and after, any blocked unit or new shortfall, and the scope's totals and weights before and after. Only in-scope, valued, non-cash positions. Changes nothing. Returns a simulation_id; a position-changing draft must cite one that is draftable.",
+        "Evaluate one position change (reduce or increase by an amount in the reporting currency, or exit) in the active alternative with the shared desk evaluator: the position and cash before and after, any blocked unit or new shortfall, the scope's totals and weights before and after, and how the alternative's exposures (asset class, industry, geography, currency) move. Only in-scope, valued, non-cash positions. Changes nothing. Returns a simulation_id; a position-changing draft must cite one that is draftable.",
       input_schema: {
         type: "object",
         properties: {
@@ -1156,7 +1537,7 @@ const TOOLS: Record<string, ToolSpec> = {
   draft_recommendation: {
     definition: {
       name: "draft_recommendation",
-      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_DRAFTS_PER_RUN} per request. A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
+      description: `Save a recommendation draft for the advisor to review. Drafts are always unapproved and excluded from the client PDF; they appear as a preview the advisor may accept into the active alternative. At most ${MAX_ONE_OFF_DRAFTS} one-off drafts per request (an allocation decision's records are counted apart). A draft that changes a position must pass the simulation_id of a draftable simulate_scope_change result; its type and amount come from that simulation. Advisory drafts (no position change) need no simulation. While any holding can't be valued or an import is incomplete, position-changing drafts are refused.`,
       input_schema: {
         type: "object",
         properties: {
@@ -1183,32 +1564,92 @@ const TOOLS: Record<string, ToolSpec> = {
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
         "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
-        "groups: up to 4 funded implementation options using holdings already owned in scope (holding_id from get_scope_overview). A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.",
+        `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview), a purchase from the advisor's approved list (approved.ref from get_scope_overview's approved_list, with account_id), or a purchase of a candidate the client doesn't hold (candidate.ref from resolve_security, or candidate.description in a private share, with account_id); a candidate keeps the decision exploratory until the advisor reviews it, and an approved-list purchase takes the advisor's list entry as that review. A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
+        "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
         "Nothing is approved: the strategy record and feasible groups are unapproved previews the advisor may add.",
       ].join(" "),
       input_schema: {
         type: "object",
         properties: {
           outcome: { type: "string", enum: ["propose_changes", "maintain_current_mix", "ask_question"] },
-          headline: { type: "string", description: "One line: what should change (or why the mix stays)." },
-          rationale: { type: "string", description: "Client-specific reasoning from the reviewed brief and tool figures." },
+          headline: { type: "string", maxLength: 160, description: "One line: what should change (or why the mix stays)." },
+          rationale: { type: "string", maxLength: 3000, description: "Client-specific reasoning from the reviewed brief and tool figures." },
           client_basis: {
             type: "array",
-            description: "Required for propose_changes and maintain_current_mix: each reviewed client-brief answer the decision rests on. Stratovell quotes the recorded answer; an answer not reviewed, or changed since review, can't be cited.",
-            items: { type: "object", properties: { question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", description: "How this answer supports the decision." } }, required: ["question", "supports"] },
+            maxItems: 10,
+            description: "Required for propose_changes and maintain_current_mix: each reviewed fact the decision rests on, by ref (client.*, risk.* or capacity.*, optionally ref@hash) or by client-brief question id. Stratovell quotes a recorded answer; an answer not reviewed, changed since review, Unknown or Declined can't be cited.",
+            items: { type: "object", properties: { ref: { type: "string", maxLength: 120, description: "An evidence ref, e.g. client.liquidity or risk.overall@1a2b3c4d." }, question: { type: "string", enum: [...QUESTION_IDS] }, supports: { type: "string", maxLength: 600, description: "How this fact supports the decision." } }, required: ["supports"] },
           },
-          proposed_weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
-          alternative: { type: "object", properties: { summary: { type: "string" }, weights: { type: "array", items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
-          question: { type: "object", properties: { text: { type: "string" }, decides: { type: "string" } }, required: ["text", "decides"] },
+          uncertainties: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "What you are unsure of, including recommended facts that are missing. Shown to the advisor apart from the evidence." },
+          incomplete: { type: "object", properties: { reason: { type: "string", minLength: 3, maxLength: 600, description: "What is missing that keeps this from being a complete proposal." } }, required: ["reason"], description: "Mark a mix or a hold incomplete: it is saved as exploratory and can't be approved as a complete proposal. Not with ask_question." },
+          proposed_weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } },
+          alternative: { type: "object", properties: { summary: { type: "string", maxLength: 1000 }, weights: { type: "array", maxItems: 20, items: { type: "object", properties: { asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] }, pct: { type: "number" } }, required: ["asset_class", "pct"] } } }, required: ["summary"] },
+          question: {
+            type: "object",
+            properties: {
+              text: { type: "string", maxLength: 600 },
+              decides: { type: "string", maxLength: 600 },
+              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
+            },
+            required: ["text", "decides"],
+          },
           groups: {
             type: "array",
+            maxItems: MAX_GROUPS,
             items: {
               type: "object",
               properties: {
-                title: { type: "string" },
-                rationale: { type: "string" },
-                legs: { type: "array", items: { type: "object", properties: { holding_id: { type: "string" }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } }, required: ["holding_id", "change", "amount"] } },
+                title: { type: "string", maxLength: 160 },
+                rationale: { type: "string", maxLength: 1000 },
+                legs: {
+                  type: "array",
+                  maxItems: MAX_LEGS_PER_GROUP,
+                  items: {
+                    // PR 6c-1: a leg on a holding, or a purchase of a candidate the client doesn't hold. PR 6c-3: or from the approved list.
+                    anyOf: [
+                      {
+                        type: "object",
+                        properties: { holding_id: { type: "string", maxLength: 200 }, change: { type: "string", enum: ["reduce", "increase"] }, amount: { type: "number", description: "In the reporting currency." } },
+                        required: ["holding_id", "change", "amount"],
+                      },
+                      {
+                        type: "object",
+                        description: "A purchase of a security the client doesn't hold, in one in-scope account.",
+                        properties: {
+                          candidate: {
+                            anyOf: [
+                              { type: "object", properties: { ref: { type: "string", maxLength: 20, description: "The candidate_ref resolve_security returned." }, asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] } }, required: ["ref", "asset_class"] },
+                              { type: "object", properties: { description: { type: "string", maxLength: 300, description: "What to buy, for the advisor to identify (a private share)." }, asset_class: { type: "string", enum: [...ALLOCATION_CLASSES] } }, required: ["description", "asset_class"] },
+                            ],
+                            description: "Your suggested asset_class is a suggestion; the advisor records the classification.",
+                          },
+                          account_id: { type: "string", maxLength: 200 },
+                          change: { type: "string", enum: ["increase"] },
+                          amount: { type: "number", description: "In the reporting currency." },
+                        },
+                        required: ["candidate", "account_id", "change", "amount"],
+                      },
+                      {
+                        type: "object",
+                        description: "A purchase from the advisor's approved list, in one in-scope account.",
+                        properties: {
+                          approved: { type: "object", properties: { ref: { type: "string", maxLength: 20, description: "An approved_list ref from get_scope_overview (approved.A1, ...)." } }, required: ["ref"] },
+                          account_id: { type: "string", maxLength: 200 },
+                          change: { type: "string", enum: ["increase"] },
+                          amount: { type: "number", description: "In the reporting currency." },
+                        },
+                        required: ["approved", "account_id", "change", "amount"],
+                      },
+                    ],
+                  },
+                },
+                evidence: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 }, description: "The refs this group rests on (verified evidence): at least one client.* or risk.* ref, plus any holding.*, account.*, capacity.* or exposure.* refs." },
+                objective: { type: "string", maxLength: 120, description: "The client.* ref of the objective this group serves." },
+                assumptions: { type: "array", maxItems: 10, items: { type: "string", maxLength: 600 }, description: "Your stated assumptions." },
+                judgement: { type: "string", maxLength: 1500, description: "Your own investment reasoning, kept apart from the evidence." },
+                trade_offs: { type: "string", maxLength: 1500, description: "What this group gives up." },
+                unresolved: { type: "array", maxItems: 20, items: { type: "string", maxLength: 120 }, description: "gap.* or conflict.* refs this group depends on." },
               },
               required: ["title", "rationale", "legs"],
             },
@@ -1219,6 +1660,28 @@ const TOOLS: Record<string, ToolSpec> = {
     },
     run: (ctx, input) => proposeAllocation(ctx, ProposeAllocationInput.parse(input)),
   },
+  resolve_security: {
+    definition: {
+      name: "resolve_security",
+      description: [
+        "Identify a security the client doesn't hold, before proposing it (security-specific shares only; in a private share, describe the candidate in propose_allocation instead).",
+        "Give one identifier, preferably a US ticker (an ISIN or CUSIP often matches more than one listing). Stratovell sends only that identifier to public identifier sources and returns a candidate_ref to use in propose_allocation, with an issuer name and industry code only where a source states them.",
+        "An identifier no source knows, or one that matches more than one listing, is refused: never propose a security you can't identify. A source that couldn't be reached means it couldn't be checked, not that it doesn't exist. No price, fee or tax figure is returned.",
+      ].join(" "),
+      input_schema: {
+        type: "object",
+        properties: {
+          identifier: {
+            type: "object",
+            properties: { type: { type: "string", enum: ["ticker", "isin", "cusip", "figi"] }, value: { type: "string", maxLength: 40 } },
+            required: ["type", "value"],
+          },
+        },
+        required: ["identifier"],
+      },
+    },
+    run: (ctx, input) => resolveSecurity(ctx, ResolveSecurityInput.parse(input)),
+  },
 };
 
 /**
@@ -1226,7 +1689,7 @@ const TOOLS: Record<string, ToolSpec> = {
  * allocation decision; Prepare allocation proposal gets the read and simulation tools and the decision,
  * never the generic draft tool, so only a validated decision can supply its records.
  */
-const ALLOCATION_ONLY = new Set(["propose_allocation"]);
+const ALLOCATION_ONLY = new Set(["propose_allocation", "resolve_security"]);
 const NOT_IN_ALLOCATION = new Set(["draft_recommendation"]);
 export function copilotToolsFor(task: "allocation_proposal" | null | undefined): Anthropic.Beta.BetaTool[] {
   return Object.entries(TOOLS)
@@ -1357,7 +1820,12 @@ export function executeTool(ctx: CopilotContext, name: string, input: unknown): 
   try {
     const result = spec.run(ctx, input ?? {});
     const content = JSON.stringify(result);
+    // PR 6a (Codex review of 886443e): an identical retry returns the first decision's result and its evidence, and
+    // records nothing new.
+    const decided = name === "propose_allocation" && ctx.allocationCall?.result === result ? ctx.allocationCall : null;
+    if (decided?.evidenceId) return { content, isError: false, evidenceId: decided.evidenceId };
     const evidenceId = ctx.record(name, result, `${content.length.toLocaleString()} chars of engine output`);
+    if (decided) decided.evidenceId = evidenceId;
     ctx.markDelivered(name);
     return { content, isError: false, evidenceId };
   } catch (err) {

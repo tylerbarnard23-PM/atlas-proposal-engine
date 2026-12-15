@@ -9,6 +9,7 @@ import { Ban, Bot, CheckCheck, CheckCircle2, Plus, RotateCcw, Trash2 } from "luc
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
+import { Embedded } from "@/components/ui/stageContext";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -24,7 +25,7 @@ import { hasMoneyAmounts, newRecommendation } from "@/engines/recommendationAmou
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
-import { draftMembership, restatementMessage } from "@/engines/allocationDesk";
+import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
@@ -36,6 +37,9 @@ import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
 import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
+import { approvalRestriction, candidateGaps, isExploratory } from "@/engines/allocationProposal";
+import { CandidateReview } from "@/components/recommendations/CandidateReview";
+import { focusAnchor } from "@/components/engagement/StageNav";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
@@ -68,6 +72,7 @@ export default function RecommendationsPage() {
 }
 
 function Inner() {
+  const embedded = React.useContext(Embedded);
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
@@ -83,6 +88,9 @@ function Inner() {
   // #119 (review finding 4): approved strategies whose material facts changed since the decision or the last re-review.
   const client = useAtlasStore((s) => s.client);
   const rawHoldings = useAtlasStore((s) => s.holdings);
+  const classifications = useAtlasStore((s) => s.classifications);
+  // Codex review of 7a98738 (P1): a purchase the client's restrictions now refuse, judged as the store judges approval.
+  const restrictionOf = (r: Recommendation) => approvalRestriction(r, { recommendations: recs, client, holdings: rawHoldings, classifications });
   const activeDraft = useAtlasStore((s) => s.workingDraft);
   const otherDrafts = useAtlasStore((s) => s.alternatives);
   const staleStrategies = React.useMemo(
@@ -113,6 +121,7 @@ function Inner() {
     const left = [
       bulk.unknownPending.length ? `${bulk.unknownPending.length} with origin not recorded` : "",
       bulk.needsSize.length ? `${bulk.needsSize.length} that need${bulk.needsSize.length === 1 ? "s" : ""} an explicit size first` : "",
+      bulk.exploratory.length ? `${bulk.exploratory.length} exploratory (never approved)` : "",
     ].filter(Boolean);
     const ok = confirm(
       `Approve the ${pending.length} eligible pending recommendation${pending.length === 1 ? "" : "s"}${view === "draft" ? ` in "${draft.name}"` : ""} and include ${pending.length === 1 ? "it" : "them"} in the PDF?` +
@@ -149,6 +158,7 @@ function Inner() {
   // D5 usability slice: the active alternative's recommendations, or all of them. A view only filters the list.
   const draft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
+  const setDraftMember = useAtlasStore((s) => s.setDraftMember);
   const membership = React.useMemo(() => draftMembership(recs, draft, alternatives), [recs, draft, alternatives]);
   const inDraft = React.useMemo(() => new Set(membership.current.map((r) => r.id)), [membership]);
   // From a link such as Copilot's "Review and approve on Recommendations": ?view=draft&focus=id1,id2.
@@ -189,7 +199,7 @@ function Inner() {
   const runExamplesShown = shown.filter((r) => exampleKind(r) === "scripted" || exampleKind(r) === "test");
   const samplesShown = shown.filter((r) => exampleKind(r) === "sample");
   const examplesInView = runExamplesShown.length + samplesShown.length;
-  const bulk = bulkApproval(mainShown);
+  const bulk = bulkApproval(mainShown, { recommendations: recs, client, holdings: rawHoldings, classifications });
   const nonSampleCount = recs.filter((r) => exampleKind(r) !== "sample").length;
   // An approved example still shapes the proposal and the PDF wherever its card is listed.
   const activeExamples = recs.filter((r) => exampleKind(r) != null && r.approvedByAdvisor && !isRejected(r));
@@ -319,7 +329,14 @@ function Inner() {
                   </span>
                 </p>
               )}
-              {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} />}
+              {/* PR 6b: an exploratory decision is shown for review and never approved. */}
+              {isExploratory(r, recs, client) && <ExploratoryNote r={r} />}
+              {restrictionOf(r) && (
+                <p role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-restricted">
+                  <span className="font-medium">Restricted, not approvable.</span> {restrictionOf(r)} Remove that purchase from the proposal, or correct what&apos;s recorded.
+                </p>
+              )}
+              {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
               {r.allocationStrategy?.reviews?.length ? (
                 <p className="mt-1 text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
                   Re-reviewed {r.allocationStrategy.reviews.length === 1 ? "once" : `${r.allocationStrategy.reviews.length} times`}; last {formatTimestampDate(r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].at)}: {r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].note}
@@ -372,9 +389,13 @@ function Inner() {
                   <Button
                     size="sm"
                     variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && (!!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
+                    disabled={!r.approvedByAdvisor && (isExploratory(r, recs, client) || !!restrictionOf(r) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
                     title={
-                      !r.approvedByAdvisor && restatementMessage(r)
+                      !r.approvedByAdvisor && isExploratory(r, recs, client)
+                        ? "Exploratory: it can't be approved as part of a complete proposal"
+                        : !r.approvedByAdvisor && restrictionOf(r)
+                        ? "Restricted: the client's restrictions don't allow this purchase"
+                        : !r.approvedByAdvisor && restatementMessage(r)
                         ? "Enter an explicit amount first"
                         : !r.approvedByAdvisor && isKeepCurrent(r) && !hasReason(r)
                         ? "Add the reason for keeping the current holdings first"
@@ -417,6 +438,8 @@ function Inner() {
               </Button>
             </div>
           </div>
+          {/* PR 6c-2: the advisor's review of a new candidate, the only thing that makes it executable. Full card width. */}
+          {!rejected && r.destination?.candidate && <CandidateReview rec={r} />}
           {rejecting === r.id && !rejected && (
             <ReasonPicker
               className="mt-3"
@@ -444,11 +467,14 @@ function Inner() {
         description="Approving a recommendation reshapes the Before / After allocation immediately. The Include-in-PDF toggle controls only whether its prose appears in the final document. Holding values are confirmed separately, in Accounts & Assets."
         actions={
           <>
-            <Link href="/copilot">
-              <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
-                Analyze with Stratovell AI
-              </Button>
-            </Link>
+            {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
+            {!embedded && (
+              <Link href="/engagement/proposal">
+                <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
+                  Analyze with Stratovell AI
+                </Button>
+              </Link>
+            )}
             <Button
               variant="secondary"
               onClick={onApproveAll}
@@ -486,7 +512,7 @@ function Inner() {
             <CheckCircle2 className="h-4 w-4" />
             Approved {approvedNotice} recommendation{approvedNotice === 1 ? "" : "s"} and included {approvedNotice === 1 ? "it" : "them"} in the PDF.
           </span>
-          <Link href="/pdf-preview" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
+          <Link href="/engagement/deliver/documents" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
         </div>
       )}
 
@@ -652,7 +678,10 @@ function Inner() {
             onSave={() => {
               // A Keep current is approved only with its reason.
               const unreasoned = isKeepCurrent(editing!) && !hasReason(editing!);
+              const joins = joinsOpenDraft(editing!.id, recs, alternatives);
               upsert({ ...editing!, ...(unreasoned ? { approvedByAdvisor: false, status: editing!.status === "approved" ? "draft" : editing!.status } : {}), updatedAt: todayIso() });
+              // Task 9: a recommendation written here is part of the working proposal (not approved by joining it).
+              if (joins) setDraftMember(editing!.id, true);
               rememberSaved(editing!.id);
               setEditing(null);
             }}
@@ -870,16 +899,69 @@ function RecForm({
  * blocks a new version and the final PDF until the advisor re-reviews it with a note (or prepares a new proposal).
  * Recording a re-review never runs the Copilot or changes the strategy's weights; earlier versions keep their frozen copy.
  */
-function StrategyReReview({ id, changes }: { id: string; changes: string[] }) {
+/**
+ * PR 6b: why an allocation decision is exploratory (Claude marked it incomplete, or Stratovell couldn't evaluate part of
+ * it), on its strategy and on each of its actions. It is shown for review and never approved.
+ */
+function ExploratoryNote({ r }: { r: Recommendation }) {
+  const recs = useAtlasStore((s) => s.recommendations);
+  const strategy = r.allocationStrategy ? r : recs.find((x) => r.allocationLeg && x.allocationStrategy?.groupIds.includes(r.allocationLeg.groupId));
+  const x = strategy?.allocationStrategy?.exploratory;
+  const client = useAtlasStore((s) => s.client);
+  // PR 6c-1: what each new candidate in the decision still needs (computed; the advisor's review clears it).
+  const groups = new Set(strategy?.allocationStrategy?.groupIds ?? (r.allocationLeg ? [r.allocationLeg.groupId] : []));
+  // PR 6c-2: a candidate's own card holds its review panel, so only the decision's other candidates are listed here.
+  const candidates = recs.filter((c) => c.id !== r.id && c.destination?.candidate && c.allocationLeg && groups.has(c.allocationLeg.groupId)).map((c) => ({ id: c.id, name: c.destination!.name, gaps: candidateGaps(c, client) })).filter((c) => c.gaps.length > 0);
+  return (
+    <div role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-exploratory">
+      <p>
+        <span className="font-medium">Exploratory, not approvable.</span>{" "}
+        {r.allocationStrategy ? "This decision" : "This action belongs to a decision that"} can be reviewed but can&apos;t be approved as part of a complete proposal.{" "}
+        {x ? "Prepare a new allocation proposal once the facts are complete." : "It becomes executable once each new candidate is reviewed."}
+      </p>
+      {candidates.length > 0 && (
+        <ul className="mt-1 list-disc pl-5 text-ink-700" data-testid="rec-candidate-gaps">
+          {candidates.map((c) => (
+            <li key={c.id}>
+              New candidate {c.name}: {c.gaps.join(" ")}{" "}
+              <a
+                href={`#candidate-review-${c.id}`}
+                onClick={(e) => {
+                  e.preventDefault();
+                  focusAnchor(`candidate-review-${c.id}`);
+                }}
+                className="font-medium text-navy-700 hover:underline"
+                data-testid="rec-candidate-review-link"
+              >
+                Review it
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {x && (x.claude || x.stratovell.length > 0) && (
+        <ul className="mt-1 list-disc pl-5 text-ink-700">
+          {x.claude && <li>Claude marked it incomplete: {x.claude}</li>}
+          {x.stratovell.map((reason) => (
+            <li key={reason}>Stratovell couldn&apos;t evaluate {reason}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+function StrategyReReview({ id, changes, anchor }: { id: string; changes: string[]; anchor: boolean }) {
   const review = useAtlasStore((s) => s.reviewAllocationStrategy);
   const [note, setNote] = React.useState("");
   return (
-    <div className="mt-2 rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2 text-[13px]" data-testid="rec-allocation-stale">
+    // Task 7b: the next step "Re-review allocation strategies whose facts changed" opens the first one at its note.
+    <div id={anchor ? "strategy-rereview" : undefined} className="mt-2 scroll-mt-24 rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2 text-[13px]" data-testid="rec-allocation-stale">
       <p className="text-warning-600">
         Since this strategy was decided: {changes.join(", ")} changed. Re-review it against the current facts before a new version or the final PDF, or prepare a new allocation proposal.
       </p>
       <Label htmlFor={`rereview-${id}`} className="mt-2 block">What you reviewed</Label>
-      <Textarea id={`rereview-${id}`} rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: the client's objectives changed; the proposed mix still fits because…" />
+      <Textarea id={`rereview-${id}`} data-resolve rows={2} value={note} onChange={(e) => setNote(e.target.value)} placeholder="For example: the client's objectives changed; the proposed mix still fits because…" />
       <Button size="sm" className="mt-2" disabled={!note.trim()} onClick={() => { review(id, note); setNote(""); }} data-testid="rec-allocation-rereview">
         Record re-review
       </Button>

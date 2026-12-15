@@ -89,7 +89,7 @@ export function PdfImport() {
       // A statement's positions replace the account's single imported balance.
       addImported(imported);
       if (target.replace && imported.holdings.length > 0) removeHolding(target.replace.id);
-      router.push("/accounts-assets?review=1");
+      router.push("/engagement/portfolio/accounts?review=1");
       return;
     }
     if (mode === "new") {
@@ -104,7 +104,7 @@ export function PdfImport() {
     } else {
       addImported(imported);
     }
-    router.push("/accounts-assets?review=1");
+    router.push("/engagement/portfolio/accounts?review=1");
   }
 
   return (
@@ -439,12 +439,13 @@ export function ImportResult({
       {actions ?? (
         <div className="flex flex-wrap items-center gap-2 pt-1">
           {targetName && !isPlan && <Button onClick={() => onLoad?.("target")}>Add to {targetName}</Button>}
-          <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad?.(isPlan ? "new" : "add")}>
-            {isPlan ? "Load as new client" : "Add to current client"}
+          <Button variant={targetName && !isPlan ? "secondary" : "primary"} onClick={() => onLoad?.("add")}>
+            Add to current client
           </Button>
-          <Button variant="secondary" onClick={() => onLoad?.(isPlan ? "add" : "new")}>
-            {isPlan ? "Add to current client instead" : "Load as new client instead"}
-          </Button>
+          {/* Multiple clients: a statement for someone else starts a new client from the client list, never replacing this one. */}
+          <a href="/clients" className="text-[13px] font-medium text-navy-700 underline underline-offset-2" data-testid="import-other-client">
+            For a different client, start from your clients
+          </a>
           <span className="text-2xs text-ink-500">
             Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
           </span>

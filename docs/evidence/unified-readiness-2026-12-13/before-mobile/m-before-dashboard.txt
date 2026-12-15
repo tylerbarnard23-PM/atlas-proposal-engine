@@ -1,0 +1,88 @@
+ENGAGEMENT DASHBOARD
+Okafor Household
+Add data
+Open proposal
+3 items left before the final PDF
+· each is done on another page: use the buttons here or the highlighted items in the left menu
+1
+Complete the client profile
+Go to Client Profile
+2
+Confirm values for 8 holdings
+Go to Accounts & Assets
+3
+Approve a recommendation and include it in the PDF
+Go to Recommendations
+NET WORTH
+$3.45M
+Gross $3.45M · Liabilities $0.0
+ACCOUNTS UNDER REVIEW
+1
+8 holdings · 3 asset classes
+CURRENCIES / COUNTRIES
+1 / 1
+Reporting in USD
+DATA QUALITY SCORE
+54
+23 flag(s) across portfolio
+PORTFOLIO PICTURE
+ASSET ALLOCATION
+BY ASSET CLASS
+Equity
+87.2%
+$3.01M
+Fixed Income
+10.0%
+$346.35K
+Cash & Equivalents
+2.8%
+$96.4K
+CURRENCY EXPOSURE
+USD
+100.0%
+COUNTRY EXPOSURE
+US
+100.0%
+$3.45M
+VALUATION SOURCES
+Statement value
+8 / 8100%
+Manual valuation
+0 / 80%
+Mock / placeholder value
+0 / 80%
+Labelled out of date
+0 / 80%
+Unverified by advisor
+8 / 8100%
+PROPOSAL READINESS
+17/20
+Client profile complete
+Fix in Client Profile
+All holding values confirmed
+8 holding value(s) not yet confirmed
+Fix in Accounts & Assets
+At least one approved recommendation included in PDF
+Fix in Recommendations
+Advisor profile complete
+At least one account added
+At least one holding added
+Open builder
+Preview PDF
+ADVISOR REVIEW QUEUE
+PORTFOLIO CHECKS
+Open
+Apple Inc. represents 25.5% of investible assets
+CRITICAL
+concentration
+NVIDIA Corporation represents 21.5% of investible assets
+CRITICAL
+concentration
+Microsoft Corporation represents 19.0% of investible assets
+CRITICAL
+concentration
+PENDING RECOMMENDATIONS
+SOURCE DOCUMENTS
+okafor-joint-brokerage-2026-11-30.pdf
+PDF_TEXT
+EXTRACTED

@@ -45,7 +45,7 @@ export default function StartOwnPage() {
           </p>
         ) : state === "saved" ? (
           <p className="text-[14px] text-ink-700" data-testid="sample-start-own-saved">
-            Your saved engagement is open in this browser, unchanged. <Link href="/dashboard" className="underline">Go to it</Link>; to begin another client, use <em>Start a new client</em> in Settings.
+            Your saved work is in this browser, unchanged. <Link href="/clients" className="underline">Open your clients</Link> to go to it or to start another client.
           </p>
         ) : typeof state !== "string" ? (
           <div role="alert" className="space-y-3 text-[14px] text-ink-700" data-testid="sample-start-own-problem">
@@ -57,7 +57,7 @@ export default function StartOwnPage() {
               </a>
               {state.why === "newer" ? null : (
                 <>
-                  ; to begin another client, use <em>Start a new client</em> in Settings.
+                  ; to begin another client, use <Link href="/clients" className="underline">your clients</Link>.
                 </>
               )}
             </p>

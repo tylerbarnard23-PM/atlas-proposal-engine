@@ -1,0 +1,23 @@
+PASS desktop: card shows 12 groups
+PASS desktop: no horizontal scroll: overflow 0px
+PASS desktop: no refs, hashes or tool names on the card
+PASS desktop: every group has its working paper
+PASS desktop: an equity purchase that can't be checked says so
+PASS desktop: that group stays selectable
+PASS desktop: evidence is closed by default
+PASS desktop: Show evidence opens the cited facts with source and date
+PASS phone: card shows 12 groups
+PASS phone: no horizontal scroll: overflow 0px
+PASS phone: no refs, hashes or tool names on the card
+PASS phone: every group has its working paper
+PASS phone: an equity purchase that can't be checked says so
+PASS phone: that group stays selectable
+PASS phone: evidence is closed by default
+PASS phone: Show evidence opens the cited facts with source and date
+PASS advisor record: Claude's Reasoning and Evidence page
+PASS advisor record: Claude's words labelled as Claude's
+PASS advisor record: Exposure page in four dimensions
+PASS advisor record: SIC is not called GICS
+PASS advisor record: no refs or hashes on the reasoning page
+PASS client PDF: The strategy in plain language
+PASS client PDF: never names Claude

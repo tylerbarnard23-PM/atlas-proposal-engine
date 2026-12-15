@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // #86 (16 November 2026): resource limits on the two public JSON routes, the
 // final-PDF route and the Copilot, driven through their real handlers.
@@ -111,6 +112,7 @@ async function snapshotBody() {
   st().addDraftEdit({ id: "rec_limits_bond", title: "Reduce Bond ETF A by USD 5,000", type: "reduce", relatedAccountId: "acc_story_invest", relatedHoldingId: "h_story_bond", actionAmount: 5_000, actionAmountUnit: "amount", currency: "USD", rationale: "", priority: "medium", status: "needs_review", includeInPdf: false, approvedByAdvisor: false, createdAt: now, updatedAt: now } as never);
   const rec = st().recommendations.find((r) => r.id === "rec_limits_bond")!;
   st().upsertRecommendation({ ...rec, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+  completeRequiredDiscovery(st);
   const v = st().approveVersion();
   if (!v.ok) throw new Error(`fixture version not approvable: ${v.failing.join("; ")}`);
   return { snapshot: v.snapshot, timeZone: "America/New_York" };

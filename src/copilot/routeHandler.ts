@@ -184,7 +184,7 @@ export async function handleLiveSessionClaim(req: Request, deps: LiveDeps = defa
     return new NextResponse(`Live session not claimed: ${r.error}`, { status: r.status, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
   }
   // Redirect to the Copilot page on the same origin, without the token in the address.
-  const to = new URL("/copilot", `http://${req.headers.get("host")}`);
+  const to = new URL("/engagement/proposal", `http://${req.headers.get("host")}`);
   return new NextResponse(null, { status: 303, headers: { location: to.pathname, "set-cookie": sessionCookie(deps.env, r.cookie, r.expiresAt), "cache-control": "no-store", "referrer-policy": "no-referrer" } });
 }
 
@@ -212,7 +212,7 @@ export async function handleLocalPair(req: Request, deps: LiveDeps = defaultDeps
   const r = await pairBrowser(req, deps, token);
   if (!r.ok) return new NextResponse(`Stratovell wasn't paired with this browser: ${r.error}`, { status: r.status, headers: { "content-type": "text/plain; charset=utf-8", ...NO_STORE } });
   // To the Copilot page on the same origin, without the token in the address.
-  return new NextResponse(null, { status: 303, headers: { location: "/copilot", "set-cookie": pairingCookie(deps.env, r.cookie, r.expiresAt), ...NO_STORE, "referrer-policy": "no-referrer" } });
+  return new NextResponse(null, { status: 303, headers: { location: "/engagement/proposal", "set-cookie": pairingCookie(deps.env, r.cookie, r.expiresAt), ...NO_STORE, "referrer-policy": "no-referrer" } });
 }
 
 /** POST /api/copilot/local/connection {"action":"save"|"use_environment"|"disconnect"} : a paired browser manages the key. No provider request. */

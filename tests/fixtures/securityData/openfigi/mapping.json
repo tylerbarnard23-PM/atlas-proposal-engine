@@ -1,0 +1,79 @@
+{
+  "_fixture": "SYNTHETIC: fictional securities, in OpenFIGI's /v3/mapping response shape. Not real data.",
+  "TICKER:ZZQT": {
+    "data": [
+      {
+        "figi": "BBG0ZZQT0001",
+        "name": "QUARTZLINE INSTRUMENTS INC",
+        "ticker": "ZZQT",
+        "exchCode": "US",
+        "compositeFIGI": "BBG0ZZQT0001",
+        "securityType": "Common Stock",
+        "marketSector": "Equity",
+        "shareClassFIGI": "BBG0ZZQTS001",
+        "securityType2": "Common Stock",
+        "securityDescription": "ZZQT"
+      }
+    ]
+  },
+  "TICKER:ZZBM": {
+    "data": [
+      {
+        "figi": "BBG0ZZBM0001",
+        "name": "BRIGHTMERE TOTAL MARKET ETF",
+        "ticker": "ZZBM",
+        "exchCode": "US",
+        "compositeFIGI": "BBG0ZZBM0001",
+        "securityType": "ETP",
+        "marketSector": "Equity",
+        "shareClassFIGI": "BBG0ZZBMS001",
+        "securityType2": "Mutual Fund",
+        "securityDescription": "ZZBM"
+      }
+    ]
+  },
+  "TICKER:ZZAM": {
+    "data": [
+      {
+        "figi": "BBG0ZZAM0001",
+        "name": "AMBIGUOUS ONE (FICTIONAL)",
+        "ticker": "ZZAM",
+        "exchCode": "US",
+        "compositeFIGI": "BBG0ZZAM0001",
+        "securityType": "Common Stock",
+        "marketSector": "Equity",
+        "shareClassFIGI": null,
+        "securityType2": "Common Stock",
+        "securityDescription": "ZZAM"
+      },
+      {
+        "figi": "BBG0ZZAM0002",
+        "name": "AMBIGUOUS TWO (FICTIONAL)",
+        "ticker": "ZZAM",
+        "exchCode": "US",
+        "compositeFIGI": "BBG0ZZAM0002",
+        "securityType": "Preference",
+        "marketSector": "Equity",
+        "shareClassFIGI": null,
+        "securityType2": "Preferred Stock",
+        "securityDescription": "ZZAM PFD"
+      }
+    ]
+  },
+  "ID_ISIN:XS0000ZZQT01": {
+    "data": [
+      {
+        "figi": "BBG0ZZQT0002",
+        "name": "QUARTZLINE INSTRUMENTS INC",
+        "ticker": "ZZQT",
+        "exchCode": "LN",
+        "compositeFIGI": "BBG0ZZQT0002",
+        "securityType": "Common Stock",
+        "marketSector": "Equity",
+        "shareClassFIGI": "BBG0ZZQTS001",
+        "securityType2": "Common Stock",
+        "securityDescription": "ZZQT LN"
+      }
+    ]
+  }
+}

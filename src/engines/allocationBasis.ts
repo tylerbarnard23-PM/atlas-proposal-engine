@@ -183,7 +183,7 @@ const shown = (n: number) => Number(n.toFixed(2));
  * weights when proposed may carry the earlier one-decimal display rounding
  * (each class within 0.05), so their total is allowed that much per class.
  */
-export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "proposedWeights" | "currentWeights" | "alternative"> & { basis?: Pick<AllocationStrategy["basis"], "material"> }): string[] {
+export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "proposedWeights" | "currentWeights" | "alternative"> & Partial<Pick<AllocationStrategy, "groupIds" | "citations">> & { basis?: Pick<AllocationStrategy["basis"], "material"> }): string[] {
   const held = s.currentWeights.filter((w) => w.pct > 0.005).map((w) => w.assetClass);
   // Re-review finding 6: a record saved before the material basis (as at d004791) stored one-decimal weights, so an
   // equal-thirds hold reads 33.3/33.3/33.3; each class may carry 0.05 of rounding. A modern record stores exact
@@ -203,5 +203,15 @@ export function strategyRecordProblems(s: Pick<AllocationStrategy, "outcome" | "
     }
   }
   if (s.alternative?.weights) out.push(...weightProblems(s.alternative.weights, held).map((p) => `Alternative: ${p}`));
+  // PR 5c (R21): citations are kept for the groups the strategy keeps, once each.
+  if (s.citations) {
+    const kept = new Set(s.groupIds ?? []);
+    const seen = new Set<string>();
+    for (const g of s.citations.groups) {
+      if (!kept.has(g.groupId)) out.push(`Its citations name a group the strategy doesn't keep (${g.groupId}).`);
+      else if (seen.has(g.groupId)) out.push(`Its citations name a group twice (${g.groupId}).`);
+      seen.add(g.groupId);
+    }
+  }
   return out;
 }

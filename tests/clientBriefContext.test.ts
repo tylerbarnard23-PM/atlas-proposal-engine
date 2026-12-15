@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
 import type { Account, FxRate, Holding } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // #109 — the reviewed client brief as Stratovell AI receives it, through the
 // real store, context revision and agent loop. Synthetic data only; no
@@ -123,6 +124,7 @@ function approvedStory(m: M) {
     store(m).upsertRecommendation({ ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true });
   }
   store(m).recordSleeveReview(store(m).recommendations.find((r) => r.destination?.id === C)!.id, "No published minimum; reviewed with the sponsor's terms (synthetic).");
+  completeRequiredDiscovery(() => store(m));
   const v = store(m).approveVersion("Approved before discovery (synthetic).");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return v.snapshot;
@@ -155,10 +157,11 @@ describe("#109 Stratovell AI receives the reviewed brief; stale previews are ref
     // The version approved before discovery is byte-identical and keeps its fingerprint; the live profile is reported as changed.
     expect(JSON.stringify(store(m).snapshots)).toBe(before);
     expect(store(m).snapshots[0].fingerprint).toBe(v1.fingerprint);
-    expect("discovery" in store(m).snapshots[0].inputs.client).toBe(false);
-    // PR #110 review: a version approved now freezes the brief it presents (here every question Not discussed), so a
-    // later discovery edit is reported against both the profile and that frozen brief.
-    expect(store(m).snapshots[0].inputs.clientBrief).toMatchObject({ format: "discovery-brief-v1", counts: { answered: 0, total: 10 } });
+    // PR 2 (decision E5): a version now needs the required set, so version 1 froze it (Other constraints is optional).
+    expect(store(m).snapshots[0].inputs.client.discovery).toBeDefined();
+    // PR #110 review: a version approved now freezes the brief it presents, so a later discovery edit is reported
+    // against both the profile and that frozen brief.
+    expect(store(m).snapshots[0].inputs.clientBrief).toMatchObject({ format: "discovery-brief-v1", counts: { answered: 9, reviewed: 9, total: 10 } });
     expect(m.snapshotStatus(store(m).snapshots[0], store(m), NOW)).toEqual({ kind: "changed", parts: ["client profile", "client brief"] });
   });
 

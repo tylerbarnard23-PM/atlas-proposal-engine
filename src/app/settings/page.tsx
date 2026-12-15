@@ -5,10 +5,8 @@ import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader, SectionDivider } from "@/components/ui/Section";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { WorkspaceBackupPanel } from "@/components/settings/WorkspaceBackupPanel";
 import { AiConnectionPanel } from "@/components/settings/AiConnectionPanel";
-import { leaveSampleFirst } from "@/components/layout/useSampleMode";
 
 export default function SettingsPage() {
   return (
@@ -19,62 +17,26 @@ export default function SettingsPage() {
 }
 
 function Inner() {
-  const reset = useAtlasStore((s) => s.resetSeed);
-  const clearAll = useAtlasStore((s) => s.clearAll);
-  const startNewClient = useAtlasStore((s) => s.startNewClient);
 
   return (
     <>
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="The AI connection, local persistence, backups and the exchange-rate source. Environment configuration is managed at the deployment level."
+        description="Where your work is saved, backups and the exchange-rate source."
       />
 
-      <SectionDivider>AI connection</SectionDivider>
       <AiConnectionPanel />
 
       <SectionDivider>Persistence</SectionDivider>
       <Card className="mb-5">
         <CardBody className="space-y-3">
           <p className="text-sm text-ink-700">
-            All advisor-entered data is persisted in the browser via <code className="text-2xs bg-slatey-100 rounded px-1 py-0.5">localStorage</code>. <em>Start a new client</em> clears the engagement but keeps your firm &amp; branding; <em>Reset everything</em> also clears the firm.
+            All advisor-entered data is saved in this browser, each client as its own engagement, kept apart from the others. Start, archive or delete clients from your client list; firm &amp; branding are saved with each client.
           </p>
-          <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => { if (confirm("Reset the workspace to the fictional sample? Any in-progress edits will be replaced. The sample starts with no recommendations.")) reset(); }}>
-              Restore sample data
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => {
-                if (leaveSampleFirst("Starting a new client")) return;
-                if (
-                  confirm(
-                    "Start a new client?\n\nThis clears the client profile, accounts, holdings, recommendations, source documents and PDF history. Your firm & branding are kept. This can't be undone."
-                  )
-                ) {
-                  startNewClient();
-                }
-              }}
-            >
-              Start a new client
-            </Button>
-            <Button
-              variant="danger"
-              onClick={() => {
-                if (leaveSampleFirst("Resetting everything")) return;
-                if (
-                  confirm(
-                    "Reset everything?\n\nThis clears the client and your firm & branding (firm name, advisor, logo, accent color), plus all accounts, holdings, recommendations, source documents and PDF history. This can't be undone."
-                  )
-                ) {
-                  clearAll();
-                }
-              }}
-            >
-              Reset everything
-            </Button>
-          </div>
+          <Link href="/clients" className="inline-flex h-9 items-center rounded-md bg-white px-4 text-sm font-medium text-ink-900 border border-ink-200 hover:bg-slatey-50" data-testid="settings-clients">
+            Open your clients
+          </Link>
         </CardBody>
       </Card>
 

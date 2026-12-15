@@ -7,9 +7,13 @@ import { useAtlasStore } from "@/store/useStore";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
+import { briefFactsOf, readinessTasks } from "@/engines/readinessTasks";
 
 // Readiness for the whole workspace, shared by the top bar, sidebar, banners
 // and pages so every surface shows the same status, at the shared FX clock.
+// Task 2: `view` groups the same checks by stage (readinessTasks); its count is
+// the failing checks. Optional and informational items come from the client
+// brief and never gate anything.
 export function useWorkspaceReadiness() {
   const client = useAtlasStore((s) => s.client);
   const advisor = useAtlasStore((s) => s.advisor);
@@ -21,12 +25,14 @@ export function useWorkspaceReadiness() {
   const fxConfirmation = useAtlasStore((s) => s.fxConfirmation);
   const workingDraft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
+  const classifications = useAtlasStore((s) => s.classifications);
   const drafts = React.useMemo(() => [workingDraft, ...alternatives], [workingDraft, alternatives]);
   const { holdings } = useNormalizedHoldings();
   const now = useFxNow();
   return useMemo(() => {
-    const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
+    const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, classifications });
     const failing = checks.filter((c) => !c.passed);
-    return { checks, failing, ready: readinessOk(checks) };
-  }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts]);
+    const view = readinessTasks(checks, briefFactsOf(client, holdings));
+    return { checks, failing, ready: readinessOk(checks), view };
+  }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts, classifications]);
 }

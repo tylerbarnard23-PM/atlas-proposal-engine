@@ -164,7 +164,7 @@ export interface BlockedUnit {
 }
 
 // Rate to convert 1 unit of `ccy` into the reporting currency, or null.
-function rateToReporting(fx: FxContext, ccy: CurrencyCode): number | null {
+export function rateToReporting(fx: FxContext, ccy: CurrencyCode): number | null {
   if (ccy === fx.reportingCurrency) return 1;
   const r = resolveFxRate(fx.rates, ccy, fx.reportingCurrency);
   return r && r.rate > 0 ? r.rate : null;

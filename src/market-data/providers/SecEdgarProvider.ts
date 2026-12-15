@@ -1,20 +1,22 @@
 import type { MarketDataProvider } from "../types/marketDataTypes";
 import { normalizeQuote } from "../normalize/normalizeQuote";
 import { normalizeFundamentals } from "../normalize/normalizeFundamentalData";
+import { edgarLocation, secUserAgent } from "@/securityData/secEdgar";
 
 // SEC EDGAR is not a price source — it's a filings/fundamentals source.
 // We expose fetchFundamentals via the company tickers map + companyfacts endpoint.
 
-const USER_AGENT =
-  process.env.SEC_USER_AGENT ?? "Atlas Proposal Engine research-contact@atlas-advisors.example";
+// PR 3 (owner L4): the SEC contact is configuration only (STRATOVELL_SEC_USER_AGENT, or SEC_USER_AGENT). No
+// contact is invented, and without one no request is made. It is read per call so a deployment can add it later.
+const NO_CONTACT = "SEC EDGAR was not asked: no SEC contact is configured (STRATOVELL_SEC_USER_AGENT).";
 
 let TICKERS_CACHE: Map<string, string> | null = null;
 
-async function loadTickerToCik(): Promise<Map<string, string>> {
+async function loadTickerToCik(userAgent: string): Promise<Map<string, string>> {
   if (TICKERS_CACHE) return TICKERS_CACHE;
   try {
     const res = await fetch("https://www.sec.gov/files/company_tickers.json", {
-      headers: { "User-Agent": USER_AGENT },
+      headers: { "User-Agent": userAgent },
       next: { revalidate: 60 * 60 * 24 } as never,
     } as RequestInit);
     if (!res.ok) return new Map();
@@ -58,7 +60,9 @@ export const SecEdgarProvider: MarketDataProvider = {
         warning: "Only ticker lookups supported.",
       });
     }
-    const map = await loadTickerToCik();
+    const userAgent = secUserAgent(process.env);
+    if (!userAgent) return normalizeFundamentals({ ok: false, providerId: "sec_edgar", identifier: req.identifier, warning: NO_CONTACT });
+    const map = await loadTickerToCik(userAgent);
     const cik = map.get(req.identifier.value.toUpperCase());
     if (!cik) {
       return normalizeFundamentals({
@@ -70,7 +74,7 @@ export const SecEdgarProvider: MarketDataProvider = {
     }
     try {
       const res = await fetch(`https://data.sec.gov/submissions/CIK${cik}.json`, {
-        headers: { "User-Agent": USER_AGENT },
+        headers: { "User-Agent": userAgent },
         next: { revalidate: 60 * 60 } as never,
       } as RequestInit);
       if (!res.ok) {
@@ -84,7 +88,7 @@ export const SecEdgarProvider: MarketDataProvider = {
       const data = (await res.json()) as {
         name: string;
         sicDescription?: string;
-        addresses?: { mailing?: { country?: string } };
+        addresses?: { business?: { stateOrCountry?: string } };
       };
       return normalizeFundamentals({
         ok: true,
@@ -92,7 +96,8 @@ export const SecEdgarProvider: MarketDataProvider = {
         identifier: req.identifier,
         name: data.name,
         industry: data.sicDescription,
-        country: data.addresses?.mailing?.country ?? "US",
+        // A country only when EDGAR states one (a US state code); never a default.
+        country: edgarLocation(data.addresses?.business?.stateOrCountry).issuerCountry,
       });
     } catch (err) {
       return normalizeFundamentals({

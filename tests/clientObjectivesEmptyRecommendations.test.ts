@@ -56,14 +56,14 @@ async function load() {
     ...(await import("@/engines/recommendationOrigin")),
     ...(await import("@/engines/workspaceBackup")),
     ...(await import("@/engines/clientDiscovery")),
-    ...(await import("@/components/layout/Sidebar")),
+    ...(await import("@/lib/legacyRoutes")),
     ...(await import("@/components/recommendations/EmptyRecommendations")),
     ...(await import("@/components/profile/objectivesLinks")),
     ...(await import("@/components/copilot/CopilotWorkspace")),
     RecommendationsPage: (await import("@/app/recommendations/page")).default,
     ClientProfilePage: (await import("@/app/client-profile/page")).default,
     ClientObjectivesPage: (await import("@/app/client-objectives/page")).default,
-    CopilotPage: (await import("@/app/copilot/page")).default,
+    ProposalStage: (await import("@/components/proposal/ProposalStage")).default,
   };
 }
 type M = Awaited<ReturnType<typeof load>>;
@@ -238,8 +238,8 @@ describe("Recommendations page", () => {
     const html = render(m, m.RecommendationsPage, "/recommendations");
     expect(html).toContain("No recommendations added yet.");
     expect(html).toContain('data-testid="recommendations-empty"');
-    expect(html).toContain('href="/client-objectives"');
-    expect(html).toContain('href="/copilot"');
+    expect(html).toContain('href="/engagement/client/goals"');
+    expect(html).toContain('href="/engagement/proposal"');
     expect(html).toContain("Write a recommendation");
     expect(html).not.toMatch(/no analysis has run|haven.t run|has not run/i);
     expect(html).not.toContain('data-testid="sample-recs-notice"');
@@ -388,12 +388,47 @@ describe("Recommendations page", () => {
 });
 
 describe("Client objectives has its own page", () => {
-  it("comes right after Client Profile in the desktop navigation", async () => {
+  it("F0: a new client never shows the blank workspace's default levels (launch: no earlier-fields card at all)", async () => {
     const m = await load();
-    const hrefs = m.NAV.map((n) => n.href);
-    const i = hrefs.indexOf("/client-profile");
-    expect(hrefs[i + 1]).toBe("/client-objectives");
-    expect(m.NAV[i + 1].label).toBe("Client objectives");
+    store(m).startNewClient();
+    expect(store(m).client.riskTolerance).toBe("moderate"); // the stored default, unchanged (no data-model change)
+    const page = render(m, m.ClientObjectivesPage, "/client-objectives");
+    expect(page).not.toContain('data-testid="earlier-profile"');
+    expect(page).not.toContain("Risk level (earlier)");
+  });
+
+  it("F0: a new client's draft PDF presents the client brief and prints no risk tolerance level", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    store(m).setClient({ fullName: "Fictional New Client" });
+    const { ProposalPdfTemplate } = await import("@/pdf/templates/ProposalPdfTemplate");
+    const s = store(m);
+    const html = m.renderToStaticMarkup(
+      React.createElement(ProposalPdfTemplate, { ...s, sections: s.proposalSections, variant: "draft", now: NOW.toISOString(), timeZone: "UTC", clientBrief: m.presentedClientBrief(s.client) } as never)
+    );
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+    expect(text).toContain("Fictional New Client");
+    expect(text).not.toMatch(/Risk tolerance/);
+    expect(text).not.toMatch(/\bmoderate\b/i);
+  });
+
+  it("F0: the earlier levels still show where a version approved before discovery presents them", async () => {
+    const m = await load();
+    store(m).startNewClient();
+    store(m).setClient({ riskTolerance: "growth" });
+    // a stored version without a frozen client brief: the client page of its PDF prints these levels
+    m.useAtlasStore.setState({ snapshots: [{ id: "snap_before_discovery", version: 1, inputs: {} } as never] });
+    const earlier = render(m, m.ClientObjectivesPage, "/client-objectives").match(/<details[^>]*data-testid="earlier-profile"[\s\S]*?<\/details>/)?.[0] ?? "";
+    expect(earlier).toMatch(/>\s*growth\s*</i);
+    expect(earlier).not.toContain("Not assessed");
+  });
+
+  it("opens the Client stage, with Client Profile beside it (Task 3)", async () => {
+    const m = await load();
+    expect(m.STAGE_SECTIONS.client.map((s) => [s.label, s.legacy])).toEqual([
+      ["Goals", "/client-objectives"],
+      ["Profile", "/client-profile"],
+    ]);
   });
 
   it("holds the questionnaire, the advisor review, the full brief, the private notes and the counts; Client Profile keeps identity and currencies", async () => {
@@ -415,10 +450,10 @@ describe("Client objectives has its own page", () => {
     expect(status).toMatch(/10 of 10 answered/);
     expect(status).toMatch(/9 reviewed/);
     expect(status).toMatch(/1 changed since review/);
-    expect(obj).toMatch(/<a[^>]*href="\/copilot"[^>]*data-testid="continue-to-ai"|<a[^>]*data-testid="continue-to-ai"[^>]*href="\/copilot"/);
-    expect(obj).toContain("Continue to Stratovell AI");
-    // Earlier levels are kept for compatibility, read-only and never presented as discovery.
-    expect(obj).toContain('data-testid="earlier-profile"');
+    expect(obj).toMatch(/<a[^>]*href="\/engagement\/proposal"[^>]*data-testid="continue-to-ai"|<a[^>]*data-testid="continue-to-ai"[^>]*href="\/engagement\/proposal"/);
+    expect(obj).toContain("Continue to Proposal"); // Task 9: the screen's name in the navigation
+    // Launch: earlier levels appear only where a version approved before discovery prints them (none here).
+    expect(obj).not.toContain('data-testid="earlier-profile"');
     expect(obj).not.toMatch(/<select[^>]*>[\s\S]*?Aggressive/);
 
     const profile = render(m, m.ClientProfilePage, "/client-profile");
@@ -427,7 +462,7 @@ describe("Client objectives has its own page", () => {
     expect(profile).not.toContain('id="client-brief"');
     expect(profile).not.toContain("Advisor discovery notes (private)");
     expect(profile).not.toContain("Risk tolerance");
-    expect(profile).toContain('href="/client-objectives"');
+    expect(profile).toContain('href="/engagement/client/goals"');
   });
 
   it("the moved page reads the same stored answers and reviews; unknowns stay unknown and private notes stay out of the brief", async () => {
@@ -444,13 +479,14 @@ describe("Client objectives has its own page", () => {
     expect(store(m).client.discovery?.answers.timeHorizon?.review?.reviewedAt).toBe(NOW.toISOString());
   });
 
-  it("Stratovell AI keeps a concise brief summary, the analysis note and an “Edit client objectives” link", async () => {
+  it("the Proposal screen keeps a concise brief summary, the analysis note and an “Edit client objectives” link", async () => {
     const m = await load();
     answerAll(m);
-    const html = render(m, m.CopilotPage, "/copilot");
+    // Task 9: /copilot redirects to the Proposal screen, which renders the same workspace (its page file is removed).
+    const html = render(m, m.ProposalStage, "/engagement/proposal");
     const brief = html.match(/<div[^>]*id="client-brief"[\s\S]*?data-testid="client-brief-sent"/)?.[0] ?? "";
     expect(brief).toContain("Edit client objectives");
-    expect(brief).toContain('href="/client-objectives#client-discovery"');
+    expect(brief).toContain('href="/engagement/client/goals#client-discovery"');
     expect(brief).toMatch(/10 of 10 answered/);
     expect(brief).toContain("Note for the analysis");
     expect(brief).not.toContain("Recorded answers");
@@ -458,9 +494,9 @@ describe("Client objectives has its own page", () => {
 
   it("old discovery deep links forward to the new page; no link still points at the old place", async () => {
     const m = await load();
-    expect(m.movedDiscoveryLink("#client-discovery")).toBe("/client-objectives#client-discovery");
-    expect(m.movedDiscoveryLink("#client-brief")).toBe("/client-objectives#client-brief");
-    expect(m.movedDiscoveryLink("#dq-timeHorizon")).toBe("/client-objectives#dq-timeHorizon");
+    expect(m.movedDiscoveryLink("#client-discovery")).toBe("/engagement/client/goals#client-discovery");
+    expect(m.movedDiscoveryLink("#client-brief")).toBe("/engagement/client/goals#client-brief");
+    expect(m.movedDiscoveryLink("#dq-timeHorizon")).toBe("/engagement/client/goals#dq-timeHorizon");
     expect(m.movedDiscoveryLink("")).toBeNull();
     expect(m.movedDiscoveryLink("#something-else")).toBeNull();
     const stale = walk(SRC).filter((f) => /\/client-profile#(client-discovery|client-brief|dq-)/.test(fs.readFileSync(f, "utf8")));

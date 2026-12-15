@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { ArrowRight, FileUp, FolderOpen, PenLine, PlayCircle } from "lucide-react";
 import { SAMPLE_HOME, leaveSample, openSample } from "@/engines/sampleSession";
+import { liveEntries, readRegistry } from "@/engines/engagements";
 import { useWorkspaceSummary } from "./useWorkspaceSummary";
 
 const primary = "inline-flex items-center justify-center gap-2 rounded-md bg-gold-400 px-5 h-11 text-[15px] font-semibold text-navy-900 shadow-card hover:bg-gold-300 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-gold-200";
@@ -11,7 +12,7 @@ const secondary = "inline-flex items-center justify-center gap-2 rounded-md bg-w
 
 /** A blank engagement first (a saved one is never replaced: /sample/start-own), then the statement upload or manual entry. */
 export const UPLOAD_START = "/sample/start-own?next=/onboarding";
-export const MANUAL_START = "/sample/start-own?next=/accounts-assets";
+export const MANUAL_START = "/sample/start-own?next=/engagement/portfolio/accounts";
 
 /**
  * The landing page's actions. Statement-first onboarding (docs/roadmap/STATEMENT_FIRST_ONBOARDING.md): a new advisor's
@@ -24,6 +25,12 @@ export function LandingActions() {
   const [error, setError] = React.useState<string | null>(null);
   const own = summary?.saved ? summary.clientName ?? "your engagement" : null;
   const inSample = !!summary?.inSample;
+  // Multiple clients: a returning advisor's home is the client list (one or more engagements saved in this browser).
+  const clients = React.useMemo(() => {
+    if (!storage) return 0;
+    const r = readRegistry(storage);
+    return r.ok && r.registry ? liveEntries(r.registry).length : 0;
+  }, [storage]);
 
   function trySample() {
     setError(null);
@@ -65,13 +72,22 @@ export function LandingActions() {
   );
 
   return (
-    <div className="space-y-3" data-testid="landing-actions" data-visitor={own ? "returning" : "new"}>
+    <div className="space-y-3" data-testid="landing-actions" data-visitor={own || clients > 0 ? "returning" : "new"}>
       <div className="flex flex-wrap items-center gap-3">
-        {own ? (
+        {(own || clients > 0) && !inSample ? (
           <>
-            <Link href={inSample ? "/sample/return" : "/dashboard"} className={primary} data-testid={inSample ? "return-engagement" : "resume-engagement"}>
+            <Link href="/clients" className={primary} data-testid="open-clients">
               <FolderOpen className="h-5 w-5" aria-hidden />
-              {inSample ? "Return to" : "Resume"} {own}
+              Open your clients
+              <ArrowRight className="h-4 w-4" aria-hidden />
+            </Link>
+            {sample}
+          </>
+        ) : own ? (
+          <>
+            <Link href="/sample/return" className={primary} data-testid="return-engagement">
+              <FolderOpen className="h-5 w-5" aria-hidden />
+              Return to {own}
               <ArrowRight className="h-4 w-4" aria-hidden />
             </Link>
             {upload(secondary)}
@@ -96,7 +112,7 @@ export function LandingActions() {
       </div>
       <p className="text-[13px] text-white/75" data-testid="landing-sample-note">
         Statements are read in this browser, not uploaded to a server. The sample is a fictional household with reviewed objectives, kept separately.{" "}
-        {own ? `${own} stays saved here, untouched by the sample.` : "Your work stays in this browser unless you choose to share it."}
+        {clients > 1 ? "Your clients stay saved here, untouched by the sample." : own ? `${own} stays saved here, untouched by the sample.` : "Your work stays in this browser unless you choose to share it."}
       </p>
       {error && (
         <p role="alert" className="text-[13px] text-gold-200" data-testid="landing-error">

@@ -1,0 +1,68 @@
+[
+  {
+    "phase": "released-1",
+    "name": "the released build saves the workspace under atlas-proposal-engine at store version 11",
+    "pass": true,
+    "detail": "{\"version\":11,\"keys\":[\"atlas-proposal-engine\"]}"
+  },
+  {
+    "phase": "release-1",
+    "name": "the release adopts the existing workspace as engagement #1 under the same key",
+    "pass": true,
+    "detail": "[{\"id\":\"eng_0000000000000001\",\"key\":\"atlas-proposal-engine\",\"clientId\":\"cli_blackwell\",\"label\":null,\"createdAt\":\"2026-12-15T14:05:26.481Z\",\"archivedAt\":null,\"deletedAt\":null}]"
+  },
+  {
+    "phase": "release-1",
+    "name": "adoption alone leaves the saved workspace byte-identical",
+    "pass": true,
+    "detail": "{\"version\":11}"
+  },
+  {
+    "phase": "release-1",
+    "name": "the edit to engagement #1 is saved by the release at store version 13",
+    "pass": true,
+    "detail": "{\"version\":13}"
+  },
+  {
+    "phase": "release-1",
+    "name": "the second client is saved under its own engagement key",
+    "pass": true,
+    "detail": "[\"atlas-proposal-engine\",\"stratovell-engagement-opened\",\"stratovell-engagement:eng_apo7glt4b6abdb49\",\"stratovell-engagements\",\"stratovell-last-engagement\"]"
+  },
+  {
+    "phase": "released-2",
+    "name": "the released build says a newer version saved this workspace and asks for a reload",
+    "pass": true,
+    "detail": "A newer version of Stratovell saved this workspace in another tab. Changes made in this tab aren't saved. Reload this tab to keep working."
+  },
+  {
+    "phase": "released-2",
+    "name": "nothing the release saved is overwritten by the released build",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "phase": "release-2",
+    "name": "roll forward: both clients are listed",
+    "pass": true,
+    "detail": "S\nStratovell\nHarbor & Pine Wealth Partners\nClients\n\n2 active. Saved in this browser only.\n\nRestore a backup\nEnter manually\nUpload a statement\nSearch clients\nActive\nArchived\nAll\nStage\nAny stage\nClient\nPortfolio\nProposal\nDeliver\nDelivered\nShared with Claude\nClient or household\tStage\tNext\tLast opened\t\n"
+  },
+  {
+    "phase": "release-2",
+    "name": "roll forward: engagement #1 shows the edit made after the release",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "phase": "release-2",
+    "name": "roll forward: the second client opens with its data",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "phase": "release-2",
+    "name": "roll forward: engagement #1's saved workspace is the one the release saved",
+    "pass": true,
+    "detail": ""
+  }
+]

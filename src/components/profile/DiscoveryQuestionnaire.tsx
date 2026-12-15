@@ -1,131 +1,301 @@
 import * as React from "react";
 import { useAtlasStore } from "@/store/useStore";
 import { Card, CardBody, CardFooter, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Label, Select, Textarea } from "@/components/ui/Input";
 import { CURRENCIES } from "@/domain/currencyConfigs";
-import { OBJECTIVES, answerValue, clientBrief, questionStatus, type QuestionStatus } from "@/engines/clientDiscovery";
+import { OBJECTIVES, answerValue, discoveryOverview, reviewBlockers, type OverviewSection } from "@/engines/clientDiscovery";
+import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
+import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import type { ClientProfile, DiscoveryLevel, DiscoveryObjective, DiscoveryQuestionId } from "@/domain/types";
+import { cn } from "@/utils/cn";
+import { CapacityFacts } from "./CapacityFacts";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
+import { Clarification, DiscoveryOverviewProvider, LEVELS, NOT, NumberField, Question, notChoice, useEditing, type Not } from "./discoveryPrimitives";
+import {
+  BehaviourField,
+  CashFlowField,
+  ConcentrationsField,
+  ExperienceField,
+  ExternalProfilesField,
+  HouseholdField,
+  LiabilitiesField,
+  OutsideAssetsField,
+  PreferencesField,
+  ReserveField,
+  RetirementField,
+  RiskAssessmentField,
+  TaxCircumstancesField,
+} from "./DiscoveryExtendedFields";
 
-// #109: the advisor-completed discovery questionnaire. Every question starts
-// at "Not discussed yet"; an answer exists only when the advisor records one,
-// and an older profile value is never adopted without the advisor's action.
-// Values with an existing field of the same meaning are written there (one
-// source of truth). Editing an answer leaves its review stale until reviewed.
+export { DiscoveryEditingProvider, StatusBadge, numberFieldEdit, type DiscoveryEditing, type NumberEdit } from "./discoveryPrimitives";
 
-const NOT = "__not_discussed" as const;
-type Not = typeof NOT;
-const notChoice: Choice<Not> = { value: NOT, label: "Not discussed yet" };
-const LEVELS: Choice<DiscoveryLevel>[] = [
-  { value: "low", label: "Low" },
-  { value: "moderate", label: "Moderate" },
-  { value: "high", label: "High" },
-];
-const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+// #109, PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the advisor-completed discovery questionnaire, in five sections.
+// Every question starts at "Not discussed yet"; an answer exists only when the advisor records one, and an older
+// profile value is never adopted without the advisor's action. Values with an existing field of the same meaning are
+// written there (one source of truth). Editing an answer leaves its review stale until reviewed. Conditional questions
+// appear only when the conditions table says they apply; required items block readiness, recommended ones never do.
 
-export function StatusBadge({ status, reviewedAt }: { status: QuestionStatus; reviewedAt?: string }) {
-  if (status === "not_discussed") return <Badge tone="neutral">Not discussed yet</Badge>;
-  if (status === "recorded") return <Badge tone="warning">Recorded · not reviewed</Badge>;
-  if (status === "review_stale") return <Badge tone="warning">Changed since review</Badge>;
-  return <Badge tone="positive">Reviewed{reviewedAt ? ` ${fmtDate(reviewedAt)}` : ""}</Badge>;
+const LEVEL_TEXT: Record<"lossWillingness" | "lossAbility" | "taxSensitivity", { title: string; help: string }> = {
+  lossWillingness: {
+    title: "Willingness to accept losses",
+    help: "Your assessment of how large a decline the client is willing to accept, with your rationale.",
+  },
+  lossAbility: {
+    title: "Ability to absorb losses",
+    help: "Your assessment of how large a decline the client’s finances could absorb without changing their plans. Separate from willingness.",
+  },
+  taxSensitivity: {
+    title: "Tax sensitivity",
+    help: "How much taxes on gains or income matter to this client.",
+  },
+};
+const LIST_TEXT: Record<"securitiesToRetain" | "restrictedInvestments", { title: string; help: string }> = {
+  securitiesToRetain: {
+    title: "Securities to retain",
+    help: "Holdings the client wants to keep (for example, inherited or sentimental positions).",
+  },
+  restrictedInvestments: {
+    title: "Restricted investments",
+    help: "Securities or kinds of investment the client won’t hold.",
+  },
+};
+
+/** One discovery question's editor, as Client objectives shows it (Task 6: also on Claude's question card). */
+export function DiscoveryField({ q, client }: { q: DiscoveryQuestionId; client: ClientProfile }) {
+  switch (q) {
+    case "objectives":
+      return <Objectives client={client} />;
+    case "timeHorizon":
+      return <TimeHorizon client={client} />;
+    case "liquidity":
+    case "income":
+      return <MoneyNeed q={q} client={client} />;
+    case "lossWillingness":
+    case "lossAbility":
+    case "taxSensitivity":
+      return <LevelQuestion q={q} client={client} {...LEVEL_TEXT[q]} />;
+    case "securitiesToRetain":
+    case "restrictedInvestments":
+      return <ListQuestion q={q} client={client} {...LIST_TEXT[q]} />;
+    case "otherConstraints":
+      return <OtherConstraints client={client} />;
+    case "household":
+      return <HouseholdField client={client} />;
+    case "cashFlow":
+      return <CashFlowField client={client} />;
+    case "reserve":
+      return <ReserveField client={client} />;
+    case "otherLiabilities":
+      return <LiabilitiesField client={client} />;
+    case "outsideAssets":
+      return <OutsideAssetsField client={client} />;
+    case "retirement":
+      return <RetirementField client={client} />;
+    case "behaviour":
+      return <BehaviourField client={client} />;
+    case "experience":
+      return <ExperienceField client={client} />;
+    case "externalProfiles":
+      return <ExternalProfilesField client={client} />;
+    case "riskAssessment":
+      return <RiskAssessmentField client={client} />;
+    case "taxCircumstances":
+      return <TaxCircumstancesField client={client} />;
+    case "concentrations":
+      return <ConcentrationsField client={client} />;
+    case "preferences":
+      return <PreferencesField client={client} />;
+  }
 }
 
-export function DiscoveryQuestionnaire() {
+/** The questionnaire's view for this client: sections, required progress and the portfolio facts its conditions use. */
+export function useDiscoveryOverview() {
   const client = useAtlasStore((s) => s.client);
-  const recordReview = useAtlasStore((s) => s.recordDiscoveryReview);
-  const brief = clientBrief(client);
-  const toReview = brief.counts.answered - brief.counts.reviewed;
+  const { holdings } = useNormalizedHoldings();
+  const facts = React.useMemo(() => discoveryFactsOfNormalized(holdings), [holdings]);
+  const overview = React.useMemo(() => discoveryOverview(client, facts), [client, facts]);
+  const required = overview.sections.reduce((n, s) => n + s.required, 0);
+  const requiredDone = overview.sections.reduce((n, s) => n + s.requiredDone, 0);
+  return { client, facts, overview, required, requiredDone };
+}
+
+/** Which answers a review can date now: recorded or changed, and not held back by a missing note or rationale. */
+function reviewable(client: ClientProfile, sections: OverviewSection[]) {
+  const qs = sections.flatMap((s) => s.questions);
+  const blockers = reviewBlockers(
+    client,
+    qs.map((q) => q.id),
+  );
+  const blocked = new Set(blockers.map((b) => b.question));
+  return {
+    ids: qs.filter((q) => (q.status === "recorded" || q.status === "review_stale") && !blocked.has(q.id)).map((q) => q.id),
+    blockers,
+  };
+}
+
+/** Required progress as one tick per required item: filled once the item no longer blocks. */
+function Ticks({ done, total, className }: { done: number; total: number; className?: string }) {
+  if (total === 0) return null;
   return (
-    <Card id="client-discovery">
-      <CardHeader>
-        <CardTitle>Client discovery</CardTitle>
-        <CardSubtitle>
-          Record what the client told you. Every question starts as “Not discussed yet”; nothing is filled in for you, and earlier profile values aren’t treated as
-          answers. Stratovell AI relates its analysis to these answers.
-        </CardSubtitle>
-      </CardHeader>
-      <CardBody className="space-y-6">
-        <Objectives client={client} />
-        <TimeHorizon client={client} />
-        <MoneyNeed q="liquidity" client={client} />
-        <MoneyNeed q="income" client={client} />
-        <LevelQuestion q="lossWillingness" client={client} title="Willingness to accept losses" help="How large a decline the client says they would accept." />
-        <LevelQuestion q="lossAbility" client={client} title="Ability to absorb losses" help="How large a decline the client’s finances could absorb without changing their plans. Separate from willingness." />
-        <LevelQuestion q="taxSensitivity" client={client} title="Tax sensitivity" help="How much taxes on gains or income matter to this client." />
-        <ListQuestion q="securitiesToRetain" client={client} title="Securities to retain" help="Holdings the client wants to keep (for example, inherited or sentimental positions)." />
-        <ListQuestion q="restrictedInvestments" client={client} title="Restricted investments" help="Securities or kinds of investment the client won’t hold." />
-        <OtherConstraints client={client} />
-      </CardBody>
-      <CardFooter className="flex flex-wrap items-center gap-3">
-        <span className="text-[13px] text-ink-700" data-testid="discovery-summary">
-          {brief.counts.answered} of {brief.counts.total} answered · {brief.counts.reviewed} reviewed
-          {brief.counts.stale ? ` · ${brief.counts.stale} changed since review` : ""}
-          {brief.lastReviewedAt ? ` · last reviewed ${fmtDate(brief.lastReviewedAt)}` : ""}
-        </span>
-        <Button size="sm" onClick={recordReview} disabled={toReview === 0} aria-describedby="discovery-review-help" data-testid="record-review">
-          Record advisor review{toReview > 0 ? ` (${toReview})` : ""}
-        </Button>
-        <span id="discovery-review-help" className="text-2xs text-ink-500">
-          Dates your review of every answered question. Changing an answer later marks it “Changed since review”.
-        </span>
-      </CardFooter>
-    </Card>
+    <span className={cn("flex gap-0.5", className)} aria-hidden="true">
+      {Array.from({ length: total }, (_, i) => (
+        <span key={i} className={cn("h-1 flex-1 rounded-full", i < done ? "bg-gold-500" : "bg-ink-100")} />
+      ))}
+    </span>
   );
 }
 
-function Question({ q, client, title, help, children }: { q: DiscoveryQuestionId; client: ClientProfile; title: string; help?: string; children: React.ReactNode }) {
-  const status = questionStatus(client, q);
-  const reviewedAt = client.discovery?.answers[q]?.review?.reviewedAt;
+export function DiscoveryQuestionnaire() {
+  const { client, facts, overview, required, requiredDone } = useDiscoveryOverview();
+  const recordReview = useAtlasStore((s) => s.recordDiscoveryReview);
+  const questions = React.useMemo(() => new Map(overview.sections.flatMap((s) => s.questions.map((q) => [q.id, q] as const))), [overview]);
+  const all = overview.sections.flatMap((s) => s.questions);
+  const answered = all.filter((q) => q.status !== "not_discussed").length;
+  const reviewed = all.filter((q) => q.status === "reviewed").length;
+  const stale = all.filter((q) => q.status === "review_stale").length;
+  const { ids } = reviewable(client, overview.sections);
   return (
-    <section aria-labelledby={`dq-${q}`} className="space-y-2 scroll-mt-24" data-question={q} data-status={status}>
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 id={`dq-${q}`} className="text-sm font-semibold text-ink-900">
-          {title}
-        </h3>
-        <StatusBadge status={status} reviewedAt={status === "reviewed" ? reviewedAt : undefined} />
-      </div>
-      {help && <p className="text-2xs text-ink-500">{help}</p>}
-      {children}
+    <DiscoveryOverviewProvider value={{ questions, facts }}>
+      <Card id="client-discovery">
+        <CardHeader className="space-y-3">
+          <div>
+            <CardTitle>Client discovery</CardTitle>
+            <CardSubtitle>
+              Record what the client told you. Every question starts as “Not discussed yet”; nothing is filled in for you. Required items must be answered and
+              reviewed before approval; recommended and optional ones never block.
+            </CardSubtitle>
+          </div>
+          <div className="space-y-1.5" data-testid="discovery-progress">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 text-[13px]">
+              <span className="font-medium text-ink-900">
+                {overview.ready ? "Required discovery complete" : `${requiredDone} of ${required} required items complete`}
+              </span>
+              {overview.recommendedOpen.length > 0 && (
+                <span className="text-2xs text-ink-500">{overview.recommendedOpen.length} recommended not discussed yet (doesn’t block)</span>
+              )}
+            </div>
+            <Ticks done={requiredDone} total={required} />
+          </div>
+        </CardHeader>
+        <CardBody className="lg:grid lg:grid-cols-[12rem_minmax(0,1fr)] lg:gap-8">
+          <nav aria-label="Discovery sections" className="mb-6 lg:sticky lg:top-24 lg:mb-0 lg:self-start">
+            <ul className="flex flex-wrap gap-2 lg:flex-col lg:gap-1">
+              {overview.sections.map((s) => (
+                <li key={s.id}>
+                  <a
+                    href={`#discovery-${s.id}`}
+                    className="block rounded-md px-2.5 py-1.5 ring-1 ring-inset ring-ink-100 hover:bg-slatey-50 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 lg:ring-0"
+                    data-testid={`section-link-${s.id}`}
+                  >
+                    <span className="block text-[13px] font-medium text-ink-900">{s.label}</span>
+                    <span className="block text-2xs text-ink-500">{s.required ? `${s.requiredDone} of ${s.required} required` : "Nothing required"}</span>
+                    <Ticks done={s.requiredDone} total={s.required} className="mt-1 hidden w-full lg:flex" />
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <div className="min-w-0 space-y-12">
+            {overview.sections.map((s) => (
+              <DiscoverySection key={s.id} section={s} client={client} />
+            ))}
+          </div>
+        </CardBody>
+        <CardFooter className="flex flex-wrap items-center gap-3">
+          <span className="text-[13px] text-ink-700" data-testid="discovery-summary">
+            {answered} of {all.length} answered · {reviewed} reviewed
+            {stale ? ` · ${stale} changed since review` : ""}
+          </span>
+          <Button size="sm" onClick={() => recordReview(ids)} disabled={ids.length === 0} aria-describedby="discovery-review-help" data-testid="record-review">
+            Review all ready answers{ids.length > 0 ? ` (${ids.length})` : ""}
+          </Button>
+          <span id="discovery-review-help" className="text-2xs text-ink-500">
+            Dates your review of each answer that is ready. Changing an answer later marks it “Changed since review”.
+          </span>
+        </CardFooter>
+      </Card>
+    </DiscoveryOverviewProvider>
+  );
+}
+
+function DiscoverySection({ section: s, client }: { section: OverviewSection; client: ClientProfile }) {
+  const recordReview = useAtlasStore((st) => st.recordDiscoveryReview);
+  const { ids, blockers } = reviewable(client, [s]);
+  return (
+    <section id={`discovery-${s.id}`} aria-labelledby={`discovery-${s.id}-title`} className="scroll-mt-24 space-y-7" data-section={s.id}>
+      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-ink-100 pb-3">
+        <div>
+          <h2 id={`discovery-${s.id}-title`} className="text-base font-semibold text-ink-900">
+            {s.label}
+          </h2>
+          <p className="text-2xs text-ink-500">
+            {s.required ? `${s.requiredDone} of ${s.required} required complete` : "Nothing here is required"}
+            {s.toReview ? ` · ${s.toReview} to review` : ""}
+          </p>
+        </div>
+        <Button
+          size="sm"
+          variant="secondary"
+          disabled={ids.length === 0}
+          onClick={() => recordReview(ids)}
+          data-testid={`review-section-${s.id}`}
+          aria-describedby={blockers.length ? `discovery-${s.id}-blockers` : undefined}
+        >
+          Review section{ids.length ? ` (${ids.length})` : ""}
+        </Button>
+      </header>
+      {blockers.length > 0 && (
+        <div
+          id={`discovery-${s.id}-blockers`}
+          className="rounded-md bg-warning-50 px-3 py-2 text-2xs text-warning-600 ring-1 ring-inset ring-warning-500/30"
+          data-testid={`blockers-${s.id}`}
+        >
+          <p className="font-medium">Not ready to review yet</p>
+          <ul className="mt-0.5 space-y-0.5">
+            {blockers.map((b) => (
+              <li key={b.question}>
+                <a href={`#dq-${b.question}`} className="font-medium underline underline-offset-2">
+                  {b.label}
+                </a>
+                : {b.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {s.questions.map((q) => (
+        <DiscoveryField key={q.id} q={q.id} client={client} />
+      ))}
     </section>
   );
 }
 
-function Clarification({ q, client }: { q: Exclude<DiscoveryQuestionId, "otherConstraints">; client: ClientProfile }) {
-  const set = useAtlasStore((s) => s.setDiscoveryClarification);
-  if (answerValue(client, q) == null) return null;
-  return (
-    <div>
-      <Label htmlFor={`dq-${q}-note`}>Clarification (optional)</Label>
-      <Input id={`dq-${q}-note`} value={client.discovery?.answers[q]?.note ?? ""} onChange={(e) => set(q, e.target.value)} />
-    </div>
-  );
-}
-
 function Objectives({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+  const { P, setAnswer, notDiscussed } = useEditing();
   const v = answerValue(client, "objectives");
   const choices: Choice<DiscoveryObjective | Not>[] = [notChoice, ...OBJECTIVES.map((o) => ({ value: o.id, label: o.label }))];
   const record = (primary: DiscoveryObjective, secondary: DiscoveryObjective[]) => setAnswer("objectives", { primary, secondary });
   return (
     <Question q="objectives" client={client} title="Primary objective">
       <ChoiceButtons
-        labelledBy="dq-objectives"
+        labelledBy={`${P}-objectives`}
         choices={choices}
         selected={[v ? v.primary : NOT]}
         onSelect={(o) => (o === NOT ? notDiscussed("objectives") : record(o, v?.secondary ?? []))}
       />
       {v && (
         <>
-          <p id="dq-objectives-secondary" className="text-2xs font-medium text-ink-700">
+          <p id={`${P}-objectives-secondary`} className="text-2xs font-medium text-ink-700">
             Secondary priorities (optional)
           </p>
           <ChoiceButtons
-            labelledBy="dq-objectives-secondary"
+            labelledBy={`${P}-objectives-secondary`}
             multiple
-            choices={OBJECTIVES.filter((o) => o.id !== v.primary).map((o) => ({ value: o.id, label: o.label }))}
+            choices={OBJECTIVES.filter((o) => o.id !== v.primary).map((o) => ({
+              value: o.id,
+              label: o.label,
+            }))}
             selected={v.secondary}
             onSelect={(o) => record(v.primary, v.secondary.includes(o) ? v.secondary.filter((x) => x !== o) : [...v.secondary, o])}
           />
@@ -136,71 +306,25 @@ function Objectives({ client }: { client: ClientProfile }) {
   );
 }
 
-/** What a typed number means (PR #110 review): empty, a valid value of 0 or more, or invalid with the reason. */
-export type NumberEdit = { kind: "empty" } | { kind: "valid"; value: number } | { kind: "invalid"; error: string };
-
-export function numberFieldEdit(text: string, min = 0): NumberEdit {
-  const raw = text.replace(/[,\s]/g, "");
-  if (raw === "") return { kind: "empty" };
-  if (/^-/.test(raw)) return { kind: "invalid", error: `Enter ${min} or more.` };
-  if (!/^\d+(\.\d*)?$/.test(raw)) return { kind: "invalid", error: "Enter a number, for example 150000 or 150,000." };
-  const value = Number(raw);
-  if (!Number.isFinite(value) || value < min) return { kind: "invalid", error: `Enter ${min} or more.` };
-  return { kind: "valid", value };
-}
-
-/**
- * A number typed by the advisor: recorded when valid, never prefilled from an older value. An invalid or cleared
- * entry records no value (onValue(undefined)), so an older answer and its review can't stand behind a field that
- * shows something else; the typed text stays on screen with its error until it is corrected or cleared.
- */
-function NumberField({ id, label, value, onValue, min = 0 }: { id: string; label: string; value: number | undefined; onValue: (n: number | undefined) => void; min?: number }) {
-  const [text, setText] = React.useState(value == null ? "" : String(value));
-  const edit = numberFieldEdit(text, min);
-  // Follow the stored value when it changes elsewhere, but keep what the advisor is typing when it already says the same (or is invalid).
-  React.useEffect(() => {
-    setText((t) => {
-      const e = numberFieldEdit(t, min);
-      if (e.kind === "valid" && e.value === value) return t;
-      if (e.kind === "invalid" && value == null) return t;
-      return value == null ? "" : String(value);
-    });
-  }, [value, min]);
-  const errorId = `${id}-error`;
-  return (
-    <div>
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        inputMode="decimal"
-        value={text}
-        aria-invalid={edit.kind === "invalid" || undefined}
-        aria-describedby={edit.kind === "invalid" ? errorId : undefined}
-        onChange={(e) => {
-          setText(e.target.value);
-          const next = numberFieldEdit(e.target.value, min);
-          onValue(next.kind === "valid" ? next.value : undefined);
-        }}
-      />
-      {edit.kind === "invalid" && (
-        <p id={errorId} role="alert" className="mt-1 text-2xs text-negative-600" data-testid={`${id}-invalid`}>
-          {edit.error} Nothing is recorded until this is corrected.
-        </p>
-      )}
-    </div>
-  );
-}
-
 function TimeHorizon({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+  const { P, setAnswer, notDiscussed } = useEditing();
   const v = answerValue(client, "timeHorizon");
   return (
-    <Question q="timeHorizon" client={client} title="Time horizon" help="Years until the client expects to need most of this money. Typing a number records the answer.">
+    <Question
+      q="timeHorizon"
+      client={client}
+      title="Time horizon"
+      help="Years until the client expects to need most of this money. Typing a number records the answer."
+    >
       <div className="flex flex-wrap items-end gap-3">
-        <ChoiceButtons labelledBy="dq-timeHorizon" choices={[notChoice]} selected={v ? [] : [NOT]} onSelect={() => notDiscussed("timeHorizon")} />
+        <ChoiceButtons labelledBy={`${P}-timeHorizon`} choices={[notChoice]} selected={v ? [] : [NOT]} onSelect={() => notDiscussed("timeHorizon")} />
         <div className="w-32">
-          <NumberField id="dq-timeHorizon-years" label="Years" value={v?.years} onValue={(n) => (n == null ? notDiscussed("timeHorizon") : setAnswer("timeHorizon", { years: n }))} />
+          <NumberField
+            id={`${P}-timeHorizon-years`}
+            label="Years"
+            value={v?.years}
+            onValue={(n) => (n == null ? notDiscussed("timeHorizon") : setAnswer("timeHorizon", { years: n }))}
+          />
         </div>
       </div>
       <Clarification q="timeHorizon" client={client} />
@@ -209,12 +333,21 @@ function TimeHorizon({ client }: { client: ClientProfile }) {
 }
 
 function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+  const { P, setAnswer, notDiscussed } = useEditing();
   const liquidity = q === "liquidity";
   const v = answerValue(client, q);
   const needed = liquidity ? "planned" : "needed";
-  const choices: Choice<string>[] = [notChoice, { value: "none", label: liquidity ? "No planned withdrawals" : "No income needed" }, { value: needed, label: liquidity ? "Planned withdrawal" : "Income needed" }];
+  const choices: Choice<string>[] = [
+    notChoice,
+    {
+      value: "none",
+      label: liquidity ? "No planned withdrawals" : "No income needed",
+    },
+    {
+      value: needed,
+      label: liquidity ? "Planned withdrawal" : "Income needed",
+    },
+  ];
   const current = v ?? null;
   const record = (patch: Record<string, unknown>) => setAnswer(q, { ...(current ?? { need: needed }), ...patch } as never);
   return (
@@ -228,13 +361,18 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
           : "Regular income the client needs from the portfolio, with its currency and frequency when known. A client instruction, not a reserve."
       }
     >
-      <ChoiceButtons labelledBy={`dq-${q}`} choices={choices} selected={[current ? current.need : NOT]} onSelect={(c) => (c === NOT ? notDiscussed(q) : setAnswer(q, { need: c } as never))} />
+      <ChoiceButtons
+        labelledBy={`${P}-${q}`}
+        choices={choices}
+        selected={[current ? current.need : NOT]}
+        onSelect={(c) => (c === NOT ? notDiscussed(q) : setAnswer(q, { need: c } as never))}
+      />
       {current && current.need === needed && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <NumberField id={`dq-${q}-amount`} label="Amount (if known)" value={current.amount} onValue={(n) => record({ amount: n })} />
+          <NumberField id={`${P}-${q}-amount`} label="Amount (if known)" value={current.amount} onValue={(n) => record({ amount: n })} />
           <div>
-            <Label htmlFor={`dq-${q}-currency`}>Currency</Label>
-            <Select id={`dq-${q}-currency`} value={current.currency ?? ""} onChange={(e) => record({ currency: e.target.value || undefined })}>
+            <Label htmlFor={`${P}-${q}-currency`}>Currency</Label>
+            <Select id={`${P}-${q}-currency`} value={current.currency ?? ""} onChange={(e) => record({ currency: e.target.value || undefined })}>
               <option value="">Not recorded</option>
               {CURRENCIES.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -244,12 +382,12 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
             </Select>
           </div>
           <div>
-            <p id={`dq-${q}-period`} className="text-2xs font-medium text-ink-700 mb-1">
+            <p id={`${P}-${q}-period`} className="text-2xs font-medium text-ink-700 mb-1">
               {liquidity ? "Timing" : "Frequency"}
             </p>
             {liquidity ? (
               <ChoiceButtons
-                labelledBy={`dq-${q}-period`}
+                labelledBy={`${P}-${q}-period`}
                 choices={[
                   { value: "within_1_year", label: "Within 1 year" },
                   { value: "1_to_3_years", label: "1–3 years" },
@@ -260,7 +398,7 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
               />
             ) : (
               <ChoiceButtons
-                labelledBy={`dq-${q}-period`}
+                labelledBy={`${P}-${q}-period`}
                 choices={[
                   { value: "monthly", label: "Monthly" },
                   { value: "quarterly", label: "Quarterly" },
@@ -278,28 +416,37 @@ function MoneyNeed({ q, client }: { q: "liquidity" | "income"; client: ClientPro
   );
 }
 
-function LevelQuestion({ q, client, title, help }: { q: "lossWillingness" | "lossAbility" | "taxSensitivity"; client: ClientProfile; title: string; help: string }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+function LevelQuestion({
+  q,
+  client,
+  title,
+  help,
+}: {
+  q: "lossWillingness" | "lossAbility" | "taxSensitivity";
+  client: ClientProfile;
+  title: string;
+  help: string;
+}) {
+  const { P, setAnswer, notDiscussed } = useEditing();
   const v = answerValue(client, q);
   return (
     <Question q={q} client={client} title={title} help={help}>
       <ChoiceButtons
-        labelledBy={`dq-${q}`}
+        labelledBy={`${P}-${q}`}
         choices={[notChoice, ...LEVELS] as Choice<DiscoveryLevel | Not>[]}
         selected={[v ? v.level : NOT]}
         onSelect={(l) => (l === NOT ? notDiscussed(q) : setAnswer(q, { level: l }))}
       />
-      <Clarification q={q} client={client} />
+      <Clarification q={q} client={client} label={q === "taxSensitivity" ? undefined : "Rationale (needed before review)"} />
+      {q === "lossAbility" && <CapacityFacts client={client} />}
     </Question>
   );
 }
 
 function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "restrictedInvestments"; client: ClientProfile; title: string; help: string }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+  const { P, setAnswer, notDiscussed } = useEditing();
   const v = answerValue(client, q);
-  const onFile = q === "restrictedInvestments" ? client.restrictedSecurities ?? [] : [];
+  const onFile = q === "restrictedInvestments" ? (client.restrictedSecurities ?? []) : [];
   // Typed as a comma-separated list; recorded when the field is left, and only
   // if the advisor changed it (restrictions already on file are shown, never
   // adopted or dropped silently).
@@ -308,13 +455,16 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
   React.useEffect(() => setText(shown), [shown]);
   const commit = () => {
     if (text === shown && !v) return;
-    const list = text.split(",").map((x) => x.trim()).filter(Boolean);
+    const list = text
+      .split(",")
+      .map((x) => x.trim())
+      .filter(Boolean);
     if (list.length > 0 || v) setAnswer(q, { securities: list });
   };
   return (
     <Question q={q} client={client} title={title} help={help}>
       <ChoiceButtons
-        labelledBy={`dq-${q}`}
+        labelledBy={`${P}-${q}`}
         choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
         selected={[v ? (v.securities.length === 0 ? "none" : "") : NOT]}
         onSelect={(c) => {
@@ -323,10 +473,18 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
           setAnswer(q, { securities: [] });
         }}
       />
-      {!v && onFile.length > 0 && <p className="text-2xs text-warning-600">On file before discovery, not confirmed with the client: {onFile.join(", ")}. Still treated as restricted.</p>}
+      {!v && onFile.length > 0 && (
+        <p className="text-2xs text-warning-600">On file before discovery, not confirmed with the client: {onFile.join(", ")}. Still treated as restricted.</p>
+      )}
       <div>
-        <Label htmlFor={`dq-${q}-list`}>{v ? "Securities (comma-separated)" : onFile.length ? "Edit the list to record the client’s answer" : "Or type them (comma-separated) to record the answer"}</Label>
-        <Input id={`dq-${q}-list`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
+        <Label htmlFor={`${P}-${q}-list`}>
+          {v
+            ? "Securities (comma-separated)"
+            : onFile.length
+              ? "Edit the list to record the client’s answer"
+              : "Or type them (comma-separated) to record the answer"}
+        </Label>
+        <Input id={`${P}-${q}-list`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === "Enter" && commit()} />
       </div>
       <Clarification q={q} client={client} />
     </Question>
@@ -334,13 +492,17 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
 }
 
 function OtherConstraints({ client }: { client: ClientProfile }) {
-  const setAnswer = useAtlasStore((s) => s.setDiscoveryAnswer);
-  const notDiscussed = useAtlasStore((s) => s.setDiscoveryNotDiscussed);
+  const { P, setAnswer, notDiscussed } = useEditing();
   const v = answerValue(client, "otherConstraints");
   return (
-    <Question q="otherConstraints" client={client} title="Other constraints" help="Anything else that limits the proposal (for example, a lock-up, an employer’s trading window or an ESG preference).">
+    <Question
+      q="otherConstraints"
+      client={client}
+      title="Other constraints"
+      help="Anything else that limits the proposal (for example, a lock-up, an employer’s trading window or an ESG preference)."
+    >
       <ChoiceButtons
-        labelledBy="dq-otherConstraints"
+        labelledBy={`${P}-otherConstraints`}
         choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
         selected={[v ? (v.text.trim() ? "" : "none") : NOT]}
         onSelect={(c) => {
@@ -349,8 +511,13 @@ function OtherConstraints({ client }: { client: ClientProfile }) {
         }}
       />
       <div>
-        <Label htmlFor="dq-otherConstraints-text">{v ? "Constraints" : "Or type them to record the answer"}</Label>
-        <Textarea id="dq-otherConstraints-text" rows={2} value={v ? v.text : ""} onChange={(e) => setAnswer("otherConstraints", { text: e.target.value })} />
+        <Label htmlFor={`${P}-otherConstraints-text`}>{v ? "Constraints" : "Or type them to record the answer"}</Label>
+        <Textarea
+          id={`${P}-otherConstraints-text`}
+          rows={2}
+          value={v ? v.text : ""}
+          onChange={(e) => setAnswer("otherConstraints", { text: e.target.value })}
+        />
       </div>
     </Question>
   );

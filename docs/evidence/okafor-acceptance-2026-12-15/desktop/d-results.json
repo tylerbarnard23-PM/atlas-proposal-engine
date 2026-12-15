@@ -1,0 +1,206 @@
+[
+  {
+    "device": "desktop",
+    "name": "1. client created and three accounts imported from two fictional statements",
+    "pass": true,
+    "detail": "okafor-individual-quartzline-2026-11-30.pdf: added Priya Okafor Individual (fictional) (2 holdings), in Okafor Household. Saved in this browser."
+  },
+  {
+    "device": "desktop",
+    "name": "2a. no risk level is preselected",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "2. required discovery complete and reviewed; each concentrated position has an intent",
+    "pass": true,
+    "detail": "{\"progress\":\"Required discovery complete 8 recommended not discussed yet (doesn’t block)\",\"concentrated\":3}"
+  },
+  {
+    "device": "desktop",
+    "name": "3. on opening Exposure, Quartzline is recorded from the synthetic responses, labelled as not real data",
+    "pass": true,
+    "detail": "Public data. Recorded 1 classification from synthetic recorded responses (not real data), retrieved Dec 15, 2026: Quartzline Instruments (fictional). Not available from any public source: Apple Inc. (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); NVIDIA Corporation (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); Microsoft Corporation (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); Vanguard Total Stock Market ETF (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); Vanguard Total Intl Stock ETF (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); iShares Core US Aggregate Bond ETF (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); NY State General Obligation 3.5% 2032 (SEC EDGAR is searched by ticker only. OpenFIGI has no identifier for it.). Cash isn't looked up. Look up again"
+  },
+  {
+    "device": "desktop",
+    "name": "3b. the real Okafor tickers stay Not available, with the reason; cash isn't looked up",
+    "pass": true,
+    "detail": "Public data. Recorded 1 classification from synthetic recorded responses (not real data), retrieved Dec 15, 2026: Quartzline Instruments (fictional). Not available from any public source: Apple Inc. (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); NVIDIA Corporation (SEC EDGAR doesn't list this ticker. OpenFIGI has no identifier for it.); Microsoft Corporation (SEC EDGAR d"
+  },
+  {
+    "device": "desktop",
+    "name": "3c. the lookup sent identifiers only: no names, accounts or amounts",
+    "pass": true,
+    "detail": "{\"securities\":[{\"type\":\"ticker\",\"value\":\"AAPL\"},{\"type\":\"ticker\",\"value\":\"NVDA\"},{\"type\":\"ticker\",\"value\":\"MSFT\"},{\"type\":\"ticker\",\"value\":\"VTI\"},{\"type\":\"ticker\",\"value\":\"VXUS\"},{\"type\":\"ticker\",\"val"
+  },
+  {
+    "device": "desktop",
+    "name": "4. industry: Quartzline's SEC SIC division with its basis; unclassified holdings Not available, never GICS",
+    "pass": true,
+    "detail": "Next step Approve a recommendation and include it in the PDF Open Proposal Accounts Statements Statement check Exposure Exposure Okafor Joint Brokerage (fictional), Daniel Okafor Rollover IRA (fictional), Priya Okafor Individual (fictional): $4.07M today. The working draft changes nothing yet, so on"
+  },
+  {
+    "device": "desktop",
+    "name": "4b. after a reload nothing is looked up again in this tab and the record stays",
+    "pass": true,
+    "detail": "{\"lookups\":2}"
+  },
+  {
+    "device": "desktop",
+    "name": "4c. the joint brokerage's eligible cash is chosen by the advisor",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "5a. private (names stay here) is the default",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "5. security-specific chosen and recorded in the exact data; the preview names securities, not the client",
+    "pass": true,
+    "detail": "14 of 14 holdings named."
+  },
+  {
+    "device": "desktop",
+    "name": "6. evidence carries versioned refs (ref@hash) and the advisor's reviewed overall assessment; nothing is scored",
+    "pass": true,
+    "detail": "\"risk\":{\"willingness\":{\"ref\":\"risk.willingness\",\"cite\":\"risk.willingness@0dec4867\",\"same_as\":\"client.loss_willingness\",\"state\":\"reviewed\",\"level\":\"moderate\",\"rationale\":\"Would accept a fall of 10 to 20% to pursue growth (synthetic).\"},\"capacity\":{\"ref\":\"risk.capacity\",\"cite\":\"risk.capacity@4148a691\",\"same_as\":\"client.loss_ability\",\"state\":\"reviewed\",\"level\":\"moderate\",\"rationale\":\"15-year horizon, no pl"
+  },
+  {
+    "device": "desktop",
+    "name": "6b. exposures by ref with basis; Quartzline's SEC SIC from the synthetic fixture; missing is not available",
+    "pass": true,
+    "detail": "{\"evidence_schema\":\"stratovell-evidence-v1\",\"input_revision\":\"1727021667b88a20\",\"reporting_currency\":\"USD\",\"classifications_shared\":true,\"industry_level\":\"division\",\"totals\":{\"current\":4069135,\"proposed\":4069135},\"dimensions\":[{\"dimension\":\"asset_class\",\"coverage\":{\"of\":\"portfolio\",\"current_pct\":100"
+  },
+  {
+    "device": "desktop",
+    "name": "7a. the question is on the Proposal screen and is the next step",
+    "pass": true,
+    "detail": "{\"next\":\"Answer Claude's question\",\"status\":\"ADDITIONAL INFORMATION REQUIRED\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "7. answered and shared: Awaiting Claude",
+    "pass": true,
+    "detail": "AWAITING CLAUDE"
+  },
+  {
+    "device": "desktop",
+    "name": "8a. the candidate resolves from public identifiers: SEC SIC, never GICS; no price supplied",
+    "pass": true,
+    "detail": "{\"candidate_ref\":\"candidate.C1\",\"identifier\":{\"type\":\"ticker\",\"value\":\"ZZFH\"},\"identifiers\":{\"figi\":null,\"composite_figi\":null,\"share_class_figi\":null,\"cik\":\"0009990004\"},\"issuer_name\":\"FERNHOLLOW HOLDINGS PLC\",\"industry\":{\"scheme\":\"SEC SIC\",\"code\":\"2834\",\"des"
+  },
+  {
+    "device": "desktop",
+    "name": "8. the two-account decision with a new candidate is accepted, exploratory until the advisor reviews the candidate",
+    "pass": true,
+    "detail": "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4069135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3421545,\"claude_proposed_pct\":84.5,\"result_pct\":84.6,\"result_amount\":3441545,\"gap_pts\":-0.1,\"gap_amount\":-3125.92,\"no_eligible_candidate\":false},{\"asset_class\":\"fixed_income\",\"current_pct\":10.9,\"current_amount\":445450,\"claude_proposed_pct\":10.5,\"result_pc"
+  },
+  {
+    "device": "desktop",
+    "name": "9a. returned: Draft ready for review",
+    "pass": true,
+    "detail": "DRAFT READY FOR REVIEW"
+  },
+  {
+    "device": "desktop",
+    "name": "9b. both groups read as working papers across two accounts",
+    "pass": true,
+    "detail": "2"
+  },
+  {
+    "device": "desktop",
+    "name": "9c. Show evidence lists the cited facts with source and date; the risk assessment is the advisor's, never a calculation",
+    "pass": true,
+    "detail": "Show evidence Rests on Concentrated positions (you reviewed it on Dec 15, 2026), Overall risk assessment (you reviewed it on Dec 15, 2026) Serves Objectives (you reviewed it on Dec 15, 2026)"
+  },
+  {
+    "device": "desktop",
+    "name": "9d. with the candidate unreviewed, nothing in the decision is approvable",
+    "pass": true,
+    "detail": "[true,true,true,true,true]"
+  },
+  {
+    "device": "desktop",
+    "name": "9e. the candidate's review is recorded with its source (SEC SIC, not GICS)",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "9f. Approve all eligible leaves the test client's examples out",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "9. approved by the advisor: Approved",
+    "pass": true,
+    "detail": "APPROVED"
+  },
+  {
+    "device": "desktop",
+    "name": "10a. Deliver shows version 1's exposure from its frozen inputs, SEC SIC never GICS, missing never zero",
+    "pass": true,
+    "detail": "Exposure in version 1 The investment scope (Okafor Joint Brokerage (fictional), Daniel Okafor Rollover IRA (fictional), Priya Okafor Individual (fictional)) today and with the approved actions, from this version's frozen holdings and classifications, as the advisor record prints it. A holding no sou"
+  },
+  {
+    "device": "desktop",
+    "name": "10b. client proposal issued: fingerprint, the strategy in plain language, the reviewed risk assessment, never Claude",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 1 issued\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "10c. advisor record: Claude's reasoning labelled as Claude's, the exposure page, SEC SIC not GICS",
+    "pass": true,
+    "detail": "SAMPLE_Okafor_Household_Advisor_Record_v1_2026-12-15.pdf"
+  },
+  {
+    "device": "desktop",
+    "name": "11. sharing stopped; the token no longer reads the engagement; the version is unchanged",
+    "pass": true,
+    "detail": "{\"mcp\":401}"
+  },
+  {
+    "device": "desktop",
+    "name": "12a. the new client has none of the Okafor data, share, proposal or classification",
+    "pass": true,
+    "detail": "Next step Upload the client's statements Open Statements Proposal NOT STARTED Prepare it with Claude, or write the recommendations yourself. 1 Prepare (current step) 2 Claude 3 Review 4 Approve 1Prepa"
+  },
+  {
+    "device": "desktop",
+    "name": "12b. the new client's Exposure looks nothing up and shows no Okafor classification",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "12c. the Okafor client is listed and no longer tagged as shared",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "12. back on the Okafor client: version 1 issued with the same fingerprint, sharing stopped",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 1 issued\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "privacy: the client's names and account numbers never reached the test client",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "layout: no sideways scroll on the last screen; no page errors",
+    "pass": true,
+    "detail": ""
+  }
+]

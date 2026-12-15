@@ -1,0 +1,796 @@
+{
+  "format": "atlas-workspace-backup",
+  "schemaVersion": 1,
+  "workspaceVersion": 13,
+  "exportedAt": "2026-11-27T12:00:00.000Z",
+  "notice": "Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first.",
+  "omitted": [
+    "Original source files (PDF, CSV and other uploads) are not included: Stratovell never stores them. Each document's name, dates, completeness and reconciliation are kept.",
+    "Extracted rows and raw text of imported documents (Statement Workbench row review) are not included. The imported holdings, with their own source trace, are.",
+    "The legacy security-quote cache is not included; Stratovell no longer uses it. Each holding keeps its own recorded value source and date.",
+    "Generated insights are not included; they're recalculated.",
+    "The disclosure library comes from the app, not the file; the proposal's selected disclosures are kept.",
+    "Credentials and API keys are never part of a workspace or a backup."
+  ],
+  "engagement": {
+    "client": {
+      "id": "cli_rn0yksc4",
+      "fullName": "Fictional Allocation Client",
+      "countryOfResidence": "US",
+      "taxResidency": "US",
+      "reportingCountry": "US",
+      "baseCurrency": "USD",
+      "proposalOutputCurrency": "USD",
+      "locale": "en-US",
+      "riskTolerance": "moderate",
+      "investmentObjective": "",
+      "timeHorizonYears": 10,
+      "liquidityNeeds": "moderate",
+      "incomeNeeds": "modest",
+      "taxSensitivity": "moderate",
+      "restrictedSecurities": [],
+      "discovery": {
+        "answers": {
+          "objectives": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "2b37aac09e201f5e"
+            }
+          },
+          "timeHorizon": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "068a2b19544b4c6b"
+            }
+          },
+          "liquidity": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "3c1b50bb08b13c19"
+            }
+          },
+          "income": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "19d8c8270ea07cb1"
+            }
+          },
+          "lossWillingness": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "bfdc1bb952845077"
+            }
+          },
+          "lossAbility": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "1571d0e664bdf7f0"
+            }
+          },
+          "taxSensitivity": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "8f3894b7b801b7e5"
+            }
+          },
+          "securitiesToRetain": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "f20ca71a9e78d138"
+            }
+          },
+          "restrictedInvestments": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "94371aad56dfd52f"
+            }
+          },
+          "otherConstraints": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "6d69d98b7826bbfd"
+            }
+          },
+          "behaviour": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "a904b33d49341a37"
+            }
+          },
+          "riskAssessment": {
+            "status": "answered",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "0cd65551717f7afb"
+            }
+          },
+          "concentrations": {
+            "status": "unknown",
+            "note": "Fixture: concentration intent not part of this test.",
+            "updatedAt": "2026-11-27T12:00:00.000Z",
+            "review": {
+              "reviewedAt": "2026-11-27T12:00:00.000Z",
+              "answerHash": "e8b4e168a684bf92"
+            }
+          }
+        },
+        "objectives": {
+          "primary": "preserve_wealth",
+          "secondary": []
+        },
+        "liquidity": {
+          "need": "planned",
+          "amount": 50000,
+          "currency": "USD",
+          "timing": "within_1_year"
+        },
+        "income": {
+          "need": "none"
+        },
+        "lossWillingness": "moderate",
+        "lossAbility": "moderate",
+        "securitiesToRetain": [],
+        "otherConstraints": "",
+        "behaviour": {
+          "declineResponse": "wait",
+          "feeling": "balance",
+          "tolerableFall": "10_20",
+          "pastDecline": "held"
+        },
+        "riskAssessment": {
+          "level": "moderate",
+          "rationale": "Fixture: the advisor's documented assessment for this test.",
+          "reconciliation": "Fixture: willingness and capacity were discussed and reconciled with the client."
+        }
+      }
+    },
+    "accounts": [
+      {
+        "id": "acc_alloc_taxable",
+        "name": "Fictional Taxable Account",
+        "type": "brokerage",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-10-31",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "holdings": [
+      {
+        "id": "h_alloc_equity_fund",
+        "accountId": "acc_alloc_taxable",
+        "assetName": "Fictional Equity Fund",
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 350000,
+        "liquidity": "daily",
+        "valuationDate": "2026-10-31",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-10-31",
+          "confidence": "high",
+          "note": "Fictional allocation-proposal fixture"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_alloc_core_bond_fund",
+        "accountId": "acc_alloc_taxable",
+        "assetName": "Fictional Core Bond Fund",
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 125000,
+        "liquidity": "daily",
+        "valuationDate": "2026-10-31",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-10-31",
+          "confidence": "high",
+          "note": "Fictional allocation-proposal fixture"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_alloc_cash",
+        "accountId": "acc_alloc_taxable",
+        "assetName": "Cash",
+        "assetType": "cash",
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 25000,
+        "liquidity": "cash",
+        "valuationDate": "2026-10-31",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-10-31",
+          "confidence": "high",
+          "note": "Fictional allocation-proposal fixture"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_alloc_equity_fund_2",
+        "accountId": "acc_alloc_taxable",
+        "assetName": "Fictional Second Equity Fund",
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 50000,
+        "liquidity": "daily",
+        "valuationDate": "2026-10-31",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-10-31",
+          "confidence": "high",
+          "note": "Fictional allocation-proposal fixture"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "unverified",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "recommendations": [
+      {
+        "id": "rec_ai_10b46c48ac65a1d6",
+        "title": "Move part of the equity funds into bonds (incomplete)",
+        "type": "rebalance",
+        "currency": "USD",
+        "rationale": "The client plans a withdrawal within a year and accepts only moderate losses.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision ea2225d9dd13bdab). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "needs_review",
+        "includeInPdf": false,
+        "approvedByAdvisor": false,
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-11-27T12:00:00.000Z",
+        "origin": {
+          "kind": "advisor"
+        },
+        "allocationStrategy": {
+          "outcome": "propose",
+          "proposedWeights": [
+            {
+              "assetClass": "equity",
+              "pct": 68
+            },
+            {
+              "assetClass": "fixed_income",
+              "pct": 27
+            },
+            {
+              "assetClass": "cash",
+              "pct": 5
+            }
+          ],
+          "currentWeights": [
+            {
+              "assetClass": "equity",
+              "pct": 72.72727272727273
+            },
+            {
+              "assetClass": "fixed_income",
+              "pct": 22.727272727272727
+            },
+            {
+              "assetClass": "cash",
+              "pct": 4.545454545454546
+            }
+          ],
+          "objectiveRefs": [
+            "liquidity"
+          ],
+          "clientBasis": [
+            {
+              "question": "liquidity",
+              "said": "Planned withdrawal: USD 50,000, within 1 year",
+              "supports": "The withdrawal falls within a year, so less is held in equities."
+            }
+          ],
+          "alternative": {
+            "summary": "Raise cash only, with less selling."
+          },
+          "groupIds": [
+            "grp_ai_4b7f460168cc2853"
+          ],
+          "basis": {
+            "inputRevision": "ea2225d9dd13bdab",
+            "scopeAccountIds": [
+              "acc_alloc_taxable"
+            ],
+            "reportingCurrency": "USD",
+            "scopeTotal": 550000,
+            "material": {
+              "recipe": 2,
+              "scope": "75c49ae467f31e86",
+              "brief": "a3863c976b793235",
+              "holdings": "b8b46cd765cd5e5d",
+              "fx": "821e7d8957339c93",
+              "funding": "1a2230b91d4eff9f",
+              "tax": "096f7cac692e58be"
+            }
+          },
+          "citations": {
+            "schema": "stratovell-evidence-v1",
+            "basis": [
+              {
+                "ref": "client.liquidity",
+                "hash": "3c1b50bb",
+                "supports": "The withdrawal falls within a year, so less is held in equities."
+              }
+            ],
+            "groups": [
+              {
+                "groupId": "grp_ai_4b7f460168cc2853",
+                "evidence": [
+                  {
+                    "ref": "client.liquidity",
+                    "hash": "3c1b50bb"
+                  }
+                ],
+                "assumptions": [],
+                "unresolved": []
+              }
+            ],
+            "uncertainties": []
+          },
+          "exploratory": {
+            "claude": "The client's pension income isn't recorded yet, so the income need may be overstated.",
+            "stratovell": [
+              "\"Move part of the equity fund into bonds\": Fictional Second Equity Fund's value isn't confirmed by the advisor yet."
+            ]
+          }
+        }
+      },
+      {
+        "id": "rec_ai_65c3b0857711436b",
+        "title": "Reduce Fictional Equity Fund by USD 10,000",
+        "type": "reduce",
+        "relatedAccountId": "acc_alloc_taxable",
+        "relatedHoldingId": "h_alloc_equity_fund",
+        "actionAmount": 10000,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded within the same account by the group's own sale.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision ea2225d9dd13bdab). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "needs_review",
+        "includeInPdf": false,
+        "approvedByAdvisor": false,
+        "linked": {
+          "groupId": "grp_ai_4b7f460168cc2853",
+          "legs": 2
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-11-27T12:00:00.000Z",
+        "origin": {
+          "kind": "advisor"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_4b7f460168cc2853",
+          "exploratory": true
+        }
+      },
+      {
+        "id": "rec_ai_61c77bd07b13884e",
+        "title": "Increase Fictional Core Bond Fund by USD 10,000",
+        "type": "increase",
+        "relatedAccountId": "acc_alloc_taxable",
+        "relatedHoldingId": "h_alloc_core_bond_fund",
+        "actionAmount": 10000,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded within the same account by the group's own sale.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision ea2225d9dd13bdab). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "needs_review",
+        "includeInPdf": false,
+        "approvedByAdvisor": false,
+        "linked": {
+          "groupId": "grp_ai_4b7f460168cc2853",
+          "legs": 2
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-11-27T12:00:00.000Z",
+        "origin": {
+          "kind": "advisor"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_4b7f460168cc2853",
+          "exploratory": true
+        }
+      }
+    ],
+    "fxRates": [],
+    "fxRefresh": null,
+    "fxConfirmation": null,
+    "sourceDocuments": [],
+    "proposal": {
+      "id": "prop_7onzjt1u",
+      "clientId": "cli_rn0yksc4",
+      "advisorId": "adv_atlas_01",
+      "title": "Wealth Proposal",
+      "createdAt": "2026-11-27T12:00:00.000Z",
+      "updatedAt": "2026-11-27T12:00:00.000Z",
+      "approvalStatus": "draft",
+      "sections": [
+        {
+          "key": "executive_summary",
+          "label": "Executive Summary",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "client_profile",
+          "label": "Client Profile",
+          "enabled": true
+        },
+        {
+          "key": "current_portfolio",
+          "label": "Current Portfolio",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "proposed_portfolio",
+          "label": "Proposed Portfolio",
+          "enabled": true
+        },
+        {
+          "key": "recommendations",
+          "label": "Advisor Recommendations",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "before_after_allocation",
+          "label": "Before / After Allocation",
+          "enabled": true
+        },
+        {
+          "key": "currency_exposure",
+          "label": "Currency Exposure",
+          "enabled": true
+        },
+        {
+          "key": "country_exposure",
+          "label": "Country Exposure",
+          "enabled": true
+        },
+        {
+          "key": "risk_review",
+          "label": "Risk Review",
+          "enabled": true
+        },
+        {
+          "key": "liquidity",
+          "label": "Liquidity Profile",
+          "enabled": true
+        },
+        {
+          "key": "fee_analysis",
+          "label": "Fee Analysis",
+          "enabled": true
+        },
+        {
+          "key": "income_analysis",
+          "label": "Income Analysis",
+          "enabled": true
+        },
+        {
+          "key": "tax_considerations",
+          "label": "Tax Considerations",
+          "enabled": true
+        },
+        {
+          "key": "implementation",
+          "label": "Implementation Plan",
+          "enabled": true
+        },
+        {
+          "key": "data_sources",
+          "label": "Data Sources & Quality",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "market_data_sources",
+          "label": "Valuation Sources & Dates",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "assumptions",
+          "label": "Assumptions",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "disclosures",
+          "label": "Disclosures",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "appendix_holdings",
+          "label": "Appendix — Holdings",
+          "enabled": true
+        },
+        {
+          "key": "appendix_accounts",
+          "label": "Appendix — Accounts",
+          "enabled": true
+        },
+        {
+          "key": "appendix_market_data",
+          "label": "Appendix — Valuation & Exchange-Rate Sources",
+          "enabled": true
+        },
+        {
+          "key": "appendix_compliance",
+          "label": "Appendix — Compliance Checklist",
+          "enabled": false
+        }
+      ],
+      "recommendationIds": [],
+      "assumptionIds": [],
+      "disclosureIds": [
+        "general_risk",
+        "no_guarantee",
+        "tax_legal",
+        "data_source",
+        "valuation_disclaimer",
+        "market_data_disclaimer",
+        "fx_disclaimer",
+        "advisor_approval",
+        "fees_expenses",
+        "conflicts_of_interest",
+        "not_an_offer"
+      ]
+    },
+    "proposalSections": [
+      {
+        "key": "executive_summary",
+        "label": "Executive Summary",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "client_profile",
+        "label": "Client Profile",
+        "enabled": true
+      },
+      {
+        "key": "current_portfolio",
+        "label": "Current Portfolio",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "proposed_portfolio",
+        "label": "Proposed Portfolio",
+        "enabled": true
+      },
+      {
+        "key": "recommendations",
+        "label": "Advisor Recommendations",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "before_after_allocation",
+        "label": "Before / After Allocation",
+        "enabled": true
+      },
+      {
+        "key": "currency_exposure",
+        "label": "Currency Exposure",
+        "enabled": true
+      },
+      {
+        "key": "country_exposure",
+        "label": "Country Exposure",
+        "enabled": true
+      },
+      {
+        "key": "risk_review",
+        "label": "Risk Review",
+        "enabled": true
+      },
+      {
+        "key": "liquidity",
+        "label": "Liquidity Profile",
+        "enabled": true
+      },
+      {
+        "key": "fee_analysis",
+        "label": "Fee Analysis",
+        "enabled": true
+      },
+      {
+        "key": "income_analysis",
+        "label": "Income Analysis",
+        "enabled": true
+      },
+      {
+        "key": "tax_considerations",
+        "label": "Tax Considerations",
+        "enabled": true
+      },
+      {
+        "key": "implementation",
+        "label": "Implementation Plan",
+        "enabled": true
+      },
+      {
+        "key": "data_sources",
+        "label": "Data Sources & Quality",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "market_data_sources",
+        "label": "Valuation Sources & Dates",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "assumptions",
+        "label": "Assumptions",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "disclosures",
+        "label": "Disclosures",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "appendix_holdings",
+        "label": "Appendix — Holdings",
+        "enabled": true
+      },
+      {
+        "key": "appendix_accounts",
+        "label": "Appendix — Accounts",
+        "enabled": true
+      },
+      {
+        "key": "appendix_market_data",
+        "label": "Appendix — Valuation & Exchange-Rate Sources",
+        "enabled": true
+      },
+      {
+        "key": "appendix_compliance",
+        "label": "Appendix — Compliance Checklist",
+        "enabled": false
+      }
+    ],
+    "dismissedInsights": [],
+    "pdfHistory": [],
+    "unresolvedLinks": [],
+    "workingDraft": {
+      "id": "draft_working",
+      "name": "Working draft",
+      "scopeAccountIds": [
+        "acc_alloc_taxable"
+      ],
+      "memberIds": [
+        "rec_ai_10b46c48ac65a1d6",
+        "rec_ai_65c3b0857711436b",
+        "rec_ai_61c77bd07b13884e"
+      ],
+      "targets": {},
+      "inputBasis": {
+        "recordedAt": "2026-11-27T12:00:00.000Z",
+        "reportingCurrency": "USD",
+        "fingerprint": "44e1e8de",
+        "values": [
+          {
+            "holdingId": "h_alloc_cash",
+            "accountId": "acc_alloc_taxable",
+            "amount": 25000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-10-31"
+          },
+          {
+            "holdingId": "h_alloc_core_bond_fund",
+            "accountId": "acc_alloc_taxable",
+            "amount": 125000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-10-31"
+          },
+          {
+            "holdingId": "h_alloc_equity_fund",
+            "accountId": "acc_alloc_taxable",
+            "amount": 350000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-10-31"
+          },
+          {
+            "holdingId": "h_alloc_equity_fund_2",
+            "accountId": "acc_alloc_taxable",
+            "amount": 50000,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-10-31"
+          }
+        ],
+        "rates": []
+      },
+      "createdAt": "2026-11-27T12:00:00.000Z",
+      "updatedAt": "2026-11-27T12:00:00.000Z"
+    },
+    "alternatives": [],
+    "unresolvedFunding": [],
+    "strategies": [],
+    "models": [],
+    "snapshots": [],
+    "classifications": []
+  },
+  "firm": {
+    "advisor": {
+      "id": "adv_atlas_01",
+      "name": "Margaret S. Whitfield",
+      "email": "mwhitfield@harborandpine.example",
+      "firmName": "Harbor & Pine Wealth Partners",
+      "phone": "+1 415 555 0117",
+      "jurisdictions": [
+        "US",
+        "GB",
+        "CH"
+      ]
+    }
+  }
+}

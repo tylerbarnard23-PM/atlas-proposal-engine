@@ -1,6 +1,8 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
+import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import type {
   Account,
   AdvisorProfile,
@@ -25,9 +27,10 @@ import { evaluateWorkspaceReadiness, readinessOk } from "./complianceEngine";
 import { forReadiness } from "./importCompleteness";
 import { normalizeHoldings } from "./normalizationEngine";
 import { recordInputBasis } from "./allocationDesk";
+import { classificationFor, classificationKey } from "./securityClassification";
 import { findRevision } from "./strategyProposals";
 import { checkSnapshot, projectSnapshotInputs } from "./workspaceBackup";
-import { presentedClientBrief } from "./clientDiscovery";
+import { presentedClientBrief, presentedRiskAssessment } from "./clientDiscovery";
 import { approvedBeforeZeroFloor, canonicalJson, contentHash, snapshotDraft, snapshotFingerprint, snapshotResults } from "./snapshotRecord";
 import type { ProposalPdfTemplateProps, SnapshotPresentation } from "@/pdf/templates/ProposalPdfTemplate";
 
@@ -59,6 +62,8 @@ export interface SnapshotSource {
   strategies: StrategyRevision[];
   models: ModelRevision[];
   snapshots: ApprovedSnapshot[];
+  /** PR 3: the engagement's security classifications (a version freezes the ones its holdings use). */
+  classifications?: SecurityClassification[];
 }
 
 /** The live readiness the app gates on (the same call as the PDF Preview and the route). */
@@ -75,6 +80,7 @@ export function workspaceReadiness(ws: SnapshotSource, now: Date): ComplianceChe
     fxConfirmation: ws.fxConfirmation,
     now,
     drafts: [ws.workingDraft, ...ws.alternatives],
+    classifications: ws.classifications,
   });
 }
 
@@ -85,6 +91,17 @@ export function reviewedAlternative(ws: Pick<SnapshotSource, "recommendations" |
 }
 
 type Captured = Pick<ApprovedSnapshot, "alternative" | "inputs">;
+
+/**
+ * PR 4: the records for the version's holdings and proposed destinations, sorted by key; nothing when none is used.
+ * Each is the record exposure uses for that security (the one key rule), so the version shows what was reviewed.
+ */
+function usedClassifications(ws: SnapshotSource, approved: Recommendation[]): { classifications?: SecurityClassification[] } {
+  const keys = [...ws.holdings.map((h) => classificationKey(h)), ...approved.flatMap((r) => (r.destination ? [classificationKey({ id: r.destination.id })] : []))];
+  const list = ws.classifications ?? [];
+  const used = [...new Set(keys.map((k) => classificationFor(list, k)).filter((c): c is SecurityClassification => !!c))].sort((a, b) => a.key.localeCompare(b.key));
+  return used.length ? { classifications: structuredClone(used) } : {};
+}
 
 /** What a version made now would hold (no gate, no identity). */
 function capture(ws: SnapshotSource, now: Date): Captured {
@@ -116,10 +133,16 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     clientBrief: presentedClientBrief(ws.client),
     // Codex's review of 54743d3 (finding 3): this version names accounts by type and recorded tax treatment.
     accountWording: ACCOUNT_WORDING,
+    // PR 2: the overall risk assessment this version presents (the reviewed level and date; approval requires it reviewed).
+    riskAssessment: presentedRiskAssessment(ws.client),
     // Proposal delivery: this version's client PDF leads with Your Proposal; its working record is the advisor record.
     deliveryLayout: DELIVERY_LAYOUT,
     // #137: this version's holdings appendix names the currency of each amount (statement, approved, reporting).
     holdingCurrencyLabels: HOLDING_CURRENCY_LABELS,
+    // PR 7: this version's advisor record prints Claude's reasoning and the exposure; its client PDF states the strategy.
+    recordLayout: RECORD_LAYOUT,
+    // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
+    ...usedClassifications(ws, approved),
   });
   const inputBasis = recordInputBasis(
     { holdings: normalizeHoldings(ws.holdings, ws.fxRates, reportingCurrency), accounts: ws.accounts, actions: approved, fxRates: ws.fxRates, reportingCurrency },
@@ -189,6 +212,7 @@ const PARTS: { key: keyof SnapshotInputs | "alternative"; label: string }[] = [
   { key: "clientBrief", label: "client brief" },
   { key: "advisor", label: "advisor or firm" },
   { key: "sourceDocuments", label: "imports" },
+  { key: "classifications", label: "security classifications" },
 ];
 
 export type SnapshotStatus = { kind: "matches" } | { kind: "changed"; parts: string[] };
@@ -213,10 +237,17 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.clientBrief === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientBrief;
   // Likewise a version approved before the accounts wording marker: its wording isn't a change in the workspace.
   if (s.inputs.accountWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).accountWording;
+  // And one approved before the overall risk assessment was frozen (PR 2): its answer is still in its client profile.
+  if (s.inputs.riskAssessment === undefined) delete (b.inputs as Partial<SnapshotInputs>).riskAssessment;
   // And a version approved before the delivery layout marker.
   if (s.inputs.deliveryLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).deliveryLayout;
   // And one approved before the holding currency labels (#137).
   if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
+  // And one approved before the record layout marker (PR 7).
+  if (s.inputs.recordLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).recordLayout;
+  // Release review: and one that froze no classification (approved before Exposure, or before any record for its
+  // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
+  if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));
@@ -280,10 +311,15 @@ export function snapshotTemplateProps(
     clientBrief: i.clientBrief,
     // Codex's review of 54743d3 (finding 3): an older version reprints its accounts' wording exactly as approved.
     ...(i.accountWording ? { accountWording: i.accountWording } : {}),
+    // PR 2: only a version approved with it prints the overall risk assessment row; an older one reprints as approved.
+    ...(i.riskAssessment ? { riskAssessment: i.riskAssessment } : {}),
     // Proposal delivery: only a version approved with the marker gets the client-story layout; an older one reprints as approved.
     ...(i.deliveryLayout ? { deliveryLayout: i.deliveryLayout } : {}),
     // #137: only a version approved with the marker gets the labelled holdings appendix; an older one reprints as approved.
     ...(i.holdingCurrencyLabels ? { holdingCurrencyLabels: i.holdingCurrencyLabels } : {}),
+    // PR 7: only a version approved with the marker gets the evidence pages and the strategy paragraph, read from its frozen
+    // classifications; an older one reprints as approved.
+    ...(i.recordLayout ? { recordLayout: i.recordLayout, classifications: i.classifications ?? [] } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

@@ -1,0 +1,29 @@
+16:40:27 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+16:40:27 PASS 1. missing withdrawal currency is required before the first share  Withdrawal of 15,000 has no currency
+
+Choose the currency
+USD
+EUR
+GBP
+CHF
+JPY
+CAD
+AUD
+SGD
+HKD
+MXN
+16:40:27 PASS 2. the keep-versus-concentration conflict is required  Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 66% of their investments.
+16:40:27 PASS 2. both resolved inline; Share is enabled
+16:40:27 grant  grant_zjcX7gvHOeQjNBxPG8NX03BZ
+16:40:31 F1 reviewed preview mentions 150,000
+16:40:31 PASS F1 repro: consent still ticked after another tab changed the copy  {"stillTicked":true,"canShare":true}
+16:40:31 PASS F1 repro: Share sent the other tab's 99,000 without fresh confirmation  {"revision":2,"liquidity":"Planned withdrawal: USD 99,000, within 1 year"}
+16:40:31 F3a held list answered with  "revision":2
+16:40:35 PASS F3a repro: a late status response moved the status backwards  {"before":"Update 3 saved at 4:40 PM","after":"Changes not yet shared"}
+16:40:37 PASS F3b repro: a failed status request shows Sharing expired or stopped  ["Sharing expired or stopped",""]
+16:40:37 proposal  true
+16:40:37 PASS F6 repro: the opened historical draft carries no provenance label  {"step":"Review proposal"}
+16:40:40 PASS F4 repro: the stopped share's pending update stays in this browser  {"outboxBefore":["stratovell-share-outbox:grant_zjcX7gvHOeQjNBxPG8NX03BZ"],"outboxAfter":["stratovell-share-outbox:grant_zjcX7gvHOeQjNBxPG8NX03BZ"]}
+16:40:40 PASS Display repro: the privacy summary is always shown in full  {"words":118}

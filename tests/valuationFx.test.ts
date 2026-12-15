@@ -23,6 +23,7 @@ import { SEED_RECOMMENDATIONS } from "@/data/seedRecommendations";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { formatCalendarDate } from "@/utils/formatting";
 import baseline from "./fixtures/sampleValuationBaseline.json";
+import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 // Issue #23: a holding whose currency has no rate to the reporting currency
 // is *unvalued*. It is never converted at 1:1, never counted as zero, and
@@ -470,10 +471,10 @@ describe("the sample workspace is unchanged when every rate is present", () => {
     expect(baseline.insightTitles).toContain(per100);
     expect(titles).not.toContain(per100);
     expect(titles.filter((t) => t !== fxTask)).toEqual(baseline.insightTitles.filter((t: string) => t !== per100));
-    const readiness = evaluateWorkspaceReadiness({ sourceDocuments: [], client: SEED_CLIENT, advisor: SEED_ADVISOR, accounts: SEED_ACCOUNTS, holdings, recommendations: approved, disclosures: DISCLOSURE_LIBRARY, fxRates: SEED_FX_RATES });
+    const readiness = evaluateWorkspaceReadiness({ sourceDocuments: [], client: withCompleteRequiredDiscovery(SEED_CLIENT, "2026-01-01T00:00:00.000Z"), advisor: SEED_ADVISOR, accounts: SEED_ACCOUNTS, holdings, recommendations: approved, disclosures: DISCLOSURE_LIBRARY, fxRates: SEED_FX_RATES });
     // The checks added since (holdings_valued here, imports_complete in #29,
     // recommendation_currency in #24, recommendation_links in the PR #66 review) pass; every pre-existing check is unchanged.
-    const added = ["holdings_valued", "imports_complete", "recommendation_currency", "recommendation_links", "funding_reserves", "approved_alternative", "strategy_terms", "actions_executable"]; // D2: funding_reserves and approved_alternative; D2a: strategy_terms; #119 (intended): actions_executable
+    const added = ["holdings_valued", "imports_complete", "recommendation_currency", "recommendation_links", "funding_reserves", "approved_alternative", "strategy_terms", "actions_executable", "client_discovery"]; // PR 2 (intended): client_discovery, with the required discovery reviewed; D2: funding_reserves and approved_alternative; D2a: strategy_terms; #119 (intended): actions_executable
     expect(readiness.filter((c) => added.includes(c.code)).every((c) => c.passed)).toBe(true);
     // #26: "Exchange rates current" intentionally fails for the sample's stale rates in use.
     expect(readiness.find((c) => c.code === "fx_current")).toEqual({

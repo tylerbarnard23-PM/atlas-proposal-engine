@@ -58,10 +58,10 @@ function ImportCenterInner() {
     <>
       <PageHeader
         eyebrow="Statement & Data Intake"
-        title="Import Center"
+        title="Statements"
         description="Bring holdings into the engagement from any practical source. Every extracted row is reviewable before it enters the proposal."
         actions={
-          <a href="/statement-workbench">
+          <a href="/engagement/portfolio/workbench">
             <Button variant="secondary" iconRight={<ChevronRight className="h-4 w-4" />}>
               Open Workbench
             </Button>
@@ -641,7 +641,7 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
     <div className="border border-ink-100 rounded-lg overflow-hidden">
       <div className="px-4 py-3 bg-slatey-50 border-b border-ink-100 flex items-center justify-between gap-3">
         <div className="text-[13px] text-ink-700">
-          Extracted {totalHoldings} holding(s) across {result.accounts.length} account(s) · {result.extractionMethod} · {result.extractionMs}ms
+          Extracted {totalHoldings} holding{totalHoldings === 1 ? "" : "s"} across {result.accounts.length} account{result.accounts.length === 1 ? "" : "s"} · {result.extractionMethod} · {result.extractionMs}ms
         </div>
         <div className="flex items-center gap-2">
           <div>
@@ -672,7 +672,7 @@ function ExtractionPreview({ result, fileName, sizeBytes }: { result: Extraction
             {saved.replaced ? ", replacing its single balance" : ""}. Values arrive as
             &ldquo;not confirmed&rdquo; until you check them.
           </span>
-          <Button size="sm" onClick={() => router.push("/accounts-assets?review=1")}>Review values</Button>
+          <Button size="sm" onClick={() => router.push("/engagement/portfolio/accounts?review=1")}>Review values</Button>
         </div>
       )}
       {result.accounts.map((a) => (

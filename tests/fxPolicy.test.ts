@@ -22,6 +22,7 @@ import { DEFAULT_PROPOSAL_SECTIONS } from "@/engines/proposalEngine";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { chromium } from "./support/fakeChromium";
+import { withCompleteRequiredDiscovery } from "./support/requiredDiscovery";
 
 // The final-PDF route's browser stage is faked (see support/fakeChromium): its
 // readiness tests passed through a real Chromium launch and PDF print, which
@@ -221,7 +222,7 @@ describe("freshness from dates, with an injected clock", () => {
 describe("explicit confirmation", () => {
   const stale = () => ws();
   const base = () => ({
-    client: SEED_CLIENT,
+    client: withCompleteRequiredDiscovery(SEED_CLIENT, "2026-01-01T00:00:00.000Z"), // PR 2: required discovery reviewed
     advisor: SEED_ADVISOR,
     accounts: stale().accounts,
     holdings: stale().holdings.map((h): Holding => ({ ...h, advisorVerification: "advisor_approved" })),

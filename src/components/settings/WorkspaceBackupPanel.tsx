@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { AlertTriangle, Download, Upload } from "lucide-react";
-import { shownWorkspace, useAtlasStore } from "@/store/useStore";
+import { currentEngagementId, shownWorkspace, useAtlasStore } from "@/store/useStore";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import {
@@ -40,6 +40,7 @@ type Pending = { backup: WorkspaceBackup; preview: BackupPreview; fileName: stri
 
 export function WorkspaceBackupPanel() {
   const restoreWorkspace = useAtlasStore((s) => s.restoreWorkspace);
+  const clientId = useAtlasStore((s) => s.client.id);
   const recommendations = useAtlasStore((s) => s.recommendations);
   const holdings = useAtlasStore((s) => s.holdings);
   const accounts = useAtlasStore((s) => s.accounts);
@@ -278,8 +279,23 @@ export function WorkspaceBackupPanel() {
             <p className="text-2xs text-ink-500">
               Readiness checks apply as usual after restoring: a recorded FX confirmation is re-checked against today&apos;s date and the rates, never renewed.
             </p>
+            {/* Multiple clients (owner, 14 Dec): an engagement keeps one client; another client's backup goes through the list. */}
+            {!!currentEngagementId() && pending.backup.engagement.client.id !== clientId && (
+              <div role="status" data-testid="backup-other-client" className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/40 px-3 py-2 text-ink-800">
+                This backup is another client&apos;s, so it can&apos;t replace {p.current.clientName}.{" "}
+                <a href="/clients" className="font-medium text-navy-700 underline underline-offset-2">
+                  Restore it from your clients list
+                </a>{" "}
+                as a new client.
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
-              <Button variant="danger" onClick={replace} disabled={restoring} data-testid="backup-replace">
+              <Button
+                variant="danger"
+                onClick={replace}
+                disabled={restoring || (!!currentEngagementId() && pending.backup.engagement.client.id !== clientId)}
+                data-testid="backup-replace"
+              >
                 {restoring ? "Restoring…" : "Replace current workspace"}
               </Button>
               <Button variant="secondary" onClick={exportWorkspace}>

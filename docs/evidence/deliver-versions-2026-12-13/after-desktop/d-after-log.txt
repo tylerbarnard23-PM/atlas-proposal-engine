@@ -1,0 +1,36 @@
+15:57:42 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+15:57:44 proposal accepted  true
+15:57:47 PASS 1. no version: pill Ready to approve version 1, next Approve version 1, Deliver not done  {"pill":"Ready to approve version 1","next":"Approve version 1"}
+15:57:48 PASS 1b. Show me focuses the Approve version 1 button  BUTTON:Approve version 1
+15:57:48 PASS 2. version 1 approved: pill Ready to issue version 1, next Download the client proposal for version 1, not issued yet  {"pill":"Ready to issue version 1","next":"Download the client proposal for version 1","issue":"Client proposal not issued yet."}
+15:57:48 PASS 2b. the approve card is gone while the working proposal matches version 1
+15:57:48 version 1 fingerprint  e9e073fbb7694b3d
+15:57:49 PASS 2c. Show me focuses Download the client proposal  BUTTON[client-proposal-1]:Download the client proposal
+15:57:50 PASS 3. failed: version 1 reads Not issued, the last attempt failed; listed as Client proposal failed; pill unchanged  {"issue":"Not issued. The last attempt failed: Simulated renderer failure","docs":["Dec 13, 2026, 3:57 PM: Client proposal failed: Simulated renderer failure"],"pill":"Ready to issue version 1"}
+15:57:51 PASS 4. unconfirmed document type: no download, recorded as failed, still not issued  {"downloaded":false,"issue":"Not issued. The last attempt failed: The server didn't confirm which document it produced, so nothing was downloaded. Try again."}
+15:57:51 advisor record file  SAMPLE_Okafor_Household_Advisor_Record_v1_2026-12-13.pdf
+15:57:51 PASS 5. advisor record listed as Advisor record downloaded; pill still Ready to issue version 1  {"docs":["Dec 13, 2026, 3:57 PM: Advisor record downloaded","Dec 13, 2026, 3:57 PM: Client proposal failed: The server didn't confirm which document it produced, so nothing was downloaded. Try again.","Dec 13, 2026, 3:57 PM: Client proposal failed: Simulated renderer failure"],"pill":"Ready to issue version 1","fingerprintInPdf":true}
+15:57:52 client proposal file  SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf
+15:57:52 PASS 6. issued: version 1 Client proposal issued, pill Version 1 issued, next Present version 1, Deliver done  {"issue":"Client proposal issued Dec 13, 2026, 3:57 PM.","pill":"Version 1 issued","next":"Present version 1","done":true,"fingerprintInPdf":true}
+15:57:54 PASS 7. after reload: issued, Version 1 issued, Present version 1, Deliver done  {"issue":"Client proposal issued Dec 13, 2026, 3:57 PM.","pill":"Version 1 issued","next":"Present version 1"}
+15:57:54 PASS 8. Present opens the read-only meeting view of version 1, with a way back to Deliver  Approved version 1 · read-only meeting view, not an issued document Back to Deliver CONFIDENTIAL WEALTH PROPOSAL Harbor & Pine Wealth Partners Okafor Household 
+15:57:56 PASS 9. changed after approval: badge and parts on version 1, approve card names version 2, pill and next step not issued, Deliver not done, fingerprint kept  {"pill":"Final PDF: 1 to resolve","next":"Re-review allocation strategies whose facts changed","done":false,"badge":true,"fpKept":true,"approveCard":"APPROVE THE WORKING PROPOSAL AS VERSION 2\n\nChanged after approval: client profil","changed":"Changed after approval: client profile, client brief. Version 1 stays exactly as approved; approve version 2 to deliver these changes."}
+15:57:56 PASS 10. reprint of version 1 after the change carries version 1's fingerprint  {"file":"SAMPLE_Okafor_Household_Wealth_Proposal_v1_2026-12-13.pdf"}
+15:57:56 11. resolving: Re-review allocation strategies whose facts changed
+15:57:57 focused  TEXTAREA#rereview-rec_ai_9d50ab75f33b45b7:
+15:57:57 PASS 11a. Show me opens the re-review note, not the Review heading  TEXTAREA#rereview-rec_ai_9d50ab75f33b45b7:
+15:57:58 PASS 11. after resolving, pill Ready to approve version 2 and next Approve version 2  {"pill":"Ready to approve version 2","next":"Approve version 2"}
+15:57:59 PASS 11b. version 2 is the latest and not issued; version 1 is under Previous approved versions with its fingerprint  {"fp1":"e9e073fbb7694b3d","fp2":"461835fc122830fe","pill":"Ready to issue version 2"}
+15:57:59 PASS 11c. version 1 keeps its fingerprint and its issued client proposal, with reprint buttons  Previous approved versions (1)
+Version 1
+ISSUED
+Approved Dec 13, 2026, 3:57 PM by Margaret S. Whitfield. Working draft, 1 action. Fingerprint e9e073fbb7694b3d
+
+Client proposal issued Dec 13, 2026, 3:57 PM.
+
+Reprint the client proposal
+Reprint the advisor record
+Present version 1
+Client brief frozen 

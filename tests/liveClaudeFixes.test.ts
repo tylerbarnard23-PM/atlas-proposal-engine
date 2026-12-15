@@ -108,8 +108,10 @@ describe("Codex's re-review of 663a60d: a refresh that finishes after Stop shari
   it("is checked when the lookup answers, on both its success and its error path, against the shares stopped by then", () => {
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
     const look = src.slice(src.indexOf("const look = () => {"), src.indexOf('window.addEventListener("focus", look);'));
-    expect(look).toMatch(/\.then\(\(r\) => \{\s*if \(ignored\(\)\) return;/);
-    expect(look).toMatch(/\.catch\(\(\) => \{\s*if \(ignored\(\)\) return;/);
+    // Task 6: openShare never rejects; a failed or thrown lookup comes back as a ShareLookup on the same path, so the
+    // one check (plus the newer-lookup guard) covers success and error alike.
+    expect(look).toMatch(/\.then\(\(lookup\) => \{\s*if \(ignored\(\) \|\| seq < lookups\.current\.applied\) return;/);
+    expect(look).not.toMatch(/\.catch\(/);
     expect(look).not.toMatch(/if \(!live\) return;/);
     // Read when the answer arrives (the refs), not a copy taken when the lookup started.
     expect(src).toMatch(/const ignored = \(\) => shareResponseIgnored\(shareId, \{ live, stopped: stoppedShares\.current, discarded: discardedShares\.current \}\);/);
@@ -120,9 +122,10 @@ describe("a returned review link opens on the draft (live test: it landed on a R
   it("moves to the draft only when a share's draft is first shown; adding and approving stay explicit", () => {
     const src = fs.readFileSync("src/components/copilot/CopilotWorkspace.tsx", "utf8");
     const look = src.slice(src.indexOf("const look = () => {"), src.indexOf('window.addEventListener("focus", look);'));
-    const afterShow = look.slice(look.indexOf('if (decision !== "show") return;'));
-    expect(afterShow).toMatch(/setJumpToDraft\(true\);/);
-    expect(look.slice(0, look.indexOf('if (decision !== "show") return;'))).not.toMatch(/setJumpToDraft/);
+    const afterShow = look.slice(look.indexOf('if (step !== "show") return;'));
+    // Task 7: only from a review link; a response the Proposal screen opens by itself shows without moving the page.
+    expect(afterShow).toMatch(/if \(!updateParam && jump\) setJumpToDraft\(true\);/);
+    expect(look.slice(0, look.indexOf('if (step !== "show") return;'))).not.toMatch(/setJumpToDraft/);
     // Nothing is added or approved by opening the link.
     expect(look).not.toMatch(/addSelected|onAdd|approve/i);
     expect(src).toMatch(/const target = document\.getElementById\("allocation-review"\);\s*if \(!target\) return;\s*target\.scrollIntoView\(\{ block: "start" \}\);\s*target\.focus\(\{ preventScroll: true \}\);/);

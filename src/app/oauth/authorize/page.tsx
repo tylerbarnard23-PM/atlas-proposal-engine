@@ -6,6 +6,10 @@ import { ClientOnly } from "@/components/layout/ClientOnly";
 import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { SharePreview, useShareBuild } from "@/components/connector/SharePreview";
 import { ownerKey } from "@/components/connector/useConnector";
+import { ShareChecks } from "@/components/connector/ShareStatus";
+import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
+import { shareBlocked, shareChecks } from "@/engines/shareChecks";
+import { receiptFromBody, recordReceipt } from "@/components/connector/shareReceipts";
 
 // #123: Use in Claude's consent page. Claude sends the advisor's browser here; the engagement lives in this browser,
 // so this is where the advisor sees which app is asking, chooses the engagement (the one held here, or the fictional
@@ -45,6 +49,8 @@ function Consent() {
   // minimum inputs and a reference to the engagement, without names or Stratovell IDs.
   const build = useShareBuild();
   const { preview } = build;
+  // Task 5: the first share runs the same pre-share checks as an update; a required item keeps Share disabled.
+  const checks = React.useMemo(() => shareChecks(state), [state]);
   // Codex review of #124/#125: fictional only when this tab is in the sample, never judged by a client ID.
   const isSample = SAMPLE_MODE;
   const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/oauth/authorize";
@@ -61,8 +67,19 @@ function Consent() {
         credentials: "same-origin",
         body: JSON.stringify({ ...params, decision, ...(decision === "approve" ? { owner_key: owner, ...build.body } : {}) }),
       });
-      const data = (await res.json()) as { redirect?: string; error?: string };
+      const data = (await res.json()) as { redirect?: string; error?: string; grantId?: string; revision?: number; contentHash?: string };
       if (!res.ok || !data.redirect) throw new Error(data.error ?? "That didn't work. Nothing was shared.");
+      // The review of 47512c3: what update 1 contained, as the server acknowledged it, so a question Claude asks about it
+      // can be compared with what is shared after it.
+      if (decision === "approve" && data.grantId && Number.isInteger(data.revision) && data.contentHash) {
+        let storage: Storage | null = null;
+        try {
+          storage = window.localStorage;
+        } catch {
+          storage = null;
+        }
+        recordReceipt(storage, receiptFromBody(data.grantId, build.body, data.revision!, data.contentHash));
+      }
       window.location.assign(data.redirect);
     } catch (e) {
       setError((e as Error).message);
@@ -104,7 +121,7 @@ function Consent() {
             <section className="rounded-md ring-1 ring-inset ring-ink-100 bg-white p-4 space-y-2" data-testid="connector-engagement">
               <h2 className="text-[14px] font-semibold text-ink-900">Engagement</h2>
               <p className="text-[14px] text-ink-700">
-                <strong>{isSample ? "The fictional sample household" : state.client.fullName || "An unnamed client"}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in its scope
+                <strong>{isSample ? "The fictional sample household" : (householdNameOf(state.client) ?? "An unnamed client")}</strong> · working draft &ldquo;{state.workingDraft.name}&rdquo; · {preview.accounts.length} account{preview.accounts.length === 1 ? "" : "s"} in its scope
               </p>
               {!isSample && (
                 <p className="text-[13px] text-ink-600">
@@ -112,6 +129,8 @@ function Consent() {
                 </p>
               )}
             </section>
+
+            <ShareChecks checks={checks} />
 
             <SharePreview build={build} recipient={check.client.claude ? "Claude" : check.client.name} grantHours={check.grantHours} />
 
@@ -121,7 +140,12 @@ function Consent() {
                   This proposal&apos;s scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first.
                 </p>
               )}
-              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy || preview.emptyScope} onClick={() => decide("approve")} data-testid="connector-share">
+              {shareBlocked(checks) && (
+                <p className="w-full text-[13px] text-ink-600" data-testid="connector-blocked">
+                  Resolve the required items above first.
+                </p>
+              )}
+              <button type="button" className={`${btn} bg-navy-900 text-white hover:bg-navy-800`} disabled={busy || preview.emptyScope || shareBlocked(checks)} onClick={() => decide("approve")} data-testid="connector-share">
                 Share with {check.client.claude ? "Claude" : check.client.name}
               </button>
               <button type="button" className={`${btn} bg-white text-ink-900 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50`} disabled={busy} onClick={() => decide("deny")} data-testid="connector-deny">

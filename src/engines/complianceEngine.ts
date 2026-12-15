@@ -21,10 +21,16 @@ import { describeFreshness, fxFreshness, type FxFreshness } from "./fxPolicy";
 import { unreviewedSleeveTerms } from "./strategyProposals";
 import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
-import { approvedLegProblems } from "./allocationProposal";
+import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
+import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
+import { concentratedPositions } from "./insightEngine";
+import type { NormalizedHolding } from "./normalizationEngine";
+import type { SecurityClassification } from "@/domain/classification";
 
 export interface ReadinessInputs {
+  /** PR 2: the required discovery set for a live workspace (absent on an approved version's frozen inputs: not checked). */
+  discovery?: ReturnType<typeof requiredDiscovery>;
   /** Recommendation builder: approved Keep current recommendations, any without a reason, and approved changes beside them. Absent: not checked. */
   keepCurrent?: KeepCurrentProblems;
   client: ClientProfile;
@@ -64,6 +70,8 @@ export interface ReadinessInputs {
   execution?: { actions: number; problems: string[] };
   /** #119: approved actions from an allocation proposal, and why any is no longer eligible (approvedLegProblems). */
   allocationLegs?: { checked: number; problems: string[] };
+  /** PR 6b: approved or in-PDF records of allocation decisions, and the titles of those that are exploratory. */
+  allocationExecutable?: { checked: number; exploratory: string[] };
 }
 
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
@@ -93,6 +101,16 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
     label: "Output currency selected",
     passed: !!inp.client.proposalOutputCurrency,
   });
+  // PR 2 (decision E5): a personal proposal needs every required discovery item reviewed. Recommended items never block.
+  if (inp.discovery) {
+    const open = inp.discovery.items.filter((i) => i.issue != null);
+    checks.push({
+      code: "client_discovery",
+      label: "Required discovery reviewed",
+      passed: open.length === 0,
+      detail: open.length ? `${open.length} required discovery question${open.length === 1 ? "" : "s"} open: ${open.map((i) => i.issue).join(" ")}` : undefined,
+    });
+  }
   const valuation = inp.valuation;
   checks.push({
     code: "holdings_valued",
@@ -250,6 +268,20 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
           : undefined,
     });
   }
+  // PR 6b: an exploratory decision (Claude marked it incomplete, or Stratovell couldn't evaluate it) is never part of
+  // a complete executable proposal, however its records came to be approved (for example, from an older backup).
+  if (inp.allocationExecutable && inp.allocationExecutable.checked > 0) {
+    const x = inp.allocationExecutable.exploratory;
+    checks.push({
+      code: "allocation_executable",
+      label: "Allocation proposals executable",
+      passed: x.length === 0,
+      detail:
+        x.length > 0
+          ? `${x.map((t) => `"${t}"`).join(", ")} ${x.length === 1 ? "is" : "are"} exploratory, so ${x.length === 1 ? "it" : "they"} can't be approved or issued. Unapprove ${x.length === 1 ? "it" : "them"} and prepare a new allocation proposal on complete facts.`
+          : undefined,
+    });
+  }
   // #119 (review finding 4): an approved allocation strategy is current only while the facts it was decided on
   // (its scope, the reviewed brief, its holdings and values, the rates) are; otherwise the advisor re-reviews it.
   if (inp.allocationReview && inp.allocationReview.approved > 0) {
@@ -260,7 +292,7 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
       passed: stale.length === 0,
       detail:
         stale.length > 0
-          ? `${stale.map((s) => `"${s.title}": ${s.changes.join(", ")} changed since it was decided`).join("; ")}. Re-review it on Recommendations (with a note), or prepare a new allocation proposal.`
+          ? `${stale.map((s) => `"${s.title}": ${s.changes.join(", ")} changed since it was decided`).join("; ")}. Re-review it on the Proposal screen (with a note), or prepare a new allocation proposal.`
           : undefined,
     });
   }
@@ -335,6 +367,15 @@ export function holdingsNeedingReview(holdings: Holding[]): HoldingNeedingReview
   return out;
 }
 
+/** PR 2: the portfolio facts discovery's conditions read (concentrated positions, by the Insights rule). */
+export function discoveryFactsOfNormalized(holdings: NormalizedHolding[]): DiscoveryFacts {
+  return { concentratedPositions: concentratedPositions(holdings).map(({ key, label, pct }) => ({ key, label, pct })) };
+}
+
+export function discoveryFactsOf(holdings: Holding[], fxRates: FxRate[], reportingCurrency: string): DiscoveryFacts {
+  return discoveryFactsOfNormalized(normalizeHoldings(holdings, fxRates, reportingCurrency));
+}
+
 export interface WorkspaceReadinessInputs {
   client: ClientProfile;
   advisor: AdvisorProfile;
@@ -354,6 +395,11 @@ export interface WorkspaceReadinessInputs {
   drafts?: WorkingDraft[];
   /** #119: an approved version's frozen inputs (its approval reviewed what it froze; see strategyChanges). */
   frozenVersion?: boolean;
+  /**
+   * Codex review of 7a98738 (P1): the workspace's security classifications, for the client's restricted categories on an
+   * approved purchase. Without them, asset-class and security-type restrictions still apply from the holding.
+   */
+  classifications?: readonly SecurityClassification[];
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -368,6 +414,8 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   const approvedIds = new Set(approved.map((r) => r.id));
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
   return evaluateReadiness({
+    // PR 2: the live workspace's required discovery; an approved version keeps what it was approved with.
+    discovery: ws.frozenVersion ? undefined : requiredDiscovery(ws.client, discoveryFactsOfNormalized(holdings)),
     // An action that would take an investment below zero is reported by the executability check instead.
     blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),
@@ -381,7 +429,11 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
       actions: approved.filter((r) => r.relatedHoldingId).length,
       problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
-    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }),
+    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [], classifications: ws.frozenVersion ? null : (ws.classifications ?? []) }),
+    allocationExecutable: (() => {
+      const issued = ws.recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
+      return { checked: issued.length, exploratory: [...new Set(issued.filter((r) => isExploratory(r, ws.recommendations, ws.client)).map((r) => r.title))] };
+    })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
     unresolvedConversions: proposed.unresolved,

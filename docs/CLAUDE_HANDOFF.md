@@ -1,18 +1,26 @@
 # Handoff
 
-## 8 December 2026: #128 and #137 released; statement-first onboarding (#139) in review
+## 15 December 2026 (latest): launch configuration on the release candidate
 
-- **Released (all three #128 slices), each merged pinned to its reviewed head and checked on production:**
-  1. Import review: #129 at `6f68a72` (merge `8224006`).
-  2. Recommendation builder: #130 at `fe325e7` (`b3432c7`); missing tax facts #132 at `e326bf7` (`c83617d`); Keep current or Move toward my model #133 at `e867a33` (`ef6a375`). PDF direction wording and import note: #135 at `549d1f7` (`4567de0`).
-  3. Proposal delivery ([PROPOSAL_DELIVERY.md](roadmap/PROPOSAL_DELIVERY.md)): #136 at `da68d83` (merge `2a7f983`). The client PDF leads with Your Proposal; a separate advisor record traces the decision and prints the frozen FX evidence (currency pair, rate, source, date). Both carry the version fingerprint. Versions approved before it reprint as approved.
-  - Release records and production smoke results: on each PR and on the [#128 thread](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/128).
-- **#137 released** by #138 at `9f4dbc7` (merge `b421c1b`): a holding's value in its original currency in Accounts & Assets, the drawer and the PDF appendix. Production checks and the pre-release reprint are recorded on #138 and #137.
-- **In review: #139**, statement-first onboarding ([STATEMENT_FIRST_ONBOARDING.md](roadmap/STATEMENT_FIRST_ONBOARDING.md)), draft from `feat/statement-first-onboarding`. The review of 95a80e2 added: consolidated statements become separate accounts only when each section has its own header and total and they sum to the household total, otherwise the import stops and asks for one statement at a time (the Import Center too); an update can replace an account's holdings only from a complete, reconciled statement; and success is shown only once the save lands (`saveStatementImport`). The review of bad7482 added: an update must match a statement total printed in cents to the cent (`replacementBlockers`); a document that declares, or totals, more accounts than it names stops in onboarding and the Import Center (store actions included); and accounts in different currencies keep `byCurrency` subtotals instead of one sum. The review of 46fa4f4 added: cents precision is read from the printed number (`3,454,137.00 USD` too); a household total in another currency is kept apart as `uncomparedHouseholdTotal`, never as the stated total; and only an explicit whole-line declaration ("Consolidated statement: 2 accounts") declares accounts. The review of ed50b74 added: a total printed more than once in the same currency and amount counts as cents if any occurrence does, whatever the page order. The review of c692215 added one order-independent currency rule for repeated account totals: totals naming different currencies, or an account currency that can't be established, refuse Update (`currencyProblem`); an unlabelled account total keeps its precision in the established currency. Tests: `tests/statementImportSafeguards.test.ts`, `tests/statementImportReplacementAttribution.test.ts`. Merge needs the owner's approval; Video 2 stays paused.
-- **Video 2 stays paused** (rehearsal and recording) until the owner resumes it. The live-Claude take and its USD 5 guard are unapproved.
-- **Open owner decisions (unchanged):** counsel's clearance of Stratovell (#35); [#85](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/85); [#87](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/87); hosted connectivity setup ([HOSTED_CLAUDE.md](roadmap/HOSTED_CLAUDE.md)); the R25 study and the paid agent evaluation. Mobile work stays parked. Real-client use still requires #59.
-- **Approvals:** merges, deploys and any real Anthropic call need the owner's separate approval. Testing stays in the cloud with fictional data, off the owner's Gateway.
-- Earlier checkpoints (recommendation builder, import review, cross-tab, #126, #123, hosted allocation and the 23 November pickup list): [history to 8 December](CLAUDE_HANDOFF_HISTORY_2026-12-08.md).
+- **Owner's revised launch requirements:** no technical configuration for the advisor. On `claude/release-candidate` ([#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166)), see [LAUNCH_CONFIGURATION.md](roadmap/LAUNCH_CONFIGURATION.md):
+  - SEC EDGAR, SIC and N-PORT kept but never asked by default; no SEC contact needed for launch or rehearsal;
+  - keyless OpenFIGI identifier mapping for new candidates, validated live ([evidence](evidence/openfigi-live-2026-12-15/README.md));
+  - product-completeness walk on desktop and phone with narrow, conditional fixes ([evidence](evidence/launch-walk-2026-12-15/README.md)).
+- **Next:** the isolated real-Claude rehearsal ([REAL_CLAUDE_REHEARSAL.md](roadmap/REAL_CLAUDE_REHEARSAL.md)): a separate Vercel project, an empty database and new keys; then the owner's Claude conversation with the fictional Okafor household.
+
+## 15 December 2026: feature freeze, integrated release candidate
+
+- **Feature freeze (owner, 15 December):** no new roadmap features. The stack [#143](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/143) to [#165](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/165) (23 PRs, linear, head `a04a5c9`) is integrated on `claude/release-candidate`, with three release corrections:
+  - the industry coverage wording;
+  - approved versions stay current when a classification is recorded;
+  - years to first need needs a recorded retirement answer.
+- **Where things are:**
+  - corrections and review results: [RELEASE_READINESS.md](roadmap/RELEASE_READINESS.md);
+  - migration, deployment and rollback: [RELEASE_RUNBOOK.md](roadmap/RELEASE_RUNBOOK.md), with the rehearsal in [evidence](evidence/release-rehearsal-2026-12-15/README.md);
+  - the isolated real-Claude rehearsal, prepared but not run: [REAL_CLAUDE_REHEARSAL.md](roadmap/REAL_CLAUDE_REHEARSAL.md).
+- **Not done:** nothing merged, closed, migrated or deployed. The existing PRs stay open.
+- **Waiting on the owner:** approval of the release and the production migration.
+- **Video 2:** stays paused.
 
 ## Working agreements
 
@@ -26,6 +34,6 @@
 
 ## Context budget and history
 
-Keep this file to the latest checkpoint, rules and next command (roughly 100 lines or fewer). Move superseded notes to a same-directory history file when needed rather than appending every release forever. Earlier checkpoints are preserved in [CLAUDE_HANDOFF_HISTORY_2026-10-24.md](CLAUDE_HANDOFF_HISTORY_2026-10-24.md), [CLAUDE_HANDOFF_HISTORY_2026-10-28.md](CLAUDE_HANDOFF_HISTORY_2026-10-28.md), [CLAUDE_HANDOFF_HISTORY_2026-11-16.md](CLAUDE_HANDOFF_HISTORY_2026-11-16.md), [CLAUDE_HANDOFF_HISTORY_2026-11-17.md](CLAUDE_HANDOFF_HISTORY_2026-11-17.md) and [CLAUDE_HANDOFF_HISTORY_2026-11-20.md](CLAUDE_HANDOFF_HISTORY_2026-11-20.md), [CLAUDE_HANDOFF_HISTORY_2026-11-23.md](CLAUDE_HANDOFF_HISTORY_2026-11-23.md), [CLAUDE_HANDOFF_HISTORY_2026-12-08.md](CLAUDE_HANDOFF_HISTORY_2026-12-08.md); the D2 release record is on [PR #75](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/75) and the licensing correction in [LICENSING.md](../LICENSING.md). Do not load them automatically.
+Keep this file to the latest checkpoint, rules and next command (roughly 100 lines or fewer). Move superseded notes to a same-directory history file when needed rather than appending every release forever. Earlier checkpoints are preserved in [CLAUDE_HANDOFF_HISTORY_2026-10-24.md](CLAUDE_HANDOFF_HISTORY_2026-10-24.md), [CLAUDE_HANDOFF_HISTORY_2026-10-28.md](CLAUDE_HANDOFF_HISTORY_2026-10-28.md), [CLAUDE_HANDOFF_HISTORY_2026-11-16.md](CLAUDE_HANDOFF_HISTORY_2026-11-16.md), [CLAUDE_HANDOFF_HISTORY_2026-11-17.md](CLAUDE_HANDOFF_HISTORY_2026-11-17.md) and [CLAUDE_HANDOFF_HISTORY_2026-11-20.md](CLAUDE_HANDOFF_HISTORY_2026-11-20.md), [CLAUDE_HANDOFF_HISTORY_2026-11-23.md](CLAUDE_HANDOFF_HISTORY_2026-11-23.md), [CLAUDE_HANDOFF_HISTORY_2026-12-08.md](CLAUDE_HANDOFF_HISTORY_2026-12-08.md), [CLAUDE_HANDOFF_HISTORY_2026-12-14.md](CLAUDE_HANDOFF_HISTORY_2026-12-14.md), [CLAUDE_HANDOFF_HISTORY_2026-12-15.md](CLAUDE_HANDOFF_HISTORY_2026-12-15.md); the D2 release record is on [PR #75](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/75) and the licensing correction in [LICENSING.md](../LICENSING.md). Do not load them automatically.
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.

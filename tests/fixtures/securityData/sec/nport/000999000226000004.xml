@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SYNTHETIC: a fictional fund in a fictional trust, in the shape of an SEC N-PORT primary_doc.xml. Not real data. -->
+<edgarSubmission xmlns="http://www.sec.gov/edgar/nport" xmlns:com="http://www.sec.gov/edgar/common" xmlns:ncom="http://www.sec.gov/edgar/nportcommon">
+  <headerData>
+    <submissionType>NPORT-P</submissionType>
+    <filerInfo>
+      <filer>
+        <issuerCredentials>
+          <cik>0009990002</cik>
+        </issuerCredentials>
+      </filer>
+      <seriesClassInfo>
+        <seriesId>S000999001</seriesId>
+      </seriesClassInfo>
+    </filerInfo>
+  </headerData>
+  <formData>
+    <genInfo>
+      <regName>BRIGHTMERE INDEX TRUST</regName>
+      <regCik>0009990002</regCik>
+      <seriesName>BRIGHTMERE TOTAL MARKET ETF</seriesName>
+      <seriesId>S000999001</seriesId>
+      <repPdEnd>2026-12-31</repPdEnd>
+      <repPdDate>2026-06-30</repPdDate>
+      <isFinalFiling>N</isFinalFiling>
+    </genInfo>
+    <fundInfo>
+      <totAssets>959500000.00</totAssets>
+      <totLiabs>9500000.00</totLiabs>
+      <netAssets>950000000.00</netAssets>
+    </fundInfo>
+    <invstOrSecs>
+      <invstOrSec>
+        <name>QUARTZLINE INSTRUMENTS INC</name>
+        <lei>N/A</lei>
+        <title>QUARTZLINE INSTRUMENTS INC</title>
+        <cusip>999ZZQT01</cusip>
+        <identifiers>
+          <isin value="US999ZZQT011"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>300000000.00</valUSD>
+        <pctVal>30.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>EC</assetCat>
+        <issuerCat>CORP</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>HARROWGATE RAIL CO</name>
+        <lei>N/A</lei>
+        <title>HARROWGATE RAIL CO</title>
+        <cusip>999ZZHR01</cusip>
+        <identifiers>
+          <isin value="US999ZZHR015"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>250000000.00</valUSD>
+        <pctVal>25.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>EC</assetCat>
+        <issuerCat>CORP</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>LINDQVIST MARINE AB</name>
+        <lei>N/A</lei>
+        <title>LINDQVIST MARINE AB</title>
+        <cusip>999ZZLM01</cusip>
+        <identifiers>
+          <isin value="SE999ZZLM012"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <currencyConditional curCd="SEK" exchangeRt="1.00000000"/>
+        <valUSD>150000000.00</valUSD>
+        <pctVal>15.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>EC</assetCat>
+        <issuerCat>CORP</issuerCat>
+        <invCountry>SE</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>OKUMORI ROBOTICS KK</name>
+        <lei>N/A</lei>
+        <title>OKUMORI ROBOTICS KK</title>
+        <cusip>999ZZOR01</cusip>
+        <identifiers>
+          <isin value="JP999ZZOR013"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <currencyConditional curCd="JPY" exchangeRt="1.00000000"/>
+        <valUSD>120000000.00</valUSD>
+        <pctVal>12.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>EC</assetCat>
+        <issuerConditional desc="Fictional state-linked issuer" issuerCat="OTHER"/>
+        <invCountry>JP</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>BRIGHTMERE CASH RESERVE</name>
+        <lei>N/A</lei>
+        <title>BRIGHTMERE CASH RESERVE</title>
+        <cusip>999ZZCR01</cusip>
+        <identifiers>
+          <isin value="US999ZZCR014"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>100000000.00</valUSD>
+        <pctVal>10.000000000000</pctVal>
+        <payoffProfile>Long</payoffProfile>
+        <assetCat>STIV</assetCat>
+        <issuerCat>RF</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+      <invstOrSec>
+        <name>FICTIONAL EQUITY INDEX FUTURE</name>
+        <lei>N/A</lei>
+        <title>FICTIONAL EQUITY INDEX FUTURE</title>
+        <cusip>999ZZFU01</cusip>
+        <identifiers>
+          <isin value="US999ZZFU016"/>
+        </identifiers>
+        <balance>1000.00000000</balance>
+        <units>NS</units>
+        <curCd>USD</curCd>
+        <valUSD>-20000000.00</valUSD>
+        <pctVal>-2.000000000000</pctVal>
+        <payoffProfile>Short</payoffProfile>
+        <assetCat>DE</assetCat>
+        <issuerCat>CORP</issuerCat>
+        <invCountry>US</invCountry>
+        <isRestrictedSec>N</isRestrictedSec>
+        <fairValLevel>1</fairValLevel>
+      </invstOrSec>
+    </invstOrSecs>
+  </formData>
+</edgarSubmission>

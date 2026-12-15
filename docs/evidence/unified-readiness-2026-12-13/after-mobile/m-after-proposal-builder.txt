@@ -1,0 +1,96 @@
+PROPOSAL BUILDER
+Wealth Proposal
+
+Choose the sections that appear in the client deliverable, write the engagement note, and confirm advisor approval before generating the PDF.
+
+Preview PDF
+3 to resolve before the final PDF
+Client
+Complete the client profile
+Fix
+Portfolio
+Confirm values for 8 holdings
+Fix
+Proposal
+Approve a recommendation and include it in the PDF
+Fix
+Optional (2)
+For information (1)
+SECTIONS
+Executive Summary
+Required
+Include
+Client Profile
+Optional
+Include
+Current Portfolio
+Required
+Include
+Proposed Portfolio
+Optional
+Include
+Advisor Recommendations
+Required
+Include
+Before / After Allocation
+Optional
+Include
+Currency Exposure
+Optional
+Include
+Country Exposure
+Optional
+Include
+Risk Review
+Optional
+Include
+Liquidity Profile
+Optional
+Include
+Fee Analysis
+Optional
+Include
+Income Analysis
+Optional
+Include
+Tax Considerations
+Optional
+Include
+Implementation Plan
+Optional
+Include
+Data Sources & Quality
+Required
+Include
+Valuation Sources & Dates
+Required
+Include
+Assumptions
+Required
+Include
+Disclosures
+Required
+Include
+Appendix — Holdings
+Optional
+Include
+Appendix — Accounts
+Optional
+Include
+Appendix — Valuation & Exchange-Rate Sources
+Optional
+Include
+Appendix — Compliance Checklist
+Optional
+Include
+ENGAGEMENT NOTE (VISIBLE AT THE TOP OF THE EXECUTIVE SUMMARY)
+ADVISOR NOTE
+APPROVED RECOMMENDATIONS IN PDF
+No approved recommendations marked for inclusion. Visit Recommendations to approve.
+OUTPUT
+Currency
+USD
+Country
+US
+Status
+Draft

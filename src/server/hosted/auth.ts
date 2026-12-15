@@ -149,7 +149,7 @@ export async function finishGitHubSignIn(req: Request, cfg: HostedConfig, deps: 
   if (cfg.allowedLogins && !cfg.allowedLogins.has(login.toLowerCase())) return text(403, "This GitHub account isn't on this Stratovell site's sign-in list.", { "set-cookie": clear });
   const sql = await deps.sql();
   const { token } = await createSignIn(sql, deps.now(), { provider: "github", subject, login });
-  const headers = new Headers({ location: "/copilot", ...NO_STORE });
+  const headers = new Headers({ location: "/engagement/proposal", ...NO_STORE });
   headers.append("set-cookie", clear);
   headers.append("set-cookie", authCookie(cfg, token, SIGN_IN_HOURS * 3600));
   return new Response(null, { status: 303, headers });

@@ -1,0 +1,135 @@
+// Live probe of OpenFIGI's unauthenticated mapping API (15 Dec 2026, launch requirement 2). Not part of the suite:
+// run-probe.sh copies it into tests/ and runs it once with OPENFIGI_PROBE=1. Only identifiers are sent. OpenFIGI's
+// descriptive fields are read in memory to check accuracy and are never written: the results file holds identifiers
+// (FIGIs), timings, statuses, rate-limit header values and pass/fail.
+import { describe, expect, it } from "vitest";
+import { writeFileSync } from "node:fs";
+import { createOpenFigi, OPENFIGI_URL, type FigiResult, type LookupIdentifier } from "@/securityData/openFigi";
+import type { SourceDeps } from "@/securityData/http";
+import { candidateResolverFor } from "@/securityData/candidates";
+
+const OUT = process.env.OPENFIGI_PROBE_OUT ?? "openfigi-probe-results.json";
+const run = process.env.OPENFIGI_PROBE === "1" ? describe : describe.skip;
+
+// Okafor's statements (fictional household, real public securities, plus one fictional security and one bond
+// CUSIP printed on the fictional statement), and new-investment candidates an advisor or Claude might name.
+const OKAFOR: LookupIdentifier[] = [
+  { type: "ticker", value: "AAPL" },
+  { type: "ticker", value: "NVDA" },
+  { type: "ticker", value: "MSFT" },
+  { type: "ticker", value: "VTI" },
+  { type: "ticker", value: "VXUS" },
+  { type: "ticker", value: "AGG" },
+  { type: "ticker", value: "ZZQT" },
+  { type: "cusip", value: "64990FAB1" },
+];
+const CANDIDATES: LookupIdentifier[] = [
+  { type: "ticker", value: "VEA" },
+  { type: "ticker", value: "BND" },
+  { type: "ticker", value: "SCHD" },
+  { type: "ticker", value: "JNJ" },
+  { type: "ticker", value: "KO" },
+  { type: "ticker", value: "GOOGL" },
+  { type: "ticker", value: "SPY" },
+  { type: "ticker", value: "BRK.B" },
+  { type: "ticker", value: "BRK/B" },
+  { type: "isin", value: "US0378331005" },
+  { type: "cusip", value: "594918104" },
+  { type: "isin", value: "US67066G1040" },
+  { type: "isin", value: "US9229087690" },
+  { type: "isin", value: "IE00B4L5Y983" },
+  { type: "figi", value: "BBG000B9XRY4" },
+];
+// Expected instrument per identifier, checked in memory against OpenFIGI's own ticker field (never written).
+const EXPECT_TICKER: Record<string, string> = {
+  "ticker:AAPL": "AAPL", "ticker:NVDA": "NVDA", "ticker:MSFT": "MSFT", "ticker:VTI": "VTI", "ticker:VXUS": "VXUS", "ticker:AGG": "AGG",
+  "ticker:VEA": "VEA", "ticker:BND": "BND", "ticker:SCHD": "SCHD", "ticker:JNJ": "JNJ", "ticker:KO": "KO", "ticker:GOOGL": "GOOGL", "ticker:SPY": "SPY",
+  "ticker:BRK.B": "BRK/B", "ticker:BRK/B": "BRK/B", "isin:US0378331005": "AAPL", "cusip:594918104": "MSFT", "isin:US67066G1040": "NVDA", "isin:US9229087690": "VTI", "figi:BBG000B9XRY4": "AAPL",
+};
+// Pairs that must be the same instrument (same composite FIGI).
+const SAME: [string, string][] = [
+  ["ticker:AAPL", "isin:US0378331005"],
+  ["ticker:AAPL", "figi:BBG000B9XRY4"],
+  ["ticker:MSFT", "cusip:594918104"],
+  ["ticker:NVDA", "isin:US67066G1040"],
+  ["ticker:VTI", "isin:US9229087690"],
+];
+const k = (id: LookupIdentifier) => `${id.type}:${id.value.toUpperCase()}`;
+
+run("OpenFIGI live probe", () => {
+  it("maps, times and checks", async () => {
+    const calls: { ms: number; status: number; limit?: string; remaining?: string; reset?: string }[] = [];
+    const raw = new Map<string, unknown>();
+    let lastBody: LookupIdentifier[] = [];
+    const deps: SourceDeps = {
+      now: () => Date.now(),
+      sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
+      fetch: async (url, init) => {
+        const t0 = performance.now();
+        const r = await globalThis.fetch(url, { method: init?.method, headers: init?.headers, body: init?.body, cache: "no-store" });
+        const text = await r.text();
+        calls.push({ ms: Math.round(performance.now() - t0), status: r.status, limit: r.headers.get("ratelimit-limit") ?? undefined, remaining: r.headers.get("ratelimit-remaining") ?? undefined, reset: r.headers.get("ratelimit-reset") ?? undefined });
+        try {
+          const arr = JSON.parse(text) as unknown[];
+          if (Array.isArray(arr)) arr.forEach((a, i) => lastBody[i] && raw.set(k(lastBody[i]), a));
+        } catch {}
+        return { ok: r.ok, status: r.status, text: async () => text };
+      },
+    };
+    const figi = createOpenFigi(deps);
+    const all = [...OKAFOR, ...CANDIDATES];
+    const rounds: { id: string; result: FigiResult }[][] = [];
+    const roundMs: number[] = [];
+    for (let round = 0; round < 3; round++) {
+      const t0 = performance.now();
+      const results: FigiResult[] = [];
+      for (let i = 0; i < all.length; i += 10) {
+        lastBody = all.slice(i, i + 10);
+        results.push(...(await figi.map(lastBody)));
+      }
+      roundMs.push(Math.round(performance.now() - t0));
+      rounds.push(all.map((id, i) => ({ id: k(id), result: results[i] })));
+    }
+    const first = rounds[0];
+    const byId = new Map(first.map((r) => [r.id, r.result] as const));
+    const composite = (id: string) => {
+      const r = byId.get(id);
+      return r && r.ok ? r.identifiers.compositeFigi : null;
+    };
+    // Accuracy, in memory: OpenFIGI's ticker for the answer the adapter kept.
+    const accuracy = Object.entries(EXPECT_TICKER).map(([id, want]) => {
+      const r = byId.get(id);
+      const data = ((raw.get(id) as { data?: { figi?: string; ticker?: string }[] })?.data ?? []) as { figi?: string; ticker?: string }[];
+      const kept = r && r.ok ? data.find((d) => d.figi === r.identifiers.figi) : undefined;
+      return { id, mapped: !!(r && r.ok), tickerMatches: kept ? kept.ticker === want : false };
+    });
+    const consistency = SAME.map(([a, b]) => ({ a, b, same: !!composite(a) && composite(a) === composite(b) }));
+    const stable = first.map((r, i) => ({ id: r.id, stable: rounds.every((rr) => JSON.stringify(rr[i].result) === JSON.stringify(r.result)) }));
+    const report = {
+      at: new Date().toISOString(),
+      url: OPENFIGI_URL,
+      requests: calls.length,
+      statuses: [...new Set(calls.map((c) => c.status))],
+      requestMs: { min: Math.min(...calls.map((c) => c.ms)), max: Math.max(...calls.map((c) => c.ms)), median: calls.map((c) => c.ms).sort((x, y) => x - y)[Math.floor(calls.length / 2)] },
+      roundMs,
+      rateLimitHeaders: calls.map((c) => ({ limit: c.limit, remaining: c.remaining, reset: c.reset })),
+      results: first.map((r) => ({ id: r.id, ...(r.result.ok ? { ok: true, ...r.result.identifiers } : r.result) })),
+      accuracy,
+      consistency,
+      stable,
+    };
+    // End to end, as Claude's resolve_security uses it at launch: identifier-only (no SEC), with the 24-hour cache.
+    // The second pass must be answered from the cache, with no request.
+    const resolver = candidateResolverFor({}, deps);
+    const passes: { ms: number; requests: number; http: { status: number; remaining?: string }[]; statuses: { id: string; status: string }[] }[] = [];
+    for (let pass = 0; pass < 2; pass++) {
+      const before = calls.length;
+      const t0 = performance.now();
+      const statuses: { id: string; status: string }[] = [];
+      for (const id of all) statuses.push({ id: k(id), status: (await resolver.resolve(id)).status });
+      passes.push({ ms: Math.round(performance.now() - t0), requests: calls.length - before, http: calls.slice(before).map((c) => ({ status: c.status, remaining: c.remaining })), statuses });
+    }
+    writeFileSync(OUT, JSON.stringify({ ...report, resolver: passes }, null, 2));
+    expect(calls.length).toBeGreaterThan(0);
+  }, 400_000);
+});

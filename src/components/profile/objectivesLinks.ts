@@ -3,7 +3,7 @@
 // saved before the move pointed at anchors on Client Profile; they still land
 // on the same section.
 
-export const OBJECTIVES_PATH = "/client-objectives";
+export const OBJECTIVES_PATH = "/engagement/client/goals";
 
 const MOVED_ANCHOR = /^#(client-discovery|client-brief|dq-[\w-]+|brief-[\w-]+)$/;
 

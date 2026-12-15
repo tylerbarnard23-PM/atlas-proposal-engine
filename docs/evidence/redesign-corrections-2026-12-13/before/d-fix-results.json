@@ -1,0 +1,50 @@
+[
+  {
+    "device": "desktop",
+    "name": "1. stale draft: Draft out of date; next step and pill ask to share the update",
+    "pass": false,
+    "detail": "{\"status\":\"DRAFT READY FOR REVIEW\",\"next\":\"Review Claude's draft\",\"pill\":\"Final PDF: 1 to resolve\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "2. issued version + new pending recommendation: approve it everywhere; version 1 stays issued and distinct",
+    "pass": false,
+    "detail": "{\"status\":\"DELIVERED\",\"next\":\"Present version 1\",\"pill\":\"Version 1 issued\",\"deliverDone\":true,\"pending\":\"1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "3. Deliver: version 1 still issued, the new work named under it",
+    "pass": false,
+    "detail": "{\"work\":\"\",\"state\":\"Client proposal issued Dec 13, 2026, 8:39 PM.\",\"next\":\"Present version 1\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "4. pinned: the connection the dialog opened for is stopped; the newer one isn't",
+    "pass": false,
+    "detail": "threw: locator.waitFor: Timeout 20000ms exceeded."
+  },
+  {
+    "device": "desktop",
+    "name": "5. lost acknowledgment: checked on the server and reported as stopped",
+    "pass": false,
+    "detail": "{\"bReads\":false,\"stopped\":\"\",\"dialog\":\"Stop sharing with Claude?\\nClaude loses access to this engagement right away.\\nThe Claude conversation has to sign in to Stratovell again before it can reconnect.\\nRecommendations you added and versions you approved stay in Stratovell.\\nAn update still waiting to be shared can't restore it.\\n\\nStratovell couldn't stop sharing. Nothing changed; try again.\\n\\nKeep sharing\\nStop sharing\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "6. no answer at all: it claims neither outcome, and Check again stops it",
+    "pass": false,
+    "detail": "{\"alert\":\"Stratovell couldn't stop sharing. Nothing changed; try again.\",\"button\":\"Stop sharing\",\"cReads\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "7. several connections: Stop all removes all of Claude's access to the engagement",
+    "pass": false,
+    "detail": "threw: locator.waitFor: Timeout 20000ms exceeded."
+  },
+  {
+    "device": "desktop",
+    "name": "8. one of several from the connection list: the other stays open, and says so",
+    "pass": false,
+    "detail": "{\"dialog\":\"Stop sharing with Claude?\\nClaude loses access to this engagement right away.\\nThe Claude conversation has to sign in to Stratovell again before it can reconnect.\\nRecommendations you added and versions \",\"fReads\":true,\"gReads\":false}"
+  }
+]

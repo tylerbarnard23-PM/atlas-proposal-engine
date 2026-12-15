@@ -1,0 +1,128 @@
+[
+ {
+  "device": "mobile",
+  "name": "1. missing withdrawal currency is required before the first share",
+  "pass": true,
+  "detail": "Withdrawal of 15,000 has no currency\n\nChoose the currency\nUSD\nEUR\nGBP\nCHF\nJPY\nCAD\nAUD\nSGD\nHKD\nMXN"
+ },
+ {
+  "device": "mobile",
+  "name": "2. the keep-versus-concentration conflict is required",
+  "pass": true,
+  "detail": "Reducing concentration is one of the goals, but the clients want to keep Apple, NVIDIA and Microsoft, 66% of their investments."
+ },
+ {
+  "device": "mobile",
+  "name": "2. both resolved inline; Share is enabled",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "mobile",
+  "name": "3. connection steps stay folded while a share is active",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "mobile",
+  "name": "3. the connection row doesn't repeat the status",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "mobile",
+  "name": "3. update 1 saved (server-confirmed)",
+  "pass": true,
+  "detail": "Update 1 saved at 3:05 PM"
+ },
+ {
+  "device": "mobile",
+  "name": "3. Claude's copy has the USD withdrawal and no conflict",
+  "pass": true,
+  "detail": "{\"revision\":1}"
+ },
+ {
+  "device": "mobile",
+  "name": "3. retrieval confirmed through the share",
+  "pass": true,
+  "detail": "Claude read update 1 at 3:05 PM"
+ },
+ {
+  "device": "mobile",
+  "name": "3. proposal for update 1 accepted",
+  "pass": true,
+  "detail": "{\"outcome\":\"maintain_current_mix\",\"reporting_currency\":\"USD\",\"scope_total\":3454135,\"mix\":[{\"asset_class\":\"equity\",\"curre"
+ },
+ {
+  "device": "mobile",
+  "name": "3. Proposal returned for update 1",
+  "pass": true,
+  "detail": "Proposal returned for update 1"
+ },
+ {
+  "device": "mobile",
+  "name": "4. the continue link lands on the share control",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "mobile",
+  "name": "4. one control, one Share button, Changes not yet shared",
+  "pass": true,
+  "detail": "{\"shares\":1,\"shareButtons\":1}"
+ },
+ {
+  "device": "mobile",
+  "name": "5. request that never arrived: Update failed. Retry, nothing saved",
+  "pass": true,
+  "detail": "{\"headline\":\"Update failed. Retry\",\"revision\":1}"
+ },
+ {
+  "device": "mobile",
+  "name": "5. lost acknowledgement shows Update failed. Retry",
+  "pass": true,
+  "detail": "Stratovell didn't confirm this update. Retrying is safe: it can't be saved twice."
+ },
+ {
+  "device": "mobile",
+  "name": "5. the failed copy survives a reload",
+  "pass": true,
+  "detail": ""
+ },
+ {
+  "device": "mobile",
+  "name": "5. retry saved update 2 exactly once (no update 3)",
+  "pass": true,
+  "detail": "{\"headline\":\"Update 2 saved at 3:05 PM\",\"revision\":2}"
+ },
+ {
+  "device": "mobile",
+  "name": "6. Sending update 3",
+  "pass": true,
+  "detail": "Sending update 3"
+ },
+ {
+  "device": "mobile",
+  "name": "6. update 3 holds the authorized 120,000; the 99,000 edit is Changes not yet shared",
+  "pass": true,
+  "detail": "{\"headline\":\"Changes not yet shared\"}"
+ },
+ {
+  "device": "mobile",
+  "name": "7. stale proposal refused with what to do next",
+  "pass": true,
+  "detail": "This decision is for update 2, but the advisor's latest update is 3. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 3, then call propose_allocation again with share_revision 3."
+ },
+ {
+  "device": "mobile",
+  "name": "7. the refusal is in the history",
+  "pass": true,
+  "detail": "[\"Claude's proposal for an older update was refused (update 3 is the latest) Dec 12, 3:05 PM\",\"Claude read update 3 Dec 12, 3:05 PM\",\"Update 3 saved Dec 12, 3:05 PM\"]"
+ },
+ {
+  "device": "mobile",
+  "name": "8. Proposal returned for update 1 stays in the history",
+  "pass": true,
+  "detail": "[\"Proposal returned for update 1 Dec 12, 3:05 PM\"]"
+ }
+]

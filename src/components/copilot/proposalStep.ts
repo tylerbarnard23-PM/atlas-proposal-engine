@@ -1,7 +1,9 @@
+import { documentTypeOf } from "@/engines/pdfDocuments";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import type { DiscoveryQuestionId } from "@/domain/types";
 import { QUESTIONS } from "@/engines/clientDiscovery";
 import { reviewHref } from "@/copilot/request";
+import type { ProposalFacts } from "@/engines/proposalStatus";
 
 // #123: what the hosted Stratovell AI page offers as its one primary action, from the server's status alone. The
 // server's authorization and spending checks stay authoritative; this only decides what the advisor sees next.
@@ -10,9 +12,7 @@ export type ProposalStepKey =
   | "checking"
   | "unavailable"
   | "claude"
-  | "ask_claude"
-  | "update_share"
-  | "open_review"
+  | "share"
   | "issue"
   | "stop_sharing"
   | "connect"
@@ -22,7 +22,6 @@ export type ProposalStepKey =
   | "prepare"
   | "review"
   | "answer"
-  | "share_answer"
   | "approve";
 
 export interface ProposalStep {
@@ -66,6 +65,16 @@ export interface AiWorkFacts {
   issued: boolean;
 }
 
+/**
+ * Review of #150: the page's work facts from the one proposal status's facts (every pending recommendation in the open
+ * alternative, and the latest version as the next action reads it), so this step can't offer to issue or to stop
+ * sharing while the working proposal holds work the status names.
+ */
+export function workFactsOf(p: ProposalFacts, pendingIds: string[]): AiWorkFacts {
+  const issued = p.approved > 0 && !p.approvedStale && !!p.latest?.current && p.latest.finalIssued;
+  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued };
+}
+
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
 export interface AfterResult {
   /** A current, addable draft is waiting to be reviewed and added. */
@@ -75,8 +84,9 @@ export interface AfterResult {
    * about facts Stratovell records (`answerHere`). `answered`: it was answered there after coming through Use in
    * Claude, so the next step is sharing the answer through that share. `unclear` (Codex's review of 54743d3): it names
    * an account or holding that couldn't be resolved, so nothing is offered to edit until Claude says which it means.
+   * `card` (Task 6): the question card is on the page with the share's controls, so it carries the one next action.
    */
-  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean };
+  question?: { text: string; viaConnector?: boolean; answerHere?: boolean; answered?: boolean; unclear?: boolean; card?: boolean };
   /** Actions added from this page that still need the advisor's approval. */
   added?: { pending: number };
 }
@@ -84,14 +94,16 @@ export interface AfterResult {
 /** Where a clarifying question is answered: the Client objectives question it names, else the first one it relies on. */
 export function questionHref(text: string, refs: DiscoveryQuestionId[] = []): string {
   const named = QUESTIONS.find((q) => text.toLowerCase().includes(q.label.toLowerCase()))?.id ?? refs[0];
-  return `/client-objectives${named ? `#dq-${named}` : ""}`;
+  return `/engagement/client/goals${named ? `#dq-${named}` : ""}`;
 }
 
 /** The step a result on this page leads to, if any: review a current draft, answer its question, or approve what was added. */
 export function afterResultStep(r: AfterResult): ProposalStep | null {
   if (r.review) return { key: "review", label: "Review proposal", note: "The proposal draft is back. Review it, add what you choose, and approve it before any proposal is issued." };
-  if (r.question?.answered && r.question.viaConnector)
-    return { key: "share_answer", label: "Share answer with Claude", note: "You answered Claude's question here. Check exactly what will be shared, share it through the same connection, then ask Claude to continue in the same conversation." };
+  // Task 6: the card answers, shares and shows the answer's status, so nothing above it repeats its action.
+  if (r.question?.card) return { key: "answer", label: null, note: "Claude needs one more answer before it proposes. Answer it below and share it from there." };
+  // Task 5: the answer is shared from the one share control, which shows it as a change not yet shared.
+  if (r.question?.answered && r.question.viaConnector) return { key: "share", label: null, note: "" };
   if (r.question?.answerHere && r.question.unclear)
     return { key: "answer", label: "See what needs clarifying", note: `${r.question.viaConnector ? "Claude" : "The analysis"} asked: \u201c${r.question.text}\u201d It names an account or holding Stratovell can't match exactly, so nothing is offered to edit; ${r.question.viaConnector ? "return to the same Claude conversation and ask which one it means" : "prepare the proposal again"}.` };
   if (r.question?.answerHere)
@@ -100,7 +112,7 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
     return { key: "answer", label: "Answer the question", note: `The analysis needs one answer before it proposes a mix: \u201c${r.question.text}\u201d Record it in Client objectives, then ${r.question.viaConnector ? "share the engagement with Claude again to continue" : "prepare the proposal again"}.` };
   if (r.added && r.added.pending > 0) {
     const n = r.added.pending;
-    return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.` };
+    return { key: "approve", label: "Review and approve", note: `${n} action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.` };
   }
   return null;
 }
@@ -118,17 +130,18 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   const share = opts.connector ? opts.share : null;
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
-    return { key: "approve", label: "Review and approve", note: `${n} AI-prepared action${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} on Recommendations before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/recommendations" };
+    return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };
   }
-  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. On Review, check the proposal, approve this version and issue the final PDF.", href: "/review" };
-  if (share && w?.issued)
+  if (w?.toIssue) return { key: "issue", label: "Approve the version and issue the PDF", note: "The actions you approved are ready. In Deliver, check the proposal, approve this version and issue the final PDF.", href: "/engagement/deliver/review" };
+  if (share && w?.issued && !share.changed)
     return { key: "stop_sharing", label: "Stop sharing with Claude", note: "The final PDF is issued. Stop sharing so Claude can no longer read this engagement; you can share it again any time." };
+  // Task 9: after an issued version, unshared changes lead to the share control (Share the update); Stop sharing
+  // stays in the connection list and on Deliver.
   // Use in Claude (#123), for a visitor who hasn't chosen the API-key path: connect, ask, share an update, review.
   if (opts.connector && !h?.user) {
-    if (share?.changed)
-      return { key: "update_share", label: "Share the update with Claude", note: "This engagement changed after you shared it (for example, you answered Claude's question). Check what will be shared, share it, then ask Claude to continue in the same conversation." };
-    if (share?.hasDraft) return { key: "open_review", label: "Review Claude's proposal", note: "Claude's proposal for this engagement is back. Review it, add what you choose and approve it before any proposal is issued.", href: `/copilot?share=${encodeURIComponent(share.id)}` };
-    if (share) return { key: "ask_claude", label: "Copy the prompt for Claude", note: "This engagement is shared with Claude. In your Claude conversation, turn on Stratovell and ask for the proposal. Claude's draft comes back here; this page checks again when you return to it." };
+    // Task 5: once shared, the one share control carries the next action (continue in Claude, share the update, retry,
+    // review the proposal), from the server's records.
+    if (share) return { key: "share", label: null, note: "" };
     return { key: "claude", label: "Connect Claude", note: CLAUDE_NOTE };
   }
   if (!h) return { key: "checking", label: null, note: "Checking the Claude connection…" };
@@ -149,44 +162,6 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
     label: h.provider === "fake" ? "Prepare proposal (test provider)" : "Prepare proposal",
     note: h.provider === "fake" ? "This server answers with the deterministic test provider, not Claude." : "Claude proposes a mix, explains a hold, or asks the question that decides it.",
   };
-}
-
-/** An action as aiWorkFacts reads it. */
-export interface AiWorkAction {
-  id: string;
-  origin?: { kind: string; source?: string };
-  status: string;
-  approvedByAdvisor: boolean;
-  updatedAt: string;
-}
-
-/**
- * The AI-prepared actions' state for the alternative open here: Claude's, returned through Use in Claude, or (on a
- * local check only) returned by the connector's test client standing in for Claude.
- *
- * Codex's review of 8136cd5: only the active alternative's members count (finding 2), and "issued" is read from what a
- * final PDF actually holds (finding 3): its approved version must be of this alternative, with every approved
- * AI-prepared action frozen as it stands now. A reprint of an older version, or another alternative's PDF, doesn't count.
- */
-export function aiWorkFacts(w: {
-  recommendations: AiWorkAction[];
-  pdfHistory: { variant: string; status: string; snapshotId?: string }[];
-  snapshots: { id: string; alternative: { id: string }; inputs: { recommendations: { id: string; updatedAt: string }[] } }[];
-  draft: { id: string; memberIds: string[] };
-}): AiWorkFacts {
-  const prepared = (o?: { kind: string; source?: string }) => o?.kind === "claude" || o?.kind === "connector" || o?.source === "test_client";
-  const members = new Set(w.draft.memberIds);
-  const ai = w.recommendations.filter((r) => members.has(r.id) && prepared(r.origin) && r.status !== "excluded");
-  const approved = ai.filter((r) => r.approvedByAdvisor);
-  const pendingIds = ai.filter((r) => !r.approvedByAdvisor).map((r) => r.id);
-  const holdsAll = (snapshotId?: string) => {
-    const s = snapshotId ? w.snapshots.find((x) => x.id === snapshotId) : undefined;
-    if (!s || s.alternative.id !== w.draft.id) return false;
-    const frozen = new Map(s.inputs.recommendations.map((r) => [r.id, r.updatedAt]));
-    return approved.every((r) => frozen.get(r.id) === r.updatedAt);
-  };
-  const issued = approved.length > 0 && w.pdfHistory.some((j) => j.variant === "final" && j.status === "succeeded" && holdsAll(j.snapshotId));
-  return { pendingApproval: pendingIds.length, pendingIds, toIssue: approved.length > 0 && !issued, issued };
 }
 
 /**

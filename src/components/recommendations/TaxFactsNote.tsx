@@ -13,7 +13,7 @@ export function TaxFactsNote({ facts, testId }: { facts: MissingTaxFact[]; testI
       <FileQuestion className="h-3.5 w-3.5 mt-0.5 shrink-0 text-navy-600" />
       <span>
         {text}{" "}
-        <Link href="/accounts-assets" className="font-medium text-navy-700 underline underline-offset-2">
+        <Link href="/engagement/portfolio/accounts" className="font-medium text-navy-700 underline underline-offset-2">
           Record in Accounts &amp; Assets
         </Link>
       </span>

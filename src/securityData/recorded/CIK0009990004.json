@@ -1,0 +1,46 @@
+{
+  "_fixture": "SYNTHETIC: fictional issuer, in the SEC's published response shape. Not real data.",
+  "cik": "9990004",
+  "entityType": "operating",
+  "sic": "2834",
+  "sicDescription": "Pharmaceutical Preparations",
+  "name": "FERNHOLLOW HOLDINGS PLC",
+  "tickers": [
+    "ZZFH"
+  ],
+  "exchanges": [
+    "NYSE"
+  ],
+  "addresses": {
+    "mailing": {
+      "city": "FICTIONTON",
+      "stateOrCountry": "X0",
+      "stateOrCountryDescription": "United Kingdom"
+    },
+    "business": {
+      "city": "FICTIONTON",
+      "stateOrCountry": "X0",
+      "stateOrCountryDescription": "United Kingdom"
+    }
+  },
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0009990004-26-000001"
+      ],
+      "filingDate": [
+        "2026-10-15"
+      ],
+      "reportDate": [
+        "2026-06-30"
+      ],
+      "form": [
+        "20-F"
+      ],
+      "primaryDocument": [
+        "zzfh-20f.htm"
+      ]
+    },
+    "files": []
+  }
+}

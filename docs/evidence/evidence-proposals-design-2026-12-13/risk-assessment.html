@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk assessment — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 22px; }
+  .card { padding: 20px 22px; }
+  .card .k { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .level { display: inline-grid; grid-template-columns: repeat(3, auto); margin-top: 14px; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; }
+  .level span { padding: 6px 14px; font-size: 13px; color: var(--ink-400); border-left: 1px solid var(--ink-100); }
+  .level span:first-child { border-left: 0; }
+  .level span.on { background: var(--navy-900); color: #fff; font-weight: 500; }
+  .why { margin-top: 14px; padding-left: 12px; border-left: 2px solid var(--ink-200); color: var(--ink-700); }
+  .label { font-size: 12px; color: var(--ink-500); margin-top: 14px; }
+  .refs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .facts { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 13px; }
+  .facts td { padding: 7px 0; border-bottom: 1px solid var(--ink-50); vertical-align: top; }
+  .facts td.v { text-align: right; white-space: nowrap; padding-left: 12px; font-weight: 500; }
+  .facts td.v.na { font-weight: 400; color: var(--ink-500); white-space: normal; max-width: 220px; }
+  .facts small { display: block; color: var(--ink-400); font-size: 11.5px; }
+  .conflict { margin-top: 16px; padding: 12px 14px; border-radius: 8px; background: var(--amber-bg); color: var(--amber-ink); font-size: 13px; }
+  .overall { margin-top: 16px; padding: 22px; border-top: 3px solid var(--gold-400); }
+  .overall-row { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: start; margin-top: 12px; }
+  .quote { padding-left: 12px; border-left: 2px solid var(--gold-400); color: var(--ink-700); }
+  .ext { margin-top: 16px; padding: 18px 22px; display: grid; grid-template-columns: 1fr auto; gap: 8px 16px; align-items: center; }
+  .limits { margin-top: 16px; font-size: 12.5px; color: var(--ink-500); max-width: 760px; }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .overall-row { grid-template-columns: 1fr; gap: 10px; } .ext { grid-template-columns: 1fr; } .level span { padding: 6px 10px; } }
+</style></head>
+<body>
+<div class="top"><div class="logo"><b>S</b>Stratovell</div><div class="sep"></div><span class="muted hide-sm">Engagement</span><span>Halvorsen household</span><div class="right"><span class="tag amber hide-sm">Personal proposal: 1 required item to review</span><div class="avatar">MW</div></div></div>
+<div class="stages"><span class="here"><i>1</i>Client</span><span><i>2</i>Portfolio</span><span><i>3</i>Proposal</span><span><i>4</i>Deliver</span></div>
+<main>
+  <div class="crumb">Client › Discovery › Risk</div>
+  <h1>Risk assessment</h1>
+  <div class="sub">Your assessment, in your words. Stratovell calculates the facts below. It doesn't score the client or suggest a level.</div>
+
+  <div class="grid">
+    <section class="panel card">
+      <div class="k"><h3>Willingness to accept losses</h3><span class="tag navy">Reviewed 11 Dec</span></div>
+      <div class="level" aria-label="Recorded level: High"><span>Low</span><span>Moderate</span><span class="on">High</span></div>
+      <div class="label">Rationale</div>
+      <div class="why">Held through the 2020 and 2022 falls and added to equities both times. Says a 25% fall would not change her plans.</div>
+      <div class="label">Supporting answers</div>
+      <div class="refs"><span class="ref">client.experience</span><span class="ref">risk.external.1</span></div>
+    </section>
+
+    <section class="panel card">
+      <div class="k"><h3>Capacity to absorb losses</h3><span class="tag amber">Recorded, not reviewed</span></div>
+      <div class="level" aria-label="Recorded level: Moderate"><span>Low</span><span class="on">Moderate</span><span>High</span></div>
+      <div class="label">Rationale</div>
+      <div class="why">Secure income covers spending, but USD 180,000 is needed in two years for the dependant's tuition and a car.</div>
+      <div class="label">Facts calculated by Stratovell</div>
+      <table class="facts">
+        <tr><td>Money needed within 3 years<small>planned withdrawals ÷ investable assets</small></td><td class="v">12.4%</td></tr>
+        <tr><td>Reserve coverage<small>reserve ÷ essential spending</small></td><td class="v">6.3 months</td></tr>
+        <tr><td>Spending covered by secure income<small>stable income ÷ essential spending</small></td><td class="v">211%</td></tr>
+        <tr><td>Years to first need</td><td class="v">2</td></tr>
+        <tr><td>Debt service<small>debt payments ÷ gross income</small></td><td class="v na">Can't calculate: mortgage payment not recorded</td></tr>
+        <tr><td>Outside concentration</td><td class="v na">Can't calculate: outside assets declined</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <div class="conflict"><b>Willingness (High) and capacity (Moderate) differ.</b> Explain how you reconciled them in the overall assessment. Until it's reviewed, Claude sees this as an open conflict.</div>
+
+  <section class="panel overall">
+    <div class="k" style="display:flex;justify-content:space-between;gap:12px;align-items:baseline"><h3>Overall risk assessment for this proposal</h3><span class="req">Required</span></div>
+    <div class="overall-row">
+      <div class="level" style="margin-top:0" aria-label="Adopted level: Moderate"><span>Low</span><span class="on">Moderate</span><span>High</span></div>
+      <div>
+        <div class="quote">Moderate. Her tolerance is high, but the tuition and car money due within two years limits how much short-term loss the plan can take. Revisit once that money is set aside.</div>
+        <div class="note" style="margin-top:8px">Documented by Margaret Whitfield · not yet reviewed · printed on the proposal once reviewed, otherwise “Not assessed”</div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><span class="btn small primary">Review</span><span class="btn small">Edit</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel ext">
+    <div><h3>External risk profile</h3><div class="note" style="margin-top:4px">Previous advisor's questionnaire, 3 Mar 2026 · result “Balanced” on their five-label scale · document kept in this browser</div></div>
+    <div><span class="tag">Recorded as given · not converted</span></div>
+  </section>
+
+  <div class="limits">Levels are your professional assessment, informed by the client's answers and recorded finances. Stratovell doesn't measure a portfolio's risk or decide suitability. A fact Stratovell can't calculate is shown as missing, never as zero.</div>
+</main>
+<div class="mock">Design mockup · fictional household</div>
+</body></html>

@@ -1,7 +1,8 @@
 import { forReadiness } from "@/engines/importCompleteness";
 import { scopeAccountIds, scopeCandidates } from "@/engines/allocationDesk";
-import { agentContextOf, type AgentContext } from "./context";
+import { agentContextOf, withoutCandidatePrices, type AgentContext } from "./context";
 import type { CopilotSnapshot } from "./snapshot";
+import { approvedListEntries } from "@/engines/allocationProposal";
 import type { AtlasState } from "@/store/useStore";
 import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
 
@@ -13,7 +14,8 @@ import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
 type Workspace = Pick<
   AtlasState,
   "client" | "advisor" | "accounts" | "holdings" | "fxRates" | "recommendations" | "disclosures" | "sourceDocuments" | "fxConfirmation" | "workingDraft" | "alternatives"
->;
+> &
+  Partial<Pick<AtlasState, "classifications" | "approvedList">>;
 
 export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft: WorkingDraft } {
   return {
@@ -22,13 +24,18 @@ export function copilotSnapshot(s: Workspace): CopilotSnapshot & { workingDraft:
     accounts: s.accounts,
     holdings: s.holdings,
     fxRates: s.fxRates,
-    recommendations: s.recommendations,
+    // Codex's review of 46f3750: a reviewed candidate's price and its source stay in the browser.
+    recommendations: withoutCandidatePrices(s.recommendations),
     disclosures: s.disclosures,
     sourceDocuments: s.sourceDocuments.map(forReadiness),
     fxConfirmation: s.fxConfirmation,
     // D2: lets readiness tell approvals that mix alternatives, as the PDF route does. D4: the active alternative is the answer's context.
     workingDraft: s.workingDraft,
     alternatives: s.alternatives,
+    // PR 5a: classifications travel with the snapshot; a share masks them (connectorInputs).
+    classifications: s.classifications,
+    // PR 6c-3: the approved list, by ref and without the price (the price stays in the browser).
+    approvedEntries: approvedListEntries(s.approvedList),
   };
 }
 
@@ -76,11 +83,19 @@ export function previewPhase(drafts: Pick<Recommendation, "id">[], existingIds: 
   return { phase: added.length > 0 ? "added" : stale ? "stale" : "preview", added, pending };
 }
 
+/**
+ * Task 9 screen review: whether the share notice says the returned draft is out of date and can't be added. It follows
+ * the draft card's own phase, so a draft already in the workspace (added earlier or in this visit) is never called stale.
+ */
+export function staleShareNotice(drafts: Pick<Recommendation, "id">[], existingIds: Set<string>, stale: boolean, addedHere: Set<string> = new Set()): boolean {
+  return previewPhase(drafts, existingIds, stale, addedHere).phase === "stale";
+}
+
 /** Where to review actions just added: Recommendations, on the current draft, with them highlighted. */
-export const reviewHref = (ids: string[]) => `/recommendations?view=draft&focus=${ids.map(encodeURIComponent).join(",")}`;
+export const reviewHref = (ids: string[]) => `/engagement/proposal?step=review&view=draft&focus=${ids.map(encodeURIComponent).join(",")}`;
 
 /** On the allocation desk, with them highlighted and the first one focused (from outside the desk). */
-export const deskHref = (ids: string[]) => `/allocation-desk?focus=${ids.map(encodeURIComponent).join(",")}`;
+export const deskHref = (ids: string[]) => `/engagement/proposal/allocation?focus=${ids.map(encodeURIComponent).join(",")}`;
 
 export const ADDED_EARLIER = "Added from this answer earlier — it has changed since.";
 

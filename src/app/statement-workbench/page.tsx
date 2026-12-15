@@ -30,10 +30,10 @@ function Inner() {
     <>
       <PageHeader
         eyebrow="Statement Intelligence Workbench"
-        title="Source review & field mapping"
+        title="Statement check"
         description="Review extracted statements, validate fields, mark advisor-verified rows, and stage approved holdings before they enter the proposal."
         actions={
-          <Link href="/import-center">
+          <Link href="/engagement/portfolio/statements">
             <Button>Add a source</Button>
           </Link>
         }
@@ -44,7 +44,7 @@ function Inner() {
           title="No source documents yet"
           description="Use the Import Center to upload CSV, Excel, PDF, screenshot, or pasted statements. Extracted rows will land here for review."
           action={
-            <Link href="/import-center">
+            <Link href="/engagement/portfolio/statements">
               <Button>Open Import Center</Button>
             </Link>
           }

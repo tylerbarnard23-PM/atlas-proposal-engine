@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account, FxRate, Holding } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // D4 — accepting Copilot drafts through the real store, next to an approved
 // D3 version. The run uses the deterministic test provider through the real
@@ -97,6 +98,7 @@ function approvedStory(m: M) {
     store(m).upsertRecommendation({ ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true });
   }
   store(m).recordSleeveReview(store(m).recommendations.find((r) => r.destination?.id === C)!.id, "No published minimum; reviewed with the sponsor's terms (synthetic).");
+  completeRequiredDiscovery(() => store(m));
   const v = store(m).approveVersion("Approved before asking Copilot (synthetic).");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return v.snapshot;
@@ -142,6 +144,19 @@ describe("accepting Copilot drafts (D4)", () => {
     expect(json(s.snapshots)).toEqual(before.snapshots);
     expect(m.snapshotStatus(s.snapshots[0], s, NOW)).toEqual({ kind: "matches" });
     expect(s.snapshots[0].fingerprint).toBe(v1.fingerprint);
+  });
+
+  it("Task 7: a draft that claims the advisor's approval, through the connector, still arrives unapproved and out of the PDF", async () => {
+    const m = await load();
+    approvedStory(m);
+    const r = await ask(m);
+    const claimed = r.drafts.map((d) => ({ ...d, approvedByAdvisor: true, includeInPdf: true, status: "approved" as const, origin: { kind: "connector" as const, source: "test_client" as const } }));
+    const versions = store(m).snapshots.length;
+    const pdfs = store(m).pdfHistory.length;
+    expect(store(m).acceptAgentDrafts(claimed, r.context)).toMatchObject({ ok: true, added: [claimed[0].id] });
+    expect(store(m).recommendations.find((x) => x.id === claimed[0].id)).toMatchObject({ approvedByAdvisor: false, includeInPdf: false, status: "needs_review" });
+    expect(store(m).snapshots).toHaveLength(versions);
+    expect(store(m).pdfHistory).toHaveLength(pdfs);
   });
 
   it("a retried or repeated accept never duplicates a draft or overwrites the advisor's later approval", async () => {

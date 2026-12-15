@@ -234,7 +234,7 @@ describe("finding 3: approved allocation actions are rechecked against the facts
     client_basis: [{ question: "liquidity", supports: "A withdrawal within a year should not depend on equities not falling first." }],
     proposed_weights: [{ asset_class: "equity", pct: 60 }, { asset_class: "fixed_income", pct: legs.length > 1 ? 35 : 25 }, { asset_class: "cash", pct: legs.length > 1 ? 5 : 15 }],
     alternative: { summary: "Keep today's mix and sell at the time of the withdrawal." },
-    groups: [{ title: "Change", rationale: "From the equity fund.", legs }],
+    groups: [{ title: "Change", rationale: "From the equity fund.", legs, evidence: ["client.objectives"] }],
   });
   const SINGLE: Leg[] = [{ holding_id: EQUITY, change: "reduce", amount: 50_000 }];
   const LINKED: Leg[] = [{ holding_id: EQUITY, change: "reduce", amount: 50_000 }, { holding_id: BONDS, change: "increase", amount: 50_000 }];

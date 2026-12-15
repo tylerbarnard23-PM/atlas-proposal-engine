@@ -218,7 +218,7 @@ describe("3. finding the added action on the allocation desk", () => {
         note: null,
       })
     );
-    expect(inPanel).not.toContain('href="/allocation-desk');
+    expect(inPanel).not.toContain('href="/engagement/proposal/allocation');
     expect(inPanel).toMatch(/<button[^>]*data-testid="copilot-reveal"/);
 
     const onPage = preview(m, r, [id]);
@@ -227,7 +227,7 @@ describe("3. finding the added action on the allocation desk", () => {
       m,
       React.createElement(m.DraftPreview, { result: r, stale: true, selected: new Set([id]), existing: new Set([id]), addedHere: new Set([id]), onToggle: () => {}, onAdd: () => {}, onDiscard: () => {}, note: null })
     );
-    expect(link).toContain(`href="/allocation-desk?focus=${id}"`);
+    expect(link).toContain(`href="/engagement/proposal/allocation?focus=${id}"`);
 
     env.location.search = `?focus=${id}`;
     const desk = html(m, React.createElement(m.DeskPage));

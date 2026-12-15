@@ -52,7 +52,7 @@ const PROPOSE = (groups: object[], weights = W(60, 30, 10), extra: object = {}) 
 });
 const reduce = (holding_id: string, amount: number) => ({ holding_id, change: "reduce", amount });
 const increase = (holding_id: string, amount: number) => ({ holding_id, change: "increase", amount });
-const group = (title: string, legs: object[]) => ({ title, rationale: "Funded within the same account.", legs });
+const group = (title: string, legs: object[]) => ({ title, rationale: "Funded within the same account.", legs, evidence: ["client.objectives"] });
 /** Inputs read on one turn, the decision on the next, then an answer. */
 const decide = (m: M, decision: object, answer = "Decision returned.") => scripted(m, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: decision }] }), () => ({ text: answer })]);
 const card = async (m: M, r: Prepared) => {
@@ -129,15 +129,42 @@ describe("finding 1: a decision only after the model received the brief and the 
     expect(textOf(html)).toMatch(/didn't complete/);
   });
 
-  it("the five-record limit covers the strategy and every leg: three two-leg groups plus a strategy are refused whole, never trimmed", async () => {
+  // PR 6a (intended): the limits are now 12 groups, 6 legs per group and 40 legs (tests/proposalLimits.test.ts); three
+  // two-leg groups fit. A group over its leg limit is still refused whole, never trimmed.
+  it("a group over the leg limit is refused whole, never trimmed", async () => {
+    const m = await load();
+    portfolio(m, "cash_and_caution");
+    const legs = Array.from({ length: 7 }, () => reduce(EQUITY, 1_000));
+    const r = await runScripted(m, decide(m, PROPOSE([group("Too many legs", legs)], W(67, 28, 5))));
+    expect(r.trace[2]).toMatchObject({ name: "propose_allocation", ok: false });
+    expect(r.trace[2].summary).toMatch(/at most 6 trade legs per group/);
+    expect(r.drafts).toEqual([]);
+    expect(r.allocation).toBeUndefined();
+  });
+
+  it("one-off drafts are counted apart: a decision that fits alone still fits after an earlier draft in the request", async () => {
     const m = await load();
     portfolio(m, "cash_and_caution");
     const g = (n: number) => group(`Shift ${n}`, [reduce(EQUITY, 5_000), increase(BONDS, 5_000)]);
-    const r = await runScripted(m, decide(m, PROPOSE([g(1), g(2), g(3)], W(67, 28, 5))));
-    expect(r.trace[2]).toMatchObject({ name: "propose_allocation", ok: false });
-    expect(r.trace[2].summary).toMatch(/at most 5 records/);
-    expect(r.drafts).toEqual([]);
-    expect(r.allocation).toBeUndefined();
+    const fresh = () => {
+      const ctx = new m.CopilotContext(snapshotOf(m) as never, NOW);
+      ctx.task = "allocation_proposal";
+      m.executeTool(ctx, "get_portfolio_overview", {});
+      m.executeTool(ctx, "get_scope_overview", {});
+      ctx.turn = 1; // the decision comes on a later turn than the reads
+      return ctx;
+    };
+    // control: a strategy plus four legs fits the limit on its own
+    const alone = fresh();
+    const ok = m.executeTool(alone, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
+    expect(ok.isError).toBe(false);
+    expect(alone.drafts).toHaveLength(5);
+    // the same decision after a record already saved in the request is accepted: that record isn't the decision's
+    const after = fresh();
+    after.drafts.push({ ...alone.drafts[0], id: "rec_saved_earlier_in_request" });
+    const r = m.executeTool(after, "propose_allocation", PROPOSE([g(1), g(2)], W(67, 28, 5)));
+    expect(r.isError).toBe(false);
+    expect(after.drafts).toHaveLength(6);
   });
 });
 

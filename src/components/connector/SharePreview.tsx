@@ -2,40 +2,43 @@
 
 import * as React from "react";
 import { useAtlasStore, SAMPLE_MODE } from "@/store/useStore";
-import { copilotRequest } from "@/copilot/request";
-import { CONNECTOR_NEVER_SHARED, connectorShare, connectorPreview, type ConnectorInputs, type ConnectorPreview } from "@/copilot/connectorInputs";
-import { newShareSalt, shareEngagement, type ShareEngagement } from "@/copilot/connectorMask";
+import { CONNECTOR_NEVER_SHARED, type ConnectorPreview } from "@/copilot/connectorInputs";
+import { newShareSalt } from "@/copilot/connectorMask";
+import { buildShare, type ShareBuild } from "@/components/connector/shareBuild";
+import { ShareModeChooser } from "@/components/connector/ShareModeChooser";
 
 // #123: what a share uploads, built in the browser from the engagement open here, and the consent preview of exactly
-// that. Used by the first Share (the consent page Claude opens) and by "Share the update with Claude" (Codex's
-// re-review of #125, finding 3), so both show the same thing and send the same thing.
+// that. Used by the first Share (the consent page Claude opens) and by the share control on Stratovell AI, so both
+// show the same thing and send the same thing (Codex's re-review of #125, finding 3). Built by shareBuild.
 
-export interface ShareBuild {
-  inputs: ConnectorInputs;
-  engagement: ShareEngagement;
-  preview: ConnectorPreview;
-  /** The request body fields every share carries. */
-  body: { inputs: ConnectorInputs; engagement: ShareEngagement; from_sample: boolean; share_salt: string };
-}
+export type { ShareBuild } from "@/components/connector/shareBuild";
 
 /** The share of this engagement, with this salt (a new one when none is given). */
 export function useShareBuild(salt?: string | null): ShareBuild {
   const state = useAtlasStore();
   const [fresh] = React.useState(newShareSalt);
   const s = salt ?? fresh;
-  return React.useMemo(() => {
-    const request = copilotRequest(state, "");
-    const { inputs } = connectorShare(request.snapshot, { salt: s });
-    const engagement = shareEngagement(request.context, s, SAMPLE_MODE);
-    return { inputs, engagement, preview: connectorPreview(inputs), body: { inputs, engagement, from_sample: SAMPLE_MODE, share_salt: s } };
-  }, [state, s]);
+  return React.useMemo(() => buildShare(state, s, SAMPLE_MODE), [state, s]);
+}
+
+/** PR 6c-3: the consent line for the advisor's approved list: how many entries, which are named, never the price. */
+export function PreviewApproved({ approved }: { approved: ConnectorPreview["approved"] | undefined }) {
+  if (!approved?.count) return null;
+  return (
+    <li data-testid="connector-preview-approved">
+      {approved.count === 1 ? "1 security" : `${approved.count} securities`} from your approved list, as &ldquo;Approved security 1&rdquo;, &ldquo;Approved security 2&rdquo;…: asset class, security type, your industry
+      category or industry code (SIC), the valuation&apos;s currency and date, and when you last changed the entry; never the price or where it comes from.
+      {approved.named.length > 0 ? ` Named by you, with its identifier: ${approved.named.map((n) => `${n.label} as ${n.name}`).join("; ")}.` : " Names and identifiers stay here."}
+    </li>
+  );
 }
 
 export function SharePreview({ build, recipient, grantHours }: { build: ShareBuild; recipient: string; grantHours: number }) {
   const { preview, inputs, engagement } = build;
   return (
     <section className="space-y-2" data-testid="connector-preview">
-      <h2 className="text-[14px] font-semibold text-ink-900">What {recipient} will receive</h2>
+      <ShareModeChooser />
+      <h2 className="text-[14px] font-semibold text-ink-900 pt-2">What {recipient} will receive</h2>
       <ul className="text-[14px] text-ink-700 list-disc pl-5 space-y-1">
         <li data-testid="connector-preview-brief">
           The reviewed client brief: {preview.briefShared} reviewed answer{preview.briefShared === 1 ? "" : "s"}. The client isn&apos;t named.
@@ -49,9 +52,21 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
         <li data-testid="connector-preview-accounts">
           Only the accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}.
         </li>
-        <li>
-          {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them, as &ldquo;Holding 1&rdquo;, &ldquo;Holding 2&rdquo;…: classes, types, values in their currencies, dates and the kind of source. Names and identifiers stay here. Reporting currency {preview.reportingCurrency}.
+        <li data-testid="connector-preview-holdings">
+          {preview.holdings} holding{preview.holdings === 1 ? "" : "s"} in them, as &ldquo;Holding 1&rdquo;, &ldquo;Holding 2&rdquo;…: classes, types, values in their currencies, dates and the kind of source.{" "}
+          {preview.namedSecurities.length === 0 ? "Names and identifiers stay here." : "Names and identifiers stay here, except for the holdings you named below."} Reporting currency {preview.reportingCurrency}.
         </li>
+        {preview.namedSecurities.length > 0 && (
+          <li data-testid="connector-preview-named">
+            <strong>Named by you</strong>, each with its ticker, its issuer&apos;s name where recorded and a fund&apos;s largest holdings: {preview.namedSecurities.map((n) => `${n.label} as ${n.name}`).join("; ")}
+          </li>
+        )}
+        {preview.classifications > 0 && (
+          <li data-testid="connector-preview-classifications">
+            How {preview.classifications} of them {preview.classifications === 1 ? "is" : "are"} classified: security type, asset class, issuer country, currency, industry and fund weights by country and currency, each with its source, date and status. Never a CIK or FIGI.
+          </li>
+        )}
+        <PreviewApproved approved={preview.approved} />
         {preview.taxFacts.length > 0 && (
           <li data-testid="connector-preview-tax-facts">
             The tax facts you recorded: {preview.taxFacts.map((f) => `${f.label} ${f.fact.toLowerCase()}: ${f.value}`).join("; ")}. Only the value and its date; never the account&apos;s registration or institution.

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
+import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import * as React from "react";
 import {
   ProposalPdfTemplate,
@@ -28,7 +29,8 @@ import { checkSnapshot } from "@/engines/workspaceBackup";
 import { PDF_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
 import { finalIssuanceBlockers, snapshotFileName, snapshotTemplateProps } from "@/engines/approvedSnapshot";
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
-import { presentedClientBrief } from "@/engines/clientDiscovery";
+import type { SecurityClassification } from "@/domain/classification";
+import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { PDF_PRINT_OPTIONS } from "@/pdf/printOptions";
 
 export const runtime = "nodejs";
@@ -63,6 +65,8 @@ interface RequestBody {
     // recomputes the rates in use and checks the fingerprint and expiry
     // against its own clock; the client's view of validity isn't trusted.
     fxConfirmation?: FxConfirmation | null;
+    /** Codex review of 7a98738 (P1): the workspace's security classifications (shape-checked before the readiness gate). */
+    classifications?: SecurityClassification[];
   };
   // The advisor's time zone (e.g. "America/New_York"), so timestamps such as
   // the prepared date read as in the in-app preview (#28). Calendar dates
@@ -111,7 +115,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     if (document === "advisor_record") {
       const props = snapshotTemplateProps(snapshot, { variant: "final", presentation: "advisor_record", issuedAt: issuedAt.toISOString(), timeZone });
       const { id } = await params;
-      return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id);
+      return renderPdf(props, snapshotFileName(snapshot, "final", issuedAt, "advisor_record"), id, "advisor_record");
     }
     if (variant === "final") {
       const failing = finalIssuanceBlockers(snapshot, issuedAt).map((b) => b.label);
@@ -124,7 +128,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     const props = snapshotTemplateProps(snapshot, { variant, presentation: variant === "final" ? "issued" : "draft_copy", issuedAt: issuedAt.toISOString(), timeZone });
     const { id } = await params;
-    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id);
+    return renderPdf(props, snapshotFileName(snapshot, variant, issuedAt), id, "client_proposal");
   }
 
   if (document === "advisor_record") {
@@ -167,6 +171,11 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       drafts: [body.state.workingDraft, ...(Array.isArray(body.state.alternatives) ? body.state.alternatives : [])].filter(
         (d): d is WorkingDraft => !!d && typeof d.name === "string" && Array.isArray(d.memberIds)
       ),
+      // Codex review of 7a98738 (P1): the workspace's classifications, for restricted categories on approved purchases.
+      classifications: (Array.isArray(body.state.classifications) ? (body.state.classifications as unknown[]) : []).filter(
+        (c): c is SecurityClassification =>
+          !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object"
+      ),
     });
     if (!readinessOk(checks)) {
       const failing = checks.filter((c) => !c.passed).map((c) => c.label);
@@ -179,22 +188,26 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   // #109: a workspace draft presents the current client brief, computed here from the client (never taken from the request).
   let clientBrief: ProposalPdfTemplateProps["clientBrief"];
+  // PR 2: and the current overall risk assessment: the reviewed level and date, or not assessed (never from the request).
+  let riskAssessment: ProposalPdfTemplateProps["riskAssessment"];
   try {
     clientBrief = presentedClientBrief(body.state.client);
+    riskAssessment = presentedRiskAssessment(body.state.client);
   } catch {
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");
   const dateStamp = new Date().toISOString().slice(0, 10);
   const { id } = await params;
-  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_${dateStamp}.pdf`, id);
+  return renderPdf(props, `SAMPLE_${safeName}_${variant === "draft" ? "Draft_" : ""}Wealth_Proposal_${dateStamp}.pdf`, id, "client_proposal");
 }
 
-async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string): Promise<Response> {
+// Task 7b: the response names the document rendered, so the browser records it rather than reading the file name.
+async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: string, documentType: "client_proposal" | "advisor_record"): Promise<Response> {
   // Dynamically load react-dom/server inside the handler so the App Router
   // doesn't statically reject the import. (Next.js disallows static
   // `react-dom/server` imports in API routes; dynamic import is allowed.)
@@ -262,6 +275,7 @@ async function renderPdf(props: ProposalPdfTemplateProps, filename: string, id: 
         "Content-Disposition": `attachment; filename="${filename}"`,
         "X-Filename": filename,
         "X-Proposal-Id": id,
+        "X-Document-Type": documentType,
         "Cache-Control": "no-store",
       },
     });

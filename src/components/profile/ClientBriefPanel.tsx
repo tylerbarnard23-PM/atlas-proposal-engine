@@ -5,6 +5,7 @@ import { Label, Textarea } from "@/components/ui/Input";
 import { clientBrief, modelBoundClientBrief } from "@/engines/clientDiscovery";
 import { redactIdentity } from "@/copilot/redaction";
 import { StatusBadge } from "./DiscoveryQuestionnaire";
+import { inAppClaudeApplies, useCopilotMode } from "@/components/copilot/copilotMode";
 
 // #109: the client brief for analysis, before the advisor asks Stratovell AI.
 // It separates recorded answers (and their review), unknowns and conflicts,
@@ -18,6 +19,7 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
   const setNote = useAtlasStore((s) => s.setAnalysisNote);
   const b = clientBrief(client);
   const compact = variant === "compact";
+  const mode = useCopilotMode();
   const sent = redactIdentity({ client, advisor, sourceDocuments }, JSON.stringify(modelBoundClientBrief(client), null, 2), true);
 
   return (
@@ -35,7 +37,7 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
           <div className="space-y-1.5 text-ink-700" data-testid="client-brief-summary">
             <p>
               Stratovell AI relates its analysis to this brief and asks about what wasn’t discussed.{" "}
-              <Link href="/client-objectives#client-discovery" className="text-navy-700 underline underline-offset-2">
+              <Link href="/engagement/client/goals#client-discovery" className="text-navy-700 underline underline-offset-2">
                 Edit client objectives
               </Link>
             </p>
@@ -64,6 +66,8 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
           <p className="mt-1 text-2xs text-ink-500">Part of the brief. Don’t include names or account numbers. Your private discovery notes are never included.</p>
         </div>
 
+        {/* Launch: only where an in-app analysis can run; Use in Claude shows what it shares on its own consent page. */}
+        {inAppClaudeApplies(mode?.mode) && (
         <details className="rounded-md border border-ink-100 px-3 py-2">
           <summary className="cursor-pointer text-ink-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 rounded">
             What a live analysis sends to Anthropic
@@ -76,6 +80,7 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
             {sent}
           </pre>
         </details>
+        )}
       </CardBody>
     </Card>
   );

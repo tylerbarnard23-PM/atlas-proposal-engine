@@ -1,0 +1,60 @@
+import type { PdfGenerationJob } from "@/domain/types";
+import type { ReadinessView } from "@/engines/readinessTasks";
+import { issuedClientProposal } from "@/engines/pdfDocuments";
+import type { ProposalFacts, ProposalStatus } from "@/engines/proposalStatus";
+import type { Stage } from "@/lib/legacyRoutes";
+
+// Task 7b: what the readiness pill, the Deliver marker, each version's status and the next action agree on. The latest
+// approved version, whether the working proposal still matches it (snapshotStatus, passed in) and whether its client
+// proposal was issued (the typed PDF history). Nothing is stored.
+
+export interface LatestVersion {
+  id: string;
+  version: number;
+  /** The working proposal still matches the version. */
+  current: boolean;
+  /** The version's client proposal was issued (a succeeded final client proposal, never the advisor record). */
+  finalIssued: boolean;
+}
+
+export function latestVersionFacts<S extends { id: string; version: number }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
+  const top = snapshots.reduce<S | null>((a, s) => (!a || s.version > a.version ? s : a), null);
+  if (!top) return null;
+  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id) };
+}
+
+/** The work the working proposal holds, in the status's order, as the pill names it; null when there is none. */
+export function workInHand(p: ProposalFacts): string | null {
+  if (p.questionOpen) return "Claude's question to answer";
+  if (p.draftReturned) return p.unsharedChanges ? "Claude's draft out of date" : "Claude's draft to review";
+  if (p.pending > 0) return `${p.pending} to approve`;
+  return null;
+}
+
+/**
+ * The top bar's pill: the readiness count while work is left; then (review of #150) the working proposal's own work,
+ * prefixed with an issued version that still matches so the two stay distinct; then the version step the next action
+ * names. It is never green while the status is a work state.
+ */
+export function readinessPillState(view: Pick<ReadinessView, "ready" | "count">, latest: LatestVersion | null, proposal?: ProposalFacts): { tone: "warning" | "positive"; text: string } {
+  if (!view.ready) return { tone: "warning", text: `Final PDF: ${view.count} to resolve` };
+  const work = proposal && !proposal.approvedStale ? workInHand(proposal) : null;
+  if (work) return { tone: "warning", text: latest?.current && latest.finalIssued ? `Version ${latest.version} issued · ${work}` : work };
+  if (!latest || !latest.current) return { tone: "positive", text: `Ready to approve version ${(latest?.version ?? 0) + 1}` };
+  if (!latest.finalIssued) return { tone: "positive", text: `Ready to issue version ${latest.version}` };
+  return { tone: "positive", text: `Version ${latest.version} issued` };
+}
+
+/**
+ * The stage rail's done markers, from the same view and status (review of #150). Proposal is done once it is approved
+ * (or further) with nothing it holds outstanding; Deliver only once the status is Delivered, so newer work in the
+ * working proposal reopens it even while an issued version still matches.
+ */
+export function stageMarkers({ view, holdings, status }: { view: Pick<ReadinessView, "byStage">; holdings: number; status: ProposalStatus }): Record<Stage, boolean> {
+  return {
+    client: view.byStage.client.length === 0,
+    portfolio: holdings > 0 && view.byStage.portfolio.length === 0,
+    proposal: holdings > 0 && view.byStage.proposal.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered"),
+    deliver: status === "Delivered",
+  };
+}

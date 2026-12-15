@@ -2,14 +2,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight, Copy, ExternalLink, LayoutGrid, LogOut, Square } from "lucide-react";
+import { ArrowRight, Copy, ExternalLink, LayoutGrid, LogOut, RotateCcw, Square } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { HostedInfo } from "@/server/hosted/hosted";
 import { HostedKeyForm, HostedSessionStart, HostedSignInOptions, useHostedAction, usd } from "./HostedConnection";
 import { CONNECT_NOTE, proposalStep, type AiWorkFacts, type ClaudeShareFacts } from "./proposalStep";
-import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, stopSharing, type ConnectorStatus } from "@/components/connector/useConnector";
+import { CLAUDE_CONNECTORS_URL, CLAUDE_NEW_CHAT_URL, claudePrompt, copyText, type ConnectorStatus } from "@/components/connector/useConnector";
+import { StopSharingButton } from "@/components/connector/StopSharingDialog";
+import { engagementShares } from "@/components/connector/shareState";
 import { ClaudeConnection, addressCopyText, openClaudeConnectors, type AddressCopy } from "@/components/connector/ClaudeConnection";
-import { ShareUpdate } from "@/components/connector/ShareUpdate";
+import { Headline, ShareStatus } from "@/components/connector/ShareStatus";
+import { shareStatus } from "@/components/connector/shareStatus";
 import type { ShareView } from "@/server/connector/connector";
 import { savePendingQuestion } from "./pendingQuestion";
 
@@ -41,10 +44,12 @@ export interface ProposalStartProps {
   claude: {
     status: ConnectorStatus | null;
     shares: ShareView[] | null;
+    /** The latest status request failed: `shares` is the last confirmed list (null when none was ever confirmed). */
+    failed?: boolean;
     refresh: () => void;
     current: ClaudeShareFacts | null;
     here: { clientId: string; alternativeId: string; sampleMode: boolean; drafts: { id: string; name: string }[] };
-    /** The share whose update is being reviewed for consent here, if any. */
+    /** The share whose control a link asked for (`?update=1`, Share the update elsewhere on the page): it is scrolled to. */
     updating: string | null;
     setUpdating: (id: string | null) => void;
     /** The share whose review link is open here: marked in the list, and the one Stop sharing and Share the update act on. */
@@ -66,6 +71,11 @@ export function includedAccounts(scope: { count: number; total: number }): strin
   return n === scope.total ? `${n === 1 ? "1 account" : `All ${acc(n)}`} included` : `${n} of ${acc(scope.total)} included`;
 }
 
+/** Launch: the API-key path under Use in Claude, only where this site offers it and the advisor hasn't signed in. */
+export function otherConnectionOffered(p: { connector: boolean; info: { available: boolean; user?: unknown } | null }): boolean {
+  return p.connector && !!p.info?.available && !p.info.user;
+}
+
 export function ProposalStart(p: ProposalStartProps) {
   const action = useHostedAction(p.onChanged);
   const connector = p.claude.status;
@@ -77,14 +87,21 @@ export function ProposalStart(p: ProposalStartProps) {
   const [addressCopy, setAddressCopy] = React.useState<AddressCopy>("idle");
   const [tabOpened, setTabOpened] = React.useState(true);
   const [promptCopied, setPromptCopied] = React.useState(false);
-  const [stopping, setStopping] = React.useState(false);
-  const [stopError, setStopError] = React.useState<string | null>(null);
   const info = p.info;
   const s = info?.session;
   const prompt = claudePrompt(p.question);
   // The connection steps open by themselves until something is shared from this browser.
   const nothingShared = p.claude.shares !== null && !p.claude.shares.some((x) => new Date(x.expiresAt).getTime() > Date.now());
   const stepsOpen = setupOpen ?? nothingShared;
+  // Task 5: the share for the engagement open here, as the server listed it, for the one share control; and whether the
+  // share this page was working with has ended (stopped, expired, or not this browser's).
+  const [endedId, setEndedId] = React.useState<string | null>(null);
+  const view = p.claude.current ? (p.claude.shares?.find((x) => x.id === p.claude.current!.id) ?? null) : null;
+  // Codex's review of 58c81df, finding 3: only a confirmed answer ends a share here. A failed status request reads as
+  // unchecked, never as stopped.
+  const failed = !!p.claude.failed;
+  const ended = !p.claude.current && (endedId != null || (!failed && p.claude.viewing != null && p.claude.shares != null && !p.claude.shares.some((x) => x.id === p.claude.viewing)));
+  const unchecked = !p.claude.current && !ended && failed && (p.claude.viewing != null || p.claude.shares === null);
 
   function connect() {
     if (!info) return;
@@ -94,21 +111,13 @@ export function ProposalStart(p: ProposalStartProps) {
     else setConnectOpen(true);
   }
 
-  async function stopCurrent() {
-    const id = p.claude.current?.id;
-    if (!id) return;
-    setStopping(true);
-    setStopError(null);
-    const ok = await stopSharing(id);
-    setStopping(false);
-    if (ok) p.claude.onStopped(id);
-    else setStopError("Stratovell couldn't stop that share. Try again.");
-    p.claude.refresh();
-  }
-
+  // Review of #151: the stop step acts on every live connection to this engagement (the button pins them when its dialog
+  // opens): one share, or Stop all when Claude reads the engagement through several.
+  const engagement = engagementShares(p.claude.shares, { ...p.claude.here, inputRevision: "" });
   const linkClass = "inline-flex items-center justify-center gap-2 h-11 px-5 text-[15px] rounded-md font-medium bg-navy-900 text-white hover:bg-navy-800";
+  // Task 6: while Claude's question card is on the page, its action is the only one; nothing here repeats it.
   const primary =
-    step.key === "claude" ? (
+    step.key === "answer" && step.label === null ? null : step.key === "claude" ? (
       <Button
         size="lg"
         iconLeft={<ExternalLink className="h-4 w-4" />}
@@ -121,20 +130,36 @@ export function ProposalStart(p: ProposalStartProps) {
         }}
         data-testid="proposal-primary"
       >
-        {step.label}
+        {ended ? "Reconnect Claude" : step.label}
       </Button>
-    ) : step.key === "ask_claude" ? (
-      <Button size="lg" iconLeft={<Copy className="h-4 w-4" />} onClick={() => copyText(prompt).then(setPromptCopied)} data-testid="proposal-primary">
-        {promptCopied ? "Copied: paste it in Claude" : step.label}
-      </Button>
-    ) : step.key === "update_share" ? (
-      <Button size="lg" onClick={() => p.claude.current && p.claude.setUpdating(p.claude.current.id)} disabled={!!p.claude.updating} data-testid="proposal-primary">
-        {step.label}
-      </Button>
-    ) : step.key === "stop_sharing" ? (
-      <Button size="lg" iconLeft={<Square className="h-4 w-4" />} onClick={stopCurrent} loading={stopping} disabled={stopping} data-testid="proposal-primary">
-        {step.label}
-      </Button>
+    ) : step.key === "share" && view ? (
+      <ShareStatus
+        view={view}
+        changed={!!p.claude.current?.changed}
+        grantHours={connector?.grantHours ?? 24}
+        firstPrompt={prompt}
+        refresh={p.claude.refresh}
+        focus={p.claude.updating === view.id}
+        onFocused={() => p.claude.setUpdating(null)}
+        onEnded={(id) => {
+          setEndedId(id);
+          p.claude.refresh();
+        }}
+        unchecked={failed}
+      />
+    ) : step.key === "stop_sharing" && engagement.length ? (
+      <StopSharingButton
+        shareId={engagement.length === 1 ? engagement[0].id : undefined}
+        shareIds={engagement.length > 1 ? engagement.map((s) => s.id) : undefined}
+        label={engagement.length > 1 ? `Stop all sharing with Claude (${engagement.length})` : (step.label ?? "Stop sharing with Claude")}
+        size="lg"
+        variant="primary"
+        testId="proposal-primary"
+        onStopped={(_, ids) => {
+          ids.forEach((id) => p.claude.onStopped(id));
+          p.claude.refresh();
+        }}
+      />
     ) : step.key === "connect" ? (
       <Button size="lg" onClick={connect} data-testid="proposal-primary">
         {step.label}
@@ -143,7 +168,7 @@ export function ProposalStart(p: ProposalStartProps) {
       <Button size="lg" onClick={p.onPrepare} loading={p.preparing || step.key === "busy"} disabled={step.key === "busy"} iconLeft={<LayoutGrid className="h-4 w-4" />} data-testid="proposal-primary">
         {p.preparing ? "Preparing…" : step.label}
       </Button>
-    ) : step.key === "share_answer" || (step.key === "answer" && p.after.question?.onAnswer) ? (
+    ) : step.key === "answer" && p.after.question?.onAnswer ? (
       <Button size="lg" onClick={p.after.question?.onAnswer} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
         {step.label}
       </Button>
@@ -151,9 +176,9 @@ export function ProposalStart(p: ProposalStartProps) {
       <Button size="lg" onClick={p.after.review?.onReview} iconLeft={<ArrowRight className="h-4 w-4" />} data-testid="proposal-primary">
         {step.label}
       </Button>
-    ) : step.key === "answer" || step.key === "approve" || step.key === "open_review" || step.key === "issue" ? (
+    ) : step.key === "answer" || step.key === "approve" || step.key === "issue" ? (
       <Link
-        href={(step.key === "answer" ? p.after.question?.href : step.key === "approve" ? (p.after.added?.href ?? step.href) : step.href) ?? "/recommendations"}
+        href={(step.key === "answer" ? p.after.question?.href : step.key === "approve" ? (p.after.added?.href ?? step.href) : step.href) ?? "/engagement/proposal?step=review"}
         className={linkClass}
         data-testid="proposal-primary"
       >
@@ -180,13 +205,19 @@ export function ProposalStart(p: ProposalStartProps) {
             {step.label}
           </h3>
         )}
+        {step.key === "claude" && ended && <Headline status={shareStatus({ view: null, known: true, ended: true, sending: null, pending: null, failure: null, inputRevision: "", seenRevision: 0 })} />}
+        {step.key === "claude" && unchecked && (
+          <div className="space-y-2">
+            <Headline status={shareStatus({ view: null, known: p.claude.viewing != null, ended: false, unchecked: true, sending: null, pending: null, failure: null, inputRevision: "", seenRevision: 0 })} />
+            <Button size="sm" variant="secondary" onClick={p.claude.refresh} iconLeft={<RotateCcw className="h-4 w-4" />} data-testid="share-check-again">
+              Check again
+            </Button>
+          </div>
+        )}
         {primary}
-        <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
-          {step.note}
-        </p>
-        {stopError && (
-          <p role="alert" className="text-[13px] text-negative-600" data-testid="proposal-stop-error">
-            {stopError}
+        {step.key !== "share" && (
+          <p className="text-[13px] text-ink-600" data-testid="proposal-step-note">
+            {step.note}
           </p>
         )}
         {step.key === "claude" && addressCopy !== "idle" && (
@@ -197,14 +228,6 @@ export function ProposalStart(p: ProposalStartProps) {
                 Open Claude&apos;s Connectors page
               </a>
             )}
-          </p>
-        )}
-        {step.key === "ask_claude" && (
-          <p className="text-[13px] text-ink-700 rounded-md bg-slatey-50 px-3 py-2" data-testid="proposal-prompt">
-            <em className="not-italic">&ldquo;{prompt}&rdquo;</em>{" "}
-            <a href={CLAUDE_NEW_CHAT_URL} target="_blank" rel="noopener" className="text-navy-700 underline underline-offset-2 whitespace-nowrap">
-              Open Claude
-            </a>
           </p>
         )}
         {step.key === "connect" && connectOpen && info && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
@@ -225,46 +248,37 @@ export function ProposalStart(p: ProposalStartProps) {
         )}
       </div>
 
-      {p.claude.updating && <ShareUpdate shareId={p.claude.updating} grantHours={connector?.grantHours ?? 24} onCancel={() => p.claude.setUpdating(null)} />}
-
       {available && connector && (
-        <ClaudeConnection status={connector} shares={p.claude.shares} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} viewing={p.claude.viewing} onStopped={p.claude.onStopped} />
+        <ClaudeConnection status={connector} shares={p.claude.shares} failed={failed} refresh={p.claude.refresh} here={p.claude.here} prompt={prompt} setupOpen={stepsOpen} onSetupToggle={setSetupOpen} viewing={p.claude.viewing} onStopped={p.claude.onStopped} controlled={view?.id ?? null} />
       )}
 
       {/* The API-key path: Claude inside Stratovell, with the advisor's own Anthropic key (GitHub sign-in). Where Use in
           Claude isn't available, it is the primary action itself. */}
-      {available && !info?.user && (
+      {otherConnectionOffered({ connector: available, info }) && (
         <details className="rounded-md ring-1 ring-inset ring-ink-100 px-3 py-2 text-[13px]" open={otherOpen} onToggle={(e) => setOtherOpen((e.currentTarget as HTMLDetailsElement).open)} data-testid="proposal-other-options">
           <summary className="cursor-pointer text-ink-700 font-medium">Other connection options</summary>
           <div className="mt-3 space-y-2">
-            {info?.available ? (
-              <>
-                <p className="text-ink-700" data-testid="proposal-secondary">
-                  <strong>Your own Anthropic API key.</strong> {CONNECT_NOTE}
-                </p>
-                {!connectOpen && (
-                  <Button size="sm" variant="secondary" onClick={connect} data-testid="proposal-secondary-connect">
-                    Connect with an API key
-                  </Button>
-                )}
-                {connectOpen && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
-              </>
-            ) : (
-              <p className="text-ink-600" data-testid="proposal-secondary-unavailable">
-                Connecting with your own Anthropic API key isn&apos;t offered on this site.
-              </p>
+            <p className="text-ink-700" data-testid="proposal-secondary">
+              <strong>Your own Anthropic API key.</strong> {CONNECT_NOTE}
+            </p>
+            {!connectOpen && (
+              <Button size="sm" variant="secondary" onClick={connect} data-testid="proposal-secondary-connect">
+                Connect with an API key
+              </Button>
             )}
+            {connectOpen && info && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
           </div>
         </details>
       )}
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[13px]">
-        {p.sample.inPlace ? (
+        {/* Task 9 screen review: once Claude is connected to this engagement, the sample starts nothing here. */}
+        {p.claude.current ? null : p.sample.inPlace ? (
           <button type="button" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" onClick={p.sample.onRun} data-testid="proposal-sample">
             See a fictional sample answer (no sign-in)
           </button>
         ) : (
-          <Link href="/sample/open?next=/copilot" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" data-testid="proposal-sample">
+          <Link href="/sample/open?next=/engagement/proposal" className="text-navy-700 underline underline-offset-2 hover:text-navy-900" data-testid="proposal-sample">
             Try with a sample (no sign-in)
           </Link>
         )}

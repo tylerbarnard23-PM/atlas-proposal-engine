@@ -114,8 +114,8 @@ export function scriptedAllocationDecision(brief: Brief, scope: Scope): Record<s
   const equity = largest("equity");
   const bonds = equity ? largest("fixed_income", equity.account) : undefined;
   const groups: Record<string, unknown>[] = [];
-  if (equity && raise > 0.005) groups.push({ title: "Raise cash from the existing equity fund", rationale: "Reduce the equity fund and keep the proceeds as cash in the same account, ready for the planned withdrawal.", legs: [{ holding_id: equity.holding_id, change: "reduce", amount: raise }] });
-  if (equity && bonds && shift > 0.005) groups.push({ title: "Shift from equities into the existing bond fund", rationale: "Reduce the equity fund further and buy the existing core bond fund with the proceeds; the sale and the purchase form one funded group.", legs: [{ holding_id: equity.holding_id, change: "reduce", amount: shift }, { holding_id: bonds.holding_id, change: "increase", amount: shift }] });
+  if (equity && raise > 0.005) groups.push({ title: "Raise cash from the existing equity fund", rationale: "Reduce the equity fund and keep the proceeds as cash in the same account, ready for the planned withdrawal.", legs: [{ holding_id: equity.holding_id, change: "reduce", amount: raise }], evidence: ["client.liquidity"] });
+  if (equity && bonds && shift > 0.005) groups.push({ title: "Shift from equities into the existing bond fund", rationale: "Reduce the equity fund further and buy the existing core bond fund with the proceeds; the sale and the purchase form one funded group.", legs: [{ holding_id: equity.holding_id, change: "reduce", amount: shift }, { holding_id: bonds.holding_id, change: "increase", amount: shift }], evidence: ["risk.willingness"], objective: "client.objectives" });
   const proposed = weights({ equity: -(raise + shift), cash: raise, ...(shift > 0.005 ? { fixed_income: shift } : {}) });
   const eq = proposed.find((w) => w.asset_class === "equity")?.pct;
   const cash = proposed.find((w) => w.asset_class === "cash")?.pct;

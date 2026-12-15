@@ -185,7 +185,7 @@ describe("trusted browser pairing", () => {
     expect(set).toMatch(/HttpOnly/);
     expect(set).toMatch(/SameSite=Strict/);
     expect(set).toMatch(/Path=\/api\/copilot/);
-    expect(res.headers.get("location")).toBe("/copilot");
+    expect(res.headers.get("location")).toBe("/engagement/proposal"); // Task 9: the Proposal screen directly
     expect(res.headers.get("cache-control")).toBe("no-store");
 
     const paired = await status(d, b);
@@ -833,7 +833,7 @@ describe("connecting Claude leaves the proposal contracts alone", () => {
     const exported = m.exportBackup(store(), T0, { disclosureIds: DISCLOSURE_LIBRARY.map((d) => d.id) });
     expect(exported.ok).toBe(true);
     for (const text of [JSON.stringify(store()), storage.dump(), exported.ok ? exported.text : "", JSON.stringify(result), JSON.stringify(request)]) expect(text).not.toContain("CANARY");
-    expect(m.BACKUP_WORKSPACE_VERSION).toBe(11);
+    expect(m.BACKUP_WORKSPACE_VERSION).toBe(13);
   });
 });
 

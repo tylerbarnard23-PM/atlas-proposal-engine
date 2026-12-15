@@ -1,0 +1,43 @@
+PROPOSAL OUTPUT
+Review & present
+
+Approve a version of the economic package once every readiness check passes, present it read-only, and issue the final PDF from that version. Approving a version doesn't change action approvals or drafts, and later edits never change an approved version.
+
+3 to resolve before the final PDF
+Client
+Complete the client profile
+Fix
+Portfolio
+Confirm values for 8 holdings
+Fix
+Proposal
+Approve a recommendation and include it in the PDF
+Fix
+Optional (2)
+For information (1)
+APPROVE VERSION 1
+Alternative
+Working draft
+Scope
+Every investment account (1)
+Approved actions
+0
+Model
+None pinned
+
+The version freezes the accepted values and their dates, the exact exchange rates, the approved actions in order, funding and reserves, the current and proposed results, the disclosures, the model and strategy revisions used, and who approved it and when.
+
+NOTE (OPTIONAL)
+Approve version 1
+
+3 to resolve before the final PDF, listed above. A watermarked draft is always available from PDF Preview.
+
+APPROVED VERSIONS
+No version approved yet.
+VIEWING AND ISSUING
+
+The meeting view shows a version exactly as approved. It is read-only and is not an issued document.
+
+Issuing a final PDF re-checks readiness on the version's own inputs with the server's clock. Nothing is refreshed: if its exchange rates have aged past policy, approve a new version.
+
+Versions are local Stratovell records, kept in this browser and in workspace backups. They are not tamper-proof and record no client acknowledgement.

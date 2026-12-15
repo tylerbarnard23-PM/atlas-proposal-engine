@@ -1,4 +1,4 @@
-import type { PdfGenerationJob } from "@/domain/types";
+import type { PdfDocumentType, PdfGenerationJob } from "@/domain/types";
 import { safeId, todayIso } from "@/utils/formatting";
 
 /**
@@ -13,19 +13,21 @@ export async function requestPdf(input: {
   record: (job: PdfGenerationJob) => void;
   /** D3: the approved version the document is rendered from. */
   snapshot?: { id: string; version: number };
-  /** Proposal delivery: the version's internal advisor record instead of the client document. It isn't recorded in the PDF history. */
+  /** Proposal delivery: the version's internal advisor record instead of the client document. */
   document?: "advisor_record";
 }): Promise<{ ok: true; fileName: string } | { ok: false; error: string }> {
+  // Task 7b: every entry records which document it is; a success only once the server confirms it.
+  const documentType: PdfDocumentType = input.document ?? "client_proposal";
   const job: PdfGenerationJob = {
     id: safeId("pdf"),
     proposalId: input.proposalId,
     variant: input.variant,
     startedAt: todayIso(),
     status: "running",
+    documentType,
     ...(input.snapshot ? { snapshotId: input.snapshot.id, snapshotVersion: input.snapshot.version } : {}),
   };
-  // The PDF history lists the client documents produced; the advisor record is the advisor's own and isn't listed.
-  const record = input.document === "advisor_record" ? () => {} : input.record;
+  const record = input.record;
   record(job);
   try {
     const query = `variant=${input.variant}${input.document ? `&document=${input.document}` : ""}`;
@@ -43,6 +45,8 @@ export async function requestPdf(input: {
       } catch {}
       throw new Error(message || `HTTP ${res.status}`);
     }
+    const confirmed = res.headers.get("X-Document-Type");
+    if (confirmed !== documentType) throw new Error("The server didn't confirm which document it produced, so nothing was downloaded. Try again.");
     const blob = await res.blob();
     const fileName = res.headers.get("X-Filename") ?? `proposal_${input.variant}.pdf`;
     const url = URL.createObjectURL(blob);

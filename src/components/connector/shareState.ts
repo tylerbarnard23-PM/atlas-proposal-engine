@@ -4,7 +4,7 @@ import { alternativeOf, localRef, type ShareEngagement } from "@/copilot/connect
 // server returned for this browser and what this tab holds. Only "ok" loads the proposal into the page.
 
 export type ShareState =
-  | { state: "loading" | "gone" | "stopped" | "waiting" | "ok" | "unmatched" | "other_engagement" | "in_sample" | "outside_sample" }
+  | { state: "loading" | "gone" | "stopped" | "waiting" | "ok" | "unmatched" | "other_engagement" | "in_sample" | "outside_sample" | "unchecked" }
   | { state: "other_alternative"; alternativeId: string; exists: boolean };
 
 export interface OpenedShareLike {
@@ -12,11 +12,29 @@ export interface OpenedShareLike {
   engagement: ShareEngagement;
 }
 
+/**
+ * Task 6 (Codex): what a draft lookup established. Only the server's share_ended answer (or no owner key in this browser,
+ * which can't have made the share) ends a share here; a failed request, a server error or an unreadable answer proves
+ * nothing, so the page keeps what it shows and offers Check again.
+ */
+export type ShareLookup<T = OpenedShareLike> = { kind: "ok"; share: T } | { kind: "ended" } | { kind: "failed" };
+
+export function shareLookupOf<T = OpenedShareLike>(r: { status?: number; body?: unknown; thrown?: boolean; noOwnerKey?: boolean }): ShareLookup<T> {
+  if (r.noOwnerKey) return { kind: "ended" };
+  if (r.thrown || r.status == null) return { kind: "failed" };
+  const body = r.body as { code?: string } | null | undefined;
+  if (r.status === 404 && body?.code === "share_ended") return { kind: "ended" };
+  if (r.status >= 200 && r.status < 300 && body && typeof body === "object") return { kind: "ok", share: body as T };
+  return { kind: "failed" };
+}
+
 export function shareStateFor(
-  r: OpenedShareLike | null,
+  lookup: ShareLookup,
   here: { clientId: string; alternativeId: string; sampleMode: boolean; alternativeIds: string[] }
 ): ShareState {
-  if (!r) return { state: "gone" };
+  if (lookup.kind === "failed") return { state: "unchecked" };
+  if (lookup.kind === "ended") return { state: "gone" };
+  const r = lookup.share;
   if (!r.result) return { state: "waiting" };
   const e = r.engagement;
   if (!!e.fromSample !== here.sampleMode) return { state: e.fromSample ? "in_sample" : "outside_sample" };
@@ -54,15 +72,79 @@ export function currentShare(
 }
 
 /**
- * Codex's review of 8136cd5, finding 1: what the page does with its result when the share named in its review link is
- * read (on opening it, and again on focus). `from` is where the result on the page came from: a share's id, "run" for an
- * analysis the advisor started here afterwards, or null. Switching to another share in the tab has already cleared the
- * page, so a result from any other share is never kept.
+ * Review of #151: every live share for the client (the engagement) open here, any proposal, newest first: what "all
+ * Claude access to this engagement" means. Same matching as currentShare, without the proposal; expired shares and the
+ * other mode's (sample or not) don't count.
  */
-export function shareResultStep(from: string | null, shareId: string, available: boolean): "show" | "keep" | "clear" {
-  if (from === "run") return "keep";
-  if (!available) return from === null ? "keep" : "clear";
-  return from === shareId ? "keep" : "show";
+export function engagementShares<S extends { id: string; engagement: ShareEngagement; createdAt: string; expiresAt: string }>(
+  shares: S[] | null,
+  here: { clientId: string; alternativeId: string; sampleMode: boolean; inputRevision: string },
+  now: Date = new Date()
+): S[] {
+  return (shares ?? [])
+    .filter((s) => new Date(s.expiresAt) > now && !!s.engagement.fromSample === here.sampleMode && s.engagement.clientId === localRef(s.engagement, here).clientId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/**
+ * Review of #151: the other live connections to the same engagement that stopping this one leaves open. Each share masks
+ * the client with its own salt, so shares are matched through this workspace (engagementShares), never by their raw IDs.
+ * A share for another engagement can't be matched from here: no count is claimed (0).
+ */
+export function connectionsLeftOpen<S extends { id: string; engagement: ShareEngagement; createdAt: string; expiresAt: string }>(
+  share: S,
+  shares: S[] | null,
+  here: { clientId: string; alternativeId: string; sampleMode: boolean },
+  now: Date = new Date()
+): number {
+  const same = engagementShares(shares, { ...here, inputRevision: "" }, now);
+  return same.some((s) => s.id === share.id) ? same.length - 1 : 0;
+}
+
+/** Task 6: a draft's identity: its share and the update it was returned for ("historical" before tracking); null with no draft. */
+export function draftKeyOf(shareId: string, s: { result: unknown | null; decision?: { revision: number } | null; draftProvenance?: "verified" | "historical" | null }): string | null {
+  if (!s.result) return null;
+  return `share:${shareId}@${s.decision ? s.decision.revision : "historical"}`;
+}
+
+/** Where the result on the page came from: "run" (an analysis started here), a share's draft, or nothing. */
+export type ShownResult = "run" | null | { key: string; shareId: string; revision: number; question: boolean };
+
+/** What a lookup of the share named in the review link returned. `revision` is the draft's (0 for historical). */
+export interface IncomingDraft {
+  shareId: string;
+  /** The share is usable here and holds a draft for the engagement and proposal open. */
+  available: boolean;
+  /** The share is usable here but holds no draft yet (Claude hasn't answered the latest update). */
+  waiting: boolean;
+  key: string | null;
+  revision: number;
+  /** The share's latest update. */
+  latestRevision: number;
+}
+
+/**
+ * Codex's review of 8136cd5, finding 1, and Task 6 (Codex's integration cases): what the page does with its result when
+ * the share named in its review link is read (on opening it, and again on focus). A draft is identified by its share and
+ * the update it was returned for, so on the same share:
+ *   - a newer update's draft (a proposal after a question, or a second question) replaces the unadded result: "show";
+ *   - the same draft keeps the advisor's add state: "keep";
+ *   - an older update's draft arriving late is "ignore"d;
+ *   - no draft yet after a question was answered with a newer update keeps the question, answered: "keep_answered";
+ *   - otherwise an unavailable share clears what it supplied.
+ * Replacing the result never touches the workspace: added actions and approved versions stay.
+ */
+export function shareResultStep(shown: ShownResult, incoming: IncomingDraft): "show" | "keep" | "keep_answered" | "ignore" | "clear" {
+  if (shown === "run") return "keep";
+  if (!incoming.available) {
+    if (shown === null) return "keep";
+    if (shown.shareId === incoming.shareId && shown.question && incoming.waiting && incoming.latestRevision > shown.revision) return "keep_answered";
+    return "clear";
+  }
+  if (shown === null || shown.shareId !== incoming.shareId) return "show";
+  if (shown.key === incoming.key) return "keep";
+  if (incoming.revision < shown.revision) return "ignore";
+  return "show";
 }
 
 /**
@@ -72,4 +154,11 @@ export function shareResultStep(from: string | null, shareId: string, available:
  */
 export function shareResponseIgnored(shareId: string, at: { live: boolean; stopped: ReadonlySet<string>; discarded: ReadonlySet<string> }): boolean {
   return !at.live || at.stopped.has(shareId) || at.discarded.has(shareId);
+}
+
+/** Finding 6: where an opened draft came from, in one line: the update it was returned for, or that it predates tracking. */
+export function draftProvenanceLine(s: { draftProvenance?: "verified" | "historical" | null; decision?: { revision: number; at?: string; verified?: boolean } | null; revision?: number | null }): string | null {
+  if (s.draftProvenance === "historical") return "Returned before Stratovell tracked updates, so it isn't tied to one. Check it against the current answers.";
+  if (s.draftProvenance === "verified" && s.decision) return `Returned for update ${s.decision.revision}.`;
+  return null;
 }

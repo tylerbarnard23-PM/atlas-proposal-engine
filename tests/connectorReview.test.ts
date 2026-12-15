@@ -6,6 +6,7 @@ import type { Recommendation, SourceDocument } from "@/domain/types";
 import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import { ACC, BONDS, CASH, EQUITY, account, holding, load, portfolio, store, type M } from "./support/allocationFixture";
+import { shareRevisionIn } from "./support/shareRevision";
 
 vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
 
@@ -89,7 +90,7 @@ async function propose(token: string) {
   const scope = await call(token, "get_scope_overview");
   const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
   const brief = (JSON.parse(overview.first) as { client: { client_brief: object } }).client.client_brief;
-  return { overview, scope, decision: await call(token, "propose_allocation", scriptedAllocationDecision(brief, JSON.parse(scope.first))) };
+  return { overview, scope, decision: await call(token, "propose_allocation", { ...scriptedAllocationDecision(brief, JSON.parse(scope.first)), share_revision: shareRevisionIn(scope.text) }) };
 }
 
 /** The fictional engagement plus a second, distinctly different account and a liability account. */
@@ -257,7 +258,13 @@ describe("finding 2: nested text, unreviewed answers and identifying metadata st
     expect(page).toMatch(/<SharePreview build=\{build\}/);
     const preview = fs.readFileSync("src/components/connector/SharePreview.tsx", "utf8");
     expect(preview).toMatch(/JSON\.stringify\(\{ inputs, engagement \}, null, 1\)/); // the exact data shows the metadata too
-    expect(preview).toMatch(/const engagement = shareEngagement\(request\.context, s, SAMPLE_MODE\);/);
+    // Task 5: the build is the pure shareBuild, given this tab's sample status.
+    expect(preview).toMatch(/buildShare\(state, s, SAMPLE_MODE\)/);
+    expect(fs.readFileSync("src/components/connector/shareBuild.ts", "utf8")).toMatch(/const engagement = shareEngagement\(request\.context, salt, sampleMode\);/);
+    // Task 5: the first share runs the same pre-share checks as an update; required items keep Share disabled.
+    expect(page).toMatch(/const checks = React\.useMemo\(\(\) => shareChecks\(state\), \[state\]\);/);
+    expect(page).toMatch(/<ShareChecks checks=\{checks\} \/>/);
+    expect(page).toMatch(/disabled=\{busy \|\| preview\.emptyScope \|\| shareBlocked\(checks\)\}/);
   });
 });
 
@@ -322,23 +329,26 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
     expect(r1.ok && r1.result.context.alternativeId).toBe(first);
     store(m).setActiveDraft(second);
 
-    const { shareStateFor } = await import("@/components/connector/shareState");
+    const { shareStateFor, shareLookupOf } = await import("@/components/connector/shareState");
+    // Task 6: the page reads a lookup (ok, ended or failed) from the server's own answer.
+    const ok = (body: unknown) => ({ kind: "ok" as const, share: body as never });
     const here = { clientId: store(m).client.id, alternativeId: second, sampleMode: false, alternativeIds: store(m).alternatives.map((a) => a.id) };
-    expect(shareStateFor(o2 as never, here)).toEqual({ state: "ok" });
-    expect(shareStateFor(o1 as never, here)).toEqual({ state: "other_alternative", alternativeId: first, exists: true });
-    expect(shareStateFor(o1 as never, { ...here, alternativeIds: [] })).toMatchObject({ state: "other_alternative", exists: false });
-    expect(shareStateFor(o2 as never, { ...here, clientId: "cli_someone_else" })).toEqual({ state: "other_engagement" });
-    expect(shareStateFor(o2 as never, { ...here, sampleMode: true })).toEqual({ state: "outside_sample" });
-    expect(shareStateFor({ ...(o2 as never as object), engagement: { ...o2.engagement, fromSample: true } } as never, here)).toEqual({ state: "in_sample" });
+    expect(shareStateFor(ok(o2), here)).toEqual({ state: "ok" });
+    expect(shareStateFor(ok(o1), here)).toEqual({ state: "other_alternative", alternativeId: first, exists: true });
+    expect(shareStateFor(ok(o1), { ...here, alternativeIds: [] })).toMatchObject({ state: "other_alternative", exists: false });
+    expect(shareStateFor(ok(o2), { ...here, clientId: "cli_someone_else" })).toEqual({ state: "other_engagement" });
+    expect(shareStateFor(ok(o2), { ...here, sampleMode: true })).toEqual({ state: "outside_sample" });
+    expect(shareStateFor(ok({ ...(o2 as never as object), engagement: { ...o2.engagement, fromSample: true } }), here)).toEqual({ state: "in_sample" });
 
     // Revoked: the link explicitly says so; another browser never sees it.
     expect((await owner("draft", ownerKey(), s1.grantId)).status).toBe(404);
     await owner("revoke", key, s1.grantId);
-    expect((await owner("draft", key, s1.grantId)).status).toBe(404);
-    expect(shareStateFor(null, here)).toEqual({ state: "gone" });
+    const revoked = await owner("draft", key, s1.grantId);
+    expect(revoked.status).toBe(404);
+    expect(shareStateFor(shareLookupOf({ status: revoked.status, body: revoked.body }), here)).toEqual({ state: "gone" });
     // A share with no proposal back yet waits.
     const s3 = await share(m, { owner: key });
-    expect(shareStateFor((await owner("draft", key, s3.grantId)).body as never, here)).toEqual({ state: "waiting" });
+    expect(shareStateFor(ok((await owner("draft", key, s3.grantId)).body), here)).toEqual({ state: "waiting" });
   });
 
   it("a clarifying question through the connector leads to answering it, not to starting over", async () => {
@@ -354,7 +364,7 @@ describe("finding 4: each review link opens the specific proposal the advisor ch
     const q = r.allocation!.question!.text;
     // Signed out, with Use in Claude available: the question's answer comes first, not Continue in Claude or a new run.
     expect(proposalStep(null, { question: { text: q, viaConnector: true }, connector: true })).toMatchObject({ key: "answer", label: "Answer the question", note: expect.stringMatching(/then share the engagement with Claude again to continue\.$/) });
-    expect(questionHref(q, r.allocation!.objectiveRefs)).toBe("/client-objectives#dq-lossAbility");
+    expect(questionHref(q, r.allocation!.objectiveRefs)).toBe("/engagement/client/goals#dq-lossAbility");
   });
 });
 
@@ -371,24 +381,30 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
     expect(panel).toMatch(/const copied = await \(deps\.copy \?\? copyText\)\(address\);\n\s*const tab = \(deps\.open \?\? \(\(url: string\) => window\.open\(url, "_blank"\)\)\)\(CLAUDE_CONNECTORS_URL\);/);
     expect(panel).toMatch(/Your browser didn't allow copying\. The address is selected in the box below: press Ctrl\+C \(Cmd\+C on a Mac\), then paste it in Claude\./);
     expect(panel).toMatch(/choose <strong>Register automatically<\/strong>, and leave <strong>Advanced settings<\/strong> \(OAuth Client ID and Secret\) empty: Stratovell registers Claude itself\./);
-    expect(panel).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
+    expect(panel).toMatch(/href=\{`\/engagement\/proposal\?share=\$\{encodeURIComponent\(s\.id\)\}`\}/);
     // Codex re-review of #125, finding 1: the typed question stays on this page; it never goes into a URL.
     const start = fs.readFileSync("src/components/copilot/ProposalStart.tsx", "utf8");
     expect(start).toMatch(/const prompt = claudePrompt\(p\.question\);/);
     expect(start).not.toMatch(/\/use-in-claude|\?q=/);
-    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/copilot"[^>]*data-testid="sample-use-in-claude"/);
+    expect(fs.readFileSync("src/components/layout/SampleBanner.tsx", "utf8")).toMatch(/href="\/engagement\/proposal"[^>]*data-testid="sample-use-in-claude"/);
   });
 
   it("earlier Use in Claude links open Stratovell AI: setup there, and a share's update in place", async () => {
     const cfg = (await import("../next.config")).default;
     const redirects = await cfg.redirects!();
-    expect(redirects).toEqual([
-      { source: "/use-in-claude", destination: "/copilot", permanent: false },
-      { source: "/use-in-claude/share", destination: "/copilot?update=1", permanent: false },
-    ]);
+    // Task 3, then Task 7: Stratovell AI is part of the one Proposal screen; the addresses go straight there.
+    expect(redirects).toEqual(expect.arrayContaining([
+      { source: "/use-in-claude", destination: "/engagement/proposal", permanent: false },
+      { source: "/use-in-claude/share", destination: "/engagement/proposal?update=1", permanent: false },
+      { source: "/copilot", destination: "/engagement/proposal", permanent: false },
+      { source: "/engagement/proposal/claude", destination: "/engagement/proposal", permanent: false },
+    ]));
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
-    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/copilot\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
-    const page = fs.readFileSync("src/app/copilot/page.tsx", "utf8");
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/engagement\/proposal\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
+    // Task 5: one share control, on Stratovell AI. Client objectives only continues there (the deep link still focuses it).
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).not.toMatch(/Share the updated brief/);
+    expect(fs.existsSync("src/components/connector/ShareUpdate.tsx")).toBe(false);
+    const page = fs.readFileSync("src/components/proposal/ProposalStage.tsx", "utf8"); // Task 9: the screen /copilot opens
     expect(page).toMatch(/update=\{params\?\.get\("update"\) === "1"\}/);
     for (const f of ["src/components/copilot/CopilotWorkspace.tsx", "src/components/copilot/ProposalStart.tsx", "src/components/layout/SampleBanner.tsx", "src/components/landing/ConnectorCta.tsx", "src/app/client-objectives/page.tsx"])
       expect(fs.readFileSync(f, "utf8"), f).not.toMatch(/href=["{`]+\/use-in-claude/);

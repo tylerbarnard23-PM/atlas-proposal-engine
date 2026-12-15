@@ -1,0 +1,48 @@
+/* Design mockups only (not product code). Tokens copied from src/app/globals.css. */
+:root {
+  --canvas: #f7f7f4; --paper: #ffffff;
+  --ink-900: #11151e; --ink-700: #2b3142; --ink-500: #566077; --ink-400: #7a8499; --ink-200: #c9cfd9; --ink-100: #e7eaef; --ink-50: #f5f6f8;
+  --navy-900: #0a1628; --navy-700: #172f52; --navy-500: #2a538e; --navy-100: #cfdcee; --navy-50: #eaf0f9;
+  --gold-600: #6f591e; --gold-400: #b8973a; --gold-100: #f1e7c7; --gold-50: #faf6ec;
+  --amber-bg: #fbf3e0; --amber-ink: #7a5310;
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: ui-sans-serif, -apple-system, "Segoe UI", Inter, Roboto, Helvetica, Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink-900); font: 14px/1.5 var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+a { color: var(--navy-500); text-decoration: none; }
+.top { display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 40px; background: var(--paper); border-bottom: 1px solid var(--ink-100); }
+.logo { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 16px; }
+.logo b { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 6px; background: var(--navy-900); color: var(--gold-400); font-weight: 400; }
+.top .sep { width: 1px; height: 22px; background: var(--ink-100); }
+.top .muted { color: var(--ink-500); }
+.top .right { margin-left: auto; display: flex; align-items: center; gap: 14px; }
+.avatar { width: 32px; height: 32px; border-radius: 50%; background: var(--navy-700); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 600; }
+.stages { display: flex; gap: 32px; padding: 12px 40px; background: var(--paper); border-bottom: 1px solid var(--ink-100); font-weight: 500; color: var(--ink-700); }
+.stages span { display: flex; align-items: center; gap: 8px; }
+.stages i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 11px; border: 1px solid var(--ink-200); color: var(--ink-500); }
+.stages .done i { background: var(--navy-900); color: #fff; border-color: var(--navy-900); }
+.stages .here { color: var(--ink-900); }
+.stages .here i { border-color: var(--navy-900); color: var(--navy-900); }
+main { max-width: 1200px; margin: 0 auto; padding: 32px 40px 64px; }
+h1 { font-family: var(--serif); font-weight: 400; font-size: 30px; line-height: 1.15; margin: 0; }
+h2 { font-family: var(--serif); font-weight: 400; font-size: 20px; margin: 0 0 4px; }
+h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.sub { color: var(--ink-500); margin-top: 4px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 8px; font-weight: 500; border: 1px solid var(--ink-200); background: var(--paper); color: var(--ink-900); font-size: 14px; white-space: nowrap; }
+.btn.primary { background: var(--navy-900); border-color: var(--navy-900); color: #fff; }
+.btn.small { height: 30px; padding: 0 12px; font-size: 13px; }
+.panel { background: var(--paper); border: 1px solid var(--ink-100); border-radius: 10px; }
+.note { font-size: 12.5px; color: var(--ink-500); }
+.tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 999px; background: var(--ink-50); color: var(--ink-700); border: 1px solid var(--ink-100); white-space: nowrap; }
+.tag.gold { background: var(--gold-50); border-color: var(--gold-100); color: var(--gold-600); }
+.tag.navy { background: var(--navy-50); border-color: var(--navy-100); color: var(--navy-700); }
+.tag.amber { background: var(--amber-bg); border-color: #efd9a6; color: var(--amber-ink); }
+.mock { position: fixed; right: 12px; bottom: 10px; font-size: 11px; color: var(--ink-400); background: var(--paper); border: 1px solid var(--ink-100); padding: 2px 8px; border-radius: 6px; }
+@media (max-width: 640px) {
+  .top { padding: 0 16px; gap: 10px; }
+  .top .hide-sm, .top .sep { display: none; }
+  .stages { padding: 10px 16px; gap: 18px; overflow-x: auto; font-size: 13px; }
+  main { padding: 20px 16px 56px; }
+  h1 { font-size: 25px; }
+}

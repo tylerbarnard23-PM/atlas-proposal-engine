@@ -68,13 +68,13 @@ describe("model-facing product name (owner-approved substitution)", () => {
   it("keeps the tool names and authority rules, and records the new versions", async () => {
     const { calls, result } = await run();
     expect((calls[0].tools ?? []).map((t) => (t as { name: string }).name).sort()).toEqual(
-      ["check_proposal_readiness", "draft_recommendation", "get_holding", "get_portfolio_overview", "get_scope_overview", "list_insights", "simulate_recommendation", "simulate_scope_change"].sort() // #119 review (intended): propose_allocation is only in the allocation task
+      ["check_proposal_readiness", "draft_recommendation", "get_client_evidence", "get_exposures", "get_holding", "get_portfolio_overview", "get_scope_overview", "list_insights", "simulate_recommendation", "simulate_scope_change"].sort() // PR 5b (intended): the two evidence reads; #119 review (intended): propose_allocation is only in the allocation task
     );
     expect((calls[0].tools ?? []).every((t) => typeof (t as { input_schema?: unknown }).input_schema === "object")).toBe(true);
     expect(JSON.stringify(calls[0].system)).toContain("You cannot approve, finalize, include in the PDF, share, issue or execute anything");
     expect(result.forbiddenAttempts).toBe(1);
-    expect(result.provider).toMatchObject({ requestedModel: COPILOT_MODEL, promptVersion: "claude-led-2026-11-21", toolsVersion: "claude-led-2026-12-04-tax-facts" });
-    expect([PROMPT_VERSION, TOOLS_VERSION]).toEqual(["claude-led-2026-11-21", "claude-led-2026-12-04-tax-facts"]); // PR #110: Claude-led workflow; #113: targets labelled; #119 (intended): propose_allocation, then client_basis and requested_amount; advisor UX phase 1: tax treatment and cost-basis status (the system prompt is unchanged)
+    expect(result.provider).toMatchObject({ requestedModel: COPILOT_MODEL, promptVersion: "claude-led-2026-11-21", toolsVersion: "claude-led-2026-12-15-identifiers" });
+    expect([PROMPT_VERSION, TOOLS_VERSION]).toEqual(["claude-led-2026-11-21", "claude-led-2026-12-15-identifiers"]); // launch (intended): resolve_security is identifier-only, with no SEC claim; PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): 12 groups, 6 legs per group and 40 legs, one-off drafts apart; PR 5c (intended): citations by ref in propose_allocation; PR 5b (intended): evidence references and the two evidence reads; Task 9 (intended): the tool descriptions state the enforced record limits; PR #110: Claude-led workflow; #113: targets labelled; #119 (intended): propose_allocation, then client_basis and requested_amount; advisor UX phase 1: tax treatment and cost-basis status (the system prompt is unchanged)
   });
 
   it("#109: the product name is Stratovell AI; drafts saved before the rename are still recognized; the model and settings are unchanged", async () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { FxNotice } from "@/components/market-data/FxNotice";
 import { ImportNotice } from "@/components/import/ImportNotice";
 import Link from "next/link";
@@ -74,9 +75,8 @@ function Inner() {
   // and bring it into view so the next step is obvious.
   const reviewRef = React.useRef<HTMLDivElement>(null);
   const [focusReview, setFocusReview] = React.useState(false);
-  React.useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("review") === "1") setFocusReview(true);
-  }, []);
+  // Task 7: read from the address as it changes, so the next step's "Show me" (which adds ?review=1 in place) opens it.
+  const onReviewParam = React.useCallback(() => setFocusReview(true), []);
   // The table renders a moment after mount, so scroll once it's there.
   React.useEffect(() => {
     if (focusReview && showReview) reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -89,6 +89,10 @@ function Inner() {
 
   return (
     <>
+      {/* useSearchParams needs a Suspense boundary for the static build */}
+      <React.Suspense fallback={null}>
+        <ReviewParam onReview={onReviewParam} />
+      </React.Suspense>
       <PageHeader
         eyebrow="Workspace"
         title="Accounts & Assets"
@@ -127,7 +131,7 @@ function Inner() {
               <Button onClick={() => setAddAccountOpen(true)} iconLeft={<Plus className="h-4 w-4" />}>
                 Add your first account
               </Button>
-              <Link href="/import-center">
+              <Link href="/engagement/portfolio/statements">
                 <Button variant="secondary" iconLeft={<FilePlus2 className="h-4 w-4" />}>
                   Import from CSV / statement
                 </Button>
@@ -186,7 +190,7 @@ function Inner() {
           </div>
 
           {showReview && holdings.length > 0 && (
-            <div ref={reviewRef} className="mb-4 scroll-mt-20">
+            <div ref={reviewRef} id="holdings-review" className="mb-4 scroll-mt-20">
               <ValueReviewTable
                 holdings={holdings}
                 accounts={accounts}
@@ -208,7 +212,7 @@ function Inner() {
                   <Button onClick={() => setAddHoldingOpen(true)} iconLeft={<Plus className="h-4 w-4" />}>
                     Add a holding
                   </Button>
-                  <Link href="/import-center">
+                  <Link href="/engagement/portfolio/statements">
                     <Button variant="secondary">Open Import Center</Button>
                   </Link>
                 </div>
@@ -352,7 +356,7 @@ function HoldingDetail({
             ) : (
               <>
                 <span>All holding values confirmed.</span>
-                <Link href="/pdf-preview" className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
+                <Link href="/engagement/deliver/documents" className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
                   Back to PDF Preview <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </>
@@ -822,4 +826,13 @@ function AddHoldingForm({
       </div>
     </div>
   );
+}
+
+/** Readiness links and the next step open the review queue with ?review=1, also when the address changes in place. */
+function ReviewParam({ onReview }: { onReview: () => void }) {
+  const review = useSearchParams()?.get("review");
+  React.useEffect(() => {
+    if (review === "1") onReview();
+  }, [review, onReview]);
+  return null;
 }

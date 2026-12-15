@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Bot, ClipboardList, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { analysisRun, useCopilotMode } from "@/components/copilot/CopilotWorkspace";
+import { useConnectorStatus } from "@/components/connector/useConnector";
 
 // #111: the workspace starts with no recommendations. The empty list says how
 // recommendations arrive, in words that match what Stratovell AI actually runs
@@ -11,7 +12,11 @@ import { analysisRun, useCopilotMode } from "@/components/copilot/CopilotWorkspa
 export const EMPTY_RECOMMENDATIONS_TITLE = "No recommendations added yet.";
 
 /** The empty state's explanation for the server's actual mode (null while it isn't known). */
-export function emptyRecommendationsCopy(run: ReturnType<typeof analysisRun>): string {
+export function emptyRecommendationsCopy(run: ReturnType<typeof analysisRun>, opts: { connector?: boolean } = {}): string {
+  // Launch (LAUNCH_CONFIGURATION.md): with Use in Claude on and no in-app Claude, Claude's proposal arrives through the
+  // connector; the scripted example isn't offered on the advisor's own engagement.
+  if (opts.connector && !run?.claudeAvailable)
+    return "Recommendations appear here only when you add them: share this engagement with Claude and add the drafts you choose from its proposal, or write your own. Adding never approves anything.";
   const steps =
     "Recommendations appear here only when you add them. Review the client objectives, run an analysis in Stratovell AI, inspect its draft previews and add the drafts you select; adding never approves anything. You can also write your own recommendation.";
   if (!run) return steps;
@@ -26,23 +31,26 @@ export function emptyRecommendationsCopy(run: ReturnType<typeof analysisRun>): s
 
 export function EmptyRecommendations({ onWrite }: { onWrite: () => void }) {
   const mode = useCopilotMode();
+  const connector = !!useConnectorStatus()?.available;
   return (
     <div className="border border-dashed border-ink-200 rounded-lg p-8 text-center bg-slatey-50/50" data-testid="recommendations-empty">
       <h4 className="text-sm font-semibold text-ink-900">{EMPTY_RECOMMENDATIONS_TITLE}</h4>
       <p className="text-sm text-ink-600 mt-1 max-w-xl mx-auto" data-testid="recommendations-empty-text">
-        {emptyRecommendationsCopy(analysisRun(mode))}
+        {emptyRecommendationsCopy(analysisRun(mode), { connector })}
       </p>
       <div className="mt-4 flex flex-wrap gap-2 justify-center">
-        <Link href="/client-objectives">
+        <Link href="/engagement/client/goals">
           <Button variant="secondary" iconLeft={<ClipboardList className="h-4 w-4" />}>
             Review client objectives
           </Button>
         </Link>
-        <Link href="/copilot">
-          <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
-            Open Stratovell AI
-          </Button>
-        </Link>
+        {!connector && (
+          <Link href="/engagement/proposal">
+            <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
+              Open Stratovell AI
+            </Button>
+          </Link>
+        )}
         <Button onClick={onWrite} iconLeft={<Plus className="h-4 w-4" />}>
           Write a recommendation
         </Button>

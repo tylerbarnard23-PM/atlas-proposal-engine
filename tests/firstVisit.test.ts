@@ -26,7 +26,7 @@ const SRC = path.join(__dirname, "..", "src");
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the public introduction at /", () => {
-  it("is server-rendered with the product story, Upload client statements first (then manual entry and the sample) and both Claude options", async () => {
+  it("is server-rendered with the product story, Upload client statements first (then manual entry and the sample) and Use in Claude", async () => {
     const src = fs.readFileSync(path.join(SRC, "app", "page.tsx"), "utf8");
     expect(src).not.toMatch(/^"use client"/m); // a server component: crawlers get the content
     const { default: Landing } = await import("@/app/page");
@@ -41,11 +41,12 @@ describe("the public introduction at /", () => {
     expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(3); // besides the page's own section links
     for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
     expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
-    expect(t).toMatch(/In Stratovell, with your Claude Console API key/);
+    // Launch: the Console API key option appears only where the site offers hosted analysis (known after load).
+    expect(t).not.toMatch(/In Stratovell, with your Claude Console API key/);
     expect(t).toMatch(/Use in Claude, with your Claude plan/);
     expect(html).toMatch(/data-testid="connector-status"[^>]*>Not available yet/);
     expect(html).not.toContain('data-testid="use-in-claude"');
-    expect(t).toMatch(/Both start in Stratovell AI, which shows the client and your next step\./);
+    expect(t).toMatch(/Start from the client in Stratovell, which shows what you'll share and your next step\./);
     expect(t).toMatch(/Never shared: your private discovery notes, original statements, or names and account numbers\./);
   });
 
@@ -85,13 +86,17 @@ describe("the public introduction at /", () => {
   });
 
   it("the dashboard moved to /dashboard; the introduction and the sample pages sit outside the app shell", async () => {
-    const { NAV } = await import("@/components/layout/Sidebar");
-    expect(NAV.find((n) => n.label === "Dashboard")?.href).toBe("/dashboard");
-    expect(NAV.some((n) => n.href === "/")).toBe(false);
+    // Task 3: Home is the top bar's wordmark; no stage, section or Firm page is the introduction. Multiple clients: Home is
+    // the client list, and the dashboard is one engagement's overview.
+    const { HOME, ENGAGEMENT_OVERVIEW, STAGE_SECTIONS, FIRM_PAGES, legacyTarget } = await import("@/lib/legacyRoutes");
+    expect(HOME).toBe("/clients");
+    expect(ENGAGEMENT_OVERVIEW).toBe("/dashboard");
+    expect([...Object.values(STAGE_SECTIONS).flat().map((s) => s.legacy), ...FIRM_PAGES.map((p) => p.href)]).not.toContain("/");
+    expect(legacyTarget("/", "")).toBe("/");
     expect(fs.existsSync(path.join(SRC, "app", "dashboard", "page.tsx"))).toBe(true);
     const shell = fs.readFileSync(path.join(SRC, "components", "layout", "AppShell.tsx"), "utf8");
-    expect(shell).toMatch(/pathname === "\/" \|\| pathname\?\.startsWith\("\/sample\/"\)/);
-    expect(fs.readFileSync(path.join(SRC, "components", "layout", "Sidebar.tsx"), "utf8")).not.toMatch(/href="\/"/);
+    expect(shell).toMatch(/pathname === "\/" \|\| pathname === "\/clients" \|\| pathname\?\.startsWith\("\/sample\/"\)/);
+    for (const f of [["components", "layout", "Topbar.tsx"], ["components", "engagement", "StageNav.tsx"]]) expect(fs.readFileSync(path.join(SRC, ...f), "utf8")).not.toMatch(/href="\/"/);
   });
 });
 
@@ -156,9 +161,9 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     const ask = { text: 'Please discuss "Ability to absorb losses" with the client and record it.' };
     expect(proposalStep(info(), { question: ask })).toMatchObject({ key: "answer", label: "Answer the question", note: expect.stringContaining("Ability to absorb losses") });
     expect(proposalStep(info(), { question: ask }).note).toMatch(/Record it in Client objectives, then prepare the proposal again\.$/);
-    expect(questionHref(ask.text)).toBe("/client-objectives#dq-lossAbility");
-    expect(questionHref("Which should guide the allocation?", ["liquidity"])).toBe("/client-objectives#dq-liquidity");
-    expect(questionHref("Which should guide the allocation?")).toBe("/client-objectives");
+    expect(questionHref(ask.text)).toBe("/engagement/client/goals#dq-lossAbility");
+    expect(questionHref("Which should guide the allocation?", ["liquidity"])).toBe("/engagement/client/goals#dq-liquidity");
+    expect(questionHref("Which should guide the allocation?")).toBe("/engagement/client/goals");
     // Adding makes the preview itself stale (the workspace changed), but what was added still needs approval.
     expect(proposalStep(info(), { added: { pending: 3 } })).toMatchObject({ key: "approve", label: "Review and approve", note: expect.stringMatching(/^3 actions are in the working draft, unapproved\./) });
     expect(proposalStep(info(), { added: { pending: 1 } }).note).toMatch(/^1 action is in the working draft/);
@@ -182,7 +187,8 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     // Codex's review of 54743d3 (finding 4): sharing the answer follows an actual answer to the displayed question, not staleness.
     expect(page).toMatch(/const answeredHere = !!askingRows && answeredRows\(askingRows, asking!\.about\?\.factsWhenAsked\)\.length > 0;/);
     expect(page).toMatch(/const answeredForShare = answeredHere && !!fromShare;/);
-    expect(page).toMatch(/const askNow = asking && \(!stale \|\| answeredForShare\) \? asking : null;/);
+    // Task 6: a question that came through a share stays while its card handles the answer and its sharing.
+    expect(page).toMatch(/const askNow = asking && \(!stale \|\| answeredForShare \|\| !!cardShare\) \? asking : null;/);
     expect(page).toMatch(/href: reviewHref\(addedPendingIds\)/);
     // The stale rule itself is unchanged: any change of client, alternative or input revision.
     expect(page).toMatch(/const stale = result \? result\.context\.inputRevision !== context\.inputRevision \|\| result\.context\.alternativeId !== context\.alternativeId \|\| result\.context\.clientId !== context\.clientId : false;/);
@@ -200,7 +206,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     expect(takePendingQuestion(s)).toHaveLength(2000);
     savePendingQuestion("   ", s);
     expect(data.has(PENDING_QUESTION_KEY)).toBe(false);
-    const page = fs.readFileSync(path.join(SRC, "app", "copilot", "page.tsx"), "utf8");
+    const page = fs.readFileSync(path.join(SRC, "components", "proposal", "ProposalStage.tsx"), "utf8"); // Task 9: the screen /copilot opens
     expect(page).toMatch(/takePendingQuestion\(\)/);
     expect(page).toMatch(/params\?\.get\("q"\) \?\? kept/);
   });
@@ -253,7 +259,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
   it("the sample link opens the fictional sample first when this browser holds the advisor's own client", async () => {
     const html = await card(info({ user: null }), { sample: { inPlace: false, onRun: () => {} } });
     const link = html.match(/<a[^>]*data-testid="proposal-sample"[^>]*>/)?.[0] ?? "";
-    expect(link).toContain('href="/sample/open?next=/copilot"');
+    expect(link).toContain('href="/sample/open?next=/engagement/proposal"');
   });
 
   it("each setup step is done in place: the key form, then the spending limit", async () => {
@@ -288,7 +294,7 @@ describe("the hosted Stratovell AI page's one primary action", () => {
     const { reviewHref } = await import("@/copilot/request");
     const added = await card(info(), { after: { added: { pending: 2, href: reviewHref(["rec_a", "rec_b"]) } } });
     expect(added).toMatch(/data-step="approve"/);
-    expect(added.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/recommendations?view=draft&amp;focus=rec_a,rec_b"');
+    expect(added.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/engagement/proposal?step=review&amp;view=draft&amp;focus=rec_a,rec_b"');
     expect(text(added)).toMatch(/Review and approve/);
   });
 });
@@ -305,6 +311,14 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     createdAt: new Date().toISOString(),
     expiresAt: later,
     hasDraft: false,
+    revision: 1,
+    revisionMode: "tracked",
+    sharedAt: new Date().toISOString(),
+    contentHash: "h",
+    retrieved: null,
+    decision: null,
+    draftProvenance: null,
+    timeline: [{ kind: "shared", revision: 1, at: new Date().toISOString() }],
     ...over,
   });
   async function page(over: Record<string, unknown> = {}, h: HostedInfo | null = info({ user: null, connection: null, session: null })) {
@@ -347,7 +361,8 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
 
   it("while a share is active, Stop sharing stays visible, outside any collapsed section", async () => {
     const html = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
-    expect(html).toMatch(/data-step="ask_claude"/);
+    expect(html).toMatch(/data-step="share"/);
+    expect(text(html)).toMatch(/Update 1 saved in Stratovell at/);
     expect(text(html)).toMatch(/1 active share from this browser/);
     const stop = html.indexOf('data-testid="use-in-claude-stop"');
     const steps = html.indexOf('data-testid="use-in-claude-steps"');
@@ -358,18 +373,46 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
   });
 
   it("a returned draft, a changed engagement and an issued proposal each lead to their own step", async () => {
-    const review = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
-    expect(review.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/copilot?share=grant_1"');
-    const update = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
-    expect(update).toMatch(/data-step="update_share"/);
-    // Consent is given in place: the share's own preview opens on the page (it loads the share first).
-    const consent = await page({ claude: { shares: [shareView({ hasDraft: true })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
-    expect(consent).toContain('data-testid="share-update-panel"');
-    expect(text(consent)).toMatch(/Opening the share…/);
+    const decided = { hasDraft: true, decision: { revision: 1, at: later, verified: true, kind: "proposal" }, draftProvenance: "verified" };
+    const review = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } } });
+    expect(text(review)).toMatch(/Proposal returned for update 1/);
+    expect(review.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/engagement/proposal?share=grant_1"');
+    // Task 5: a changed engagement is shared from the one share control: checks, consent beside the one button.
+    const update = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
+    expect(update).toMatch(/data-step="share"/);
+    expect(text(update)).toMatch(/Changes not yet shared/);
+    expect(update.match(/data-testid="share-control"/g)).toHaveLength(1);
+    expect(update.match(/>Share the update</g)).toHaveLength(1);
+    expect(update).toContain('data-testid="share-consent"');
+    expect(update).not.toContain("Share the update with Claude");
+    // The connection list never repeats the control's status or action for the same share; another share shows its
+    // own server-confirmed status.
+    expect(text(update)).not.toMatch(/Draft returned|No draft yet/);
+    expect(update.match(/<li[^>]*data-share="grant_1"[\s\S]*?<\/li>/)?.[0]).not.toContain("use-in-claude-review");
+    const two = await page({ claude: { shares: [shareView(decided), shareView({ ...decided, id: "grant_2" })], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } } });
+    const row2 = two.match(/<li[^>]*data-share="grant_2"[\s\S]*?<\/li>/)?.[0] ?? "";
+    expect(text(row2)).toMatch(/Proposal returned for update 1/);
+    expect(row2).toContain('href="/engagement/proposal?share=grant_2"');
+    // The ?update=1 deep link focuses the same control; it never opens a second panel.
+    const focused = await page({ claude: { shares: [shareView(decided)], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later }, updating: "grant_1" } });
+    expect(focused.match(/data-testid="share-control"/g)).toHaveLength(1);
+    expect(focused).not.toContain("share-update-panel");
+    // A share whose review link names it but that this browser no longer holds reads as ended, with Reconnect.
+    const ended = await page({ claude: { shares: [], current: null, viewing: "grant_gone" } });
+    expect(text(ended)).toMatch(/Sharing stopped or expired/);
+    expect(ended.match(/<button[^>]*data-testid="proposal-primary"[^>]*>[\s\S]*?<\/button>/)?.[0]).toMatch(/Reconnect Claude/);
     const issue = await page({ work: { pendingApproval: 0, toIssue: true, issued: false } });
-    expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/review"');
-    const stop = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: true, changed: true, expiresAt: later } }, work: { pendingApproval: 0, toIssue: false, issued: true } });
+    expect(issue.match(/<a[^>]*data-testid="proposal-primary"[^>]*>/)?.[0]).toContain('href="/engagement/deliver/review"');
+    // Task 9: with nothing Claude hasn't seen, the step after issuing is Stop sharing (unshared changes lead to the share control).
+    const stop = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: true, changed: false, expiresAt: later } }, work: { pendingApproval: 0, toIssue: false, issued: true } });
     expect(stop).toMatch(/data-step="stop_sharing"/);
+  });
+
+  it("Task 9 screen review: with Claude connected to this engagement, the sample link is gone (it starts nothing here)", async () => {
+    const shared = await page({ claude: { shares: [shareView()], current: { id: "grant_1", hasDraft: false, changed: false, expiresAt: later } } });
+    expect(shared).not.toContain('data-testid="proposal-sample"');
+    const fresh = await page({ claude: { shares: [], current: null } });
+    expect(fresh).toContain('data-testid="proposal-sample"');
   });
 
   it("Codex's re-review of d2945da: the share being viewed is marked Currently viewing, and only that row", async () => {
@@ -385,9 +428,10 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(await page({ claude: { shares: two } })).not.toContain("Currently viewing");
   });
 
-  it("where the site doesn't offer an API key, Other connection options says so", async () => {
+  it("where the site doesn't offer an API key, there are no Other connection options (launch: no unavailable option)", async () => {
     const html = await page({}, null);
     expect(html).toMatch(/data-step="claude"/);
-    expect(text(html)).toMatch(/Connecting with your own Anthropic API key isn't offered on this site\./);
+    expect(html).not.toContain('data-testid="proposal-other-options"');
+    expect(text(html)).not.toMatch(/API key isn't offered/);
   });
 });

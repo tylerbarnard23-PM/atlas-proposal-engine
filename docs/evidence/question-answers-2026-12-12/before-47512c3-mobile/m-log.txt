@@ -1,0 +1,40 @@
+00:14:20 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+00:14:20 PASS setup. nothing required before the first share
+00:14:21 PASS setup. update 1 is saved and read by the test client  {"revision":1}
+00:14:21 PASS Q1. the test client's question is accepted for update 1  {"outcome":"ask_question","brief_ready":true,"brief_issues":[],"note":"No mix is proposed and nothing is drafted; the advisor answers the question first."} Save
+00:14:21 review link  http://connector.localhost:3976/copilot?share=grant_Q7yOyVVLBLcvKgF_9LDQ13Dx
+00:14:21 PASS Q1. the question is on the proposal screen, with what it decides  ["Additional information required","Claude asked about update 1","Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?","","It decides how much cash the mix must hold, and when."]
+00:14:21 PASS Q1. one primary next action: the page's step adds no second button
+00:14:21 PASS A. missing withdrawal currency: required beside the answer; Share is off  ["Before Claude can use this answer","","Required before sharing"]
+00:14:21 PASS Q1. details on demand: what Claude will receive opens in the card  ["What Claude will receive","What Claude will receive","The reviewed client brief: 10 reviewed answers. The client isn't named."]
+00:14:21 PASS Q1. not sent without authorization: Share is off until the consent tick
+00:14:21 PASS E. a failed share: Not shared yet, Retry; nothing saved on the server  {"revision":1}
+00:14:21 PASS E. Retry saved the answer as update 2, once  {"revision":2,"card":["Answer shared","Update 2 saved in Stratovell at 12:14 AM","Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?","Your answer: Planned withdrawal: USD 150,000, within 1 year"]}
+00:14:21 PASS Q1. Claude's copy has the USD 150,000 withdrawal
+00:14:21 PASS Q1. retrieved: the card shows Claude retrieved update 2, with Continue in Claude  ["Answer shared","Claude retrieved update 2 at 12:14 AM","Do the Okafors plan to take money out in the next year? If so, how much, in which currency and when?"]
+00:14:22 PASS Q2. the second question is accepted for update 2  {"outcome":"ask_question","brief_ready":true,"brief_issues":[],"note":"No mix is proposed and nothing is drafted; the advisor answers the question first."} Save
+00:14:22 PASS G. a second question in the same conversation replaces the answered one  Is it still the case that the Okafors want to keep no particular investments, and is Okafor Joint Brokerage (fictional) taxable, tax-deferred or tax-free?
+00:14:22 PASS B. a known fact only needs confirmation: On record now: None, Reviewed; nothing to re-enter  On record now: None
+Reviewed
+00:14:22 account rows  1
+00:14:22 PASS C. an explicitly unknown tax fact is recorded as Unknown  Okafor Joint Brokerage (fictional) · USD
+On file: Unknown (recorded by you) · reviewed Dec 13, 2026
+Change
+00:14:22 PASS B/C. both recorded: consent can be given
+00:14:22 PASS F. sending: Sending your answer as update 3  Sending your answer as update 3
+00:14:23 PASS F. update 3 holds the authorized answer (nothing kept), not the edit made while sending  {"revision":3,"retain":"None"}
+00:14:23 PASS F. the card shows Changed since sharing: what Claude received and what changed since  ["Changed since sharing","Claude has update 3","Is it still the case that the Okafors want to keep no particular investments, and is Okafor Joint Brokerage (fictional) taxable, tax-deferred or tax-free?","Claude received: None","Changed since, not shared: Apple Inc.","","On record now: Apple Inc.","Confirm"]
+00:14:23 PASS B. the unreviewed change is on record with Confirm  On record now: Apple Inc.
+Confirm
+00:14:23 PASS B. Confirm records the review in place
+00:14:23 PASS F. one action: Share the change with Claude
+00:14:23 PASS F. the change is shared as update 4 (masked: the kept position is a share label, not its name)  {"revision":4,"retain":"Holding 1"}
+00:14:23 PASS H. the test client returns a proposal for update 4  {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":3454135,"mix":[{"asset_class":"equity","current_pct":87.2,"current_amount":3011385,"c
+00:14:23 PASS H. the proposal replaces the question: no question card, returned for update 4  Returned for update 4.
+00:14:24 PASS setup. the change is shared as update 5 from the share control  {"revision":5}
+00:14:24 PASS Q3. the third question is accepted for update 5  {"outcome":"ask_question","brief_ready":true,"brief_issues":[],"note":"No mix is proposed and nothing is drafted; the advisor answers the question first."} Save
+00:14:24 PASS I. a failed draft lookup: Check again, and not Sharing stopped  Stratovell couldn't load what Claude returned for this share. That doesn't mean sharing stopped; what this page shows is unchanged. Check again
+00:14:25 PASS I. Check again recovers the returned question
+00:14:25 PASS D. an ambiguous holding reference: nothing offered to edit; ask Claude which it means  Claude's question names “Holdings 2 and 99”, and Holding 99 wasn't in what you shared, so nothing is offered to edit here until it's clear.

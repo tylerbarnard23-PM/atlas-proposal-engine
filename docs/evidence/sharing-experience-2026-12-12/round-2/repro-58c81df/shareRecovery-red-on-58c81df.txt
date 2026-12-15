@@ -1,0 +1,21 @@
+     × holds only for the same share and the same content, whatever the key order 8ms
+     × authorizes the reviewed copy only while the copy built now is identical 1ms
+     × two tabs share at once with different keys: each sends its own copy, one is saved, the other is told 3867ms
+     × a delayed answer for tab A removes only A's copy; tab B's retry copy and key stay 1635ms
+     × a lost acknowledgment survives a reload of the same tab, and the retry sends exactly that copy 1607ms
+     × a retry never sends another pending copy: if its own copy has gone, nothing is sent 1615ms
+     × Share sends the copy this tab authorized, never one another tab left waiting 1309ms
+     × a second click in the same tab while sending sends nothing 1371ms
+     × a confirmed stop removes every pending copy of that share and refuses to record one later 1568ms
+     × the server's share_ended answer ends the share here; a temporary failure keeps the copy 1709ms
+     × a successful listing ends shares it no longer lists or that expired; a failed one changes nothing 1576ms
+     × names saved, retrieved, returned, changed, unchecked and stopped distinctly 16ms
+     × a failed check never reads as an ended share, and an unconfirmed update can still be retried 3ms
+     × status answers apply in the order they were asked; a failed answer keeps the last confirmed list 1ms
+     × Stratovell AI shows Unable to check, not Sharing stopped, when the status request failed 600ms
+     × only updateRequest builds an owner update, and the unversioned helper is gone 10ms
+     × names the update for a verified draft, and says a draft from before tracking isn't tied to one 3ms
+     × the consent page and Stratovell AI name the household from the household information 1ms
+     × the privacy summary is one short line, with the full list on demand 1ms
+⎯⎯⎯⎯⎯⎯ Failed Tests 19 ⎯⎯⎯⎯⎯⎯⎯
+      Tests  19 failed (19)

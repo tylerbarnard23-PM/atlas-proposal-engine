@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delete engagement — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  body { background: rgba(17,21,30,.45); min-height: 100vh; }
+  .dialog { max-width: 560px; margin: 72px auto; background: var(--paper); border-radius: 12px; padding: 28px; box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+  ul { margin: 12px 0 0; padding-left: 18px; color: var(--ink-700); }
+  li + li { margin-top: 4px; }
+  .box { margin-top: 18px; padding: 14px; border-radius: 8px; background: var(--amber-bg); color: var(--amber-ink); }
+  .box b { color: var(--ink-900); }
+  .check { display: flex; gap: 10px; align-items: flex-start; margin-top: 16px; }
+  .check i { flex: none; width: 18px; height: 18px; border-radius: 4px; background: var(--navy-900); color: #fff; font-style: normal; font-size: 12px; display: grid; place-items: center; margin-top: 2px; }
+  label { display: block; margin-top: 18px; font-weight: 500; }
+  .input { margin-top: 6px; height: 40px; border: 1px solid var(--ink-200); border-radius: 8px; padding: 9px 12px; color: var(--ink-900); }
+  .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 22px; }
+  .danger { background: #9b2c2c; border-color: #9b2c2c; color: #fff; }
+  @media (max-width: 640px) { .dialog { margin: 24px 12px; padding: 20px; } .row { flex-direction: column-reverse; } .row .btn { justify-content: center; } }
+</style></head>
+<body>
+<div class="dialog" role="dialog" aria-labelledby="t">
+  <h2 id="t">Delete Adebayo &amp; Chen household?</h2>
+  <div class="sub">This removes the engagement from this browser. It can't be undone here.</div>
+  <ul>
+    <li>3 accounts, 21 holdings and 12 discovery answers</li>
+    <li>2 alternatives and 5 recommendations</li>
+    <li>Approved versions 1 and 2, and 3 final-PDF records</li>
+  </ul>
+  <div class="box"><b>Claude still has access.</b> 1 share for this engagement is active. Stop it before deleting — <a href="#">Stop sharing (1)</a>. Other clients' shares aren't affected.</div>
+  <div class="check"><i>✓</i><span>Download a backup first <span class="note">(adebayo-chen-2026-12-13.json)</span></span></div>
+  <label for="c">Type <b>Adebayo &amp; Chen household</b> to confirm</label>
+  <div class="input" id="c">Adebayo &amp; Chen household</div>
+  <div class="row"><span class="btn">Cancel</span><span class="btn danger" aria-disabled="true" style="opacity:.55">Delete engagement</span></div>
+  <div class="note" style="margin-top:10px;text-align:right">Delete becomes available once Claude's access is stopped.</div>
+</div>
+<div class="mock">Design mockup · fictional data</div>
+</body></html>

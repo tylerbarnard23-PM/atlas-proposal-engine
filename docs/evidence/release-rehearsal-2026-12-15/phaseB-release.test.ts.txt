@@ -1,0 +1,216 @@
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { createHash, randomBytes } from "node:crypto";
+import { readFileSync, writeFileSync } from "node:fs";
+import { migrate, pgSql, schemaReady, type Sql } from "@/server/hosted/db";
+import { CONNECTOR_MIGRATIONS } from "@/server/hosted/migrations";
+import type { ConnectorDeps } from "@/server/connector/connector";
+import { load, portfolio, store, type M } from "./support/allocationFixture";
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("./support/liveStore")).liveCreate }));
+
+// Release rehearsal, phases B0, B and D: the RELEASE code (claude/release-candidate), copied into the release worktree
+// as tests/rehearsalRelease.test.ts and run against the isolated local PostgreSQL that phase A (the released code at
+// 507048f) populated. Fictional data only; no model, no network, no production credential.
+//   REHEARSAL_PHASE=B0  the release code deployed BEFORE the migration (the order the runbook forbids)
+//   REHEARSAL_PHASE=B   the release migration, then the release code on the existing shares
+//   REHEARSAL_PHASE=D   after phase C (the released code serving again): roll forward
+
+const URL_ = process.env.REHEARSAL_PG!;
+const STATE = process.env.REHEARSAL_STATE!;
+const PHASE = process.env.REHEARSAL_PHASE!;
+const ORIGIN = "https://rehearsal.stratovell.test";
+const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback";
+const RING = `k1:${Buffer.alloc(32, 9).toString("base64")}`;
+const T0 = new Date("2026-12-15T12:30:00Z");
+const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/rehearsal", STRATOVELL_CREDENTIAL_KEYS: RING };
+
+let sql: Sql;
+const clock = T0;
+const deps = (): ConnectorDeps => ({ env, now: () => clock, openSql: async () => sql });
+const C = () => import("@/server/connector/connector");
+type Handle = { grantId: string; key: string; token: string; refresh: string; salt: string; clientId: string };
+type State = Record<string, unknown> & { shares: Record<string, Handle> };
+const state: State = JSON.parse(readFileSync(STATE, "utf8"));
+const log = (k: string, v: unknown) => ((state[`${PHASE}:${k}`] = v), console.log(`[${PHASE}] ${k}: ${JSON.stringify(v)}`));
+type Share = { id: string; revision: number; hasDraft: boolean; decision: unknown; revisionMode?: string; draftProvenance?: string | null; timeline: { kind: string; revision: number; detail?: string }[] };
+
+async function fictional() {
+  const m = await load();
+  portfolio(m, "cash_and_caution");
+  return m;
+}
+/** The advisor's version-11 workspace from phase A, upgraded by the release's own store migration. */
+async function reopen(name: string) {
+  const m = await load();
+  const { migrateAtlasState, STORE_VERSION } = await import("@/store/useStore");
+  const upgraded = migrateAtlasState(structuredClone((state.workspaces as Record<string, unknown>)[name]), 11);
+  m.useAtlasStore.setState(upgraded as never);
+  log(`workspace ${name} upgraded`, { from: 11, to: STORE_VERSION, client: store(m).client?.id === ((state.workspaces as Record<string, { client?: { id?: string } }>)[name].client?.id) });
+  return m;
+}
+async function edit(m: M, amount: number) {
+  store(m).setDiscoveryAnswer("liquidity", { need: "planned", amount, currency: "USD", timing: "within_1_year" });
+  store(m).recordDiscoveryReview();
+}
+async function build(m: M, salt?: string) {
+  const { copilotRequest } = await import("@/copilot/request");
+  const { connectorShare } = await import("@/copilot/connectorInputs");
+  const { newShareSalt, shareEngagement } = await import("@/copilot/connectorMask");
+  const r = copilotRequest(store(m), "");
+  const s = salt ?? newShareSalt();
+  const { inputs } = connectorShare(r.snapshot, { salt: s });
+  return { salt: s, body: { inputs, engagement: shareEngagement(r.context, s, false), from_sample: false, share_salt: s } };
+}
+let rpc = 0;
+async function call(token: string, name: string, args: Record<string, unknown> = {}) {
+  const res = await (await C()).handleMcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }) }), deps());
+  const text = await res.text();
+  let parsed: { result?: { content?: { text: string }[]; isError?: boolean }; error?: { message: string } } = {};
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    /* reported as is */
+  }
+  return { status: res.status, isError: parsed.result?.isError ?? null, text: parsed.result?.content?.map((x) => x.text).join("\n") ?? parsed.error?.message ?? text.slice(0, 300) };
+}
+async function decide(token: string, share_revision?: number) {
+  const overview = await call(token, "get_portfolio_overview");
+  const scope = await call(token, "get_scope_overview");
+  const brief = (JSON.parse(overview.text.split("\n")[0]) as { client: { client_brief: object } }).client.client_brief;
+  const { scriptedAllocationDecision } = await import("@/copilot/testProvider");
+  const decision = scriptedAllocationDecision(brief as never, JSON.parse(scope.text.split("\n")[0]) as never);
+  return call(token, "propose_allocation", share_revision === undefined ? decision : { ...decision, share_revision });
+}
+async function owner(body: Record<string, unknown>) {
+  const res = await (await C()).handleOwner(new Request(`${ORIGIN}/api/connector`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify(body) }), deps());
+  return { status: res.status, body: (await res.json()) as { shares?: Share[]; result?: unknown; updated?: boolean; revision?: number; code?: string; error?: string; stopped?: boolean; draftProvenance?: string | null } };
+}
+const view = async (s: Handle) => (await owner({ action: "list", owner_key: s.key })).body.shares?.find((x) => x.id === s.grantId);
+const brief = (v: Share | undefined) => v && { revision: v.revision, hasDraft: v.hasDraft, decided: !!v.decision, revisionMode: v.revisionMode, draftProvenance: v.draftProvenance, timeline: v.timeline.map((e) => `${e.kind}@${e.revision}${e.detail ? `(${e.detail})` : ""}`) };
+async function newShare(m: M): Promise<Handle> {
+  const c = await C();
+  const reg = await c.handleRegister(new Request(`${ORIGIN}/api/oauth/register`, { method: "POST", body: JSON.stringify({ client_name: "Claude", redirect_uris: [CLAUDE_CB] }) }), deps());
+  const clientId = ((await reg.json()) as { client_id: string }).client_id;
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  const b = await build(m);
+  const key = randomBytes(32).toString("base64url");
+  const res = await c.handleAuthorizeDecision(new Request(`${ORIGIN}/api/oauth/authorize`, { method: "POST", headers: { "content-type": "application/json", origin: ORIGIN }, body: JSON.stringify({ client_id: clientId, redirect_uri: CLAUDE_CB, code_challenge: challenge, code_challenge_method: "S256", decision: "approve", owner_key: key, ...b.body }) }), deps());
+  const consent = (await res.json()) as { redirect: string; grantId: string };
+  const t = await c.handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "authorization_code", code: new URL(consent.redirect).searchParams.get("code")!, code_verifier: verifier, client_id: clientId, redirect_uri: CLAUDE_CB }).toString() }), deps());
+  const tokens = (await t.json()) as { access_token: string; refresh_token: string };
+  return { grantId: consent.grantId, key, salt: b.salt, token: tokens.access_token, refresh: tokens.refresh_token, clientId };
+}
+
+beforeAll(async () => {
+  sql = await pgSql(URL_);
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+});
+afterAll(async () => {
+  vi.useRealTimers();
+  writeFileSync(STATE, JSON.stringify(state, null, 2));
+  await sql.end?.();
+});
+
+it.runIf(PHASE === "B0")("B0: the release code before the migration: Use in Claude is unavailable, nothing is written", async () => {
+  expect(await schemaReady(sql, CONNECTOR_MIGRATIONS)).toBe(false);
+  const { s1 } = state.shares;
+  const read = await call(s1.token, "get_portfolio_overview");
+  const list = await owner({ action: "list", owner_key: s1.key });
+  log("MCP read before the migration", { status: read.status, text: read.text.slice(0, 120) });
+  log("owner list before the migration", list);
+  expect(read.status).toBe(503);
+  expect(list.status).toBe(503);
+});
+
+it.runIf(PHASE === "B")("B: the release migration on the released schema, then the release code on the existing shares", async () => {
+  const before = (await sql.query<{ grants: number; drafts: number; tokens: number }>("select (select count(*)::int from stratovell_connector_grants) as grants, (select count(*)::int from stratovell_connector_grants where draft is not null) as drafts, (select count(*)::int from stratovell_connector_tokens) as tokens")).rows[0];
+  const applied = await migrate(sql);
+  log("migrations applied", applied);
+  expect(applied).toEqual(["0003_share_revision"]);
+  log("second run applies", await migrate(sql));
+  const after = (await sql.query<{ grants: number; drafts: number; tokens: number; events: number; legacy: number }>("select (select count(*)::int from stratovell_connector_grants) as grants, (select count(*)::int from stratovell_connector_grants where draft is not null) as drafts, (select count(*)::int from stratovell_connector_tokens) as tokens, (select count(*)::int from stratovell_connector_events) as events, (select count(*)::int from stratovell_connector_grants where revision_mode = 'legacy' and revision = 1 and draft_revision is null) as legacy")).rows[0];
+  log("rows before / after", { before, after });
+  expect(after).toMatchObject({ ...before, events: before.grants, legacy: before.grants });
+
+  const { s1, s2, s3, s4 } = state.shares;
+  // The historical draft survives, is listed and opens, and claims no revision.
+  log("share1 after the migration", brief(await view(s1)));
+  expect(await view(s1)).toMatchObject({ revision: 1, hasDraft: true, decision: null, revisionMode: "legacy", draftProvenance: "historical" });
+  const d1 = await owner({ action: "draft", owner_key: s1.key, grant_id: s1.grantId });
+  log("share1 draft opened by the release code", { status: d1.status, hasResult: !!d1.body.result, draftProvenance: d1.body.draftProvenance });
+  expect(d1.body.result).toBeTruthy();
+  // The released update on share 4 cleared its draft before the migration; the share is revision 1 now.
+  expect(await view(s4)).toMatchObject({ revision: 1, hasDraft: false });
+  // The stopped share stays stopped.
+  log("share3 (stopped before the release)", { listed: !!(await view(s3)) });
+  expect(await view(s3)).toBeUndefined();
+
+  // An older Claude conversation: its token still works; a decision without share_revision is refused with instructions.
+  const old = await decide(s2.token);
+  log("share2 old conversation propose_allocation without share_revision", { isError: old.isError, text: old.text });
+  expect(old.isError).toBe(true);
+  expect((await view(s2))!.hasDraft).toBe(false);
+  // It follows the instructions: reads again (the overview now ends with the share revision) and decides at revision 1.
+  const overview = await call(s2.token, "get_portfolio_overview");
+  log("share2 overview revision note", overview.text.split("\n").at(-1));
+  const ok = await decide(s2.token, 1);
+  log("share2 decision at revision 1", { isError: ok.isError });
+  expect(ok.isError).toBe(false);
+  log("share2 after its decision", brief(await view(s2)));
+
+  // An older browser tab (the released page) shares an update without the revision contract: refused, nothing changed.
+  const m4 = await reopen("s4");
+  await edit(m4, 60_000);
+  const b4 = await build(m4, s4.salt);
+  const stale = await owner({ action: "update", owner_key: s4.key, grant_id: s4.grantId, ...b4.body });
+  log("older tab update to the release code", stale);
+  expect(stale.status).toBe(400);
+  expect(stale.body.error).toMatch(/out of date\. Reload Stratovell/);
+  expect(await view(s4)).toMatchObject({ revision: 1 });
+  // A reloaded tab shares the same update with the revision contract: revision 2.
+  const fresh = await owner({ action: "update", owner_key: s4.key, grant_id: s4.grantId, ...b4.body, base_revision: 1, idempotency_key: `upd_${randomBytes(12).toString("hex")}` });
+  log("reloaded tab update", fresh.body);
+  expect(fresh.body.revision).toBe(2);
+
+  // A refresh token issued by the released code still refreshes.
+  const r = await (await C()).handleToken(new Request(`${ORIGIN}/api/oauth/token`, { method: "POST", body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: s4.refresh, client_id: s4.clientId }).toString() }), deps());
+  log("share4 refresh with a released-code token", { status: r.status });
+  expect(r.status).toBe(200);
+  state.shares.s4 = { ...s4, ...(await (async (j: { access_token: string; refresh_token: string }) => ({ token: j.access_token, refresh: j.refresh_token }))(await r.json())) };
+
+  // A new share made by the release code: tracked, revision 1.
+  const s5 = await newShare(await fictional());
+  state.shares.s5 = s5;
+  log("share5 created by the release code", brief(await view(s5)));
+  expect(await view(s5)).toMatchObject({ revision: 1, revisionMode: "tracked" });
+});
+
+it.runIf(PHASE === "D")("D: roll forward after the released code served on the migrated schema", async () => {
+  const { s1, s2, s5, s6 } = state.shares;
+  const v2 = await view(s2);
+  log("share2 after the released page's update", brief(v2));
+  expect(v2).toMatchObject({ revision: 2, hasDraft: false, decision: null });
+  expect(v2!.timeline.at(-1)).toMatchObject({ kind: "updated", revision: 2, detail: "untracked" });
+  // The conversation that decided at revision 1 is told its decision is stale.
+  const stale = await decide(s2.token, 1);
+  log("share2 decision at the replaced revision", { isError: stale.isError, text: stale.text.slice(0, 200) });
+  expect(stale.isError).toBe(true);
+  expect((await decide(s2.token, 2)).isError).toBe(false);
+  // The proposal the released code tried to save on share 5 left nothing behind.
+  log("share5 after the refused released proposal", brief(await view(s5)));
+  expect(await view(s5)).toMatchObject({ hasDraft: false, decision: null });
+  // The share the released code created during the window is an untracked revision 1 the release code works on.
+  log("share6 (released code, after the migration)", brief(await view(s6)));
+  expect(await view(s6)).toMatchObject({ revision: 1, revisionMode: "legacy" });
+  expect((await decide(s6.token, 1)).isError).toBe(false);
+  // The historical draft is still there.
+  expect(await view(s1)).toMatchObject({ hasDraft: true, draftProvenance: "historical" });
+  // Stop sharing removes the share and its history.
+  const stop = await owner({ action: "revoke", owner_key: s1.key, grant_id: s1.grantId });
+  const left = (await sql.query<{ n: number }>("select count(*)::int as n from stratovell_connector_events where grant_id = $1", [s1.grantId])).rows[0].n;
+  log("share1 stopped", { stopped: stop.body.stopped, eventsLeft: left });
+  expect(left).toBe(0);
+  expect((await call(s1.token, "get_portfolio_overview")).status).toBe(401);
+});

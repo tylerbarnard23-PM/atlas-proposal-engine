@@ -168,7 +168,7 @@ function StaleRateRow({ h }: { h: Holding }) {
 }
 
 function BalanceOnlyRow({ h, onKeep }: { h: Holding; onKeep: () => void }) {
-  const href = `/import-center?account=${encodeURIComponent(h.accountId)}&replace=${encodeURIComponent(h.id)}`;
+  const href = `/engagement/portfolio/statements?account=${encodeURIComponent(h.accountId)}&replace=${encodeURIComponent(h.id)}`;
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
       <Name h={h} sub={<span className="tabular">{formatCurrency(h.nativeMarketValue, h.currency)} as one balance</span>} />

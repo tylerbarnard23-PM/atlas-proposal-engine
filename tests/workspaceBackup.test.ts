@@ -171,9 +171,9 @@ describe("export", () => {
     richWorkspace(m);
     const b = JSON.parse(exportText(m));
     expect(Object.keys(b).sort()).toEqual(["engagement", "exportedAt", "firm", "format", "notice", "omitted", "schemaVersion", "workspaceVersion"]);
-    expect(b).toMatchObject({ format: "atlas-workspace-backup", schemaVersion: 1, workspaceVersion: 11, exportedAt: NOW.toISOString() });
+    expect(b).toMatchObject({ format: "atlas-workspace-backup", schemaVersion: 1, workspaceVersion: 13, exportedAt: NOW.toISOString() });
     expect(Object.keys(b.engagement).sort()).toEqual(
-      ["accounts", "client", "dismissedInsights", "fxConfirmation", "fxRates", "fxRefresh", "holdings", "pdfHistory", "proposal", "proposalSections", "recommendations", "sourceDocuments", "unresolvedLinks", "workingDraft", "alternatives", "unresolvedFunding", "strategies", "models", "snapshots"].sort()
+      ["accounts", "client", "dismissedInsights", "fxConfirmation", "fxRates", "fxRefresh", "holdings", "pdfHistory", "proposal", "proposalSections", "recommendations", "sourceDocuments", "unresolvedLinks", "workingDraft", "alternatives", "unresolvedFunding", "strategies", "models", "snapshots", "classifications"].sort()
     );
     expect(b.engagement.unresolvedLinks).toEqual([]); // every recommendation link resolves in this workspace
     expect(Object.keys(b.firm)).toEqual(["advisor"]);
@@ -299,7 +299,7 @@ describe("round trip", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     await m.useAtlasStore.getState().restoreWorkspace(m.restoredState(parsed.backup, { advisor: m.useAtlasStore.getState().advisor, disclosures: m.DISCLOSURE_LIBRARY }, { replaceFirm: false }));
     const saved = JSON.parse(storage.getItem(KEY)!);
-    expect(saved.version).toBe(11); // the existing key and store version (v11: client discovery, #109)
+    expect(saved.version).toBe(13); // the existing key and store version (v13: PR 3 classifications)
     // A fresh page: a new store module hydrates from the same key.
     vi.resetModules();
     const fresh = await load();
@@ -335,7 +335,7 @@ describe("restore is validated in full before anything is written", () => {
     reject(m, "{ not json", /isn't valid JSON/);
     reject(m, JSON.stringify({ hello: "world" }), /not a Stratovell workspace backup/);
     reject(m, mutate(good, (b) => (b.schemaVersion = 2)), /newer version of Stratovell/);
-    reject(m, mutate(good, (b) => (b.workspaceVersion = 12)), /newer version of Stratovell/);
+    reject(m, mutate(good, (b) => (b.workspaceVersion = 14)), /newer version of Stratovell/);
     reject(m, mutate(good, (b) => (b.workspaceVersion = 5)), /not supported/);
     reject(m, mutate(good, (b) => (b.schemaVersion = "1")), /not supported/);
     reject(m, " ".repeat(m.BACKUP_MAX_BYTES + 1), /larger than/);
@@ -429,3 +429,29 @@ describe("preview", () => {
 
 // Keep the FxRate import used (type-only in some paths).
 export type _Rate = FxRate;
+
+describe("Task 7b: the PDF history's document type", () => {
+  it("a typed and an untyped entry round-trip; an unknown type is refused", async () => {
+    const m = await load();
+    const s = richWorkspace(m);
+    const typed: PdfGenerationJob[] = [
+      { id: "pdf_client", proposalId: s.proposal.id, variant: "final", startedAt: "2026-10-21T12:00:00.000Z", completedAt: "2026-10-21T12:00:05.000Z", status: "succeeded", filename: "SAMPLE_Wealth_Proposal_v1.pdf", documentType: "client_proposal" },
+      { id: "pdf_record", proposalId: s.proposal.id, variant: "final", startedAt: "2026-10-21T12:01:00.000Z", completedAt: "2026-10-21T12:01:05.000Z", status: "succeeded", filename: "SAMPLE_Advisor_Record_v1.pdf", documentType: "advisor_record" },
+      ...s.pdfHistory,
+    ];
+    m.useAtlasStore.setState({ pdfHistory: typed });
+    const text = exportText(m);
+    const parsed = m.parseBackup(text, { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.backup.engagement.pdfHistory.map((j: PdfGenerationJob) => [j.id, j.documentType])).toEqual([
+      ["pdf_client", "client_proposal"],
+      ["pdf_record", "advisor_record"],
+      ["pdf_done", undefined],
+    ]);
+    const bad = JSON.parse(text);
+    bad.engagement.pdfHistory[0].documentType = "brochure";
+    const r = m.parseBackup(JSON.stringify(bad), { disclosureIds: m.DISCLOSURE_LIBRARY.map((d) => d.id) });
+    expect(r.ok).toBe(false);
+  });
+});

@@ -1,0 +1,14 @@
+     × tab B's Share sends tab A's pending copy instead of the copy B's advisor authorized 35ms
+     × tab A's answer deletes the retry copy that tab B is holding 3ms
+ FAIL  tests/zzRepro58c81df.test.ts > 58c81df: one outbox entry per share, shared by tabs > tab B's Share sends tab A's pending copy instead of the copy B's advisor authorized
+AssertionError: expected [ Array(2) ] to deeply equal [ Array(2) ]
+- Expected
++ Received
+-   "upd_F7uUO6ETXGVJKQqnGU5KyyRe",
++   "upd_75Fs5GQkPv_XutpRcc9EgBtq",
+ FAIL  tests/zzRepro58c81df.test.ts > 58c81df: one outbox entry per share, shared by tabs > tab A's answer deletes the retry copy that tab B is holding
+AssertionError: expected { …(2) } to deeply equal { …(2) }
+- Expected
++ Received
+-   "after": "upd_IhvVDJXlnC6XESXtfh4XcjKc",
++   "after": null,

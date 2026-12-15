@@ -5,8 +5,10 @@ import Link from "next/link";
 import { Bot, Check, CircleAlert, CircleCheck, Eye, Send, Square, X } from "lucide-react";
 import { candidateProblems, evaluateDesk } from "@/engines/allocationDesk";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
-import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel } from "@/copilot/request";
-import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
+import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotRequest, deskHref, draftNow, draftNowLabel, previewPhase, reviewHref, scopeLabel, staleShareNotice } from "@/copilot/request";
+import { currentEngagementId, SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
+import { readRegistry } from "@/engines/engagements";
+import { reviewLinkRoute } from "@/engines/engagementShares";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -19,6 +21,8 @@ import { ConnectClaude } from "./ConnectClaude";
 import { HostedConnection, hostedReady } from "./HostedConnection";
 import { AnalysisInputs } from "./AnalysisInputs";
 import type { HostedInfo } from "@/server/hosted/hosted";
+import { useCopilotMode } from "./copilotMode";
+export { useCopilotMode, inAppClaudeApplies } from "./copilotMode";
 import { MiniMarkdown } from "./MiniMarkdown";
 import type { LocalInfo } from "@/copilot/localConnect";
 import type { Recommendation } from "@/domain/types";
@@ -31,9 +35,12 @@ import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { CONTINUE_PROMPT, openShare, rememberActiveShare, useShares, type ConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
-import { currentShare, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState } from "@/components/connector/shareState";
-import { aiWorkFacts, connectorBadge, questionHref } from "./proposalStep";
-import { answeredRows, factsOf, questionFactKinds, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
+import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, shareResultStep, shareStateFor, type ShareState, type ShownResult } from "@/components/connector/shareState";
+import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
+import { connectorBadge, questionHref, workFactsOf } from "./proposalStep";
+import { useNextAction } from "@/hooks/useNextAction";
+import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
+import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
 
@@ -98,33 +105,10 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   failed: "Failed",
 };
 
-/**
- * The mode the server runs Copilot in, and in live mode this browser's view of
- * the live test session (a GET; it never starts a run). `refresh` re-reads it.
- */
-type ModeState = { mode: CopilotMode; model: string | null; live: LiveInfo | null; local: LocalInfo | null; hosted: HostedInfo | null };
-const MODE_EVENT = "stratovell-copilot-mode";
 
-export function useCopilotMode() {
-  const [mode, setMode] = React.useState<ModeState | null>(null);
-  const refresh = React.useCallback(() => {
-    fetch("/api/copilot", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        const next: ModeState = { mode: d.mode, model: d.model ?? null, live: d.live ?? null, local: d.local ?? null, hosted: d.hosted ?? null };
-        setMode(next);
-        // #113: every view of the mode on the page (the header badge, the workspace, Settings) shows the same state.
-        window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: next }));
-      })
-      .catch(() => setMode(null));
-  }, []);
-  React.useEffect(() => refresh(), [refresh]);
-  React.useEffect(() => {
-    const on = (e: Event) => setMode((e as CustomEvent<ModeState>).detail);
-    window.addEventListener(MODE_EVENT, on);
-    return () => window.removeEventListener(MODE_EVENT, on);
-  }, []);
-  return mode ? { ...mode, refresh } : null;
+/** Launch: the Proposal page's question box only where something other than the scripted example answers it. */
+export function inAppAskOffered(p: { hostedPage: boolean; run: ReturnType<typeof analysisRun> }): boolean {
+  return !p.hostedPage || (!!p.run && p.run.runAs !== "scripted_example");
 }
 
 /**
@@ -220,7 +204,10 @@ export function CopilotWorkspace({
   update: updateParam = false,
   connector = null,
   shares: sharesProp,
+  jump = true,
 }: {
+  /** Task 7: false when the share was opened for the advisor (not from a review link): its draft shows, the page stays put. */
+  jump?: boolean;
   initialQuestion?: string;
   /** Replaces only the question in the box (each new `seq` once); the conversation, answer and drafts stay. Nothing runs. */
   prefill?: { text: string; seq: number } | null;
@@ -237,7 +224,7 @@ export function CopilotWorkspace({
   /** #123: Use in Claude's status on this site, read by the page (null while checking, or in the panel). */
   connector?: ConnectorStatus | null;
   /** This browser's shares, when the page already reads them (for its badge); read here otherwise. */
-  shares?: { shares: ShareView[] | null; refresh: () => void };
+  shares?: { shares: ShareView[] | null; failed?: boolean; refresh: () => void };
 }) {
   const state = useAtlasStore();
   const accept = useAtlasStore((s) => s.acceptAgentDrafts);
@@ -347,11 +334,18 @@ export function CopilotWorkspace({
   // once, without waiting for navigation or focus; actions already added stay in the workspace.
   const stoppedShares = React.useRef(new Set<string>());
   const [fromShare, setFromShare] = React.useState<string | null>(null);
-  // Advisor UX phase 1: the answer card's "Share answer with Claude" panel is open.
-  const [answerShareOpen, setAnswerShareOpen] = React.useState(false);
+  // Codex's review of 58c81df, finding 6: where the opened draft came from (the update it was returned for, or before tracking).
+  const [provenance, setProvenance] = React.useState<string | null>(null);
+  // Task 6: the update Claude's question on the page was asked about; an update after it carries the answer.
+  const [askedRevision, setAskedRevision] = React.useState(0);
   // Codex's review of 8136cd5, finding 1: where the result on the page came from. A review link binds the page to the
-  // grant it names: the share's id, "run" for an analysis the advisor started here afterwards, or null.
-  const resultFrom = React.useRef<string | null>(null);
+  // grant it names: the share's draft (Task 6: its share and the update it was returned for), "run" for an analysis the
+  // advisor started here afterwards, or null.
+  const resultFrom = React.useRef<ShownResult>(null);
+  const fromId = () => (resultFrom.current && resultFrom.current !== "run" ? resultFrom.current.shareId : null);
+  // Task 6: lookups apply in the order they were made; an answer to an earlier one is ignored.
+  const lookups = React.useRef({ asked: 0, applied: 0 });
+  const lookAgain = React.useRef<() => void>(() => {});
   // From the page (useSearchParams), not window.location: on an in-app link the address may not have changed yet.
   const shareId = shareParam;
   const [share, setShare] = React.useState<ShareState | null>(shareId ? { state: "loading" } : null);
@@ -365,12 +359,12 @@ export function CopilotWorkspace({
     setAddedHere(new Set());
     setNote(null);
     setFromShare(null);
-    setAnswerShareOpen(false);
+    setProvenance(null);
   }, []);
   React.useEffect(() => {
     if (!hostedPage || !shareId) return;
     // Opening another share in this tab: nothing the previous grant (or an earlier run) supplied stays actionable.
-    if (resultFrom.current !== shareId) {
+    if (fromId() !== shareId) {
       clearShareResult();
       setShare({ state: "loading" });
     }
@@ -383,43 +377,70 @@ export function CopilotWorkspace({
     const look = () => {
       if (discardedShares.current.has(shareId)) return;
       if (stoppedShares.current.has(shareId)) {
-        if (resultFrom.current === shareId) clearShareResult();
+        if (fromId() === shareId) clearShareResult();
         return setShare({ state: "stopped" });
       }
-      openShare(shareId)
-        .then((r) => {
-          if (ignored()) return;
-          const next = shareStateFor(r, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
-          if (next.state !== "gone") rememberActiveShare(shareId);
-          const decision = shareResultStep(resultFrom.current, shareId, next.state === "ok" && !!r?.result);
-          if (decision === "clear") clearShareResult();
-          if (next.state !== "ok" || !r?.result) return setShare(next);
-          // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
-          // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
-          const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot, r.index);
-          if (!mapped.ok) {
-            if (resultFrom.current === shareId) clearShareResult();
-            return setShare({ state: "unmatched" });
+      const seq = ++lookups.current.asked;
+      openShare(shareId).then((lookup) => {
+        if (ignored() || seq < lookups.current.applied) return;
+        lookups.current.applied = seq;
+        // Multiple clients (4.3): a review link opens the engagement its share was made from. Checked before anything
+        // else, so another client's share (even one still waiting for Claude) is never shown, kept or acted on here.
+        if (lookup.kind === "ok" && !!lookup.share.engagement.fromSample === SAMPLE_MODE) {
+          const reg = readRegistry(window.localStorage);
+          const route = reviewLinkRoute(reg.ok ? reg.registry : null, lookup.share.engagement, { clientId, engagementId: currentEngagementId() });
+          if (route.kind === "open") {
+            const u = new URL(window.location.href);
+            u.searchParams.set("e", route.engagementId);
+            return void window.location.assign(u.toString());
           }
-          setShare(next);
-          // A refresh of the same share keeps what the advisor is working on (its Add state); anything else shows it.
-          if (decision !== "show") return;
-          const found = mapped.result;
-          resultFrom.current = shareId;
-          setFromShare(shareId);
-          setResult(found);
-          setSelected(new Set(found.drafts.map((d) => d.id)));
-          setAddedHere(new Set());
-          setAsked(ALLOCATION_QUESTION);
-          setJumpToDraft(true);
-        })
-        .catch(() => {
-          if (ignored()) return;
-          if (resultFrom.current === shareId) clearShareResult();
-          setShare({ state: "gone" });
+          if (route.kind === "absent") return setShare({ state: "other_engagement" });
+        }
+        const next = shareStateFor(lookup, { clientId, alternativeId, sampleMode: SAMPLE_MODE, alternativeIds: state.alternatives.map((a) => a.id) });
+        // Task 6 (Codex): a failed lookup proves nothing about the share. What the page shows stays, with Check again.
+        if (next.state === "unchecked") return setShare(next);
+        if (next.state !== "gone") rememberActiveShare(shareId);
+        const r = lookup.kind === "ok" ? lookup.share : null;
+        const key = r ? draftKeyOf(shareId, r) : null;
+        const step = shareResultStep(resultFrom.current, {
+          shareId,
+          available: next.state === "ok" && !!r?.result,
+          waiting: next.state === "waiting",
+          key,
+          revision: r?.decision?.revision ?? 0,
+          latestRevision: r?.revision ?? 0,
         });
+        if (step === "ignore") return;
+        if (step === "clear") clearShareResult();
+        // The answered question stays on the page, as answered, while Claude works on the next update.
+        if (step === "keep_answered") return setShare({ state: "ok" });
+        if (next.state !== "ok" || !r?.result) return setShare(next);
+        // Codex re-review of #125, finding 2: the draft speaks in share-scoped IDs and labels; map it back to this
+        // workspace (and recompute a strategy's basis here) before the advisor sees or adds it.
+        const mapped = unmaskShareResult(r.result, r.engagement, copilotRequest(state, "").snapshot, r.index);
+        if (!mapped.ok) {
+          if (fromId() === shareId) clearShareResult();
+          return setShare({ state: "unmatched" });
+        }
+        setShare(next);
+        // A refresh of the same draft keeps what the advisor is working on (its Add state); a new draft replaces it.
+        if (step !== "show") return;
+        const found = mapped.result;
+        resultFrom.current = { key: key!, shareId, revision: r.decision?.revision ?? 0, question: found.allocation?.outcome === "ask" };
+        // A question returned before update tracking is taken as asked about the update the share is at now.
+        setAskedRevision(r.decision?.revision || r.revision || 1);
+        setProvenance(draftProvenanceLine(r));
+        setFromShare(shareId);
+        setResult(found);
+        setSelected(new Set(found.drafts.map((d) => d.id)));
+        setAddedHere(new Set());
+        setAsked(ALLOCATION_QUESTION);
+        // Task 5: a ?update=1 link asked for the share control, so the page stays there rather than jumping to the draft.
+        if (!updateParam && jump) setJumpToDraft(true);
+      });
     };
     look();
+    lookAgain.current = look;
     window.addEventListener("focus", look);
     return () => {
       live = false;
@@ -431,18 +452,24 @@ export function CopilotWorkspace({
   // #123: this browser's shares, the one for the engagement and proposal open here, and where its AI-prepared actions
   // stand: they decide the page's one primary action.
   const ownShares = useShares(hostedPage && !!connector?.available && !sharesProp);
-  const { shares, refresh: refreshShares } = sharesProp && hostedPage && !!connector?.available ? sharesProp : ownShares;
+  const { shares, failed: sharesFailed, refresh: refreshShares } = sharesProp && hostedPage && !!connector?.available ? sharesProp : ownShares;
   // The share named in the review link is the current one (or none): never a newer share for the same proposal.
   const viewing = hostedPage ? shareId : null;
   const current = currentShare(shares, { clientId, alternativeId, sampleMode: SAMPLE_MODE, inputRevision: context.inputRevision, opened: viewing });
-  const work = aiWorkFacts({ recommendations: state.recommendations, pdfHistory: state.pdfHistory, snapshots: state.snapshots, draft: state.workingDraft });
+  // Review of #150: the same facts as the proposal status, the next action and the pill.
+  const { proposal: facts } = useNextAction();
+  const pendingIds = React.useMemo(() => {
+    const members = new Set(state.workingDraft.memberIds);
+    return state.recommendations.filter((r) => members.has(r.id) && !r.approvedByAdvisor && r.status !== "excluded").map((r) => r.id);
+  }, [state.recommendations, state.workingDraft.memberIds]);
+  const work = workFactsOf(facts, pendingIds);
   const [updating, setUpdating] = React.useState<string | null>(updateParam && shareParam ? shareParam : null);
   function onStopped(id: string) {
     stoppedShares.current.add(id);
     setUpdating((u) => (u === id ? null : u));
     // Stopping another share (B while viewing A) leaves the open proposal as it is.
     if (id !== viewing) return;
-    if (resultFrom.current === id) clearShareResult();
+    if (fromId() === id) clearShareResult();
     setShare({ state: "stopped" });
   }
   React.useEffect(() => {
@@ -460,20 +487,22 @@ export function CopilotWorkspace({
   // question that came through Use in Claude leads to sharing the answer through that share. Codex's review of
   // 54743d3 (finding 4): "answered" means a fact the card shows now differs from the one Claude had when it asked; an
   // unrelated edit makes the result stale but answers nothing.
-  const answerHere = !!asking && questionFactKinds(asking.text).length > 0;
+  // Task 6: the card answers any question whose fields Stratovell records (withdrawal, retain, objectives, tax facts).
+  const answerHere = !!asking && questionFields(asking).length > 0;
   const askingRows = answerHere ? questionRows(asking!.text, asking!.about, state, result?.context.scopeAccountIds ?? null) : null;
   const answeredHere = !!askingRows && answeredRows(askingRows, asking!.about?.factsWhenAsked).length > 0;
   const answeredForShare = answeredHere && !!fromShare;
-  const askNow = asking && (!stale || answeredForShare) ? asking : null;
-  function toAnswerCard(openShare: boolean) {
-    if (openShare) setAnswerShareOpen(true);
+  // Task 6: a question that came through a share is answered and shared on its card, with the share's confirmed status.
+  const fromView = fromShare ? (shares?.find((x) => x.id === fromShare) ?? null) : null;
+  const cardShare = asking && fromShare && fromView ? { view: fromView, askedRevision, grantHours: connector?.grantHours ?? 24, refresh: refreshShares, onEnded: () => refreshShares(), unchecked: sharesFailed } : null;
+  const askNow = asking && (!stale || answeredForShare || !!cardShare) ? asking : null;
+  function toAnswerCard() {
     const go = () => {
       const target = document.getElementById("question-answers");
       if (!target) return;
       target.scrollIntoView({ behavior: "smooth", block: "start" });
       target.focus({ preventScroll: true });
     };
-    // After the share panel renders, so the card's full height is known.
     window.setTimeout(go, 0);
   }
   const after = {
@@ -484,7 +513,8 @@ export function CopilotWorkspace({
             text: askNow.text,
             href: questionHref(askNow.text, result?.allocation?.objectiveRefs),
             viaConnector: !!fromShare,
-            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard(answeredForShare) } : {}),
+            ...(answerHere ? { answerHere: true, answered: answeredForShare, unclear: !!askingRows?.unresolved.length, onAnswer: () => toAnswerCard() } : {}),
+            ...(cardShare ? { card: true } : {}),
           },
         }
       : {}),
@@ -504,12 +534,13 @@ export function CopilotWorkspace({
 
   return (
     <div className="space-y-3">
-      {hostedPage && share && shareId && !(share.state === "ok" && !(result && stale && addedHere.size === 0 && !answeredForShare)) && (
+      {hostedPage && share && shareId && !(share.state === "ok" && !(result && staleShareNotice(result.drafts, existing, stale, addedHere) && !answeredForShare && !cardShare)) && (
         <ShareNotice
           share={share}
           shareId={shareId}
-          stale={share.state === "ok" && !!result && stale && addedHere.size === 0}
+          stale={share.state === "ok" && !!result && staleShareNotice(result.drafts, existing, stale, addedHere) && !cardShare}
           onUpdate={() => setUpdating(shareId)}
+          onCheckAgain={() => lookAgain.current()}
           onSwitch={(id) => {
             setActiveDraft(id);
             setShare({ state: "loading" });
@@ -520,7 +551,7 @@ export function CopilotWorkspace({
         <ProposalStart
           info={mode.hosted}
           onChanged={mode.refresh}
-          clientName={state.client.fullName}
+          clientName={householdNameOf(state.client) ?? ""}
           briefLine={brief.counts.reviewed === 0 ? "Objectives not reviewed yet" : `${brief.counts.reviewed} of ${brief.counts.total} objectives reviewed`}
           inSample={SAMPLE_MODE}
           scope={scope}
@@ -529,7 +560,7 @@ export function CopilotWorkspace({
           preparing={loading && asked === ALLOCATION_QUESTION}
           after={after}
           sample={{ inPlace: SAMPLE_MODE, onRun: () => ask(question.trim() || SUGGESTIONS[0], "scripted_example") }}
-          claude={{ status: connector, shares, refresh: refreshShares, current, here: { clientId, alternativeId, sampleMode: SAMPLE_MODE, drafts }, updating, setUpdating, viewing, onStopped }}
+          claude={{ status: connector, shares, failed: sharesFailed, refresh: refreshShares, current, here: { clientId, alternativeId, sampleMode: SAMPLE_MODE, drafts }, updating, setUpdating, viewing, onStopped }}
           work={work}
           details={
             <>
@@ -548,7 +579,7 @@ export function CopilotWorkspace({
           <span>
             <span className="text-ink-500">Asking about </span>
             <strong className="text-ink-900">{state.workingDraft.name}</strong>
-            {!panel && <span className="text-ink-500"> for {state.client.fullName || "an unnamed client"}</span>}
+            {!panel && <span className="text-ink-500"> for {householdNameOf(state.client) ?? "an unnamed client"}</span>}
           </span>
           <span data-testid="copilot-scope" title={scope.text}>
             <span className="text-ink-500">Scope </span>
@@ -581,6 +612,8 @@ export function CopilotWorkspace({
       {mode?.mode === "live" && mode.live && <ConnectClaude live={mode.live} local={mode.local} onChanged={mode.refresh} />}
       {mode?.mode === "live" && <LiveSessionBar live={mode.live ?? { available: false, reasons: ["Live session status couldn't be read."], provider: null, session: null }} lastRun={lastRun} onChanged={mode.refresh} />}
 
+      {/* Launch: on the advisor's own engagement, no question box that only the scripted example would answer. */}
+      {(SAMPLE_MODE || inAppAskOffered({ hostedPage, run })) && (
       <div className="space-y-2">
         {hostedPage && (
           <h3 className="pt-1 text-[13px] font-semibold text-ink-700" data-testid="copilot-question-heading">
@@ -650,6 +683,7 @@ export function CopilotWorkspace({
           ))}
         </div>
       </div>
+      )}
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-negative-500/30 bg-negative-50 px-4 py-3 text-sm text-negative-600">
@@ -669,7 +703,12 @@ export function CopilotWorkspace({
       {result && (
         <div className="space-y-3">
           {result.allocation ? (
-            <div id="allocation-review" tabIndex={-1} aria-label="Proposal to review" className="scroll-mt-4 outline-none" data-testid="allocation-review">
+            <div id="allocation-review" tabIndex={-1} aria-label="Proposal to review" className="scroll-mt-4 outline-none space-y-2" data-testid="allocation-review">
+            {fromShare && provenance && (
+              <p className="text-[13px] text-ink-700 rounded-md bg-slatey-50 px-3 py-2" data-testid="draft-provenance">
+                {provenance}
+              </p>
+            )}
             <AllocationProposal
               result={result as CopilotResult & { allocation: AllocationRunView }}
               stale={stale}
@@ -684,9 +723,8 @@ export function CopilotWorkspace({
               }}
               note={note}
               answers={{
-                share: fromShare ? { id: fromShare, grantHours: connector?.grantHours ?? 24 } : null,
-                shareOpen: answerShareOpen,
-                onShareOpen: setAnswerShareOpen,
+                // Task 6: the card answers, checks and shares through the share the question came from.
+                share: cardShare,
                 onPrepareAgain: !fromShare && run && run.runAs !== "scripted_example" ? () => ask(ALLOCATION_QUESTION, run.runAs, "allocation_proposal") : undefined,
               }}
             />
@@ -760,8 +798,8 @@ export function CopilotWorkspace({
   );
 }
 
-function ShareNotice({ share, shareId, stale, onSwitch, onUpdate }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void; onUpdate: () => void }) {
-  const back = `/copilot?share=${encodeURIComponent(shareId)}`;
+function ShareNotice({ share, shareId, stale, onSwitch, onUpdate, onCheckAgain }: { share: ShareState; shareId: string; stale: boolean; onSwitch: (id: string) => void; onUpdate: () => void; onCheckAgain: () => void }) {
+  const back = `/engagement/proposal?share=${encodeURIComponent(shareId)}`;
   const link = "font-medium text-navy-700 underline underline-offset-2";
   const body =
     share.state === "loading" ? (
@@ -770,9 +808,16 @@ function ShareNotice({ share, shareId, stale, onSwitch, onUpdate }: { share: Sha
       <>
         This share was stopped, has expired, or wasn&apos;t made from this browser, so nothing was loaded. Your active shares are listed under Claude connection below.
       </>
+    ) : share.state === "unchecked" ? (
+      <>
+        Stratovell couldn&apos;t load what Claude returned for this share. That doesn&apos;t mean sharing stopped; what this page shows is unchanged.{" "}
+        <button type="button" onClick={onCheckAgain} className={link} data-testid="share-lookup-again">
+          Check again
+        </button>
+      </>
     ) : share.state === "stopped" ? (
       <>
-        You stopped sharing this proposal with Claude. Its draft was cleared from this page; actions you already added stay in the working draft. Other shares are listed under Claude connection below.
+        You stopped sharing this proposal with Claude. Claude can&apos;t read this engagement, and its draft was cleared from this page. Recommendations you added and versions you approved are unchanged. To work with Claude again, share again; the Claude conversation will need to sign in first.
       </>
     ) : share.state === "waiting" ? (
       <>
@@ -799,7 +844,9 @@ function ShareNotice({ share, shareId, stale, onSwitch, onUpdate }: { share: Sha
         This proposal was prepared from your own engagement, not the sample. <Link href="/sample/return" className={link}>Leave the sample</Link>, then open this link again.
       </>
     ) : share.state === "other_engagement" ? (
-      "This proposal is for another engagement than the one open in this browser now, so nothing was loaded."
+      <>
+        This proposal is for a client who isn&apos;t in this browser (the engagement may have been deleted, or the share was made in another browser), so nothing was loaded. <Link href="/clients" className={link}>Open your clients</Link>
+      </>
     ) : share.state === "other_alternative" ? (
       share.exists ? (
         <>
@@ -865,7 +912,7 @@ function BriefLine() {
     <p className="text-2xs text-ink-600" data-testid="client-brief-line">
       Client brief: {b.counts.answered} of {b.counts.total} answered, {b.counts.reviewed} reviewed
       {b.conflicts.length ? `, ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}.{" "}
-      <Link href="/client-objectives#client-brief" className="text-navy-700 underline underline-offset-2">
+      <Link href="/engagement/client/goals#client-brief" className="text-navy-700 underline underline-offset-2">
         Review the brief
       </Link>
     </p>
@@ -1042,7 +1089,7 @@ export function DraftPreview(props: {
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[13px]">
                 {onRecord.length > 0 && (
                   <Link href={reviewHref(onRecord)} className="font-medium text-navy-700 underline" data-testid="copilot-review-link">
-                    Review on Recommendations
+                    Review and approve
                   </Link>
                 )}
                 {inDraft.length > 0 &&

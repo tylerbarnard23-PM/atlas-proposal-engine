@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Risk profile — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .crumb { color: var(--ink-500); font-size: 13px; margin-bottom: 6px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 24px; }
+  .measure { padding: 20px 22px; }
+  .measure .k { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .band { font-family: var(--serif); font-size: 40px; line-height: 1; }
+  .band small { font-family: var(--sans); font-size: 13px; color: var(--ink-500); margin-left: 6px; }
+  .scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin: 16px 0 6px; }
+  .scale b { height: 10px; border-radius: 3px; background: var(--ink-100); }
+  .scale b.on { background: var(--navy-700); }
+  .scale.cap b.on { background: var(--navy-500); }
+  .ticks { display: grid; grid-template-columns: repeat(5, 1fr); font-size: 11.5px; color: var(--ink-400); }
+  .desc { margin-top: 12px; color: var(--ink-700); }
+  dl { margin: 14px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+  dt { color: var(--ink-500); } dd { margin: 0; }
+  .rule { margin-top: 12px; padding: 10px 12px; border-radius: 8px; background: var(--ink-50); font-size: 13px; }
+  .rule b { font-weight: 600; }
+  /* The one memorable element: both measures on one rail, with the governing band and the advisor's decision. */
+  .rail { margin-top: 16px; padding: 22px; }
+  .rail-wrap { position: relative; margin: 44px 0 28px; }
+  .rail-cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+  .rail-cells div { height: 10px; border-radius: 3px; background: var(--ink-50); border: 1px solid var(--ink-100); }
+  .rail-cells div.gov { background: var(--gold-100); border-color: var(--gold-400); }
+  .rail-nums { display: grid; grid-template-columns: repeat(5, 1fr); text-align: center; font-size: 12px; color: var(--ink-500); margin-top: 6px; }
+  .pin { position: absolute; top: -32px; transform: translateX(-50%); font-size: 12px; white-space: nowrap; text-align: center; color: var(--ink-700); }
+  .pin i { display: block; width: 2px; height: 10px; margin: 2px auto 0; }
+  .adopt { display: flex; gap: 20px; align-items: flex-start; border-top: 1px solid var(--ink-100); padding-top: 18px; }
+  .adopt .mark { flex: none; width: 56px; height: 56px; border-radius: 10px; background: var(--gold-50); border: 1px solid var(--gold-100); display: grid; place-items: center; font-family: var(--serif); font-size: 28px; color: var(--gold-600); }
+  .quote { margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--gold-400); color: var(--ink-700); }
+  .limits { margin-top: 16px; font-size: 12.5px; color: var(--ink-500); }
+  @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } .adopt { flex-direction: column; gap: 10px; } .pin { font-size: 11px; } }
+</style></head>
+<body>
+<div class="top"><div class="logo"><b>S</b>Stratovell</div><div class="sep"></div><span class="muted hide-sm">Engagement</span><span>Halvorsen Family Trust</span><div class="right"><span class="tag amber hide-sm">Final PDF: 2 to resolve</span><div class="avatar">MW</div></div></div>
+<div class="stages"><span class="here"><i>1</i>Client</span><span><i>2</i>Portfolio</span><span><i>3</i>Proposal</span><span><i>4</i>Deliver</span></div>
+<main>
+  <div class="crumb">Client › Goals › Risk profile</div>
+  <h1>Risk profile</h1>
+  <div class="sub">Two separate measures. Your advisor documents the profile used for the proposal.</div>
+
+  <div class="grid">
+    <section class="panel measure">
+      <div class="k"><h3>Willingness to take risk</h3><span class="tag">Questionnaire v1</span></div>
+      <div class="band" style="margin-top:14px">3<small>of 5 · 20 of 36 points</small></div>
+      <div class="scale"><b class="on"></b><b class="on"></b><b class="on"></b><b></b><b></b></div>
+      <div class="ticks"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+      <div class="desc">Accepts moderate declines for the chance of higher growth.</div>
+      <dl><dt>Answered</dt><dd>9 of 10 · 1 not discussed (past downturn)</dd><dt>Recorded</dt><dd>11 Dec 2026, with the client</dd></dl>
+      <div class="rule"><b>Answers point in different directions:</b> items 2 and 6 differ by 3 points. Discuss before adopting. <a href="#">See answers</a></div>
+    </section>
+    <section class="panel measure">
+      <div class="k"><h3>Capacity to absorb loss</h3><span class="tag">Rules v1</span></div>
+      <div class="band" style="margin-top:14px">2<small>of 5 · ceiling set by 1 rule</small></div>
+      <div class="scale cap"><b class="on"></b><b class="on"></b><b></b><b></b><b></b></div>
+      <div class="ticks"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+      <div class="desc">Recorded finances can absorb small declines without affecting stated goals.</div>
+      <div class="rule"><b>Short horizon</b> — USD 420,000 (31% of investable assets) is needed within 3 years for the property purchase. Ceiling: band 2.</div>
+      <dl><dt>Could not check</dt><dd>Emergency reserve (not discussed) · Debt payments (unknown)</dd><dt>Facts dated</dt><dd>11 Dec 2026</dd></dl>
+    </section>
+  </div>
+
+  <section class="panel rail">
+    <h3>Profile for the proposal</h3>
+    <div class="rail-wrap">
+      <div class="pin" style="left:30%">Capacity 2<i style="background:var(--navy-500)"></i></div>
+      <div class="pin" style="left:50%">Willingness 3<i style="background:var(--navy-700)"></i></div>
+      <div class="rail-cells"><div></div><div class="gov"></div><div></div><div></div><div></div></div>
+      <div class="rail-nums"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span></div>
+    </div>
+    <div class="adopt">
+      <div class="mark">2</div>
+      <div>
+        <div><b>Band 2 adopted</b> <span class="tag">Lower of the two measures</span></div>
+        <div class="quote">Capacity governs: the property purchase needs a third of the assets within three years. Revisit after the purchase completes.</div>
+        <div class="note" style="margin-top:8px">Documented by Margaret Whitfield, 12 Dec 2026 · Questionnaire v1 · Rules v1</div>
+        <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap"><span class="btn small">Change with a reason</span><span class="btn small">Add an external profile</span></div>
+      </div>
+    </div>
+    <div class="limits">These measures describe what the client said and what their recorded finances allow. They don't measure a portfolio's risk, and the questionnaire hasn't been externally validated. Suitability is your judgment.</div>
+  </section>
+</main>
+<div class="mock">Design mockup · fictional data</div>
+</body></html>

@@ -9,7 +9,7 @@ import { Label, Textarea } from "@/components/ui/Input";
 import { PageHeader } from "@/components/ui/Section";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { activeShare } from "@/components/connector/useConnector";
-import { DiscoveryQuestionnaire } from "@/components/profile/DiscoveryQuestionnaire";
+import { DiscoveryQuestionnaire, useDiscoveryOverview } from "@/components/profile/DiscoveryQuestionnaire";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
 import { clientBrief } from "@/engines/clientDiscovery";
 
@@ -34,6 +34,7 @@ function Inner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
   const b = clientBrief(client);
+  const discovery = useDiscoveryOverview();
   const [share, setShare] = React.useState<string | null>(null);
   React.useEffect(() => setShare(activeShare()), []);
 
@@ -57,7 +58,7 @@ function Inner() {
       <PageHeader
         eyebrow="Engagement"
         title="Client objectives"
-        description="What the client told you: objectives, time horizon, money needs, attitude to losses, tax sensitivity and constraints. Record each answer, then record your review. Stratovell AI relates its analysis to this brief. Nothing on this page runs an analysis or creates a recommendation."
+        description="What the client told you, in five sections: household and finances, goals, risk, tax and holdings, and preferences. Record each answer, then review it. Stratovell AI relates its analysis to the reviewed brief. Nothing on this page runs an analysis or creates a recommendation."
       />
 
       <div className="max-w-4xl space-y-6">
@@ -66,18 +67,19 @@ function Inner() {
           data-testid="objectives-status"
         >
           <span className="text-[13px] text-ink-700">
-            {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
+            {discovery.overview.ready ? "Required discovery complete" : `Required discovery: ${discovery.requiredDone} of ${discovery.required} complete`} ·
+            Client brief: {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
             {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
           </span>
           {share ? (
             // #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
             // updated brief through that share, with fresh consent, on Stratovell AI.
-            <Link href={`/copilot?share=${encodeURIComponent(share)}&update=1`} className={continueLink} data-testid="continue-to-share">
-              Share the updated brief with Claude <ArrowRight className="h-4 w-4" />
+            <Link href={`/engagement/proposal?share=${encodeURIComponent(share)}&update=1`} className={continueLink} data-testid="continue-to-share">
+              Continue to Proposal <ArrowRight className="h-4 w-4" />
             </Link>
           ) : (
-            <Link href="/copilot" className={continueLink} data-testid="continue-to-ai">
-              Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+            <Link href="/engagement/proposal" className={continueLink} data-testid="continue-to-ai">
+              Continue to Proposal <ArrowRight className="h-4 w-4" />
             </Link>
           )}
         </div>
@@ -104,8 +106,8 @@ function Inner() {
         <EarlierProfile />
 
         <div className="flex justify-end">
-          <Link href="/copilot" className={continueLink}>
-            Continue to Stratovell AI <ArrowRight className="h-4 w-4" />
+          <Link href="/engagement/proposal" className={continueLink}>
+            Continue to Proposal <ArrowRight className="h-4 w-4" />
           </Link>
         </div>
       </div>
@@ -123,12 +125,18 @@ function Inner() {
 function EarlierProfile() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
+  // F0: a workspace stores default levels it never asked about. They are shown only where a version approved before
+  // discovery prints them (its client page has no frozen brief); otherwise no level was assessed.
+  const printed = useAtlasStore((s) => s.snapshots.some((v) => !v.inputs?.clientBrief));
+  // Launch: the earlier levels are shown only where a version approved before discovery prints them; a new client's
+  // stored defaults were never asked about, so nothing is shown (F0).
+  if (!printed) return null;
   return (
     <Card>
       <details data-testid="earlier-profile">
         <summary className="cursor-pointer list-none rounded-t-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300">
           <CardHeader>
-            <CardTitle>Earlier profile fields (kept for compatibility)</CardTitle>
+            <CardTitle>Earlier profile fields</CardTitle>
             <CardSubtitle>Not discovery answers, not reviewed and not sent to Stratovell AI. Select to show.</CardSubtitle>
           </CardHeader>
         </summary>
@@ -161,7 +169,7 @@ function Level({ term, value }: { term: string; value: string }) {
   return (
     <div>
       <dt className="text-2xs text-ink-500">{term}</dt>
-      <dd className="capitalize text-ink-800">{value}</dd>
+      <dd className={value === "Not assessed" ? "text-ink-500" : "capitalize text-ink-800"}>{value}</dd>
     </div>
   );
 }

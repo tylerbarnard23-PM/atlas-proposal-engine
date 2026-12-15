@@ -1,0 +1,20 @@
+[
+  {
+    "device": "mobile",
+    "name": "DEFECT a. no version yet, but the readiness pill reads Ready for the final PDF",
+    "pass": true,
+    "detail": "{\"pill\":\"Ready for the final PDF\",\"next\":\"Approve version 1\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT b. the failed final PDF is listed as Issued",
+    "pass": true,
+    "detail": "[\"Issued Dec 13, 2026, 3:39 PM: Simulated renderer failure\"]"
+  },
+  {
+    "device": "mobile",
+    "name": "DEFECT c. the advisor record isn't recorded in the version's documents",
+    "pass": true,
+    "detail": "[\"Issued Dec 13, 2026, 3:39 PM: Simulated renderer failure\"]"
+  }
+]

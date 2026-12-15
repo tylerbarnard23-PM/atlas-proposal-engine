@@ -7,10 +7,10 @@ import { useWorkspaceSummary } from "@/components/landing/useWorkspaceSummary";
 import { useSampleMode } from "./useSampleMode";
 
 const STEPS: [string, string][] = [
-  ["Proposal preview", "/pdf-preview"],
-  ["Client objectives", "/client-objectives"],
-  ["Accounts & Assets", "/accounts-assets"],
-  ["Stratovell AI", "/copilot"],
+  ["Proposal preview", "/engagement/deliver/documents"],
+  ["Client objectives", "/engagement/client/goals"],
+  ["Accounts & Assets", "/engagement/portfolio/accounts"],
+  ["Proposal", "/engagement/proposal"],
 ];
 
 /** #123: shown on every app page of a tab that is in the fictional sample, with the way back to the advisor's own work. */
@@ -47,7 +47,7 @@ export function SampleBanner() {
               ))}
             </span>
             {/* #123: connecting Claude, sharing and reviewing all happen on Stratovell AI. */}
-            <Link href="/copilot" className="font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-use-in-claude">
+            <Link href="/engagement/proposal" className="font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-use-in-claude">
               Create the proposal with Claude
             </Link>
             <Link href="/sample/return" className="ml-auto font-medium text-navy-700 hover:text-navy-900 underline underline-offset-2" data-testid="sample-leave">

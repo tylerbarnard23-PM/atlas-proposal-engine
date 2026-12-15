@@ -2,6 +2,7 @@ import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
 import { runScripted, scripted } from "./support/allocationFixture";
+import { answerRequiredDiscovery } from "./support/requiredDiscovery";
 
 // #119 — Prepare allocation proposal. Through the real store, route handler,
 // agent loop (the labelled test provider, not a model), tools, engines, backup
@@ -114,6 +115,7 @@ function portfolio(m: M, brief: Brief, edit?: (s: ReturnType<typeof store>) => v
   s.setDiscoveryAnswer("securitiesToRetain", { securities: [] });
   s.setDiscoveryAnswer("restrictedInvestments", { securities: [] });
   s.setDiscoveryAnswer("otherConstraints", { text: "" });
+  answerRequiredDiscovery(s);
   edit?.(store(m));
   store(m).recordDiscoveryReview();
 }
@@ -144,7 +146,7 @@ describe("#119 the same positions, two briefs", () => {
     const r = await prepare(m);
     expect(r.mode).toBe("test");
     expect(r.task).toBe("allocation_proposal");
-    expect(r.provider?.promptVersion).toBe("claude-led-2026-11-21+allocation-task-2026-11-28"); // the system prompt is unchanged; the task's instruction is recorded
+    expect(r.provider?.promptVersion).toBe("claude-led-2026-11-21+allocation-task-2026-12-15"); // PR 6c-1 (intended): the task text says how a security not held is proposed; Task 9 (intended): the task text states the trade-leg limit; the system prompt is unchanged; the task's instruction is recorded
     const a = r.allocation;
     expect(a.outcome).toBe("propose");
     expect(a.headline).toBe("Raise cash to 10% and lower equities to 60%");
@@ -274,8 +276,8 @@ describe("#119 funding and eligibility", () => {
       proposed_weights: [{ asset_class: "equity", pct: 74 }, { asset_class: "fixed_income", pct: 26 }, { asset_class: "cash", pct: 0 }],
       alternative: { summary: "Buy only one fund." },
       groups: [
-        { title: "Buy more of the equity fund from cash", rationale: "From existing cash.", legs: [{ holding_id: EQUITY, change: "increase", amount: 20_000 }] },
-        { title: "Buy more of the bond fund from cash", rationale: "From existing cash.", legs: [{ holding_id: BONDS, change: "increase", amount: 20_000 }] },
+        { title: "Buy more of the equity fund from cash", rationale: "From existing cash.", legs: [{ holding_id: EQUITY, change: "increase", amount: 20_000 }], evidence: ["client.objectives"] },
+        { title: "Buy more of the bond fund from cash", rationale: "From existing cash.", legs: [{ holding_id: BONDS, change: "increase", amount: 20_000 }], evidence: ["client.objectives"] },
       ],
     })) as unknown as Awaited<ReturnType<typeof prepare>>;
     expect(r.allocation.groups.map((g) => g.problem)).toEqual([null, null]);
@@ -297,8 +299,8 @@ describe("#119 funding and eligibility", () => {
       ...base,
       proposed_weights: w,
       groups: [
-        { title: "Buy a new fund", rationale: "Not owned.", legs: [{ holding_id: "h_new_global_fund", change: "increase", amount: 10_000 }] },
-        { title: "Sell the retained fund", rationale: "Retained.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 10_000 }] },
+        { title: "Buy a new fund", rationale: "Not owned.", legs: [{ holding_id: "h_new_global_fund", change: "increase", amount: 10_000 }], evidence: ["client.objectives"] },
+        { title: "Sell the retained fund", rationale: "Retained.", legs: [{ holding_id: EQUITY, change: "reduce", amount: 10_000 }], evidence: ["client.objectives"] },
       ],
     });
     expect(ok.allocation.groups.map((g) => g.problem)).toEqual([
@@ -424,7 +426,8 @@ describe("#119 the advisor's screen", () => {
     const text = await render(m, await prepare(m));
     expect(text).toMatch(/Question first/);
     expect(text).toMatch(/Please discuss "Ability to absorb losses" with the client/);
-    expect(text).toMatch(/No mix is proposed and nothing is ready to approve/);
+    // Task 6: the question card replaces the old no-mix text; it asks on the page and offers nothing to add.
+    expect(text).toMatch(/Additional information required/);
     expect(text).not.toMatch(/Add the strategy/);
   });
 });

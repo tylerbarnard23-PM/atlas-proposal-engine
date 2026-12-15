@@ -20,12 +20,11 @@ import { coverageLabel, formatTotal, valuationSummary } from "@/engines/valuatio
 import { ValuationNotice, ValuedOnlyTag } from "@/components/valuation/ValuationNotice";
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { BASIS_LABEL, describeValueDates, provenanceCounts, valueDateSummary, type ValueBasis } from "@/engines/valuationProvenance";
-import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
-import { ReadinessChecklist } from "@/components/proposal/ReadinessChecklist";
-import { ReadinessBanner } from "@/components/proposal/ReadinessBanner";
+import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { useNextAction } from "@/hooks/useNextAction";
 import { summarizeAllocation } from "@/engines/insightEngine";
 import Link from "next/link";
-import { ArrowRight, ShieldCheck, FileSignature } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { EngagementStart } from "@/components/onboarding/EngagementStart";
 
 export default function DashboardPage() {
@@ -37,18 +36,12 @@ export default function DashboardPage() {
 }
 
 function DashboardInner() {
+  const { status } = useNextAction();
   const client = useAtlasStore((s) => s.client);
   const advisor = useAtlasStore((s) => s.advisor);
   const accounts = useAtlasStore((s) => s.accounts);
   const recommendations = useAtlasStore((s) => s.recommendations);
-  const disclosures = useAtlasStore((s) => s.disclosures);
-  const fxRates = useAtlasStore((s) => s.fxRates);
   const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
-  const fxConfirmation = useAtlasStore((s) => s.fxConfirmation);
-  const workingDraft = useAtlasStore((s) => s.workingDraft);
-  const alternatives = useAtlasStore((s) => s.alternatives);
-  const drafts = React.useMemo(() => [workingDraft, ...alternatives], [workingDraft, alternatives]);
-  const now = useFxNow();
   const { holdings, insights, reportingCurrency } = useNormalizedHoldings();
 
   const nw = valuationSummary(holdings);
@@ -67,9 +60,6 @@ function DashboardInner() {
   const countries = new Set(holdings.map((h) => h.country).filter(Boolean)).size;
   const classes = new Set(holdings.map((h) => h.assetClass)).size;
 
-  const readiness = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now });
-  const readyCount = readiness.filter((r) => r.passed).length;
-
   return (
     <>
       <PageHeader
@@ -78,18 +68,19 @@ function DashboardInner() {
         description={`${client.investmentObjective}`}
         actions={
           <>
-            <Link href="/import-center">
+            <Link href="/engagement/portfolio/statements">
               <Button variant="secondary" iconRight={<ArrowRight className="h-4 w-4" />}>Add data</Button>
             </Link>
-            <Link href="/proposal-builder">
-              <Button iconRight={<ArrowRight className="h-4 w-4" />}>Open proposal</Button>
+            {/* Task 7: the one proposal status, as the Proposal screen shows it. */}
+            <Link href="/engagement/proposal" className="inline-flex items-center gap-2 rounded-md px-1 text-[13px] text-ink-600 hover:text-ink-900" data-testid="home-proposal-status">
+              Proposal <Badge tone={status === "Changed since approval" || status === "Additional information required" ? "warning" : "neutral"}>{status}</Badge>
             </Link>
           </>
         }
       />
 
       <EngagementStart />
-      <ReadinessBanner checks={readiness} className="mb-6" />
+      <ReadinessPanel className="mb-6" />
       <ValuationNotice summary={nw} reportingCurrency={reportingCurrency} className="mb-6" />
       <ImportNotice className="mb-6" />
       <FxNotice className="mb-6" />
@@ -118,7 +109,7 @@ function DashboardInner() {
         <KpiCard
           label="Data quality score"
           value={`${dq}`}
-          hint={`${issues.length} flag(s) across portfolio`}
+          hint={`${issues.length} flag${issues.length === 1 ? "" : "s"} across the portfolio`}
           tone={dq >= 90 ? "positive" : dq >= 70 ? "warning" : "negative"}
         />
       </div>
@@ -162,7 +153,7 @@ function DashboardInner() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <Card>
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
@@ -189,31 +180,6 @@ function DashboardInner() {
           </CardBody>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between">
-              <CardTitle>Proposal Readiness</CardTitle>
-              <Badge tone={readyCount === readiness.length ? "positive" : "warning"}>
-                {readyCount}/{readiness.length}
-              </Badge>
-            </div>
-          </CardHeader>
-          <CardBody>
-            {/* Outstanding items first, so what blocks the PDF is visible without scrolling. */}
-            <ReadinessChecklist
-              compact
-              checks={[...readiness.filter((r) => !r.passed), ...readiness.filter((r) => r.passed)].slice(0, 6)}
-            />
-            <div className="mt-3 flex gap-2">
-              <Link href="/proposal-builder">
-                <Button size="sm" variant="secondary" iconLeft={<FileSignature className="h-3.5 w-3.5" />}>Open builder</Button>
-              </Link>
-              <Link href="/pdf-preview">
-                <Button size="sm" iconLeft={<ShieldCheck className="h-3.5 w-3.5" />}>Preview PDF</Button>
-              </Link>
-            </div>
-          </CardBody>
-        </Card>
       </div>
 
       <SectionDivider>Advisor Review Queue</SectionDivider>
@@ -223,7 +189,7 @@ function DashboardInner() {
           <CardHeader>
             <div className="flex items-center justify-between gap-2">
               <CardTitle>Portfolio checks</CardTitle>
-              <Link href="/copilot?view=checks" className="text-[12px] font-medium text-navy-700 hover:underline">
+              <Link href="/engagement/proposal?view=checks" className="text-[12px] font-medium text-navy-700 hover:underline">
                 Open
               </Link>
             </div>

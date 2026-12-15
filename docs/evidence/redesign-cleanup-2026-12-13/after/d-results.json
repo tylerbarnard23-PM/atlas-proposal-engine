@@ -1,0 +1,92 @@
+[
+  {
+    "device": "desktop",
+    "name": "first: no screen links to a replaced address",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "first: no screen scrolls sideways",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "first: the client's name is shown whole in the top bar",
+    "pass": true,
+    "detail": "home:122 client-goals:122 client-profile:122 portfolio-accounts:122 portfolio-statements:122 portfolio-workbench:122 proposal:122 proposal-allocation:122 deliver-review:122 deliver-documents:122 deliver-contents:122"
+  },
+  {
+    "device": "desktop",
+    "name": "first: counts read as words (\"1 account\", never \"1 accounts\" or \"holding(s)\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "first: one pill and one next action on every screen",
+    "pass": true,
+    "detail": "{\"pills\":[\"Final PDF: 1 to resolve\"],\"nexts\":[\"Approve a recommendation and include it in the PDF\"]}"
+  },
+  {
+    "device": "desktop",
+    "name": "old addresses arrive at their stage",
+    "pass": true,
+    "detail": "{\"/copilot?share=grant_x\":\"/engagement/proposal?share=grant_x\",\"/insights\":\"/engagement/proposal?view=checks\",\"/review#versions\":\"/engagement/deliver/review#versions\",\"/recommendations\":\"/engagement/proposal?step=review\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "/insights opens Portfolio checks",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "a Keep current written on Proposal joins the working proposal and awaits approval",
+    "pass": true,
+    "detail": "{\"status\":\"AWAITING ADVISOR APPROVAL\",\"next\":\"Approve 1 recommendation\",\"pill\":\"Version 1 issued · 1 to approve\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "Proposal: no 'can't be added' notice for a draft already added; no sample link while connected",
+    "pass": true,
+    "detail": "{\"notice\":\"\",\"sample\":0,\"added\":1}"
+  },
+  {
+    "device": "desktop",
+    "name": "issued: no screen links to a replaced address",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "issued: no screen scrolls sideways",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "issued: the client's name is shown whole in the top bar",
+    "pass": true,
+    "detail": "home:122 client-goals:122 client-profile:122 portfolio-accounts:122 portfolio-statements:122 portfolio-workbench:122 proposal:122 proposal-allocation:122 deliver-review:122 deliver-documents:122 deliver-contents:122"
+  },
+  {
+    "device": "desktop",
+    "name": "issued: counts read as words (\"1 account\", never \"1 accounts\" or \"holding(s)\")",
+    "pass": true,
+    "detail": ""
+  },
+  {
+    "device": "desktop",
+    "name": "issued: one pill and one next action on every screen",
+    "pass": true,
+    "detail": "{\"pills\":[\"Version 1 issued · 1 to approve\"],\"nexts\":[\"Approve 1 recommendation\"]}"
+  },
+  {
+    "device": "desktop",
+    "name": "no page errors",
+    "pass": true,
+    "detail": ""
+  }
+]

@@ -1,0 +1,10 @@
+PASS  proposal: the strategy and its action each say exploratory, not approvable: 3 notes
+PASS  proposal: who marked it and why: Exploratory, not approvable. This decision can be reviewed but can't be approved as part of a complete proposal. Prepare a new allocation proposal once the facts are complete. Claude marked it incomplete: The client's pension income isn't recorded yet, so the income need may be overstated. Stratovell couldn't evaluate "Move part of the equity fund into bonds": Fictional Second Equity Fund's value 
+PASS  proposal: Approve is disabled on every exploratory record: [true,true,true]
+PASS  proposal: bulk approval counts no exploratory record: (no bulk button)
+PASS  proposal: no horizontal overflow; no page errors
+PASS  proposal (phone): the strategy and its action each say exploratory, not approvable: 3 notes
+PASS  proposal (phone): who marked it and why: Exploratory, not approvable. This decision can be reviewed but can't be approved as part of a complete proposal. Prepare a new allocation proposal once the facts are complete. Claude marked it incomplete: The client's pension income isn't recorded yet, so the income need may be overstated. Stratovell couldn't evaluate "Move part of the equity fund into bonds": Fictional Second Equity Fund's value 
+PASS  proposal (phone): Approve is disabled on every exploratory record: [true,true,true]
+PASS  proposal (phone): bulk approval counts no exploratory record: (no bulk button)
+PASS  proposal (phone): no horizontal overflow; no page errors

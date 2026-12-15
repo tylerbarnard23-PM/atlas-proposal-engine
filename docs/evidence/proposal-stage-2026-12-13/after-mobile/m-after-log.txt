@@ -1,0 +1,24 @@
+15:32:36 goals  10 of 10 answered · 10 reviewed
+Prepare proposal with Claude
+Opens Stratovell AI. Nothing is shared with Claude until you consent there.
+15:32:38 PASS 0. Proposal is one screen: no section tabs; status Not started; a way to write recommendations without Claude  {"status":"NOT STARTED","strip":{"prepare":"current","claude":"todo","review":"todo","approve":"todo"},"manual":"Or write the recommendations yourself"}
+15:32:40 PASS 1. on Accounts, Show me adds ?review=1 and focuses the control that confirms the values  {"label1":"Confirm values for 8 holdings","button1":"Show me","focused1":"BUTTON:Confirm all without flags (8)","url":"/engagement/portfolio/accounts?review=1#holdings-review"}
+15:32:41 PASS 2a. shared, nothing back: Awaiting Claude, Continue in Claude  {"status":"AWAITING CLAUDE","next":"Continue in Claude"}
+15:32:41 question accepted  true
+15:32:42 PASS 2. with Claude's question open, the next step is to answer it  Answer Claude's question
+15:32:43 PASS 3. from the rail, the Proposal screen shows Claude's question; status Additional information required; Claude is the current step  {"status":"ADDITIONAL INFORMATION REQUIRED","strip":{"prepare":"done","claude":"current","review":"todo","approve":"todo"}}
+15:32:44 PASS 3b. the next step's Show me focuses the question card  SECTION#question-answers[question-card]:Additional information requiredClaude asked about 
+15:32:45 PASS 4. after a reload, the screen says Claude asked about update 1 and that update 2 is shared; never that it was answered  ["Claude asked a question about update 1","","You've shared update 2 since. Claude hasn't read it yet.","","Its wording isn't kept after saving. Your Claude conversation has it."]
+15:32:45 PASS 4b. status and next step agree: Awaiting Claude, Continue in Claude  {"status":"AWAITING CLAUDE","next":"Continue in Claude"}
+15:32:46 PASS 5a. a change not yet shared: Share the update with Claude  Share the update with Claude
+15:32:47 PASS 5. after a failed share, the next step elsewhere is Retry  Retry sharing the update
+15:32:48 PASS 5b. Open Proposal lands on the share control with Retry  SECTION#share-control[share-control]:Update failed. RetryClaude has update 2The last up
+15:32:48 proposal accepted  {"rev":3,"ok":true}
+15:32:50 PASS 6. from the rail, the returned proposal is on the Proposal screen; Draft ready for review; Review Claude's draft  {"status":"DRAFT READY FOR REVIEW","label6":"Review Claude's draft","strip":{"prepare":"done","claude":"done","review":"current","approve":"todo"}}
+15:32:50 PASS 6b. after a reload it is still there  DRAFT READY FOR REVIEW
+15:32:51 PASS 7a. added: Awaiting advisor approval; approve on the Proposal screen  {"status":"AWAITING ADVISOR APPROVAL","next":"Approve a recommendation and include it in the PDF","pending":"1"}
+15:32:53 PASS 7b. Show me moves to the Review step  {"url":"http://proposal.localhost:3979/engagement/proposal?step=review","active":"SECTION#review:2Review and compareCurrent against proposed, Keep "}
+15:32:53 PASS 7c. approved by the advisor: Approved; the Proposal stage shows done; Continue to Deliver  {"status":"APPROVED","approved":"1","next":"Approve version 1"}
+15:32:54 PASS 7d. Deliver opens with Approve version 1 as the next step  Approve version 1
+15:32:55 PASS 8. Home shows the same proposal status  Proposal
+APPROVED

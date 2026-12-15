@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
+import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // The Claude-led recommendation workflow (PR #110, 21 November 2026): no
 // rule-to-recommendation path in the normal workflow, Claude as the only
@@ -57,7 +58,7 @@ async function load() {
     ...(await import("@/copilot/tools")),
     ...(await import("@/components/copilot/CopilotWorkspace")),
     ...(await import("@/components/insights/PortfolioChecks")),
-    ...(await import("@/components/layout/Sidebar")),
+    ...(await import("@/lib/legacyRoutes")),
     ...(await import("@/pdf/templates/ProposalPdfTemplate")),
   };
 }
@@ -193,7 +194,7 @@ describe("2. Claude is the only source of AI recommendations", () => {
   it("the prompt and the checks tool treat a rule flag as a fact to analyze, not a recommendation", async () => {
     const m = await load();
     expect(m.PROMPT_VERSION).toBe("claude-led-2026-11-21");
-    expect(m.TOOLS_VERSION).toBe("claude-led-2026-12-04-tax-facts"); // #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review); advisor UX phase 1: tax treatment and cost-basis status
+    expect(m.TOOLS_VERSION).toBe("claude-led-2026-12-15-identifiers"); // launch (intended): resolve_security is identifier-only, with no SEC claim; PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): the decision limits; PR 5c (intended): citations by ref in propose_allocation; PR 5b (intended): evidence references and the two evidence reads; Task 9 (intended): enforced limits stated; #113: advisor-set targets labelled in the scope overview; #119 (intended): propose_allocation, then client_basis and requested_amount (re-review); advisor UX phase 1: tax treatment and cost-basis status
     const tool = m.COPILOT_TOOLS.find((t: { name: string }) => t.name === "list_insights")!;
     expect(tool.description).toMatch(/product default/i);
     expect(tool.description).toMatch(/not a recommendation/i);
@@ -311,6 +312,7 @@ describe("3b. origins in backups and approved versions", () => {
     older.workspaceVersion = 10;
     delete older.engagement.client.discovery;
     older.engagement.snapshots = [];
+    delete older.engagement.classifications;
     expect(m.parseBackup(JSON.stringify(older), { disclosureIds: ids }).ok).toBe(false);
     delete older.engagement.recommendations[0].origin;
     // Without the newer field the same v10 file is accepted (strict, not broken).
@@ -323,6 +325,7 @@ describe("3b. origins in backups and approved versions", () => {
     const r = await m.runAgent(request(m).snapshot as never, "Review this alternative.", { client: claudeLike(m) as never, mode: "live", provider: "anthropic", now: NOW });
     store(m).acceptAgentDrafts(r.drafts, r.context);
     for (const rec of store(m).recommendations) store(m).upsertRecommendation({ ...rec, approvedByAdvisor: true, status: "approved", includeInPdf: true });
+    completeRequiredDiscovery(() => store(m));
     const v = store(m).approveVersion("Synthetic approval.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     const frozen = v.snapshot.inputs.recommendations.find((x) => x.id === r.drafts[0].id)!;
@@ -372,16 +375,12 @@ describe("4. Portfolio checks", () => {
 
   it("Insights leaves the primary navigation; /insights redirects to Portfolio checks; analyzing a finding only prefills the question", async () => {
     const m = await load();
-    expect(m.NAV.map((n) => n.href)).not.toContain("/insights");
-    expect(m.NAV.find((n) => n.href === "/copilot")?.label).toBe("Stratovell AI");
-    const page = (await import("@/app/insights/page")).default;
-    let target = "";
-    try {
-      page();
-    } catch (e) {
-      target = String((e as { digest?: string }).digest ?? e);
-    }
-    expect(target).toContain("/copilot?view=checks");
+    // Task 3: the primary navigation is the four stages; Stratovell AI is the Proposal stage's Claude section.
+    expect(Object.values(m.STAGE_SECTIONS).flat().map((s) => s.legacy)).not.toContain("/insights");
+    expect(m.STAGE_SECTIONS.proposal.find((s) => s.legacy === "/copilot")?.label).toBe("Proposal");
+    // Task 9: /insights is in the legacy map (one redirect, straight to Portfolio checks on the Proposal screen).
+    const { stageHref } = await import("@/lib/legacyRoutes");
+    expect(stageHref("/insights")).toBe("/engagement/proposal?view=checks");
     store(m).resetSeed();
     const s = store(m);
     const conc = m.generateInsights({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), reportingCurrency: "USD" }).find((i) => i.category === "concentration")!;

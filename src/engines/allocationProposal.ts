@@ -1,14 +1,17 @@
-import type { Account, AllocationStrategy, AssetClass, ClassWeight, ClientProfile, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
-import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
+import type { Account, AllocationStrategy, ApprovedListEntry, ApprovedSecurity, AssetClass, AssetType, CandidateIdentifierRef, CandidateRecord, CandidateReview, ClassWeight, ClientProfile, CoreDiscoveryQuestionId, CurrencyCode, DiscoveryQuestionId, Recommendation, WorkingDraft } from "@/domain/types";
+import { ASSET_CLASS_LABELS, ASSET_TYPE_LABELS } from "@/domain/assetTaxonomy";
+import { CURRENCIES } from "@/domain/currencyConfigs";
 import type { NormalizedHolding } from "./normalizationEngine";
 import type { FxContext } from "./proposalEngine";
 import { reportingValue } from "./valuationTotals";
 import { candidateProblems, evaluateDesk, EXPLICIT_SALE, positionEditRecommendation, PURCHASE_TYPES, scopeAccountIds, scopeCandidates, type DeskResult } from "./allocationDesk";
 import { strategyAlternative } from "./allocationBasis";
 import { draftedInAllocationTask } from "./recommendationOrigin";
-import { applyWithActionRecord } from "./proposalEngine";
+import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
+import { canHaveIndustry, classificationFor, classificationKey } from "./securityClassification";
+import type { SecurityClassification } from "@/domain/classification";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 
 // #119 — Prepare allocation proposal. Stratovell AI returns one structured
@@ -34,24 +37,47 @@ export interface ProposalInputs {
 }
 
 /** A decision's implementation group, as the AI returned it: legs on holdings already owned, in one account. */
+/** A leg that changes a holding already owned. */
+export interface HoldingLeg {
+  holdingId: string;
+  change: "reduce" | "increase";
+  amount: number;
+}
+/** PR 6c-1: a purchase of a security not held (a candidate), into one account, sized in the reporting currency. */
+export interface CandidateLeg {
+  candidate: CandidateRecord;
+  accountId: string;
+  name: string;
+  change: "increase";
+  amount: number;
+}
+export type DecisionLeg = HoldingLeg | CandidateLeg;
+export const isCandidateLeg = (l: DecisionLeg): l is CandidateLeg => "candidate" in l;
+
 export interface GroupInput {
   title: string;
   rationale: string;
-  legs: { holdingId: string; change: "reduce" | "increase"; amount: number }[];
+  legs: DecisionLeg[];
 }
 
 export interface DecisionInput {
   outcome: AllocationOutcome;
   headline: string;
   rationale: string;
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   proposedWeights?: ClassWeight[];
   alternative?: { summary: string; weights?: ClassWeight[] };
   question?: { text: string; decides: string };
   groups?: GroupInput[];
 }
 
-export const MAX_GROUPS = 4;
+// PR 6a (EVIDENCE_BASED_PROPOSALS.md 8.2, the owner's 14 December decision): one decision carries at most 12 groups,
+// 6 legs per group and 40 legs in total, plus its strategy record; a request carries at most 5 one-off drafts besides.
+// Over any limit the whole decision is refused, the limit named; nothing is truncated. Tool descriptions read these.
+export const MAX_GROUPS = 12;
+export const MAX_LEGS_PER_GROUP = 6;
+export const MAX_DECISION_LEGS = 40;
+export const MAX_ONE_OFF_DRAFTS = 5;
 const label = (c: AssetClass) => ASSET_CLASS_LABELS[c] ?? c;
 // "+ 0" turns a negative zero into zero, so a $0 change is never shown as "-$0.00".
 const round1 = (n: number) => Math.round(n * 10) / 10 + 0;
@@ -137,7 +163,7 @@ export function scopeExceptions(inp: ProposalInputs, desk: DeskResult) {
 // ---------------------------------------------------------------------------
 
 const norm = (s: string) => s.trim().toLowerCase();
-const namedIn = (h: NormalizedHolding, list: string[]) => {
+const namedIn = (h: Pick<NormalizedHolding, "assetName" | "identifier">, list: string[]) => {
   const names = new Set(list.map(norm).filter(Boolean));
   return names.has(norm(h.assetName)) || (!!h.identifier?.value && names.has(norm(h.identifier.value)));
 };
@@ -150,7 +176,367 @@ const reviewed = (c: ClientProfile, q: DiscoveryQuestionId) => questionStatus(c,
  * can't fund a sale; a restricted security or recorded restrictions block a
  * purchase. Where eligibility is unclear the reason says what to confirm.
  */
-export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx">, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: GroupInput["legs"][number]): string | null {
+/**
+ * PR 6b: what Stratovell can't evaluate for a leg, or null: an unidentified security (no such holding), one with no
+ * usable value in the reporting currency (unvalued), or one whose value the advisor hasn't confirmed (unreviewed). A
+ * group with such a leg makes its decision exploratory. Eligibility (retain, restricted, lock-up, funding) is an
+ * evaluated result, not this.
+ */
+export function legUnevaluable(inp: Pick<ProposalInputs, "holdings" | "fx">, leg: DecisionLeg): string | null {
+  // PR 6c-1: a candidate's gaps are computed from its record (candidateGaps), so its review can clear them.
+  if (isCandidateLeg(leg)) return null;
+  const h = inp.holdings.find((x) => x.id === leg.holdingId);
+  if (!h) return `No holding ${leg.holdingId}: Stratovell can't identify it.`;
+  if (h.assetClass !== "cash" && reportingValue(h) == null) return `${h.assetName} has no usable value in ${inp.fx.reportingCurrency}.`;
+  if (h.advisorVerification === "unverified") return `${h.assetName}'s value isn't confirmed by the advisor yet.`;
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// PR 6c-1: candidates (securities not held)
+// ---------------------------------------------------------------------------
+
+/** What the candidate is called: the SEC issuer name, else its identifier, else Claude's description. */
+export function candidateName(c: CandidateRecord): string {
+  const id = c.review?.identifier ?? c.identifier;
+  if (c.resolution?.issuerName) return `${c.resolution.issuerName}${id ? ` (${id.value})` : ""}`;
+  // PR 6c-3: an approved-list purchase is called what the advisor named it.
+  if (c.approved?.name) return `${c.approved.name}${id ? ` (${id.value})` : ""}`;
+  if (id) return id.value;
+  const d = (c.description ?? "New candidate").trim();
+  return d.length > 80 ? `${d.slice(0, 77)}...` : d;
+}
+
+const candidateNamed = (c: CandidateRecord, list: string[]) => {
+  const names = new Set(list.map(norm).filter(Boolean));
+  const id = c.review?.identifier ?? c.identifier;
+  const ids = c.resolution?.identifiers;
+  return [id?.value, c.resolution?.issuerName, c.approved?.name, ids?.figi, ids?.compositeFigi].some((x) => !!x && names.has(norm(x)));
+};
+
+/**
+ * Whether the client's restrictions allow buying the candidate: "blocked" (named, or in a restricted category by what
+ * is known), "unchecked" (a restricted category needs a classification that isn't recorded yet), or null. Claude's
+ * suggested asset class can block a purchase but never clears one.
+ */
+export function candidateRestriction(client: ClientProfile, c: CandidateRecord): { kind: "blocked" | "unchecked"; text: string } | null {
+  const name = candidateName(c);
+  if (candidateNamed(c, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
+  const reviewedCats = reviewed(client, "restrictedInvestments") ? (client.discovery?.restrictedCategories ?? []) : [];
+  const cls = c.review?.classification;
+  const industries = [cls?.industry, c.resolution?.industry].filter((i): i is NonNullable<typeof i> => !!i);
+  for (const cat of reviewedCats) {
+    const value = norm(cat.value);
+    if (cat.kind === "asset_class") {
+      const known = [cls?.assetClass, c.suggested.assetClass].filter(Boolean).map((x) => norm(x!));
+      if (known.includes(value)) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+      if (!cls) return { kind: "unchecked", text: `The restricted category "${cat.label}" can't be checked until ${name}'s classification is recorded.` };
+    } else if (cat.kind === "security_type") {
+      if (cls && norm(cls.securityType) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+      if (!cls) return { kind: "unchecked", text: `The restricted category "${cat.label}" can't be checked until ${name}'s security type is recorded.` };
+    } else if (cat.kind === "industry") {
+      // Codex review of ac050d7: checked only against an industry in the restriction's own scheme; another scheme leaves it unchecked.
+      const scheme = cat.scheme ?? "sec_sic";
+      const known =
+        scheme === "sec_sic"
+          ? industries.filter((i) => i.scheme === "sec_sic" && !!i.code).map((i) => norm(i.code!))
+          : [...industries.filter((i) => i.scheme === "advisor_category").map((i) => norm(i.label)), ...(cls?.advisorCategory ? [norm(cls.advisorCategory)] : [])];
+      if (known.includes(value)) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
+      if (known.length === 0) return { kind: "unchecked", text: `The restricted industry "${cat.label}" can't be checked until ${name}'s ${scheme === "sec_sic" ? "industry code (SIC)" : "industry category"} is recorded.` };
+    }
+  }
+  return null;
+}
+
+/** PR 7: a record's field, only when the advisor entered or corrected it or a source verified it (never Claude's suggestion). */
+function trustedField<F extends "securityType" | "assetClass" | "industry">(r: SecurityClassification | undefined, field: F): SecurityClassification[F] | undefined {
+  if (!r || r[field] === undefined) return undefined;
+  if (r.corrections.some((k) => k.field === field)) return r[field];
+  return r.provenance.status === "verified" || r.provenance.status === "advisor_entered" ? r[field] : undefined;
+}
+
+/**
+ * PR 7 (RECOMMENDATION_EXPERIENCE.md): whether the client's restrictions allow buying more of a holding already owned.
+ * "blocked": the client named it, or it is in a restricted category by its recorded class and type or a verified or
+ * advisor-entered industry. "unchecked": a restricted category needs a classification that isn't recorded, or is only
+ * Claude's suggestion ("Can't check", never "no conflict"). Restrictions not reviewed with the client are legProblem's.
+ */
+export function legRestriction(client: ClientProfile, h: RestrictionHolding, record: SecurityClassification | undefined): { kind: "blocked" | "unchecked"; text: string } | null {
+  if (!reviewed(client, "restrictedInvestments")) return null;
+  const name = h.assetName;
+  if (namedIn(h, client.restrictedSecurities ?? [])) return { kind: "blocked", text: `${name} is a restricted investment for this client, so it can't be bought.` };
+  const unchecked = (what: string, cat: string) => ({ kind: "unchecked" as const, text: `Can't check: not classified. The restricted ${what} "${cat}" can't be checked until ${name}'s classification is verified or entered by you.` });
+  const assetClass = trustedField(record, "assetClass") ?? h.assetClass;
+  const securityType = trustedField(record, "securityType") ?? h.assetType;
+  const industry = trustedField(record, "industry");
+  // A conflict found wins over a category that can't be checked.
+  let open: { kind: "unchecked"; text: string } | null = null;
+  for (const cat of client.discovery?.restrictedCategories ?? []) {
+    const value = norm(cat.value);
+    if (cat.kind === "asset_class") {
+      if (norm(assetClass) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+    } else if (cat.kind === "security_type") {
+      if (!securityType) open ??= unchecked("category", cat.label);
+      else if (norm(securityType) === value) return { kind: "blocked", text: `${name} is in a restricted category for this client (${cat.label}), so it can't be bought.` };
+    } else if (cat.kind === "industry") {
+      // Checked only in the restriction's own scheme; a fund or other holding without an industry can't be checked.
+      const scheme = cat.scheme ?? "sec_sic";
+      const known = !securityType || !canHaveIndustry(securityType) || !industry ? null : scheme === "sec_sic" ? (industry.scheme === "sec_sic" && industry.code ? norm(industry.code) : null) : industry.scheme === "advisor_category" ? norm(industry.label) : null;
+      if (known == null) open ??= unchecked("industry", cat.label);
+      else if (known === value) return { kind: "blocked", text: `${name} is in a restricted industry for this client (${cat.label}), so it can't be bought.` };
+    }
+  }
+  return open;
+}
+
+/** What the restriction check reads of a holding (a stored or a normalized one). */
+export type RestrictionHolding = Pick<NormalizedHolding, "id" | "assetName" | "assetClass" | "assetType" | "identifier">;
+
+/**
+ * Codex review of 7a98738 (P1): why the client's restrictions now refuse buying more of a holding already owned, or
+ * null. legRestriction with the holding's current classification; only "blocked" refuses ("unchecked" stays the
+ * working paper's warning, as when the group is selected).
+ */
+export function purchaseRestriction(client: ClientProfile, h: RestrictionHolding, classifications: readonly SecurityClassification[] = []): string | null {
+  const x = legRestriction(client, h, classificationFor(classifications, classificationKey(h)));
+  return x?.kind === "blocked" ? x.text : null;
+}
+
+/**
+ * Codex review of 7a98738 (P1): why approving this record is refused by a restricted purchase, or null. A leg is judged
+ * by its own group's purchases of holdings already owned; a strategy by every group of its decision. Records outside an
+ * allocation decision aren't judged here (as approvedLegProblems). Unapproving, rejecting and deleting are never refused.
+ */
+export function approvalRestriction(
+  r: Recommendation,
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: readonly RestrictionHolding[]; classifications?: readonly SecurityClassification[] }
+): string | null {
+  const legGroups = allocationLegGroups([...ws.recommendations.filter((x) => x.id !== r.id), r]);
+  const groupOf = (x: Recommendation) => x.allocationLeg?.groupId ?? legGroups.get(x.id);
+  const own = groupOf(r);
+  const groups = new Set(r.allocationStrategy ? r.allocationStrategy.groupIds : own ? [own] : []);
+  if (groups.size === 0) return null;
+  const members = [...ws.recommendations.filter((x) => x.id !== r.id), r].filter((x) => !x.allocationStrategy && groups.has(groupOf(x) ?? ""));
+  for (const x of members) {
+    if (!PURCHASE_TYPES.has(x.type) || !x.relatedHoldingId) continue;
+    const h = ws.holdings.find((y) => y.id === x.relatedHoldingId);
+    const text = h ? purchaseRestriction(ws.client, h, ws.classifications) : null;
+    if (text) return text;
+  }
+  return null;
+}
+
+/**
+ * PR 6c-1 (8.3): what keeps a candidate purchase from being executable, in the order the advisor resolves it, or []
+ * (also for any record that isn't a candidate). With the client, the restriction check is included.
+ */
+export function candidateGaps(rec: Pick<Recommendation, "destination">, client?: ClientProfile): string[] {
+  const c = rec.destination?.candidate;
+  if (!c) return [];
+  const gaps: string[] = [];
+  const r = c.review;
+  if (!r) gaps.push(c.identifier ? "Confirm the candidate's identification." : "Give the candidate's identifier and confirm its identification.");
+  else if (!(r.identifier ?? c.identifier)) gaps.push("Give the candidate's identifier and confirm its identification.");
+  if (!r?.valuation) gaps.push("Record a valuation input: price, currency, date and source.");
+  if (!r?.classification) gaps.push(c.resolution?.sources.some((s) => s.source === "sec_edgar") ? "Record its classification from SEC EDGAR or your own (Claude's suggested class doesn't count)." : "Record its classification (Claude's suggested class doesn't count).");
+  if (client) {
+    const x = candidateRestriction(client, c);
+    if (x) gaps.push(x.text);
+  }
+  return gaps;
+}
+
+/** Codex review of ac050d7: the label of a SIC code the advisor entered themselves (never SEC EDGAR's description). */
+export const ADVISOR_SIC_LABEL = "Entered by the advisor";
+
+/** The industry schemes the client's reviewed restrictions need a candidate's industry in (to ask only for those). */
+export function restrictionIndustrySchemes(client: ClientProfile | undefined): { sic: boolean; category: boolean } {
+  const cats = client && reviewed(client, "restrictedInvestments") ? (client.discovery?.restrictedCategories ?? []) : [];
+  const industry = cats.filter((c) => c.kind === "industry");
+  return { sic: industry.some((c) => (c.scheme ?? "sec_sic") === "sec_sic"), category: industry.some((c) => c.scheme === "advisor_category") };
+}
+
+/** PR 6c-1: what the advisor enters to review a candidate (the times are Stratovell's). */
+export type CandidateReviewInput = Omit<CandidateReview, "identifiedAt" | "reviewedAt">;
+
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const IDENTIFIER = /^[A-Za-z0-9.\-/]{1,40}$/;
+
+/**
+ * PR 6c-1: the advisor's review of a candidate, validated, applied to its record: identification confirmed, a valuation
+ * input (a positive price with its currency, date and source) and a classification from SEC EDGAR or the advisor
+ * (never Claude's suggestion). The destination takes the reviewed class. It never approves; a record approved before
+ * a re-review returns to review.
+ */
+export function reviewedCandidate(rec: Recommendation | undefined, input: CandidateReviewInput, now: string): { ok: true; rec: Recommendation } | { ok: false; error: string } {
+  const c = rec?.destination?.candidate;
+  if (!rec || !c) return { ok: false, error: "There is no candidate purchase with that ID." };
+  if (input?.classification?.source === "sec_edgar" && !c.resolution?.sources.some((s) => s.source === "sec_edgar")) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  const checked = checkedReviewFields(input?.valuation, input?.classification, now, c.resolution?.industry);
+  if (!checked.ok) return checked;
+  const id = input.identifier ?? c.identifier;
+  if (!id) return { ok: false, error: "Give the candidate's identifier (ticker, ISIN, CUSIP or FIGI)." };
+  if (!validIdentifier(id)) return { ok: false, error: "The identifier isn't valid." };
+  const review: CandidateReview = {
+    identifiedAt: now,
+    ...(input.identifier ? { identifier: { type: input.identifier.type, value: input.identifier.value.trim().toUpperCase() } } : {}),
+    valuation: checked.valuation,
+    classification: checked.classification,
+    reviewedAt: now,
+  };
+  const candidate = { ...c, review };
+  return {
+    ok: true,
+    rec: {
+      ...rec,
+      destination: { ...rec.destination!, name: candidateName(candidate), assetClass: review.classification.assetClass, candidate },
+      ...(rec.approvedByAdvisor ? { approvedByAdvisor: false, status: "needs_review" as const, includeInPdf: false } : {}),
+      updatedAt: now,
+    },
+  };
+}
+
+/**
+ * PR 6c-3: the valuation input and the classification, validated once for a candidate's review and an approved-list
+ * entry: a positive price with its currency, date (not in the future) and source; a classification from SEC EDGAR (its
+ * industry is the one SEC EDGAR returned, never typed in) or the advisor (never Claude's suggestion), whose own industry
+ * is an advisor category or a four-digit SEC SIC code they entered (Codex review of ac050d7), never a vendor's.
+ */
+function checkedReviewFields(
+  v: CandidateReviewInput["valuation"] | undefined,
+  cls: CandidateReviewInput["classification"] | undefined,
+  now: string,
+  secIndustry?: CandidateReview["classification"]["industry"]
+): { ok: true; valuation: CandidateReview["valuation"]; classification: CandidateReview["classification"] } | { ok: false; error: string } {
+  if (!v || !(typeof v.price === "number" && Number.isFinite(v.price) && v.price > 0)) return { ok: false, error: "Enter the price as a positive number." };
+  if (!CURRENCIES.some((x) => x.code === v.currency)) return { ok: false, error: "Choose the price's currency." };
+  if (typeof v.asOf !== "string" || !ISO_DAY.test(v.asOf) || Number.isNaN(Date.parse(`${v.asOf}T00:00:00Z`)) || new Date(`${v.asOf}T00:00:00Z`).toISOString().slice(0, 10) !== v.asOf)
+    return { ok: false, error: "Enter the price's date as YYYY-MM-DD." };
+  if (v.asOf > now.slice(0, 10)) return { ok: false, error: "The price's date can't be in the future." };
+  if (typeof v.source !== "string" || !v.source.trim() || v.source.length > 200) return { ok: false, error: "Say where the price comes from (up to 200 characters)." };
+  if (!cls || (cls.source !== "sec_edgar" && cls.source !== "advisor")) return { ok: false, error: "The classification must come from SEC EDGAR or be your own; Claude's suggestion doesn't count." };
+  if (!(cls.assetClass in ASSET_CLASS_LABELS) || cls.assetClass === "liability") return { ok: false, error: "Choose the asset class." };
+  if (!(cls.securityType in ASSET_TYPE_LABELS)) return { ok: false, error: "Choose the security type." };
+  const own = cls.source === "advisor" ? cls.industry : undefined;
+  if (own && !(own.scheme === "advisor_category" ? typeof own.label === "string" && !!own.label.trim() && own.label.length <= 80 : own.scheme === "sec_sic" && typeof own.code === "string" && /^\d{4}$/.test(own.code)))
+    return { ok: false, error: "Your industry is your own category or a four-digit SEC SIC code you entered; it can't be a vendor's." };
+  const industry = cls.source === "sec_edgar" ? secIndustry : own && (own.scheme === "sec_sic" ? { scheme: "sec_sic" as const, code: own.code!, label: ADVISOR_SIC_LABEL } : { scheme: "advisor_category" as const, label: own.label.trim() });
+  const category = typeof cls.advisorCategory === "string" ? cls.advisorCategory.trim() : "";
+  if (category.length > 80) return { ok: false, error: "Keep your industry category to 80 characters." };
+  return {
+    ok: true,
+    valuation: { price: v.price, currency: v.currency, asOf: v.asOf, source: v.source.trim() },
+    classification: { source: cls.source, assetClass: cls.assetClass as AssetClass, securityType: cls.securityType as AssetType, ...(industry ? { industry } : {}), ...(category ? { advisorCategory: category } : {}) },
+  };
+}
+
+const validIdentifier = (id: CandidateIdentifierRef | undefined): id is CandidateIdentifierRef =>
+  !!id && ["ticker", "isin", "cusip", "figi"].includes(id.type) && typeof id.value === "string" && IDENTIFIER.test(id.value.trim());
+
+/** PR 6c-3: what the advisor enters for an approved-list entry (the ID and date are Stratovell's). */
+export type ApprovedSecurityInput = Omit<ApprovedSecurity, "id" | "updatedAt">;
+
+/** PR 6c-3: the most entries the approved list holds. */
+export const MAX_APPROVED_LIST = 100;
+
+/**
+ * PR 6c-3: an approved-list entry, validated with the candidate review's rules: a name, an identifier, a valuation
+ * input and the advisor's own classification. The problems, or the entry.
+ */
+export function approvedSecurity(input: ApprovedSecurityInput | undefined, id: string, now: string): { ok: true; entry: ApprovedSecurity } | { ok: false; error: string } {
+  const name = typeof input?.name === "string" ? input.name.trim() : "";
+  if (!name || name.length > 120) return { ok: false, error: "Give the security's name (up to 120 characters)." };
+  if (!validIdentifier(input?.identifier)) return { ok: false, error: "Give a valid identifier (ticker, ISIN, CUSIP or FIGI: letters, digits, '.', '-' or '/')." };
+  if (input!.classification?.source !== "advisor") return { ok: false, error: "An approved-list classification is your own; Claude's suggestion or a vendor's doesn't count." };
+  const checked = checkedReviewFields(input!.valuation, input!.classification, now);
+  if (!checked.ok) return checked;
+  return {
+    ok: true,
+    entry: {
+      id,
+      name,
+      identifier: { type: input!.identifier.type, value: input!.identifier.value.trim().toUpperCase() },
+      valuation: checked.valuation,
+      classification: { ...checked.classification, source: "advisor" },
+      updatedAt: now,
+    },
+  };
+}
+
+/** PR 6c-3: what Claude may see of the list: refs in order, never the price or its source; the in-app run names every entry. */
+export function approvedListEntries(list: ApprovedSecurity[] | undefined): ApprovedListEntry[] {
+  return (list ?? []).map((e, i) => ({
+    id: e.id,
+    ref: `approved.A${i + 1}`,
+    name: e.name,
+    identifier: { ...e.identifier },
+    assetClass: e.classification.assetClass,
+    securityType: e.classification.securityType,
+    ...(e.classification.industry ? { industry: { ...e.classification.industry } } : {}),
+    ...(e.classification.advisorCategory ? { advisorCategory: e.classification.advisorCategory } : {}),
+    valuation: { currency: e.valuation.currency, asOf: e.valuation.asOf },
+    updatedAt: e.updatedAt,
+  }));
+}
+
+/**
+ * PR 6c-3: an accepted purchase from the approved list takes the entry as its review, but only when the entry still
+ * has the date it had when Claude saw it. Changed or removed since, it stays unreviewed for the advisor to review.
+ */
+export function withApprovedEntry(rec: Recommendation, list: ApprovedSecurity[] | undefined): Recommendation {
+  const c = rec.destination?.candidate;
+  if (!c || c.origin !== "approved" || !c.approved) return rec;
+  const e = (list ?? []).find((x) => x.id === c.approved!.id);
+  if (!e || e.updatedAt !== c.approved.updatedAt) {
+    const { review: _drop, ...unreviewed } = c;
+    return { ...rec, destination: { ...rec.destination!, candidate: unreviewed } };
+  }
+  const candidate: CandidateRecord = {
+    ...c,
+    identifier: { ...e.identifier },
+    approved: { id: e.id, name: e.name, updatedAt: e.updatedAt },
+    suggested: { assetClass: e.classification.assetClass },
+    review: { identifiedAt: e.updatedAt, valuation: { ...e.valuation }, classification: structuredClone(e.classification), reviewedAt: e.updatedAt },
+  };
+  const name = candidateName(candidate);
+  const money = `${rec.currency} ${(rec.actionAmount ?? 0).toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return { ...rec, title: `Buy ${money} of ${name} (from your approved list)`, destination: { ...rec.destination!, name, assetClass: e.classification.assetClass, candidate } };
+}
+
+/** The groups of the decision a record belongs to (its strategy's), or its own group. */
+function decisionGroups(r: Pick<Recommendation, "allocationStrategy" | "allocationLeg">, recs: Pick<Recommendation, "allocationStrategy">[]): Set<string> | null {
+  if (r.allocationStrategy) return new Set(r.allocationStrategy.groupIds);
+  const gid = r.allocationLeg?.groupId;
+  if (!gid) return null;
+  const strategy = recs.find((x) => x.allocationStrategy?.groupIds.includes(gid));
+  return new Set(strategy ? strategy.allocationStrategy!.groupIds : [gid]);
+}
+
+/**
+ * PR 6b: whether a record belongs to an exploratory decision (its strategy, or one of its legs). PR 6c-1: also, given
+ * the records, while any candidate in its decision has a gap: computed, so the advisor's review clears it.
+ */
+export function isExploratory(r: Pick<Recommendation, "allocationStrategy" | "allocationLeg" | "destination">, recs?: Pick<Recommendation, "allocationStrategy" | "allocationLeg" | "destination">[], client?: ClientProfile): boolean {
+  if (r.allocationStrategy?.exploratory || r.allocationLeg?.exploratory === true) return true;
+  const groups = recs ? decisionGroups(r, recs) : null;
+  if (!groups) return candidateGaps(r, client).length > 0;
+  return recs!.some((x) => !!x.allocationLeg && groups.has(x.allocationLeg.groupId) && candidateGaps(x, client).length > 0) || candidateGaps(r, client).length > 0;
+}
+
+function candidateLegProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx"> & { accounts?: Account[] }, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: CandidateLeg): string | null {
+  if (leg.change !== "increase") return `${leg.name} isn't held, so it can only be bought.`;
+  if (!desk.scope.accountIds.includes(leg.accountId)) return `The account for ${leg.name} is outside the selected investment scope.`;
+  const account = inp.accounts?.find((a) => a.id === leg.accountId);
+  if (inp.accounts && (!account || account.isLiabilityAccount)) return `The account for ${leg.name} isn't a supported investment account.`;
+  if (!Number.isFinite(leg.amount) || leg.amount <= 0) return `The amount for ${leg.name} must be positive.`;
+  const x = candidateRestriction(inp.client, leg.candidate);
+  if (x?.kind === "blocked") return x.text;
+  if (!reviewed(inp.client, "restrictedInvestments")) return `Restricted investments weren't reviewed with the client: confirm ${leg.name} may be bought before using it.`;
+  return null;
+}
+
+export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx"> & { accounts?: Account[] }, desk: { scope: Pick<DeskResult["scope"], "accountIds"> }, leg: DecisionLeg): string | null {
+  if (isCandidateLeg(leg)) return candidateLegProblem(inp, desk, leg);
   const h = inp.holdings.find((x) => x.id === leg.holdingId);
   if (!h) return `No holding ${leg.holdingId}: this version implements with holdings already owned; a new security isn't proposed.`;
   if (!desk.scope.accountIds.includes(h.accountId)) return `${h.assetName} is outside the selected investment scope.`;
@@ -185,10 +571,42 @@ export function legProblem(inp: Pick<ProposalInputs, "holdings" | "client" | "fx
 export function groupLegs(inp: ProposalInputs, group: GroupInput, ids: { group: string; leg: (i: number) => string }, now: string): Recommendation[] {
   const linked = group.legs.length > 1 ? { groupId: ids.group, legs: group.legs.length } : undefined;
   return group.legs.map((leg, i) => {
+    if (isCandidateLeg(leg)) return { ...candidateRecommendation(inp, leg, ids.leg(i), now), rationale: group.rationale, ...(linked ? { linked } : {}), allocationLeg: { groupId: ids.group } };
     const h = inp.holdings.find((x) => x.id === leg.holdingId)!;
     const rec = positionEditRecommendation({ holding: h, kind: leg.change, amount: cents(leg.amount), reportingCurrency: inp.fx.reportingCurrency, id: ids.leg(i), now });
     return { ...rec, rationale: group.rationale, ...(linked ? { linked } : {}), allocationLeg: { groupId: ids.group } };
   });
+}
+
+/**
+ * PR 6c-1: a candidate purchase as a D2 destination in its account, in the currency of the account's eligible cash
+ * (the amount converted from the reporting currency at the recorded rate). Claude's class is only a suggestion until
+ * the advisor's review sets the class.
+ */
+export function candidateRecommendation(inp: Pick<ProposalInputs, "holdings" | "accounts" | "fx">, leg: CandidateLeg, id: string, now: string): Recommendation {
+  const account = inp.accounts.find((a) => a.id === leg.accountId);
+  const cash = inp.holdings.find((h) => h.id === account?.funding?.cashHoldingId);
+  const currency = cash?.currency ?? inp.fx.reportingCurrency;
+  const rate = rateToReporting(inp.fx, currency);
+  const amount = cents(currency === inp.fx.reportingCurrency || rate == null ? leg.amount : leg.amount / rate);
+  const money = `${currency} ${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+  return {
+    id,
+    title: `Buy ${money} of ${leg.name} ${leg.candidate.origin === "approved" ? "(from your approved list)" : "(new candidate)"}`,
+    type: "buy",
+    relatedAccountId: leg.accountId,
+    actionAmount: amount,
+    actionAmountUnit: "amount",
+    currency,
+    rationale: "",
+    priority: "medium",
+    status: "draft",
+    includeInPdf: false,
+    approvedByAdvisor: false,
+    destination: { id: `dest_${id}`, name: leg.name, assetClass: leg.candidate.review?.classification.assetClass ?? leg.candidate.suggested.assetClass, accountId: leg.accountId, currency, candidate: leg.candidate },
+    createdAt: now,
+    updatedAt: now,
+  };
 }
 
 /** The ID of a group's i-th action, deterministic for one decision. */
@@ -224,6 +642,11 @@ export function approvedLegProblems(input: {
   fx: FxContext;
   recommendations: Recommendation[];
   drafts: WorkingDraft[];
+  /**
+   * Codex review of 7a98738 (P1): the current classifications, for the client's restricted categories on a purchase
+   * (purchaseRestriction). Null for an approved version's own readiness, which keeps the rule it was approved under.
+   */
+  classifications?: readonly SecurityClassification[] | null;
 }): { checked: number; problems: string[] } {
   const legs = allocationLegGroups(input.recommendations);
   const approved = input.recommendations.filter((r) => r.approvedByAdvisor);
@@ -240,7 +663,9 @@ export function approvedLegProblems(input: {
     if (!change) return [];
     const alternative = strategyAlternative(r.id, input.drafts);
     const accountIds = alternative ? scopeAccountIds(input.accounts, alternative) : scopeCandidates(input.accounts).map((a) => a.id);
-    const problem = legProblem(input, { scope: { accountIds } }, { holdingId: r.relatedHoldingId!, change, amount: 1 });
+    const problem =
+      legProblem(input, { scope: { accountIds } }, { holdingId: r.relatedHoldingId!, change, amount: 1 }) ??
+      (change === "increase" && input.classifications !== null ? purchaseRestriction(input.client, input.holdings.find((h) => h.id === r.relatedHoldingId)!, input.classifications) : null);
     return problem ? [problem] : [];
   });
   return { checked: checked.length, problems: [...new Set(problems)] };
@@ -258,7 +683,7 @@ export function checkGroup(inp: ProposalInputs, desk: DeskResult, group: GroupIn
     const p = legProblem(inp, desk, leg);
     if (p) return { problem: p };
   }
-  const accounts = new Set(group.legs.map((l) => inp.holdings.find((h) => h.id === l.holdingId)!.accountId));
+  const accounts = new Set(group.legs.map((l) => (isCandidateLeg(l) ? l.accountId : inp.holdings.find((h) => h.id === l.holdingId)!.accountId)));
   if (accounts.size > 1) return { problem: "A group's actions must be in one account (its sale funds its purchase there)." };
   if (!legs) return { problem: "The group couldn't be built." };
   const problems = candidateProblems({ holdings: inp.holdings, accounts: inp.accounts, recommendations: inp.recommendations, draft: inp.draft, candidates: legs, fx: inp.fx });
@@ -353,6 +778,10 @@ export function strategyRecommendation(input: {
   groupIds: string[];
   basis: AllocationStrategy["basis"];
   clientBasis: NonNullable<AllocationStrategy["clientBasis"]>;
+  /** PR 5c: what Claude cited (v2 decisions only). */
+  citations?: AllocationStrategy["citations"];
+  /** PR 6b: set when the decision is exploratory. */
+  exploratory?: AllocationStrategy["exploratory"];
   now: string;
 }): Recommendation {
   const { decision: d } = input;
@@ -376,6 +805,8 @@ export function strategyRecommendation(input: {
       ...(d.alternative ? { alternative: d.alternative } : {}),
       groupIds: input.groupIds,
       basis: input.basis,
+      ...(input.citations ? { citations: input.citations } : {}),
+      ...(input.exploratory ? { exploratory: input.exploratory } : {}),
     },
     createdAt: input.now,
     updatedAt: input.now,

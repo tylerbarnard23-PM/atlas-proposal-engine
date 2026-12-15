@@ -1,0 +1,60 @@
+{
+  "_fixture": "SYNTHETIC: fictional issuer, in the SEC's published response shape. Not real data.",
+  "cik": "9990002",
+  "entityType": "other",
+  "sic": "",
+  "sicDescription": "",
+  "name": "BRIGHTMERE INDEX TRUST",
+  "tickers": [
+    "ZZBM",
+    "ZZBF"
+  ],
+  "exchanges": [],
+  "addresses": {
+    "mailing": {
+      "city": "FICTION FALLS",
+      "stateOrCountry": "MA",
+      "stateOrCountryDescription": "MA"
+    },
+    "business": {
+      "city": "FICTION FALLS",
+      "stateOrCountry": "MA",
+      "stateOrCountryDescription": "MA"
+    }
+  },
+  "filings": {
+    "recent": {
+      "accessionNumber": [
+        "0009990002-26-000014",
+        "0009990002-26-000012",
+        "0009990002-26-000011",
+        "0009990002-26-000004"
+      ],
+      "filingDate": [
+        "2026-11-25",
+        "2026-11-20",
+        "2026-11-20",
+        "2026-08-28"
+      ],
+      "reportDate": [
+        "2026-10-31",
+        "2026-09-30",
+        "2026-09-30",
+        "2026-06-30"
+      ],
+      "form": [
+        "N-CSR",
+        "NPORT-P",
+        "NPORT-P",
+        "NPORT-P"
+      ],
+      "primaryDocument": [
+        "ncsr.htm",
+        "xslFormNPORT-P_X01/primary_doc.xml",
+        "xslFormNPORT-P_X01/primary_doc.xml",
+        "xslFormNPORT-P_X01/primary_doc.xml"
+      ]
+    },
+    "files": []
+  }
+}

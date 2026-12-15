@@ -33,6 +33,7 @@ import {
 } from "@/engines/allocationDesk";
 import { previewRecommendation, type PreviewWarning } from "@/engines/recommendationPreview";
 import { ModelsAndSleeves } from "@/components/desk/ModelsAndSleeves";
+import { ApprovedList } from "@/components/desk/ApprovedList";
 import { CopilotPanel } from "@/components/copilot/CopilotPanel";
 import { scopeLabel } from "@/copilot/request";
 import { Bot, Pencil } from "lucide-react";
@@ -429,6 +430,9 @@ function Desk() {
       <SectionDivider>Models and manager sleeves</SectionDivider>
       <ModelsAndSleeves d={d} compared={compared} holdings={holdings} fx={fx} />
 
+      <SectionDivider>Your approved list</SectionDivider>
+      <ApprovedList />
+
       <SectionDivider>Compare alternatives</SectionDivider>
       <Card>
         <CardBody className="p-0! overflow-x-auto">
@@ -464,7 +468,7 @@ function Desk() {
               ))}
             </tbody>
           </table>
-          <p className="px-4 py-3 text-2xs text-ink-500 border-t border-ink-100">Each alternative is evaluated with the same engine as the PDF, using only its own actions. Approval and PDF prose are set on Recommendations; approve one alternative&apos;s actions for the final PDF.</p>
+          <p className="px-4 py-3 text-2xs text-ink-500 border-t border-ink-100">Each alternative is evaluated with the same engine as the PDF, using only its own actions. Approval and PDF prose are set on the Proposal screen; approve one alternative&apos;s actions for the final PDF.</p>
         </CardBody>
       </Card>
 
@@ -476,7 +480,7 @@ function Desk() {
             <ActionRow key={r.id} rec={r} member={members.has(r.id)} justAdded={justAdded.has(r.id)} owner={alternatives.find((a) => a.memberIds.includes(r.id))?.name} onToggle={(m) => setMember(r.id, m)} />
           ))}
           <p className="text-2xs text-ink-500 leading-relaxed">
-            &ldquo;In draft&rdquo; puts an action in this preview only. Approval and PDF prose are set on <Link href="/recommendations" className="text-navy-700 hover:underline">Recommendations</Link>; the final PDF uses approved actions.
+            &ldquo;In draft&rdquo; puts an action in this preview only. Approval and PDF prose are set on <Link href="/engagement/proposal?step=review" className="text-navy-700 hover:underline">Recommendations</Link>; the final PDF uses approved actions.
           </p>
         </CardBody>
       </Card>
@@ -716,7 +720,7 @@ function PositionEditor({
         <Button size="sm" variant="ghost" onClick={onCancel}>Cancel</Button>
         <span className="text-2xs text-ink-500">
           {kind === "replace" ? "Adds a linked sell and buy, applied together or not at all; " : "Adds an unapproved action to the draft; "}
-          current holdings don&apos;t change. Approve on Recommendations.
+          current holdings don&apos;t change. Approve it on the Proposal screen.
         </span>
       </div>
     </div>

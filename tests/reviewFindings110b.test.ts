@@ -48,7 +48,7 @@ async function load() {
     ...(await import("@/engines/recommendationOrigin")),
     ...(await import("@/copilot/agent")),
     ...(await import("@/components/copilot/CopilotWorkspace")),
-    CopilotPage: (await import("@/app/copilot/page")).default,
+    ProposalStage: (await import("@/components/proposal/ProposalStage")).default,
   };
 }
 type M = Awaited<ReturnType<typeof load>>;
@@ -64,24 +64,22 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("finding 1: the conversation survives view changes and prefills", () => {
-  it("both views stay mounted; the inactive one is hidden, so a switch never unmounts the conversation", async () => {
+  it("the conversation and Portfolio checks render together on the Proposal screen, whatever the view asked", async () => {
+    // Task 9: the /copilot page (two tabs) is gone; the Proposal screen shows the conversation and, below it, Portfolio
+    // checks in a disclosure that ?view=checks opens. Neither view unmounts the other.
     const m = await load();
     store(m).resetSeed();
     m.useAtlasStore.setState({ hasHydrated: true });
     for (const search of ["?view=checks", ""]) {
       nav.search = search;
-      const html = m.renderToStaticMarkup(React.createElement(m.CopilotPage));
+      const html = m.renderToStaticMarkup(React.createElement(m.ProposalStage));
       expect(html, search).toContain('data-testid="copilot-context"');
       expect(html, search).toContain('data-testid="portfolio-checks"');
-      const hidden = (id: string) => new RegExp(`<div[^>]*id="panel-${id}"[^>]*hidden`).test(html);
-      expect(hidden("analysis")).toBe(search === "?view=checks");
-      expect(hidden("checks")).toBe(search !== "?view=checks");
-      expect(html).toMatch(search === "?view=checks" ? /id="tab-checks"[^>]*aria-selected="true"/ : /id="tab-analysis"[^>]*aria-selected="true"/);
     }
   });
 
   it("a prefill never re-keys or remounts the conversation", () => {
-    const src = fs.readFileSync(path.join(__dirname, "..", "src", "app", "copilot", "page.tsx"), "utf8");
+    const src = fs.readFileSync(path.join(__dirname, "..", "src", "components", "proposal", "ProposalStage.tsx"), "utf8");
     expect(src).not.toMatch(/<CopilotWorkspace[^>]*\bkey=/);
     expect(src).not.toMatch(/view === "analysis" \?/);
   });

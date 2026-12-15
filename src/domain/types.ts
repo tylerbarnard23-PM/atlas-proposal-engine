@@ -539,7 +539,8 @@ export interface Recommendation {
    * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's
    * groups, or from origin.promptVersion naming the allocation task.
    */
-  allocationLeg?: { groupId: string };
+  /** PR 6b: `exploratory` marks a leg of a decision that can't be approved (AllocationStrategy.exploratory). */
+  allocationLeg?: { groupId: string; exploratory?: true };
   createdAt: string;
   updatedAt: string;
 }
@@ -564,9 +565,9 @@ export interface AllocationStrategy {
   /** The in-scope weights the engine reported when it was proposed. */
   currentWeights: ClassWeight[];
   /** The client-brief questions the rationale relies on. */
-  objectiveRefs: DiscoveryQuestionId[];
+  objectiveRefs: CoreDiscoveryQuestionId[];
   /** What the client said (the recorded answer, quoted by Stratovell) and how it supports the decision (the AI's words). */
-  clientBasis?: { question: DiscoveryQuestionId; said: string; supports: string }[];
+  clientBasis?: { question: CoreDiscoveryQuestionId; said: string; supports: string }[];
   /** A plausible alternative the AI considered, and why it wasn't chosen. */
   alternative?: { summary: string; weights?: ClassWeight[] };
   /** The implementation groups prepared with it (each group's legs are separate recommendations). */
@@ -578,6 +579,53 @@ export interface AllocationStrategy {
   basis: { inputRevision: string; scopeAccountIds: string[] | null; reportingCurrency: CurrencyCode; scopeTotal: number; material?: MaterialBasis };
   /** The advisor's explicit re-reviews after a material change, oldest first. */
   reviews?: { at: string; note: string; alternativeScope: string[]; material: MaterialBasis }[];
+  /** PR 5c: what Claude cited, by evidence ref with its hash at decision time, and its own words kept apart. */
+  citations?: AllocationCitations;
+  /**
+   * PR 6b: an exploratory decision, shown but never approved. `claude`: the reason Claude gave for marking it
+   * incomplete (or null); `stratovell`: what Stratovell couldn't evaluate. Absent: executable.
+   */
+  exploratory?: AllocationExploratory;
+}
+
+/** PR 6b: why a decision is exploratory rather than executable. */
+export interface AllocationExploratory {
+  claude: string | null;
+  stratovell: string[];
+}
+
+/** PR 5c: an evidence ref (MCP_EVIDENCE.md, spec 5.2) and the hash of what it named when it was cited. */
+export interface CitedRef {
+  ref: string;
+  hash: string;
+}
+
+/**
+ * PR 5c: the citations behind an allocation decision. Refs use the share's labels (A1, H3), never IDs; each hash lets
+ * Stratovell say later which facts changed since Claude saw them. The texts are Claude's, never figures Stratovell uses.
+ */
+export interface AllocationCitations {
+  schema: "stratovell-evidence-v1";
+  /** client_basis by ref (client.*, risk.*, capacity.*), each with how it supports the decision. */
+  basis: (CitedRef & { supports: string })[];
+  /** Per feasible group the strategy keeps (groupIds): verified evidence, the objective served, and Claude's own words. */
+  groups: {
+    groupId: string;
+    evidence: CitedRef[];
+    objective?: CitedRef;
+    assumptions: string[];
+    judgement?: string;
+    tradeOffs?: string;
+    /** Missing or conflicting information the group depends on (gap.* and conflict.* refs). */
+    unresolved: CitedRef[];
+  }[];
+  /** What Claude says it is unsure of. */
+  uncertainties: string[];
+  /**
+   * #164 (Codex review of c8f860a): the sharing view the hashes were checked under when the advisor added the decision,
+   * when it named holdings (IDs in this workspace). Absent: the private view. Never projected to Claude.
+   */
+  sharedAs?: { mode: "security_specific"; named: string[] };
 }
 
 /** #119: fingerprints of an allocation strategy's material facts (not a security measure). */
@@ -614,6 +662,85 @@ export interface ProposedDestination {
   currency: CurrencyCode;
   /** D2a: a manager/strategy sleeve, pinned to one strategy revision. Its terms are copied from that immutable revision. */
   strategy?: SleeveStrategyRef;
+  /** PR 6c-1: a security Claude proposed outside the holdings, executable only once the advisor has reviewed it. */
+  candidate?: CandidateRecord;
+}
+
+/** PR 6c-1: the identifier a candidate is named by (as given by Claude, or by the advisor for a described one). */
+export interface CandidateIdentifierRef {
+  type: "ticker" | "isin" | "cusip" | "figi";
+  value: string;
+}
+
+/**
+ * PR 6c-1 (EVIDENCE_BASED_PROPOSALS.md 8.3): a new security Claude proposed. "research": named by an identifier that
+ * Stratovell resolved from public sources; "described": described only (a private share), for the advisor to identify.
+ * Claude's asset class is a suggestion and never counts as a classification.
+ */
+export interface CandidateRecord {
+  /** PR 6c-3: "approved": bought from the advisor's approved list; its review is the list entry, taken when accepted. */
+  origin: "research" | "described" | "approved";
+  identifier?: CandidateIdentifierRef;
+  /** PR 6c-3: the list entry Claude bought, as it was when Claude saw it (its ID, name and last change). */
+  approved?: { id: string; name: string; updatedAt: string };
+  /** What the public sources returned (identifiers only from OpenFIGI; issuer name and SIC from SEC EDGAR). */
+  resolution?: {
+    identifiers: import("./classification").SecurityIdentifiers;
+    issuerName?: string;
+    industry?: import("./classification").IndustryClassification;
+    sources: { source: "openfigi" | "sec_edgar"; retrievedAt: string }[];
+  };
+  description?: string;
+  suggested: { assetClass: AssetClass };
+  review?: CandidateReview;
+}
+
+/** PR 6c-1: the advisor's review: identification confirmed, a valuation input, and a classification Claude didn't supply. */
+export interface CandidateReview {
+  identifiedAt: string;
+  /** Required for a described candidate: the identifier the advisor confirmed. */
+  identifier?: CandidateIdentifierRef;
+  valuation: { price: number; currency: CurrencyCode; asOf: string; source: string };
+  classification: {
+    source: "sec_edgar" | "advisor";
+    assetClass: AssetClass;
+    securityType: AssetType;
+    /** SEC EDGAR's SIC with SEC EDGAR as the source; with the advisor, their category or a SIC code they entered themselves. */
+    industry?: import("./classification").IndustryClassification;
+    /** Codex review of ac050d7: the advisor's industry category, so a category restriction can be checked whatever the source. */
+    advisorCategory?: string;
+  };
+  reviewedAt: string;
+}
+
+/**
+ * PR 6c-3 (EVIDENCE_BASED_PROPOSALS.md 8.3): a security on the advisor's approved list, already identified, valued and
+ * classified by the advisor. Reference data, like the model library. The price stays in the browser.
+ */
+export interface ApprovedSecurity {
+  id: string;
+  name: string;
+  identifier: CandidateIdentifierRef;
+  valuation: CandidateReview["valuation"];
+  classification: Omit<CandidateReview["classification"], "source"> & { source: "advisor" };
+  updatedAt: string;
+}
+
+/** PR 6c-3: what Claude may see of an approved-list entry: never the price or where it comes from. */
+export interface ApprovedListEntry {
+  id: string;
+  /** "approved.A1", "approved.A2"…, in the list's order. */
+  ref: string;
+  name: string;
+  /** Absent when the entry isn't named (a private share). */
+  identifier?: CandidateIdentifierRef;
+  assetClass: AssetClass;
+  securityType: AssetType;
+  industry?: import("./classification").IndustryClassification;
+  /** Codex's review of 46f3750: the advisor's own industry category ("Your industry category" in the editor). */
+  advisorCategory?: string;
+  valuation: { currency: CurrencyCode; asOf: string };
+  updatedAt: string;
 }
 
 /**
@@ -1106,7 +1233,13 @@ export interface ClientProfile {
 
 export type DiscoveryObjective = "preserve_wealth" | "generate_income" | "grow_wealth" | "reduce_concentration" | "fund_spending";
 export type DiscoveryLevel = "low" | "moderate" | "high";
-export type DiscoveryQuestionId =
+/** PR 2: the overall risk assessment a document presents: the advisor's reviewed level and its review date, or none. */
+export type PresentedRiskAssessment = { level: DiscoveryLevel; reviewedAt: string } | { level: null };
+/**
+ * The original ten questions: the client brief, the share, the basis fingerprint and Claude's citations use only these
+ * until the evidence interface (PR 5) shares the rest.
+ */
+export type CoreDiscoveryQuestionId =
   | "objectives"
   | "timeHorizon"
   | "liquidity"
@@ -1117,10 +1250,131 @@ export type DiscoveryQuestionId =
   | "securitiesToRetain"
   | "restrictedInvestments"
   | "otherConstraints";
+export type DiscoveryQuestionId =
+  | CoreDiscoveryQuestionId
+  // PR 1 of the evidence-based proposals plan (docs/roadmap/EVIDENCE_BASED_PROPOSALS.md section 3.2).
+  | "household"
+  | "cashFlow"
+  | "reserve"
+  | "otherLiabilities"
+  | "outsideAssets"
+  | "retirement"
+  | "behaviour"
+  | "experience"
+  | "externalProfiles"
+  | "riskAssessment"
+  | "taxCircumstances"
+  | "concentrations"
+  | "preferences";
+
+/**
+ * Answer states. Unknown (the client doesn't know, or the figure isn't available yet) and Declined (the client chose
+ * not to say) are answers about the information, never values; each question allows only the states the spec lists.
+ */
+export type DiscoveryState = "answered" | "not_discussed" | "unknown" | "declined";
+export type DiscoveryFrequency = "monthly" | "quarterly" | "annually";
+/** An amount as the client stated it: its own currency and period, never defaulted or converted. */
+export interface StatedAmount {
+  amount?: number;
+  currency?: CurrencyCode;
+  frequency?: DiscoveryFrequency;
+}
+export type HouseholdRelationship = "client" | "spouse_partner" | "child" | "parent" | "other";
+export type DiscoveryVehicle = "individual_stocks" | "etfs" | "mutual_funds" | "bonds_to_maturity";
+
+/** Restriction by category (spec 3.2 D): never official GICS; an industry names its scheme. */
+export interface RestrictedCategory {
+  kind: "asset_class" | "security_type" | "industry";
+  /** For an industry: SEC SIC as published, or the advisor's own category. */
+  scheme?: "sec_sic" | "advisor_category";
+  value: string;
+  label: string;
+  appliesTo: "new_purchases" | "all_holdings";
+}
+
+export interface DiscoveryHousehold {
+  /** By relationship and age in years as of the answer's date; never a name or date of birth. */
+  members: { relationship: HouseholdRelationship; age?: number; dependant?: boolean; employment?: "employed" | "self_employed" | "retired" | "not_working" | "other" }[];
+}
+export interface DiscoveryCashFlow {
+  incomes: { source: "employment" | "business" | "pension" | "government_benefit" | "rental" | "other"; amount?: number; currency?: CurrencyCode; frequency?: DiscoveryFrequency; stability?: "stable" | "variable" | "ends"; endsOn?: string; typicalLowYear?: number }[];
+  essentialSpending?: StatedAmount;
+  discretionarySpending?: StatedAmount;
+}
+export interface DiscoveryReserve {
+  amount?: number;
+  currency?: CurrencyCode;
+  /** Held in an account in Stratovell (information only; no engine reserve), or elsewhere. */
+  location?: "stratovell_account" | "elsewhere";
+  accountId?: string;
+  targetMonths?: number;
+}
+export interface DiscoveryLiabilities {
+  /** Liabilities not imported; imported liability accounts are read from Accounts and never copied here. */
+  items: { type: "mortgage" | "loan" | "credit_line" | "other"; balance?: number; currency?: CurrencyCode; payment?: number; paymentFrequency?: DiscoveryFrequency; rate?: number; rateType?: "fixed" | "variable"; resetDate?: string; endDate?: string }[];
+}
+export interface DiscoveryOutsideAssets {
+  /** Held away and never included in the proposal. */
+  items: { type: "held_away_account" | "property" | "business_interest" | "pension" | "insurance_cash_value" | "other"; description?: string; value?: number; currency?: CurrencyCode; asOf?: string; source: "statement" | "client_estimate" }[];
+}
+export interface DiscoveryRetirement {
+  earners: { relationship: HouseholdRelationship; retired?: boolean; targetYear?: number }[];
+  spendingGoal?: StatedAmount;
+  benefits?: { type: "pension" | "government"; amount?: number; currency?: CurrencyCode; frequency?: DiscoveryFrequency; startYear?: number }[];
+}
+/** The client's own answers to the behavioural questions (spec 3.2.1), as given; never scored or mapped to a level. */
+export interface DiscoveryBehaviour {
+  declineResponse?: "sell_most" | "sell_some" | "wait" | "invest_more" | "not_sure";
+  feeling?: "steady" | "balance" | "growth";
+  tolerableFall?: "under_5" | "5_10" | "10_20" | "20_30" | "over_30" | "not_sure";
+  pastDecline?: "sold_most" | "sold_some" | "held" | "bought_more" | "no_experience";
+  /** When, in the client's words. */
+  pastDeclineWhen?: string;
+}
+export interface DiscoveryExperience {
+  years?: number;
+  products: ("individual_stocks" | "funds" | "bonds" | "alternatives" | "options_leverage")[];
+  decisions?: "client" | "client_with_advisor" | "delegated";
+}
+/** A risk profile from another tool or document, recorded exactly as given: never converted, mapped or re-scored. */
+export interface ExternalRiskProfile {
+  provider: string;
+  date?: string;
+  result: string;
+  scale?: string;
+  documentRef?: string;
+}
+/** The level the advisor adopts, with the rationale; the reconciliation when willingness and capacity differ. */
+export interface DiscoveryRiskAssessment {
+  level: DiscoveryLevel;
+  rationale: string;
+  reconciliation?: string;
+}
+export interface DiscoveryTax {
+  filingStatus?: "single" | "joint" | "separate" | "head_of_household" | "other";
+  /** The client's marginal rate as stated, in percent. */
+  marginalRate?: number;
+  /** Expected realised gains (or losses, negative) this year, as stated. */
+  expectedGains?: { amount: number; currency?: CurrencyCode };
+  lossCarryForward?: { amount: number; currency?: CurrencyCode };
+  charitableIntent?: boolean;
+  giftAppreciated?: boolean;
+}
+export interface DiscoveryConcentrations {
+  positions: { key: string; label: string; intent: "keep" | "reduce_gradually" | "reduce_now" | "undecided"; reasons: ("low_cost_basis" | "employer_stock" | "lock_up" | "attachment" | "other")[]; constraints?: string }[];
+}
+export interface DiscoveryPreferences {
+  vehicles?: { prefer: DiscoveryVehicle[]; avoid: DiscoveryVehicle[] };
+  management?: "passive" | "active" | "either";
+  incomeProducing?: boolean;
+  homeCountry?: boolean;
+  /** Values-based preferences: a preference, never an enforced restriction. */
+  values?: string;
+}
 
 /** One question's state. A question with no state is "Not discussed yet". */
 export interface DiscoveryAnswerState {
-  status: "answered" | "not_discussed";
+  status: DiscoveryState;
   /** Optional clarification recorded with the answer; part of the client brief. */
   note?: string;
   updatedAt: string;
@@ -1139,6 +1393,20 @@ export interface ClientDiscovery {
   lossAbility?: DiscoveryLevel;
   securitiesToRetain?: string[];
   otherConstraints?: string;
+  restrictedCategories?: RestrictedCategory[];
+  household?: DiscoveryHousehold;
+  cashFlow?: DiscoveryCashFlow;
+  reserve?: DiscoveryReserve;
+  otherLiabilities?: DiscoveryLiabilities;
+  outsideAssets?: DiscoveryOutsideAssets;
+  retirement?: DiscoveryRetirement;
+  behaviour?: DiscoveryBehaviour;
+  experience?: DiscoveryExperience;
+  externalProfiles?: ExternalRiskProfile[];
+  riskAssessment?: DiscoveryRiskAssessment;
+  tax?: DiscoveryTax;
+  concentrations?: DiscoveryConcentrations;
+  preferences?: DiscoveryPreferences;
   /** The advisor's note for the analysis. Part of the client brief sent with a live question (unlike advisorDiscoveryNotes). */
   analysisNote?: string;
   /**
@@ -1248,7 +1516,14 @@ export interface PdfGenerationJob {
   /** D3: the approved version this document was rendered from, when it was. */
   snapshotId?: string;
   snapshotVersion?: number;
+  /**
+   * Task 7b: which document this is, as the server confirmed it. Entries recorded before document types have none and
+   * are read by `documentTypeOf` (src/engines/pdfDocuments.ts).
+   */
+  documentType?: PdfDocumentType;
 }
+
+export type PdfDocumentType = "client_proposal" | "advisor_record";
 
 /**
  * D3: everything the shared evaluator and the proposal template read, frozen
@@ -1286,6 +1561,18 @@ export interface SnapshotInputs {
    */
   accountWording?: "type-and-tax-v1";
   /**
+   * PR 2 (DISCOVERY_SCREENS.md): the overall risk assessment as this version presents it, frozen at approval: the
+   * advisor's reviewed level and its review date, or not assessed. Absent on a version approved before it, which prints
+   * no such row and renders exactly as approved. Covered by the fingerprint.
+   */
+  riskAssessment?: PresentedRiskAssessment;
+  /**
+   * PR 4 (EXPOSURE_ANALYSIS.md): the security classifications this version's exposure reads, frozen at approval: the
+   * records for its holdings' and proposed destinations' keys, sorted by key. Absent when none was used, and on every
+   * version approved before it. Covered by the fingerprint.
+   */
+  classifications?: import("./classification").SecurityClassification[];
+  /**
    * Proposal delivery: the client document's layout marker, frozen at approval (domain/deliveryLayout). Present: the
    * client PDF leads with Your Proposal and the version's working record is in the advisor record. Absent (a version
    * approved before it): the client PDF reprints exactly as approved. Covered by the fingerprint.
@@ -1298,6 +1585,13 @@ export interface SnapshotInputs {
    * Covered by the fingerprint.
    */
   holdingCurrencyLabels?: "original-approved-reporting-v1";
+  /**
+   * PR 7 (RECOMMENDATION_EXPERIENCE.md): the documents' evidence layout, frozen at approval (domain/recordLayout).
+   * Present: the advisor record adds Claude's Reasoning and Evidence and an Exposure page, and the client PDF's Your
+   * Proposal states the approved strategy in plain language. Absent (a version approved before it): both reprint exactly
+   * as approved. Covered by the fingerprint.
+   */
+  recordLayout?: "evidence-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

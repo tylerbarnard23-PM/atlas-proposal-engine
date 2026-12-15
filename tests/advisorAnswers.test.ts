@@ -7,6 +7,10 @@ import type { ShareEngagement } from "@/copilot/connectorMask";
 import * as React from "react";
 import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
 import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
+import { shareRevisionIn } from "./support/shareRevision";
+
+// The revision contract: every owner update names the revision it was based on and its request key.
+const newKey = () => `upd_${randomBytes(12).toString("hex")}`;
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -60,7 +64,7 @@ let rpc = 0;
 async function call(token: string, name: string, args: Record<string, unknown> = {}) {
   const res = await (await C()).handleMcp(new Request(`${ORIGIN}/api/mcp`, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: JSON.stringify({ jsonrpc: "2.0", id: ++rpc, method: "tools/call", params: { name, arguments: args } }) }), deps());
   const body = (await res.json()) as { result: { content: { text: string }[]; isError: boolean } };
-  return { text: body.result.content[0].text, isError: body.result.isError };
+  return { text: body.result.content[0].text, all: body.result.content.map((x) => x.text).join("\n"), isError: body.result.isError };
 }
 const json = async (token: string, name: string, args: Record<string, unknown> = {}) => JSON.parse((await call(token, name, args)).text) as Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 async function owner(body: Record<string, unknown>) {
@@ -70,8 +74,8 @@ async function owner(body: Record<string, unknown>) {
 /** Claude's ask_question, as in the owner's live test. */
 async function ask(token: string, text = LIVE_QUESTION) {
   await call(token, "get_portfolio_overview");
-  await call(token, "get_scope_overview");
-  const r = await call(token, "propose_allocation", { outcome: "ask_question", headline: "A question before proposing a mix", rationale: "The tax treatment and embedded gains decide how much can be moved without a tax cost.", question: { text, decides: "Whether to rebalance by selling the concentrated positions or by directing new money." } });
+  const scope = await call(token, "get_scope_overview");
+  const r = await call(token, "propose_allocation", { share_revision: shareRevisionIn(scope.all), outcome: "ask_question", headline: "A question before proposing a mix", rationale: "The tax treatment and embedded gains decide how much can be moved without a tax cost.", question: { text, decides: "Whether to rebalance by selling the concentrated positions or by directing new money." } });
   expect(r.isError, r.text).toBe(false);
 }
 /** The returned draft in this workspace's terms, as Stratovell AI maps it back (with the share's own index, as the page does). */
@@ -164,7 +168,7 @@ describe("the owner's live question on the Okafor engagement, answered where it 
     expect(update.inputs.accounts[0]).toMatchObject({ name: "Account 1", type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: T0.toISOString() } });
     expect(Object.keys((update.inputs.accounts[0] as { taxTreatment: object }).taxTreatment).sort()).toEqual(["reviewedAt", "value"]);
     expect(JSON.stringify(update.inputs)).not.toMatch(/Okafor|Harborview|4417|Apple|NVIDIA/);
-    const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body });
+    const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, base_revision: 1, idempotency_key: newKey() });
     expect(sent.status, sent.body.error).toBe(200);
 
     // Claude's own tools now read the answers: no second copy, no retyping.
@@ -296,7 +300,7 @@ describe("the page around the answer", () => {
     const { afterResultStep } = await import("@/components/copilot/proposalStep");
     expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })).toMatchObject({ key: "answer", label: "Answer the question" });
     expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true } })!.note).toMatch(/beside the accounts and holdings it names below, or choose Unknown/);
-    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: true } })).toMatchObject({ key: "share_answer", label: "Share answer with Claude" });
+    expect(afterResultStep({ question: { text: LIVE_QUESTION, viaConnector: true, answerHere: true, answered: true } })).toMatchObject({ key: "share", label: null });
     // A question about the brief still leads to Client objectives, as before.
     expect(afterResultStep({ question: { text: "How much will they withdraw?", viaConnector: true } })!.note).toMatch(/Record it in Client objectives/);
   });
@@ -568,7 +572,8 @@ describe("Codex's review of 54743d3", () => {
       expect(accountTypeAndTax({ type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: NOW.toISOString() } })).toBe("Brokerage \u00b7 Taxable");
       expect(accountTypeAndTax({ type: "ira_roth", taxTreatment: { value: "tax_exempt", reviewedAt: NOW.toISOString() } })).toBe("IRA \u2014 Roth \u00b7 Tax-exempt");
       const src = (await import("node:fs")).readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8");
-      expect(src).toMatch(/clientBrief, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS \}/);
+      // PR 2 adds the current overall risk assessment beside the brief
+      expect(src).toMatch(/clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT \}/);
     });
   });
 
@@ -684,7 +689,7 @@ describe("Codex's review of 54743d3", () => {
       expect(store(m).holdings.find((h) => h.id === AAPL)!.costBasisUnknown).toBeUndefined();
       store(m).recordHoldingCostBasis(NVDA, "unknown");
       expect(store(m).holdings.find((h) => h.id === NVDA)!.costBasis).toBeUndefined();
-      const src = (await import("node:fs")).readFileSync("src/components/copilot/QuestionAnswers.tsx", "utf8");
+      const src = (await import("node:fs")).readFileSync("src/components/engagement/FactRows.tsx", "utf8");
       expect(src).toMatch(/parseCostBasisInput\(entry\)/);
       expect(src).not.toMatch(/Number\(text/);
     });

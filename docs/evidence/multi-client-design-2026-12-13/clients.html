@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clients — design mockup</title>
+<link rel="stylesheet" href="base.css">
+<style>
+  .head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
+  .head .actions { margin-left: auto; display: flex; gap: 8px; }
+  .tools { display: flex; gap: 10px; margin: 24px 0 12px; align-items: center; flex-wrap: wrap; }
+  .search { flex: 1 1 320px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--ink-200); border-radius: 8px; background: var(--paper); color: var(--ink-400); }
+  .seg { display: inline-flex; border: 1px solid var(--ink-200); border-radius: 8px; overflow: hidden; background: var(--paper); }
+  .seg span { padding: 8px 14px; font-weight: 500; color: var(--ink-500); border-right: 1px solid var(--ink-100); }
+  .seg span:last-child { border-right: 0; }
+  .seg .on { background: var(--navy-50); color: var(--navy-700); }
+  .select { height: 40px; padding: 0 12px; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--ink-200); border-radius: 8px; background: var(--paper); color: var(--ink-700); }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 500; color: var(--ink-500); font-size: 12.5px; padding: 10px 16px; border-bottom: 1px solid var(--ink-100); }
+  td { padding: 14px 16px; border-bottom: 1px solid var(--ink-100); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  .name { font-family: var(--serif); font-size: 16.5px; }
+  .who { color: var(--ink-500); font-size: 12.5px; }
+  .stage { display: inline-flex; align-items: center; gap: 8px; }
+  .pips { display: inline-flex; gap: 3px; }
+  .pips b { width: 14px; height: 4px; border-radius: 2px; background: var(--ink-100); }
+  .pips b.f { background: var(--navy-700); }
+  .pips b.c { background: var(--gold-400); }
+  .status { color: var(--ink-900); }
+  .status small { display: block; color: var(--ink-500); font-size: 12.5px; }
+  .when { color: var(--ink-500); white-space: nowrap; }
+  .more { color: var(--ink-400); font-size: 18px; letter-spacing: 1px; }
+  .sample { display: flex; align-items: center; gap: 12px; margin-top: 16px; padding: 14px 16px; border: 1px dashed var(--ink-200); border-radius: 10px; color: var(--ink-500); }
+  .sample .btn { margin-left: auto; }
+  .menu { position: absolute; right: 56px; margin-top: -6px; width: 210px; background: var(--paper); border: 1px solid var(--ink-100); border-radius: 10px; box-shadow: 0 8px 24px rgba(17,21,30,.10); padding: 6px; z-index: 2; }
+  .menu div { padding: 8px 10px; border-radius: 6px; }
+  .menu .danger { color: #9b2c2c; border-top: 1px solid var(--ink-100); margin-top: 4px; }
+  .rel { position: relative; }
+  .foot { margin-top: 18px; display: flex; gap: 16px; flex-wrap: wrap; }
+  .cards { display: none; }
+  @media (max-width: 640px) {
+    .head .actions { margin-left: 0; width: 100%; flex-wrap: wrap; }
+    .head .actions .btn.primary { order: -1; flex: 1 1 100%; justify-content: center; }
+    .head .actions .btn:not(.primary) { flex: 1 1 0; justify-content: center; padding: 0 8px; font-size: 13px; }
+    .search { flex-basis: auto; width: 100%; }
+    .foot { flex-direction: column; gap: 4px; }
+    .sample { flex-wrap: wrap; }
+    .tools .select, .tools .seg { display: none; }
+    .filters-sm { display: inline-flex !important; }
+    table, .menu { display: none; }
+    .cards { display: block; }
+    .card { padding: 14px 16px; border-bottom: 1px solid var(--ink-100); }
+    .card:last-child { border-bottom: 0; }
+    .card .row { display: flex; justify-content: space-between; gap: 12px; }
+    .card .row + .row { margin-top: 6px; }
+  }
+  .filters-sm { display: none; }
+</style></head>
+<body>
+<div class="top"><div class="logo"><b>S</b>Stratovell</div><div class="right"><span class="muted hide-sm">Harbor &amp; Pine Wealth Partners</span><div class="avatar">MW</div></div></div>
+<main>
+  <div class="head">
+    <div><h1>Clients</h1><div class="sub">6 active · 2 archived · saved in this browser</div></div>
+    <div class="actions"><span class="btn">Restore a backup</span><span class="btn">Enter manually</span><span class="btn primary">Upload a statement</span></div>
+  </div>
+  <div class="tools">
+    <div class="search">⌕ <span>Search clients, households or accounts</span></div>
+    <div class="seg"><span class="on">Active</span><span>Archived</span><span>All</span></div>
+    <span class="select">Stage: any ▾</span>
+    <span class="select">Shared with Claude ▾</span>
+    <span class="select filters-sm">Filters ▾</span>
+  </div>
+  <div class="panel rel">
+    <table>
+      <thead><tr><th style="width:32%">Client or household</th><th>Stage</th><th>Proposal</th><th>Last activity</th><th></th></tr></thead>
+      <tbody>
+        <tr><td><div class="name">Adebayo &amp; Chen household</div><div class="who">Joint brokerage, 2 IRAs</div></td>
+          <td><span class="stage"><span class="pips"><b class="f"></b><b class="f"></b><b class="c"></b><b></b></span>Proposal</span></td>
+          <td class="status">1 recommendation to approve <small><span class="tag navy">Shared with Claude</span> Version 1 issued</small></td><td class="when">Today, 14:02</td><td class="more">⋯</td></tr>
+        <tr><td><div class="name">Priya Raman</div><div class="who">Individual brokerage, Roth IRA</div></td>
+          <td><span class="stage"><span class="pips"><b class="f"></b><b class="f"></b><b class="f"></b><b class="c"></b></span>Deliver</span></td>
+          <td class="status">Version 2 approved — issue the final PDF<small>Version 1 issued 2 Dec</small></td><td class="when">Yesterday</td><td class="more">⋯</td></tr>
+        <tr><td><div class="name">Halvorsen Family Trust</div><div class="who">Trust account</div></td>
+          <td><span class="stage"><span class="pips"><b class="f"></b><b class="c"></b><b></b><b></b></span>Portfolio</span></td>
+          <td class="status">2 statements to check<small>Proposal not started</small></td><td class="when">10 Dec</td><td class="more">⋯</td></tr>
+        <tr><td><div class="name">Daniel &amp; Rosa Whitcombe</div><div class="who">Joint brokerage</div></td>
+          <td><span class="stage"><span class="pips"><b class="c"></b><b></b><b></b><b></b></span>Client</span></td>
+          <td class="status">4 discovery answers to review<small>Proposal not started</small></td><td class="when">9 Dec</td><td class="more">⋯</td></tr>
+        <tr><td><div class="name">New client</div><div class="who">No accounts yet</div></td>
+          <td><span class="stage"><span class="pips"><b class="c"></b><b></b><b></b><b></b></span>Client</span></td>
+          <td class="status">Upload a statement to begin<small>&nbsp;</small></td><td class="when">9 Dec</td><td class="more">⋯</td></tr>
+        <tr><td><div class="name">Okonkwo-Laurent household</div><div class="who">Brokerage (EUR), IRA</div></td>
+          <td><span class="stage"><span class="pips"><b class="f"></b><b class="f"></b><b class="f"></b><b class="f"></b></span>Deliver</span></td>
+          <td class="status">Version 1 issued — final PDF on file<small>Nothing waiting</small></td><td class="when">28 Nov</td><td class="more">⋯</td></tr>
+      </tbody>
+    </table>
+    <div class="menu" style="top:142px"><div>Open</div><div>Rename</div><div>Download a backup</div><div>Archive</div><div class="danger">Delete…</div></div>
+    <div class="cards">
+      <div class="card"><div class="row"><span class="name">Adebayo &amp; Chen household</span><span class="more">⋯</span></div><div class="row"><span class="status">1 recommendation to approve</span></div><div class="row note"><span>Proposal · Shared with Claude</span><span>Today, 14:02</span></div></div>
+      <div class="card"><div class="row"><span class="name">Priya Raman</span><span class="more">⋯</span></div><div class="row"><span class="status">Version 2 approved — issue the final PDF</span></div><div class="row note"><span>Deliver</span><span>Yesterday</span></div></div>
+      <div class="card"><div class="row"><span class="name">Halvorsen Family Trust</span><span class="more">⋯</span></div><div class="row"><span class="status">2 statements to check</span></div><div class="row note"><span>Portfolio</span><span>10 Dec</span></div></div>
+      <div class="card"><div class="row"><span class="name">Daniel &amp; Rosa Whitcombe</span><span class="more">⋯</span></div><div class="row"><span class="status">4 discovery answers to review</span></div><div class="row note"><span>Client</span><span>9 Dec</span></div></div>
+    </div>
+  </div>
+  <div class="sample"><span class="tag gold">Fictional</span><span>Okafor household — a sample engagement kept apart from your clients</span><span class="btn small">Open sample</span></div>
+  <div class="foot note"><span>Clients are saved only in this browser. Download a backup to keep a copy.</span><span>Storage used: 0.9 of about 5 MB</span></div>
+</main>
+<div class="mock">Design mockup · fictional data</div>
+</body></html>

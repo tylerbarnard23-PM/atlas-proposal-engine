@@ -1,5 +1,6 @@
 "use client";
 
+import { openToSource } from "@/engines/classificationEnrichment";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
@@ -27,6 +28,7 @@ import type {
   SourceDocument,
   StrategyRevision,
   WorkingDraft,
+  ApprovedSecurity,
 } from "@/domain/types";
 import { SEED_ACCOUNTS } from "@/data/seedAccounts";
 import { SEED_ADVISOR, SEED_CLIENT } from "@/data/seedClient";
@@ -46,39 +48,41 @@ import { migrateRecommendationCurrency, withApprovalRule } from "@/engines/recom
 import { exampleKind, knownOrigin, withOrigin } from "@/engines/recommendationOrigin";
 import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, needsIntentRestatement, newWorkingDraft, recordInputBasis, scopeAccountIds } from "@/engines/allocationDesk";
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
-import { allocationLegGroups } from "@/engines/allocationProposal";
+import { allocationLegGroups, approvalRestriction, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
 import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
-import type { RestoredWorkspace } from "@/engines/workspaceBackup";
+import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBackup";
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { markNotDiscussed, recordAnswer, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
+import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
+import { engagementForClient, readRegistry } from "@/engines/engagements";
+import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
+import type { ShareSettings } from "@/copilot/connectorInputs";
+import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
+import {
+  acceptSuggestion,
+  classificationFor,
+  classificationProblems,
+  correctClassification,
+  mergeSourceUpdate,
+  normalClassificationKey,
+  recordSuggestion,
+  type SourceConflict,
+} from "@/engines/securityClassification";
 import { createTabSync, freshBeforeActions, type LockManagerLike } from "./tabSync";
+import { checkSavedWorkspace, markWorkspaceLoadFailed } from "./workspaceLoad";
 
 /** The browser storage key every saved workspace lives under; never renamed. */
 export const STORAGE_KEY = "atlas-proposal-engine";
-export const STORE_VERSION = 11;
+export { STORE_VERSION };
 
-/**
- * #123: whether this tab loaded in the fictional sample. Decided once, when the tab loads: a sample tab saves only to
- * the sample's own key for as long as it stays open, even if the advisor leaves the sample in another tab, so it can
- * never write over the advisor's workspace (src/engines/sampleSession.ts).
- */
-export const SAMPLE_MODE: boolean = (() => {
-  if (typeof window === "undefined") return false;
-  try {
-    return workspaceKeyFor(window.localStorage) === SAMPLE_WORKSPACE_KEY;
-  } catch {
-    return false;
-  }
-})();
-/** The key this tab's workspace saves to. */
-export const ACTIVE_STORAGE_KEY = SAMPLE_MODE ? SAMPLE_WORKSPACE_KEY : STORAGE_KEY;
+export { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId };
 /**
  * #123 (Codex re-review of #124): whether this tab's key held a saved workspace when the tab loaded, read before the
  * store hydrates (hydration saves the seeded state when nothing was saved). "Start your own engagement" uses it to tell a
@@ -101,8 +105,12 @@ export const tabSync = createTabSync<AtlasState>({
   key: ACTIVE_STORAGE_KEY,
   version: STORE_VERSION,
   area: () => window.localStorage,
+  // An engagement's key is created only by New engagement or a restore, never by a save (a deleted or missing one).
+  seedWhenMissing: ENGAGEMENT_BINDING.kind !== "engagement",
   // The review of 0a074fe: every write to the saved copy runs inside this workspace's Web Lock, shared by its tabs.
   locks: () => (window as { navigator?: { locks?: LockManagerLike } }).navigator?.locks,
+  // The launch review: a save without its workspace is a loading failure, never loaded as the sample.
+  check: checkSavedWorkspace,
 });
 /** Adopts another tab's save now, if there is one (true when it did). Store actions already do this first. */
 export const syncWithOtherTabs = (): boolean => tabSync.freshen();
@@ -116,7 +124,7 @@ export const shownWorkspace = (): string => JSON.stringify(useAtlasStore.getStat
 export type StartOwnOutcome =
   | { ok: true }
   | { ok: false; why: "saved" }
-  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error?: string };
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed" | "deleted"; error?: string };
 
 /**
  * #123 / #127: Start your own engagement. Starts a blank client only when no engagement is saved (none at load, and
@@ -155,7 +163,7 @@ export async function startOwnEngagement(): Promise<StartOwnOutcome> {
 export type StatementSaveOutcome =
   | { ok: true; added: number; updated: number }
   | { ok: false; why: "invalid"; error: string }
-  | { ok: false; why: "refused" | "dropped" | "newer" | "failed"; error: string };
+  | { ok: false; why: "refused" | "dropped" | "newer" | "failed" | "deleted"; error: string };
 
 /**
  * The review of 95a80e2: adds a reviewed statement to the engagement and resolves once it is actually saved, with the
@@ -190,7 +198,9 @@ export async function saveStatementImport(imported: ImportedWorkspace, decisions
     tabSync.release(mark);
   }
 
-  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" }): StatementSaveOutcome {
+  function outcome(r: { why: "refused" | "dropped" | "newer" | "failed" | "deleted" }): StatementSaveOutcome {
+    if (r.why === "deleted")
+      return { ok: false, why: "deleted", error: "This client was deleted in this browser, so the statement wasn't added. Open your clients to choose another engagement." };
     if (r.why === "newer")
       return { ok: false, why: "newer", error: "A newer version of Stratovell saved this workspace in another tab, so the statement wasn't added. Reload this tab, then add the statement again." };
     return {
@@ -227,8 +237,17 @@ export interface AtlasState {
   /** D2a: the library of immutable strategy and model revisions (append-only; kept when a new client starts). */
   strategies: StrategyRevision[];
   models: ModelRevision[];
+  /** PR 6c-3: the advisor's approved list (reference data, like the models): identified, valued and classified. */
+  approvedList: ApprovedSecurity[];
   /** D3: the engagement's approved versions, append-only; a later edit never rewrites one. */
   snapshots: ApprovedSnapshot[];
+  /** PR 3: one classification per security (spec 7.1), with source, date, corrections and any AI suggestion apart. */
+  classifications: SecurityClassification[];
+  /**
+   * PR 5a: how this engagement's next share treats securities (absent: private). Security-specific names only the
+   * holdings ticked here; the share records the mode and the server re-applies it. Not in backups: a restore is private.
+   */
+  shareSettings?: ShareSettings;
   hasHydrated: boolean;
 }
 
@@ -238,9 +257,32 @@ export interface AtlasActions {
   setDiscoveryAnswer: <Q extends DiscoveryQuestionId>(question: Q, value: DiscoveryValues[Q]) => void;
   /** "Not discussed yet": the question is unknown again (an existing profile field keeps its value but isn't read as the answer). */
   setDiscoveryNotDiscussed: (question: DiscoveryQuestionId) => void;
+  /**
+   * PR 1: the client doesn't know (Unknown) or chose not to say (Declined), with a note. Only where the question
+   * allows that state; otherwise nothing changes. Either one clears the question's own recorded answer.
+   */
+  setDiscoveryState: (question: DiscoveryQuestionId, state: "unknown" | "declined", note: string) => void;
   setDiscoveryClarification: (question: Exclude<DiscoveryQuestionId, "otherConstraints">, note: string) => void;
   /** The advisor's review of every answered question, dated now. */
-  recordDiscoveryReview: () => void;
+  /** Reviews the given answers (a section's), or every recorded answer when no list is given. */
+  recordDiscoveryReview: (questions?: DiscoveryQuestionId[]) => void;
+  // PR 3 (spec 7.1): classifications. Each refuses, changing nothing, a record that breaks a rule. Holdings never change.
+  /** Records a sourced classification; a refresh of an existing one keeps the advisor's corrections and reports conflicts. */
+  recordClassification: (record: SecurityClassification) => { ok: true; conflicts: SourceConflict[] } | { ok: false; error: string };
+  /** PR 8: records what a source stated, only where the record is still open to a source (none, or "not yet classified"). */
+  enrichClassifications: (records: SecurityClassification[]) => { recorded: string[]; kept: string[] };
+  /** An advisor correction, with its reason, kept in the record's history. */
+  correctClassificationField: <F extends CorrectableField>(key: string, field: F, to: SecurityClassification[F], reason: string) => { ok: true } | { ok: false; error: string };
+  /** Claude's suggestion, kept apart (unverified, uncounted) until the advisor accepts it. */
+  suggestClassification: (key: string, fields: SuggestedFields) => { ok: true } | { ok: false; error: string };
+  acceptClassificationSuggestion: (key: string, reason: string) => { ok: true } | { ok: false; error: string };
+  removeClassification: (key: string) => void;
+  /** PR 5a: private, or security-specific with the holdings named (unknown holdings are dropped). */
+  setShareSettings: (settings: ShareSettings) => void;
+  /** Task 6: the advisor's review of these questions only (a recorded answer confirmed on Claude's question card). */
+  reviewDiscoveryAnswers: (questions: DiscoveryQuestionId[]) => void;
+  /** Task 6: an answer the advisor gives on Claude's question card: recorded and reviewed by them, that question only. */
+  answerReviewed: <Q extends DiscoveryQuestionId>(question: Q, value: DiscoveryValues[Q]) => void;
   /** The advisor's note for the analysis (part of the client brief; unlike the private discovery notes, it is sent with a live question). */
   setAnalysisNote: (note: string) => void;
   setAdvisor: (patch: Partial<AdvisorProfile>) => void;
@@ -293,6 +335,12 @@ export interface AtlasActions {
   // Approves every recommendation not yet approved and includes it in the PDF.
   /** Approves every pending recommendation, or (#113) only those among `ids` (the records in view). Returns how many. */
   approveAllRecommendations: (ids?: string[]) => number;
+  /** PR 6c-1: records the advisor's review of a candidate purchase (validated). It never approves. */
+  reviewCandidate: (recommendationId: string, review: CandidateReviewInput) => { ok: true } | { ok: false; error: string };
+  /** PR 6c-3: adds an approved-list entry, or replaces the one with `id`. Returns the problems; nothing is saved while there are any. */
+  saveApprovedSecurity: (input: ApprovedSecurityInput, id?: string) => string[];
+  /** PR 6c-3: removes an approved-list entry. A purchase already drafted from it keeps what it recorded. */
+  removeApprovedSecurity: (id: string) => void;
   /**
    * #113: takes examples (prewritten samples, scripted or test-provider
    * examples) out of the working proposal: withdraws their approval and PDF
@@ -432,65 +480,23 @@ const seedState = (): AtlasState => ({
   alternatives: [],
   strategies: [],
   models: [],
+  approvedList: [],
   snapshots: [],
+  classifications: [],
   hasHydrated: false,
 });
 
-const blankState = (): AtlasState => {
-  const now = new Date().toISOString();
-  const clientId = `cli_${Math.random().toString(36).slice(2, 10)}`;
-  const advisorId = `adv_${Math.random().toString(36).slice(2, 10)}`;
-  return {
-    client: {
-      id: clientId,
-      fullName: "",
-      countryOfResidence: "US",
-      taxResidency: "US",
-      reportingCountry: "US",
-      baseCurrency: "USD",
-      proposalOutputCurrency: "USD",
-      locale: "en-US",
-      riskTolerance: "moderate",
-      investmentObjective: "",
-      timeHorizonYears: 10,
-      liquidityNeeds: "moderate",
-      incomeNeeds: "modest",
-      taxSensitivity: "moderate",
-    },
-    advisor: { id: advisorId, name: "", email: "", firmName: "" },
-    accounts: [],
-    holdings: [],
-    fxRates: SEED_FX_RATES, // reference rates remain useful on a blank slate
-    recommendations: [],
-    insights: [],
-    dismissedInsights: [],
-    sourceDocuments: [],
-    marketDataByIdentifier: {},
-    proposalSections: DEFAULT_PROPOSAL_SECTIONS,
-    proposal: {
-      id: `prop_${Math.random().toString(36).slice(2, 10)}`,
-      clientId,
-      advisorId,
-      title: "Wealth Proposal",
-      createdAt: now,
-      updatedAt: now,
-      approvalStatus: "draft",
-      sections: DEFAULT_PROPOSAL_SECTIONS,
-      recommendationIds: [],
-      assumptionIds: [],
-      disclosureIds: DISCLOSURE_LIBRARY.filter((d) => d.required).map((d) => d.id),
-    },
-    disclosures: DISCLOSURE_LIBRARY,
-    pdfHistory: [],
-    fxRefresh: null,
-    fxConfirmation: null,
-    workingDraft: newWorkingDraft(now),
-    alternatives: [],
-    strategies: [],
-    models: [],
-    snapshots: [],
-    hasHydrated: true,
-  };
+const blankState = (): AtlasState => blankWorkspace();
+/**
+ * Multiple clients (owner, 14 Dec): an engagement keeps one client identity. Inside an engagement tab, starting over or
+ * loading a document resets this engagement's client (a blank workspace that keeps its client id); a different client
+ * is added from the clients list. Before the list exists, a blank workspace gets a new client as before.
+ */
+const blankForThisEngagement = (current: AtlasState): AtlasState => {
+  const fresh = blankState();
+  if (!currentEngagementId()) return fresh;
+  const id = current.client.id;
+  return { ...fresh, client: { ...fresh.client, id }, proposal: { ...fresh.proposal, clientId: id } };
 };
 
 // Upgrades a workspace saved by an earlier version of the app. Exported so
@@ -578,10 +584,19 @@ export function migrateAtlasState(persisted: unknown, version: number): AtlasSta
   if (version < 10 && state && !Array.isArray(state.snapshots)) {
     state.snapshots = [];
   }
+  // PR 6c-3: an empty approved list (additive, no version change). Nothing existing changes. Idempotent.
+  if (state && !Array.isArray(state.approvedList)) state.approvedList = [];
+  // v13 (PR 3): an empty classification list. Nothing existing changes. Idempotent.
+  if (version < 13 && state && !Array.isArray(state.classifications)) {
+    state.classifications = [];
+  }
   // v11 (#109): client discovery. Nothing is added: a profile without a
   // discovery record has every question "Not discussed yet", and its older
   // levels and defaults are never read as the client's answers. Approved
   // versions are untouched. Idempotent.
+  // v12 (PR 1): the new discovery questions and the Unknown and Declined
+  // states. Nothing is added or rewritten: a new question with no state is
+  // "Not discussed yet", and every recorded answer and review hash is kept.
   return state;
 }
 
@@ -605,10 +620,41 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 
 // A recommendation saved without an amount keeps its legacy effect, but a new
 // approval needs an explicit size first (R07): the approval isn't recorded.
-function guardApproval(prev: Recommendation | undefined, next: Recommendation): Recommendation {
+// PR 6b: an exploratory decision's records are never approved either.
+// PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
+function guardApproval(
+  prev: Recommendation | undefined,
+  next: Recommendation,
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications: SecurityClassification[] }
+): Recommendation {
   const approving = next.approvedByAdvisor && !prev?.approvedByAdvisor;
-  if (!approving || !needsIntentRestatement(next)) return next;
+  // Codex review of 7a98738 (P1): nor while it, or its group or decision, would buy what the client now restricts.
+  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws))) return next;
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
+}
+
+/** PR 3: one classification changed by an engine rule, or nothing changed and the reason. */
+function commitClassification(
+  get: () => AtlasState,
+  set: (patch: Partial<AtlasState>) => void,
+  key: string,
+  change: (c: SecurityClassification) => SecurityClassification
+): { ok: true } | { ok: false; error: string } {
+  const list = get().classifications;
+  const current = classificationFor(list, key);
+  if (!current) return { ok: false, error: "There is no classification for this security." };
+  try {
+    const next = change(structuredClone(current));
+    set({ classifications: list.map((c) => (c === current ? next : c)) });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+}
+
+/** The edited client, unless the edit takes a valid discovery outside the persisted schema (#159 review). */
+function withinSchema(before: ClientProfile, after: ClientProfile): Partial<AtlasState> {
+  return discoveryProblem(after.discovery) && !discoveryProblem(before.discovery) ? {} : { client: after };
 }
 
 export const useAtlasStore = create<AtlasState & AtlasActions>()(
@@ -618,10 +664,61 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       freshBeforeActions({
       ...seedState(),
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
-      setDiscoveryAnswer: (question, value) => set((s) => ({ client: recordAnswer(s.client, question, value, new Date().toISOString()) })),
+      // #159 review: an answer that backups and approved versions would refuse (a fractional age, a rate over 100%) is
+      // not recorded; the form shows why. A discovery already outside the schema isn't locked by this.
+      setDiscoveryAnswer: (question, value) => set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString()))),
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
-      setDiscoveryClarification: (question, note) => set((s) => ({ client: setClarification(s.client, question, note, new Date().toISOString()) })),
-      recordDiscoveryReview: () => set((s) => ({ client: recordReview(s.client, new Date().toISOString()) })),
+      setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
+      setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
+      // only a list of questions narrows the review (an event passed as a handler argument never does)
+      recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
+      recordClassification: (record) => {
+        const list = get().classifications;
+        const existing = classificationFor(list, record.key);
+        try {
+          if (!existing) {
+            const problems = classificationProblems(record);
+            if (problems.length) return { ok: false, error: problems.join(" ") };
+            set({ classifications: [...list, structuredClone(record)] });
+            return { ok: true, conflicts: [] };
+          }
+          const merged = mergeSourceUpdate(existing, structuredClone(record));
+          set({ classifications: list.map((c) => (c === existing ? merged.record : c)) });
+          return { ok: true, conflicts: merged.conflicts };
+        } catch (e) {
+          return { ok: false, error: (e as Error).message };
+        }
+      },
+      enrichClassifications: (records) => {
+        const recorded: string[] = [];
+        const kept: string[] = [];
+        for (const r of records) {
+          // Checked again as it writes: the advisor may have recorded this security while the lookup ran.
+          const open = r.provenance.status === "verified" && openToSource(classificationFor(get().classifications, r.key));
+          if (open && get().recordClassification(r).ok) recorded.push(r.key);
+          else kept.push(r.key);
+        }
+        return { recorded, kept };
+      },
+      correctClassificationField: (key, field, to, reason) =>
+        commitClassification(get, set, key, (c) => correctClassification(c, field, to, reason, new Date().toISOString())),
+      suggestClassification: (key, fields) => commitClassification(get, set, key, (c) => recordSuggestion(c, fields, new Date().toISOString())),
+      acceptClassificationSuggestion: (key, reason) => commitClassification(get, set, key, (c) => acceptSuggestion(c, reason, new Date().toISOString())),
+      removeClassification: (key) =>
+        set((s) => ({ classifications: s.classifications.filter((c) => normalClassificationKey(c.key) !== normalClassificationKey(key)) })),
+      setShareSettings: (next) =>
+        set((s) => {
+          if (next.mode !== "private" && next.mode !== "security_specific") return {};
+          // PR 6c-3: an approved-list entry can be named like a holding.
+          const ids = new Set([...s.holdings.map((h) => h.id), ...s.approvedList.map((e) => e.id)]);
+          return { shareSettings: { mode: next.mode, named: next.mode === "security_specific" ? [...new Set(next.named)].filter((id) => ids.has(id)) : [] } };
+        }),
+      reviewDiscoveryAnswers: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), questions) })),
+      answerReviewed: (question, value) =>
+        set((s) => {
+          const now = new Date().toISOString();
+          return { client: recordReview(recordAnswer(s.client, question, value, now), now, [question]) };
+        }),
       setAnalysisNote: (note) => set((s) => ({ client: setAnalysisNote(s.client, note) })),
       setAdvisor: (patch) => set((s) => ({ advisor: { ...s.advisor, ...patch } })),
       upsertAccount: (account) =>
@@ -668,8 +765,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       upsertRecommendation: (rec) =>
         set((s) => ({
           recommendations: s.recommendations.some((r) => r.id === rec.id)
-            ? s.recommendations.map((r) => (r.id === rec.id ? withOrigin(r, withApprovalRule(r, guardApproval(r, { ...r, ...rec })), new Date().toISOString()) : r))
-            : [...s.recommendations, withOrigin(undefined, guardApproval(undefined, rec), new Date().toISOString())],
+            ? s.recommendations.map((r) => (r.id === rec.id ? withOrigin(r, withApprovalRule(r, guardApproval(r, { ...r, ...rec }, s)), new Date().toISOString()) : r))
+            : [...s.recommendations, withOrigin(undefined, guardApproval(undefined, rec, s), new Date().toISOString())],
         })),
       removeRecommendation: (id) =>
         set((s) => ({ recommendations: s.recommendations.filter((r) => r.id !== id) })),
@@ -794,11 +891,28 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             },
           };
         }),
+      reviewCandidate: (recommendationId, review) => {
+        const s = get();
+        const r = reviewedCandidate(s.recommendations.find((x) => x.id === recommendationId), review, new Date().toISOString());
+        if (!r.ok) return r;
+        set({ recommendations: s.recommendations.map((x) => (x.id === recommendationId ? r.rec : x)) });
+        return { ok: true };
+      },
+      saveApprovedSecurity: (input, id) => {
+        const s = get();
+        if (id && !s.approvedList.some((e) => e.id === id)) return ["That approved-list entry no longer exists."];
+        if (!id && s.approvedList.length >= MAX_APPROVED_LIST) return [`The approved list holds at most ${MAX_APPROVED_LIST} securities.`];
+        const r = approvedSecurity(input, id ?? safeId("appr"), new Date().toISOString());
+        if (!r.ok) return [r.error];
+        set({ approvedList: id ? s.approvedList.map((e) => (e.id === id ? r.entry : e)) : [...s.approvedList, r.entry] });
+        return [];
+      },
+      removeApprovedSecurity: (id) => set((s) => ({ approvedList: s.approvedList.filter((e) => e.id !== id) })),
       approveAllRecommendations: (ids) => {
         // Rejected recommendations are a decision already made: not "pending".
         // One saved without an amount needs an explicit size first (R07).
         const only = ids ? new Set(ids) : null;
-        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r);
+        const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r, get().recommendations, get().client) || approvalRestriction(r, get()) != null;
         const pending = get().recommendations.filter((r) => !skip(r));
         const now = new Date().toISOString();
         set((s) => ({
@@ -821,22 +935,23 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       resetSeed: () => set({ ...seedState(), hasHydrated: true }),
       startNewClient: () =>
         set((s) => {
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           // The strategy/model library is the advisor's reference data, kept like the firm.
-          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
+          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
           // The review of bad7482: a document whose rows can't be attributed to its accounts is never saved (the Import
           // Center disables its Save too); one account statement at a time.
           if (attributionProblem(imported)) return {};
-          const fresh = blankState();
+          const fresh = blankForThisEngagement(s);
           const name = imported.clientName?.trim() || "Imported client";
           return {
             ...fresh,
             advisor: s.advisor,
             strategies: s.strategies,
             models: s.models,
+            approvedList: s.approvedList,
             client: { ...fresh.client, fullName: name, householdName: name },
             accounts: imported.accounts,
             holdings: imported.holdings,
@@ -927,7 +1042,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           // A desk edit is the advisor's own; an accepted AI draft arrives with the origin its run stamped.
           const recs = (Array.isArray(input) ? input : [input]).map((r) => withOrigin(s.recommendations.find((x) => x.id === r.id), r, now));
           const ids = new Set(recs.map((r) => r.id));
-          const next = { ...s, recommendations: [...s.recommendations.filter((r) => !ids.has(r.id)), ...recs.map((r) => guardApproval(undefined, r))] };
+          const next = { ...s, recommendations: [...s.recommendations.filter((r) => !ids.has(r.id)), ...recs.map((r) => guardApproval(undefined, r, { recommendations: [...s.recommendations.filter((x) => !ids.has(x.id)), ...recs], client: s.client, holdings: s.holdings, classifications: s.classifications }))] };
           return { recommendations: next.recommendations, ...draftChange(next, { memberIds: [...s.workingDraft.memberIds.filter((x) => !ids.has(x)), ...ids] }) };
         }),
       acceptAgentDrafts: (drafts, context) => {
@@ -955,7 +1070,14 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // origin is the one the server stamped from the run (Claude, a script or
         // the test provider); one without such an origin is never Claude's or the advisor's.
         const stamped = (d: Recommendation) => (d.origin && (d.origin.kind === "claude" || d.origin.kind === "example" || d.origin.kind === "connector") ? d.origin : { kind: "unrecorded" as const });
-        get().addDraftEdit(fresh.map((d) => ({ ...d, origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
+        // #164 (Codex review of c8f860a): a strategy's citations keep the security-specific view the card checked them
+        // under (the engagement's, then private), so the frozen record rebuilds the same view.
+        const ids = new Set([...s.holdings.map((h) => h.id), ...(s.approvedList ?? []).map((e) => e.id)]);
+        const named = s.shareSettings?.mode === "security_specific" ? s.shareSettings.named.filter((x) => ids.has(x)) : [];
+        const viewed = (d: Recommendation): Recommendation =>
+          d.allocationStrategy?.citations && named.length ? { ...d, allocationStrategy: { ...d.allocationStrategy, citations: { ...d.allocationStrategy.citations, sharedAs: { mode: "security_specific", named } } } } : d;
+        // PR 6c-3: a purchase from the approved list takes the entry as its review, if unchanged since Claude saw it.
+        get().addDraftEdit(fresh.map((d) => ({ ...withApprovedEntry(viewed(d), s.approvedList), origin: stamped(d), status: "needs_review" as const, approvedByAdvisor: false, includeInPdf: false })));
         return { ok: true, added: fresh.map((d) => d.id), skipped };
       },
       setAccountFunding: (accountId, funding) =>
@@ -984,8 +1106,13 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           const groupIds = new Map<string, string>();
           // #119: a copy of an allocation action is still one (records saved before the marker gain it here).
           const allocationLegs = allocationLegGroups(s.recommendations);
+          // Codex review of ccf33ad: a copy of an exploratory decision's leg stays exploratory (its own marker, or its strategy's).
+          const exploratoryGroups = new Set(s.recommendations.flatMap((x) => (x.allocationStrategy?.exploratory ? x.allocationStrategy.groupIds : [])));
+          // Codex review of ac050d7: the copies are their own decision, so their allocation groups are new as well, the
+          // same new ID for a leg's group, its linked group and the copied strategy's groups.
+          const regroup = (g: string) => groupIds.get(g) ?? (groupIds.set(g, safeId("grp")), groupIds.get(g)!);
           const copies = source.map((r) => {
-            const linked = r.linked ? { ...r.linked, groupId: groupIds.get(r.linked.groupId) ?? (groupIds.set(r.linked.groupId, safeId("grp")), groupIds.get(r.linked.groupId)!) } : undefined;
+            const linked = r.linked ? { ...r.linked, groupId: regroup(r.linked.groupId) } : undefined;
             // D2a: a sleeve's recorded minimum review is this alternative's decision, like approval; the copy starts without it.
             const strategy = r.destination?.strategy;
             const destination = strategy?.review ? { ...r.destination!, strategy: { id: strategy.id, revision: strategy.revision, manager: strategy.manager, name: strategy.name, minimum: strategy.minimum } } : r.destination;
@@ -993,7 +1120,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             const origin = knownOrigin(r);
             const copy: Recommendation = { ...r, ...(origin ? { origin } : {}), id: safeId("rec"), status: "draft", approvedByAdvisor: false, includeInPdf: false, rejectionReason: undefined, rejectedAt: undefined, createdAt: now, updatedAt: now, ...(linked ? { linked } : {}), ...(destination ? { destination } : {}) };
             const allocationGroup = allocationLegs.get(r.id);
-            if (allocationGroup) copy.allocationLeg = { groupId: allocationGroup };
+            if (allocationGroup) copy.allocationLeg = { groupId: regroup(allocationGroup), ...(r.allocationLeg?.exploratory || exploratoryGroups.has(allocationGroup) ? { exploratory: true as const } : {}) };
+            // Codex review of b074d41: its citations name the copy's groups too, or the copy fails its record check on restore.
+            if (r.allocationStrategy) {
+              const { citations } = r.allocationStrategy;
+              copy.allocationStrategy = { ...r.allocationStrategy, groupIds: r.allocationStrategy.groupIds.map(regroup), ...(citations ? { citations: { ...citations, groups: citations.groups.map((g) => ({ ...g, groupId: regroup(g.groupId) })) } } : {}) };
+            }
             return copy;
           });
           const copy: WorkingDraft = { ...s.workingDraft, id: safeId("draft"), name: name.trim() || `Alternative ${s.alternatives.length + 2}`, memberIds: copies.map((r) => r.id), createdAt: now, updatedAt: now };
@@ -1082,6 +1214,22 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       restoreWorkspace: async (next, opts) => {
         // #123: a backup is the advisor's own work; it is never restored into the fictional sample.
         if (SAMPLE_MODE) return { ok: false, error: "You're in the fictional sample. Leave the sample first, then restore your backup. Nothing was changed." };
+        // Multiple clients (section 4.5, D4; owner, 14 Dec): once the client list is active, restoring here replaces this
+        // client only, in every engagement including #1. Another client's backup is restored from the client list, as a
+        // new client, so each engagement keeps one client identity and shares and approved versions never meet another
+        // client's work. Before the list exists (first visit, no registry) the released restore is unchanged.
+        // Codex's review of 90c55bf: the engagement is read now, not from the tab's load, so a first-visit tab whose
+        // workspace another tab has since adopted as engagement #1 follows the same rule.
+        const boundTo = currentEngagementId();
+        if (boundTo && next.client.id !== get().client.id) {
+          const name = next.client.householdName || next.client.fullName || "unnamed";
+          const read = readRegistry(window.localStorage);
+          const holder = read.ok && read.registry ? engagementForClient(read.registry, next.client.id) : null;
+          if (holder && holder.id !== boundTo) {
+            return { ok: false, error: `This backup is another client's (${name}), which already has its own engagement in your clients list, so it can't replace this one. Open that client from the list to restore it there. Nothing was changed.` };
+          }
+          return { ok: false, error: `This backup is another client's (${name}), so it can't replace this one. Restore it from your clients list as a new client. Nothing was changed.` };
+        }
         // #127, the review of 0a074fe: the check, the write and any rollback are one coordinated operation on the saved
         // copy, with exactly what persist would write. If the browser refuses it (e.g. storage full), nothing has changed.
         // The text and the rollback point are taken when the operation runs (the review of 38920cc), so the saved copy is
@@ -1094,7 +1242,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           },
           () => set({ ...next, hasHydrated: true }),
           () => set(before),
-          opts?.shown === undefined ? undefined : () => shownWorkspace() === opts.shown
+          // Re-checked inside the operation: adoption in another tab between the check above and this write refuses it.
+          () => (next.client.id === get().client.id || currentEngagementId() === boundTo) && (opts?.shown === undefined || shownWorkspace() === opts.shown)
         );
         if (r.ok) return { ok: true };
         switch (r.why) {
@@ -1102,6 +1251,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             return { ok: false, error: "A newer version of Stratovell saved this workspace in another tab, so the backup wasn't restored and that save was kept. Reload this tab, then restore the backup if you still want to." };
           case "refused":
             return { ok: false, error: "Another Stratovell tab saved changes after this tab last loaded them, so the backup wasn't restored and that save was kept. This tab now shows it; restore the backup again if you still want to replace it." };
+          case "deleted":
+            return { ok: false, error: "This client was deleted in this browser, so the backup wasn't restored here. Restore it from the client list instead. Nothing was changed." };
           case "changed":
             return { ok: false, changed: true, error: "This workspace changed after the restore preview was made, so the backup wasn't restored. The preview now shows the workspace it would replace; confirm again if you still want to." };
           case "kept":
@@ -1117,9 +1268,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       name: ACTIVE_STORAGE_KEY,
       // #127: saved through the cross-tab guard (src/store/tabSync.ts). Without a window, nothing is saved, as before.
       storage: typeof window === "undefined" ? undefined : tabSync.storage,
-      onRehydrateStorage: () => (state) => {
+      onRehydrateStorage: () => (state, error) => {
+        // The launch review: a save that can't be read or upgraded is reported, never waited on for ever, and nothing is
+        // written over it (tabSync refuses every write from here on). The page offers its original text for download.
+        if (error !== undefined || !state) {
+          tabSync.fail();
+          markWorkspaceLoadFailed(ACTIVE_STORAGE_KEY, error);
+          return;
+        }
         // Adopting another tab's save writes nothing back, so two tabs never echo each other.
-        if (!tabSync.refreshing()) state?.setHasHydrated(true);
+        if (!tabSync.refreshing()) state.setHasHydrated(true);
       },
       version: STORE_VERSION,
       // v2: the seeded fictional advisor no longer carries real credential
