@@ -211,6 +211,7 @@ const PARTS: { key: keyof SnapshotInputs | "alternative"; label: string }[] = [
   { key: "clientBrief", label: "client brief" },
   { key: "advisor", label: "advisor or firm" },
   { key: "sourceDocuments", label: "imports" },
+  { key: "classifications", label: "security classifications" },
 ];
 
 export type SnapshotStatus = { kind: "matches" } | { kind: "changed"; parts: string[] };
@@ -243,6 +244,9 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
   // And one approved before the record layout marker (PR 7).
   if (s.inputs.recordLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).recordLayout;
+  // Release review: and one that froze no classification (approved before Exposure, or before any record for its
+  // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
+  if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
   // #141 review: an import frozen without its currency reason (approved under #139) isn't changed by the reason now read
   // from its saved extraction; only the explanation was added, never its status or figures.
   const frozenDocs = new Map((s.inputs.sourceDocuments ?? []).map((d) => [d.id, d]));

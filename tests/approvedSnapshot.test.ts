@@ -999,6 +999,29 @@ describe("PR 4: a version freezes the classifications it used (EXPOSURE_ANALYSIS
     expect(v.inputs.classifications?.map((c) => c.key)).toEqual(["HOLDING:h_eur_fund"]);
   });
 
+  it("release review: a version that froze no classification stays current when one is recorded later (automatic enrichment)", async () => {
+    // A version from before discovery and classifications (v11 or v12), and one approved before Exposure was opened.
+    for (const make of [(m: M) => approvedBeforeDiscovery(m, "Old"), (m: M) => approve(m, "Before Exposure was opened")]) {
+      const m = await load();
+      approvedStory(m);
+      const v = make(m);
+      expect("classifications" in v.inputs).toBe(false);
+      expect(m.snapshotStatus(v, store(m), NOW)).toEqual({ kind: "matches" });
+      expect(store(m).recordClassification(sleeve("holding:h_eur_fund")).ok).toBe(true);
+      expect(m.snapshotStatus(v, store(m), NOW)).toEqual({ kind: "matches" });
+    }
+  });
+
+  it("release review: a version that froze classifications names that part when one of its records changes", async () => {
+    const m = await load();
+    approvedStory(m);
+    expect(store(m).recordClassification(fund("holding:h_eur_fund")).ok).toBe(true);
+    const v = approve(m);
+    expect(m.snapshotStatus(v, store(m), NOW)).toEqual({ kind: "matches" });
+    expect(store(m).correctClassificationField("holding:h_eur_fund", "issuerCountry", "DE", "Advisor's own reading of the prospectus").ok).toBe(true);
+    expect(m.snapshotStatus(v, store(m), NOW)).toEqual({ kind: "changed", parts: ["security classifications"] });
+  });
+
   it("a workspace without any used classification approves a version with no classifications key (fingerprints unchanged)", async () => {
     const m = await load();
     approvedStory(m);
