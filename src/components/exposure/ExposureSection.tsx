@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Drawer } from "@/components/ui/Drawer";
 import { formatCalendarDate, formatCurrency, formatPercent } from "@/utils/formatting";
 import { cn } from "@/utils/cn";
+import { industryCoverageBase } from "@/engines/versionExposure";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
 import { Concentration } from "./Concentration";
@@ -147,7 +148,7 @@ export default function ExposureSection() {
         ? dimension === "industry"
           ? "No single-company holdings, so industry doesn't apply."
           : "Nothing here has this kind of data."
-        : `${dimension === "industry" ? "Industry data covers" : dimension === "geography" ? "Issuer country data covers" : "Currency data covers"} ${formatPercent(coverage, 0)} of ${view.coverage.of === "single_company" ? "single-company holdings" : "the portfolio"}${dimension === "geography" ? " (cash aside)" : ""}.`;
+        : `${dimension === "industry" ? "Industry data covers" : dimension === "geography" ? "Issuer country data covers" : "Currency data covers"} ${formatPercent(coverage, 0)} of ${view.coverage.of === "single_company" ? industryCoverageBase(view.coverage) : "the portfolio"}${dimension === "geography" ? " (cash aside)" : ""}.`;
 
   return (
     <div className="space-y-5">

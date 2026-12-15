@@ -138,7 +138,7 @@ describe("exposure engine (spec 7.3)", () => {
     expect(bucket(r, "industry", "Not a single company")).toMatchObject({ current: 100_000, kind: "not_applicable" });
     expect(bucket(r, "industry", "Not available")).toMatchObject({ current: 100_000, kind: "not_available" });
     // Coverage is of single-company holdings: 100,000 classified of 200,000.
-    expect(ind.coverage).toEqual({ of: "single_company", current: 50, proposed: 50 });
+    expect(ind.coverage).toEqual({ of: "single_company", current: 50, proposed: 50, untyped: false });
     expect(ind.gaps.map((g) => g.positionId)).toEqual(["h_unk"]);
     // No label anywhere calls SIC a GICS sector.
     expect(JSON.stringify(r)).not.toMatch(/GICS/i);
@@ -154,6 +154,22 @@ describe("exposure engine (spec 7.3)", () => {
     // 100,000 classified of 100,000 + 100,000 (h_unk) + 50,000 (untyped bond) + 100,000 (untyped equity).
     expect(ind.coverage.current).toBeCloseTo((100_000 / 350_000) * 100, 6);
     expect(ind.gaps.map((g) => g.positionId).sort()).toEqual(["h_bond", "h_unk", "h_untyped"]);
+    // Release review: the base says so, and the wording names both groups (the calculation is unchanged).
+    expect(ind.coverage.untyped).toBe(true);
+  });
+
+  it("release review: industry coverage wording names the untyped holdings in its base, and only when there are any", async () => {
+    const { exposureCoverageText, industryCoverageBase } = await import("@/engines/versionExposure");
+    const untyped = HOLDINGS.map((h) => (h.id === "h_bond" ? ({ ...h, assetType: undefined } as Holding) : h));
+    const withUntyped = evaluateExposure({ desk: deskOf(untyped), holdings: untyped, classifications: [STOCK, FUND, UNKNOWN] });
+    expect(industryCoverageBase(withUntyped.dimensions.industry.coverage)).toBe("single-company holdings and holdings with no recorded security type (any of which may be a single company)");
+    expect(exposureCoverageText(withUntyped, "industry")).toBe(
+      "Industry data covers 40% today and 40% as proposed, of single-company holdings and holdings with no recorded security type (any of which may be a single company)."
+    );
+    // Every holding typed: the sentence is exactly as before.
+    const typed = exposure();
+    expect(typed.dimensions.industry.coverage.untyped).toBe(false);
+    expect(exposureCoverageText(typed, "industry")).toBe("Industry data covers 50% of single-company holdings today and 50% as proposed.");
   });
 
   it("keeps a Claude suggestion apart: listed, never counted, its value stays Not available", () => {

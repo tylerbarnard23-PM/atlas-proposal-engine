@@ -66,14 +66,19 @@ export const exposurePts = (n: number | null) => (n == null || Math.abs(n) < 0.0
 export const bucketBasisText = (b: ExposureBucket) =>
   b.kind === "not_applicable" ? "Doesn't apply" : [...new Set(b.parts.map((p) => EXPOSURE_BASIS_LABEL[p.basis]))].join(", ") || EXPOSURE_BASIS_LABEL.not_available;
 
+/** What industry coverage is measured against: single companies, plus any holding whose type isn't recorded. */
+export const industryCoverageBase = (c: { untyped?: boolean }) =>
+  c.untyped ? "single-company holdings and holdings with no recorded security type (any of which may be a single company)" : "single-company holdings";
+
 /** How much of the scope a dimension's data covers, today and as proposed. */
 export function exposureCoverageText(exposure: ExposureResult, d: ExposureDimension): string {
   const c = exposure.dimensions[d].coverage;
   if (d === "asset_class") return "Every valued holding has an asset class, as recorded on the holding.";
   if (c.current == null && c.proposed == null) return d === "industry" ? "No single-company holdings, so industry doesn't apply." : "Nothing here has this kind of data.";
-  const of = c.of === "single_company" ? "single-company holdings" : "the investment scope";
+  const of = c.of === "single_company" ? industryCoverageBase(c) : "the investment scope";
   const what = d === "industry" ? "Industry data" : d === "geography" ? "Issuer country data" : "Currency data";
   if ((c.current ?? 0) < 0.05 && (c.proposed ?? 0) < 0.05) return `No source states this for ${of} yet: shown as not available, never as zero.`;
+  if (c.untyped) return `${what} covers ${formatPercent(c.current ?? 0, 0)} today and ${formatPercent(c.proposed ?? 0, 0)} as proposed, of ${of}.`;
   return `${what} covers ${formatPercent(c.current ?? 0, 0)} of ${of} today and ${formatPercent(c.proposed ?? 0, 0)} as proposed.`;
 }
 

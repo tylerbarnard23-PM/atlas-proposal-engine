@@ -364,7 +364,13 @@ export function exposureResult(reg: EvidenceRegister, desk: DeskResult, o: { inp
       const d = x.dimensions[dim];
       return {
         dimension: dim,
-        coverage: { of: d.coverage.of, current_pct: round1(d.coverage.current), proposed_pct: round1(d.coverage.proposed) },
+        coverage: {
+          of: d.coverage.of,
+          // Release review: the industry base, as the advisor sees it: single companies, and any position whose type isn't recorded.
+          ...(d.dimension === "industry" ? { base: d.coverage.untyped ? "single_company_and_untyped" : "single_company" } : {}),
+          current_pct: round1(d.coverage.current),
+          proposed_pct: round1(d.coverage.proposed),
+        },
         buckets: d.buckets.map((b) => ({
           ...name(refs, `exposure.${dim}.${slug(b.id)}`, { label: b.label, kind: b.kind, current: round2(b.current), proposed: round2(b.proposed) }),
           label: b.label,

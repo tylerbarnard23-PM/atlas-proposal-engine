@@ -62,7 +62,8 @@ export interface DimensionExposure {
   dimension: ExposureDimension;
   buckets: ExposureBucket[];
   /** The share of the applicable value with a known bucket; null when nothing is applicable. */
-  coverage: { of: "portfolio" | "single_company"; current: number | null; proposed: number | null };
+  /** `untyped` (industry only): the base includes holdings with no recorded security type, any of which may be a single company. */
+  coverage: { of: "portfolio" | "single_company"; current: number | null; proposed: number | null; untyped?: boolean };
   gaps: ExposureGap[];
   suggestions: ExposureSuggestion[];
 }
@@ -230,11 +231,13 @@ function industryDimension(lines: Line[], totals: ExposureResult["totals"], leve
   const gaps: ExposureGap[] = [];
   const suggestions: ExposureSuggestion[] = [];
   let single = { current: 0, proposed: 0 };
+  let untyped = false;
   for (const l of lines) {
     const { current, proposed } = l.position;
     if (!l.type) {
       // A holding with no recorded type may be a single company, so it counts in the coverage it lacks (PR 8).
       single = { current: single.current + current, proposed: single.proposed + proposed };
+      if (current || proposed) untyped = true;
       b.notAvailable("direct", current, proposed);
       gaps.push(gap(l, "Security type not recorded"));
       continue;
@@ -263,7 +266,7 @@ function industryDimension(lines: Line[], totals: ExposureResult["totals"], leve
   return {
     dimension: "industry",
     buckets: b.done(totals),
-    coverage: { of: "single_company", current: pct(known.current, single.current), proposed: pct(known.proposed, single.proposed) },
+    coverage: { of: "single_company", current: pct(known.current, single.current), proposed: pct(known.proposed, single.proposed), untyped },
     gaps,
     suggestions,
   };

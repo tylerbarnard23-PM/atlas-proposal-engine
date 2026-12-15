@@ -211,6 +211,8 @@ describe("PR 5b: get_exposures", () => {
     // The equity holding's verified SIC record is counted.
     const industry = x.dimensions.find((d) => d.dimension === "industry")!;
     expect(industry.buckets.some((b) => b.basis.some((p) => p.basis === "verified"))).toBe(true);
+    // Release review: Claude is told what the industry coverage base holds, as the advisor is.
+    expect((industry.coverage as Record<string, unknown>).base).toMatch(/^single_company(_and_untyped)?$/);
     for (const leak of [SECRET.figi, SECRET.cik, SECRET.issuer, SECRET.fundTop, SECRET.ticker, "holding:", "ticker:", "cusip:"]) expect(text).not.toContain(leak);
     expect(x.concentration[0].holding).toMatch(/^holding\.H\d@[0-9a-f]{8}$/);
   });
