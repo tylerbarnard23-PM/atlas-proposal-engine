@@ -67,6 +67,20 @@ describe("spec 4.2: capacity facts", () => {
     expect(fact(blank(), "outside_concentration")).toMatchObject({ value: null, reason: "Can't calculate: Outside assets not recorded." });
   });
 
+  it("release review: years to first need can't be calculated while retirement is Unknown, Declined, not discussed or missing a target year", () => {
+    const planned = { liquidity: { need: "planned", amount: 100_000, currency: "USD", timing: "over_3_years" } } as A;
+    for (const state of ["unknown", "declined"] as const) {
+      const c = recordAnswerState(client(planned), "retirement", state, "Not settled yet.", T);
+      expect(fact(c, "years_to_first_need")).toMatchObject({ value: null, reason: expect.stringMatching(/^Can't calculate: Retirement.* not recorded\.$/) });
+    }
+    expect(fact(client(planned), "years_to_first_need").value).toBeNull();
+    const noYear = client({ ...planned, retirement: { earners: [{ relationship: "client" }] } } as A);
+    expect(fact(noYear, "years_to_first_need")).toMatchObject({ value: null, reason: expect.stringMatching(/target year not recorded/) });
+    // A retired earner, or every earner's target year, still gives the earliest need.
+    expect(fact(client({ ...planned, retirement: { earners: [{ relationship: "client", retired: true }] } } as A), "years_to_first_need")).toMatchObject({ value: 0, reason: null });
+    expect(fact(client({ ...planned, retirement: { earners: [{ relationship: "client", targetYear: 2040 }] } } as A), "years_to_first_need")).toMatchObject({ value: 3, reason: null });
+  });
+
   it("an answer of no need is a recorded zero, not a missing value", () => {
     const c = client({ ...OKAFOR, liquidity: { need: "none" }, income: { need: "none" } });
     expect(fact(c, "money_needed_3y")).toMatchObject({ value: 0, reason: null });

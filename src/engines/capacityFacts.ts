@@ -172,10 +172,12 @@ const SPECS: Spec[] = [
       const l = c.answer("liquidity");
       const out: number[] = [];
       if (l.need === "planned") out.push(l.timing ? EARLIEST_YEAR[l.timing] : cannot(`${questionLabel("liquidity")}: timing not recorded`));
-      const r = answerValue(i.client, "retirement");
-      for (const e of r?.earners ?? []) {
+      // Release review: retirement is an input like liquidity. Unknown, Declined, not discussed, or an earner still
+      // working with no target year, stops the fact; it is never read as no retirement need.
+      for (const e of c.answer("retirement").earners) {
         if (e.retired) out.push(0);
         else if (e.targetYear != null && Number.isFinite(e.targetYear)) out.push(Math.max(0, e.targetYear - i.now.getUTCFullYear()));
+        else cannot(`${questionLabel("retirement")}: an earner's target year not recorded`);
       }
       return out.length ? Math.min(...out) : cannot("no planned withdrawal or retirement year recorded");
     },
