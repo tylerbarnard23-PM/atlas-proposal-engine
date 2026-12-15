@@ -55,13 +55,15 @@ export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord, needs: { 
   const raw = f.price.replace(/[,\s]/g, "");
   const price = raw === "" ? NaN : Number(raw);
   if (!Number.isFinite(price) || price <= 0) return { ok: false, error: "Enter the price as a positive number." };
-  if (!f.clsSource) return { ok: false, error: "Choose where the classification comes from." };
-  if (f.clsSource === "sec_edgar" && !secIdentified(c)) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
+  // Launch: with no SEC EDGAR identification the advisor's own classification is the only source, so it isn't asked.
+  const clsSource = f.clsSource || (secIdentified(c) ? "" : "advisor");
+  if (!clsSource) return { ok: false, error: "Choose where the classification comes from." };
+  if (clsSource === "sec_edgar" && !secIdentified(c)) return { ok: false, error: "SEC EDGAR didn't identify this candidate, so its classification is your own." };
   // Codex review of b074d41: SEC EDGAR gives a fund no industry, so a SIC restriction needs the advisor's own entry.
-  if (f.clsSource === "sec_edgar" && needs.sic && !c.resolution?.industry)
+  if (clsSource === "sec_edgar" && needs.sic && !c.resolution?.industry)
     return { ok: false, error: "SEC EDGAR gave no industry for it, so this client's industry restriction can't be checked. Choose your own classification and enter its industry code (SIC)." };
   // With SEC EDGAR as the source its own industry is used, so a typed code is only the advisor's own entry.
-  const sic = f.clsSource === "advisor" ? f.sicCode.trim() : "";
+  const sic = clsSource === "advisor" ? f.sicCode.trim() : "";
   if (sic && !/^\d{4}$/.test(sic)) return { ok: false, error: "Enter the industry code (SIC) as four digits." };
   const category = f.category.trim();
   return {
@@ -70,7 +72,7 @@ export function reviewInputFromForm(f: ReviewForm, c: CandidateRecord, needs: { 
       ...(needsId ? { identifier: { type: f.idType as CandidateIdentifierRef["type"], value: f.idValue.trim() } } : {}),
       valuation: { price, currency: f.currency as CurrencyCode, asOf: f.asOf, source: f.source.trim() },
       classification: {
-        source: f.clsSource,
+        source: clsSource,
         assetClass: f.assetClass as CandidateReviewInput["classification"]["assetClass"],
         securityType: f.securityType as CandidateReviewInput["classification"]["securityType"],
         ...(sic ? { industry: { scheme: "sec_sic" as const, code: sic, label: "" } } : {}),
@@ -366,8 +368,8 @@ export function CandidateReviewView({
               Classification
             </p>
             <div className="space-y-2">
+              {sec ? (
               <div className="space-y-1 text-[13px] text-ink-800" role="radiogroup" aria-label="Where the classification comes from">
-                {sec && (
                   <label className="flex items-start gap-2">
                     <input type="radio" name={fid("cls")} value="sec_edgar" className="mt-0.5 accent-navy-700" checked={form.clsSource === "sec_edgar"} onChange={() => set("clsSource", "sec_edgar")} />
                     <span>
@@ -378,17 +380,16 @@ export function CandidateReviewView({
                           : "SEC EDGAR identified it"}
                     </span>
                   </label>
-                )}
                 <label className="flex items-start gap-2">
                   <input type="radio" name={fid("cls")} value="advisor" className="mt-0.5 accent-navy-700" checked={form.clsSource === "advisor"} onChange={() => set("clsSource", "advisor")} />
                   <span>My own classification</span>
                 </label>
-                {!sec && (
-                  <p className="text-[12px] text-ink-500">
-                    {fromList ? "A security from your approved list isn't looked up, so the classification is yours." : "No public source classifies this candidate, so the classification is yours."}
-                  </p>
-                )}
               </div>
+              ) : (
+                <p className="text-[12px] text-ink-500">
+                  {fromList ? "A security from your approved list isn't looked up, so the classification is yours." : "No public source classifies this candidate, so the classification is yours."}
+                </p>
+              )}
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-[12rem_12rem]">
                 <div>
                   <Label htmlFor={fid("class")}>Asset class</Label>

@@ -23,17 +23,16 @@ function Inner() {
       <PageHeader
         eyebrow="Workspace"
         title="Settings"
-        description="The AI connection, local persistence, backups and the exchange-rate source. Environment configuration is managed at the deployment level."
+        description="Where your work is saved, backups and the exchange-rate source."
       />
 
-      <SectionDivider>AI connection</SectionDivider>
       <AiConnectionPanel />
 
       <SectionDivider>Persistence</SectionDivider>
       <Card className="mb-5">
         <CardBody className="space-y-3">
           <p className="text-sm text-ink-700">
-            All advisor-entered data is saved in this browser via <code className="text-2xs bg-slatey-100 rounded px-1 py-0.5">localStorage</code>, each client as its own engagement, kept apart from the others. Start, archive or delete clients from your client list; firm &amp; branding are saved with each client.
+            All advisor-entered data is saved in this browser, each client as its own engagement, kept apart from the others. Start, archive or delete clients from your client list; firm &amp; branding are saved with each client.
           </p>
           <Link href="/clients" className="inline-flex h-9 items-center rounded-md bg-white px-4 text-sm font-medium text-ink-900 border border-ink-200 hover:bg-slatey-50" data-testid="settings-clients">
             Open your clients

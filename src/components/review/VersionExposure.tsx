@@ -6,12 +6,13 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import type { ApprovedSnapshot } from "@/domain/types";
-import { EXPOSURE_DIMENSIONS } from "@/engines/exposureEngine";
 import {
-  EXPOSURE_DIMENSION_NOTE,
-  EXPOSURE_DIMENSION_TITLE,
   bucketBasisText,
   exposureCoverageText,
+  exposureDimensionNote,
+  exposureDimensionTitle,
+  exposureDimensionsShown,
+  exposureOmittedText,
   exposurePct,
   exposurePts,
   versionExposure,
@@ -44,17 +45,17 @@ export function VersionExposure({ snapshot }: { snapshot: ApprovedSnapshot }) {
               never counted as zero.
               {x.exposure.unvalued.length > 0 ? ` Not valued, so in no bucket: ${x.exposure.unvalued.map((u) => u.name).join(", ")}.` : ""}
             </p>
-            {EXPOSURE_DIMENSIONS.map((d) => (
+            {exposureDimensionsShown(x.exposure).map((d) => (
               <section key={d} aria-labelledby={`vx-${snapshot.id}-${d}`} data-testid={`version-exposure-${d}`}>
                 <h4 id={`vx-${snapshot.id}-${d}`} className="text-[13px] font-semibold text-ink-900">
-                  {EXPOSURE_DIMENSION_TITLE[d]}
+                  {exposureDimensionTitle(x.exposure, d)}
                 </h4>
                 <p className="mt-0.5 text-[12px] text-ink-600">
-                  {exposureCoverageText(x.exposure, d)} {EXPOSURE_DIMENSION_NOTE[d]}
+                  {exposureCoverageText(x.exposure, d)} {exposureDimensionNote(x.exposure, d)}
                 </p>
-                <div role="table" aria-label={`${EXPOSURE_DIMENSION_TITLE[d]} in version ${snapshot.version}`} className="mt-2 text-[12px]">
+                <div role="table" aria-label={`${exposureDimensionTitle(x.exposure, d)} in version ${snapshot.version}`} className="mt-2 text-[12px]">
                   <div role="row" className={cn(ROW, "border-b border-ink-100 pb-1 text-[11px] text-ink-500")}>
-                    <span role="columnheader">{EXPOSURE_DIMENSION_TITLE[d]}</span>
+                    <span role="columnheader">{exposureDimensionTitle(x.exposure, d)}</span>
                     <span role="columnheader" className="text-right">Today</span>
                     <span role="columnheader" className="text-right">Approved</span>
                     <span role="columnheader" className="text-right">Change</span>
@@ -73,6 +74,7 @@ export function VersionExposure({ snapshot }: { snapshot: ApprovedSnapshot }) {
               </section>
             ))}
             <p className="text-[12px] text-ink-600">
+              {exposureOmittedText(x.exposure) ? `${exposureOmittedText(x.exposure)} ` : ""}
               {x.exposure.sources.length > 0
                 ? `Classification sources: ${x.exposure.sources.map((s) => `${s.label}${s.asOf ? ` (as of ${formatCalendarDate(s.asOf.slice(0, 10))})` : ""}`).join("; ")}.`
                 : "No classification source was used: no holding in this version has a verified or advisor-entered classification."}

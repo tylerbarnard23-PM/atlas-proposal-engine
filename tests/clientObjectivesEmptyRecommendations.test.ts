@@ -388,15 +388,13 @@ describe("Recommendations page", () => {
 });
 
 describe("Client objectives has its own page", () => {
-  it("F0: a new client's earlier levels read Not assessed, never the blank workspace's defaults", async () => {
+  it("F0: a new client never shows the blank workspace's default levels (launch: no earlier-fields card at all)", async () => {
     const m = await load();
     store(m).startNewClient();
     expect(store(m).client.riskTolerance).toBe("moderate"); // the stored default, unchanged (no data-model change)
-    const earlier = render(m, m.ClientObjectivesPage, "/client-objectives").match(/<details[^>]*data-testid="earlier-profile"[\s\S]*?<\/details>/)?.[0] ?? "";
-    expect(earlier).toContain("Risk level (earlier)");
-    expect(earlier).not.toMatch(/>\s*moderate\s*</i);
-    expect(earlier).not.toMatch(/>\s*modest\s*</i);
-    expect(earlier.match(/Not assessed/g)?.length).toBe(3);
+    const page = render(m, m.ClientObjectivesPage, "/client-objectives");
+    expect(page).not.toContain('data-testid="earlier-profile"');
+    expect(page).not.toContain("Risk level (earlier)");
   });
 
   it("F0: a new client's draft PDF presents the client brief and prints no risk tolerance level", async () => {
@@ -454,8 +452,8 @@ describe("Client objectives has its own page", () => {
     expect(status).toMatch(/1 changed since review/);
     expect(obj).toMatch(/<a[^>]*href="\/engagement\/proposal"[^>]*data-testid="continue-to-ai"|<a[^>]*data-testid="continue-to-ai"[^>]*href="\/engagement\/proposal"/);
     expect(obj).toContain("Continue to Proposal"); // Task 9: the screen's name in the navigation
-    // Earlier levels are kept for compatibility, read-only and never presented as discovery.
-    expect(obj).toContain('data-testid="earlier-profile"');
+    // Launch: earlier levels appear only where a version approved before discovery prints them (none here).
+    expect(obj).not.toContain('data-testid="earlier-profile"');
     expect(obj).not.toMatch(/<select[^>]*>[\s\S]*?Aggressive/);
 
     const profile = render(m, m.ClientProfilePage, "/client-profile");

@@ -21,6 +21,8 @@ import { ConnectClaude } from "./ConnectClaude";
 import { HostedConnection, hostedReady } from "./HostedConnection";
 import { AnalysisInputs } from "./AnalysisInputs";
 import type { HostedInfo } from "@/server/hosted/hosted";
+import { useCopilotMode } from "./copilotMode";
+export { useCopilotMode, inAppClaudeApplies } from "./copilotMode";
 import { MiniMarkdown } from "./MiniMarkdown";
 import type { LocalInfo } from "@/copilot/localConnect";
 import type { Recommendation } from "@/domain/types";
@@ -103,33 +105,10 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   failed: "Failed",
 };
 
-/**
- * The mode the server runs Copilot in, and in live mode this browser's view of
- * the live test session (a GET; it never starts a run). `refresh` re-reads it.
- */
-type ModeState = { mode: CopilotMode; model: string | null; live: LiveInfo | null; local: LocalInfo | null; hosted: HostedInfo | null };
-const MODE_EVENT = "stratovell-copilot-mode";
 
-export function useCopilotMode() {
-  const [mode, setMode] = React.useState<ModeState | null>(null);
-  const refresh = React.useCallback(() => {
-    fetch("/api/copilot", { cache: "no-store" })
-      .then((r) => r.json())
-      .then((d) => {
-        const next: ModeState = { mode: d.mode, model: d.model ?? null, live: d.live ?? null, local: d.local ?? null, hosted: d.hosted ?? null };
-        setMode(next);
-        // #113: every view of the mode on the page (the header badge, the workspace, Settings) shows the same state.
-        window.dispatchEvent(new CustomEvent(MODE_EVENT, { detail: next }));
-      })
-      .catch(() => setMode(null));
-  }, []);
-  React.useEffect(() => refresh(), [refresh]);
-  React.useEffect(() => {
-    const on = (e: Event) => setMode((e as CustomEvent<ModeState>).detail);
-    window.addEventListener(MODE_EVENT, on);
-    return () => window.removeEventListener(MODE_EVENT, on);
-  }, []);
-  return mode ? { ...mode, refresh } : null;
+/** Launch: the Proposal page's question box only where something other than the scripted example answers it. */
+export function inAppAskOffered(p: { hostedPage: boolean; run: ReturnType<typeof analysisRun> }): boolean {
+  return !p.hostedPage || (!!p.run && p.run.runAs !== "scripted_example");
 }
 
 /**
@@ -633,6 +612,8 @@ export function CopilotWorkspace({
       {mode?.mode === "live" && mode.live && <ConnectClaude live={mode.live} local={mode.local} onChanged={mode.refresh} />}
       {mode?.mode === "live" && <LiveSessionBar live={mode.live ?? { available: false, reasons: ["Live session status couldn't be read."], provider: null, session: null }} lastRun={lastRun} onChanged={mode.refresh} />}
 
+      {/* Launch: on the advisor's own engagement, no question box that only the scripted example would answer. */}
+      {(SAMPLE_MODE || inAppAskOffered({ hostedPage, run })) && (
       <div className="space-y-2">
         {hostedPage && (
           <h3 className="pt-1 text-[13px] font-semibold text-ink-700" data-testid="copilot-question-heading">
@@ -702,6 +683,7 @@ export function CopilotWorkspace({
           ))}
         </div>
       </div>
+      )}
 
       {error && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-negative-500/30 bg-negative-50 px-4 py-3 text-sm text-negative-600">

@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { Card, CardBody } from "@/components/ui/Card";
 import { HostedConnection, PUBLIC_PREVIEW } from "@/components/copilot/HostedConnection";
-import { ModeBadge, useCopilotMode } from "@/components/copilot/CopilotWorkspace";
+import { ModeBadge, inAppClaudeApplies, useCopilotMode } from "@/components/copilot/CopilotWorkspace";
+import { SectionDivider } from "@/components/ui/Section";
 
 // #113: Settings · AI connection. On the hosted site this is where a user signs
 // in, connects or replaces their own API key, starts or stops a session and
@@ -10,7 +11,11 @@ import { ModeBadge, useCopilotMode } from "@/components/copilot/CopilotWorkspace
 
 export function AiConnectionPanel() {
   const mode = useCopilotMode();
+  // Launch: where no in-app analysis can run (Claude works through Use in Claude), there is nothing to set up here.
+  if (mode && !inAppClaudeApplies(mode.mode)) return null;
   return (
+    <>
+    <SectionDivider>AI connection</SectionDivider>
     <Card id="ai-connection" className="mb-5 scroll-mt-4" data-testid="ai-connection">
       <CardBody className="space-y-3">
         {!mode ? (
@@ -38,5 +43,6 @@ export function AiConnectionPanel() {
         )}
       </CardBody>
     </Card>
+    </>
   );
 }

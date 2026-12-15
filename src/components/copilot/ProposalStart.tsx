@@ -71,6 +71,11 @@ export function includedAccounts(scope: { count: number; total: number }): strin
   return n === scope.total ? `${n === 1 ? "1 account" : `All ${acc(n)}`} included` : `${n} of ${acc(scope.total)} included`;
 }
 
+/** Launch: the API-key path under Use in Claude, only where this site offers it and the advisor hasn't signed in. */
+export function otherConnectionOffered(p: { connector: boolean; info: { available: boolean; user?: unknown } | null }): boolean {
+  return p.connector && !!p.info?.available && !p.info.user;
+}
+
 export function ProposalStart(p: ProposalStartProps) {
   const action = useHostedAction(p.onChanged);
   const connector = p.claude.status;
@@ -249,27 +254,19 @@ export function ProposalStart(p: ProposalStartProps) {
 
       {/* The API-key path: Claude inside Stratovell, with the advisor's own Anthropic key (GitHub sign-in). Where Use in
           Claude isn't available, it is the primary action itself. */}
-      {available && !info?.user && (
+      {otherConnectionOffered({ connector: available, info }) && (
         <details className="rounded-md ring-1 ring-inset ring-ink-100 px-3 py-2 text-[13px]" open={otherOpen} onToggle={(e) => setOtherOpen((e.currentTarget as HTMLDetailsElement).open)} data-testid="proposal-other-options">
           <summary className="cursor-pointer text-ink-700 font-medium">Other connection options</summary>
           <div className="mt-3 space-y-2">
-            {info?.available ? (
-              <>
-                <p className="text-ink-700" data-testid="proposal-secondary">
-                  <strong>Your own Anthropic API key.</strong> {CONNECT_NOTE}
-                </p>
-                {!connectOpen && (
-                  <Button size="sm" variant="secondary" onClick={connect} data-testid="proposal-secondary-connect">
-                    Connect with an API key
-                  </Button>
-                )}
-                {connectOpen && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
-              </>
-            ) : (
-              <p className="text-ink-600" data-testid="proposal-secondary-unavailable">
-                Connecting with your own Anthropic API key isn&apos;t offered on this site.
-              </p>
+            <p className="text-ink-700" data-testid="proposal-secondary">
+              <strong>Your own Anthropic API key.</strong> {CONNECT_NOTE}
+            </p>
+            {!connectOpen && (
+              <Button size="sm" variant="secondary" onClick={connect} data-testid="proposal-secondary-connect">
+                Connect with an API key
+              </Button>
             )}
+            {connectOpen && info && <HostedSignInOptions info={info} action={action} githubLabel="Sign in with GitHub" before={() => savePendingQuestion(p.question)} />}
           </div>
         </details>
       )}

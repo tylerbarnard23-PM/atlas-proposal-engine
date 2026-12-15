@@ -5,7 +5,7 @@ import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 import type { ProposalPdfTemplateProps } from "@/pdf/templates/ProposalPdfTemplate";
 import { evaluateDesk, type DeskResult } from "./allocationDesk";
 import { snapshotTemplateProps } from "./approvedSnapshot";
-import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension, type ExposureResult } from "./exposureEngine";
+import { EXPOSURE_BASIS_LABEL, EXPOSURE_DIMENSIONS, evaluateExposure, type ExposureBucket, type ExposureDimension, type ExposureResult } from "./exposureEngine";
 import { normalizeHoldings, type NormalizedHolding } from "./normalizationEngine";
 import { formatPercent } from "@/utils/formatting";
 
@@ -89,3 +89,39 @@ export const EXPOSURE_DIMENSION_NOTE: Record<ExposureDimension, string> = {
   geography: "The issuer's country as a source states it, and funds' holdings by issuer country where N-PORT data is recorded. Not economic exposure.",
   currency: "Denomination for direct holdings; the underlying currencies for funds with N-PORT data, otherwise the fund's denomination.",
 };
+
+// Launch (docs/roadmap/LAUNCH_CONFIGURATION.md): a version names SEC EDGAR, SEC SIC or N-PORT only when it used them,
+// so a version with those sources keeps its words and one without them names no data provider.
+const usesSecSic = (x: ExposureResult) => x.sources.some((s) => /EDGAR|sec_edgar/i.test(s.label));
+const usesNport = (x: ExposureResult) => x.sources.some((s) => /N-PORT/i.test(s.label));
+const PLAIN_NOTE: Record<ExposureDimension, string> = {
+  asset_class: EXPOSURE_DIMENSION_NOTE.asset_class,
+  industry: "The industry code (SIC) or category the advisor recorded. Funds aren't spread by industry.",
+  geography: "The issuer's country as recorded. Not economic exposure.",
+  currency: "Denomination: a fund counts in its own currency.",
+};
+/** A dimension's title for this exposure. */
+export function exposureDimensionTitle(x: ExposureResult, d: ExposureDimension): string {
+  return d === "industry" && !usesSecSic(x) ? "Industry" : EXPOSURE_DIMENSION_TITLE[d];
+}
+/** A dimension's note for this exposure: the source-specific words only where that source was used. */
+export function exposureDimensionNote(x: ExposureResult, d: ExposureDimension): string {
+  if (d === "industry") return usesSecSic(x) ? EXPOSURE_DIMENSION_NOTE.industry : PLAIN_NOTE.industry;
+  if (d === "geography" || d === "currency") return usesNport(x) ? EXPOSURE_DIMENSION_NOTE[d] : PLAIN_NOTE[d];
+  return EXPOSURE_DIMENSION_NOTE[d];
+}
+const recordsSome = (x: ExposureResult, d: ExposureDimension) => x.dimensions[d].buckets.some((b) => b.kind === "known" && ((b.currentPct ?? 0) > 0 || (b.proposedPct ?? 0) > 0));
+/** The dimensions worth a table: asset class always; another only when the version records some of it. */
+export function exposureDimensionsShown(x: ExposureResult): ExposureDimension[] {
+  return EXPOSURE_DIMENSIONS.filter((d) => d === "asset_class" || recordsSome(x, d));
+}
+const OMITTED_NAME: Record<ExposureDimension, string> = { asset_class: "asset class", industry: "industry", geography: "issuer country", currency: "currency" };
+/** One sentence naming the dimensions left out because nothing in the version records them; empty when none are. */
+export function exposureOmittedText(x: ExposureResult): string {
+  const shown = exposureDimensionsShown(x);
+  const left = EXPOSURE_DIMENSIONS.filter((d) => !shown.includes(d)).map((d) => OMITTED_NAME[d]);
+  if (!left.length) return "";
+  const list = left.length === 1 ? left[0] : `${left.slice(0, -1).join(", ")} and ${left[left.length - 1]}`;
+  const cap = list[0].toUpperCase() + list.slice(1);
+  return `${cap} ${left.length === 1 ? "isn't" : "aren't"} shown: nothing in this version records ${left.length === 1 ? "it" : "them"}.`;
+}

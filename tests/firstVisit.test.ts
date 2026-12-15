@@ -26,7 +26,7 @@ const SRC = path.join(__dirname, "..", "src");
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
 describe("the public introduction at /", () => {
-  it("is server-rendered with the product story, Upload client statements first (then manual entry and the sample) and both Claude options", async () => {
+  it("is server-rendered with the product story, Upload client statements first (then manual entry and the sample) and Use in Claude", async () => {
     const src = fs.readFileSync(path.join(SRC, "app", "page.tsx"), "utf8");
     expect(src).not.toMatch(/^"use client"/m); // a server component: crawlers get the content
     const { default: Landing } = await import("@/app/page");
@@ -41,11 +41,12 @@ describe("the public introduction at /", () => {
     expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(3); // besides the page's own section links
     for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
     expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
-    expect(t).toMatch(/In Stratovell, with your Claude Console API key/);
+    // Launch: the Console API key option appears only where the site offers hosted analysis (known after load).
+    expect(t).not.toMatch(/In Stratovell, with your Claude Console API key/);
     expect(t).toMatch(/Use in Claude, with your Claude plan/);
     expect(html).toMatch(/data-testid="connector-status"[^>]*>Not available yet/);
     expect(html).not.toContain('data-testid="use-in-claude"');
-    expect(t).toMatch(/Both start in Stratovell AI, which shows the client and your next step\./);
+    expect(t).toMatch(/Start from the client in Stratovell, which shows what you'll share and your next step\./);
     expect(t).toMatch(/Never shared: your private discovery notes, original statements, or names and account numbers\./);
   });
 
@@ -427,9 +428,10 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     expect(await page({ claude: { shares: two } })).not.toContain("Currently viewing");
   });
 
-  it("where the site doesn't offer an API key, Other connection options says so", async () => {
+  it("where the site doesn't offer an API key, there are no Other connection options (launch: no unavailable option)", async () => {
     const html = await page({}, null);
     expect(html).toMatch(/data-step="claude"/);
-    expect(text(html)).toMatch(/Connecting with your own Anthropic API key isn't offered on this site\./);
+    expect(html).not.toContain('data-testid="proposal-other-options"');
+    expect(text(html)).not.toMatch(/API key isn't offered/);
   });
 });

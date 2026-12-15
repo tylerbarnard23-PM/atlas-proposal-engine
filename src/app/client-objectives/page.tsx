@@ -128,13 +128,15 @@ function EarlierProfile() {
   // F0: a workspace stores default levels it never asked about. They are shown only where a version approved before
   // discovery prints them (its client page has no frozen brief); otherwise no level was assessed.
   const printed = useAtlasStore((s) => s.snapshots.some((v) => !v.inputs?.clientBrief));
-  const level = (v: string) => (printed ? v : "Not assessed");
+  // Launch: the earlier levels are shown only where a version approved before discovery prints them; a new client's
+  // stored defaults were never asked about, so nothing is shown (F0).
+  if (!printed) return null;
   return (
     <Card>
       <details data-testid="earlier-profile">
         <summary className="cursor-pointer list-none rounded-t-lg focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300">
           <CardHeader>
-            <CardTitle>Earlier profile fields (kept for compatibility)</CardTitle>
+            <CardTitle>Earlier profile fields</CardTitle>
             <CardSubtitle>Not discovery answers, not reviewed and not sent to Stratovell AI. Select to show.</CardSubtitle>
           </CardHeader>
         </summary>
@@ -144,9 +146,9 @@ function EarlierProfile() {
             the client said.
           </p>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-3">
-            <Level term="Risk level (earlier)" value={level(client.riskTolerance)} />
-            <Level term="Liquidity level (earlier)" value={level(client.liquidityNeeds)} />
-            <Level term="Income level (earlier)" value={level(client.incomeNeeds)} />
+            <Level term="Risk level (earlier)" value={client.riskTolerance} />
+            <Level term="Liquidity level (earlier)" value={client.liquidityNeeds} />
+            <Level term="Income level (earlier)" value={client.incomeNeeds} />
           </dl>
           <div>
             <Label htmlFor="earlier-objective">Earlier objective note</Label>

@@ -25,7 +25,7 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
-import { EXPOSURE_BASIS_LABEL, EXPOSURE_DIMENSIONS, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
+import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
@@ -37,7 +37,7 @@ import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
-import { EXPOSURE_DIMENSION_NOTE, EXPOSURE_DIMENSION_TITLE, bucketBasisText, exposureCoverageText, exposurePct, exposurePts, snapshotDesk } from "@/engines/versionExposure";
+import { bucketBasisText, exposureCoverageText, exposureDimensionNote, exposureDimensionTitle, exposureDimensionsShown, exposureOmittedText, exposurePct, exposurePts, snapshotDesk } from "@/engines/versionExposure";
 import { strategyResultRows } from "@/engines/allocationProposal";
 import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
@@ -1041,8 +1041,6 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     // Exposure from the version's own desk and frozen classifications: the engine the Exposure section uses.
     const exposure = desk ? evaluateExposure({ desk, holdings: props.holdings, classifications: props.classifications ?? [] }) : null;
     // PR 8: one wording for a version's exposure, shared with Deliver's in-app view.
-    const DIMENSION_TITLE = EXPOSURE_DIMENSION_TITLE;
-    const NOTE = EXPOSURE_DIMENSION_NOTE;
     const pct = exposurePct;
     const pts = exposurePts;
     const basisOf = bucketBasisText;
@@ -1056,16 +1054,16 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 The investment scope ({desk!.scope.accounts.map((a) => a.name).join(", ") || "no account"}) today and with the approved actions, from this version&apos;s frozen holdings and classifications. Percent of its valued holdings; a holding no source classifies is shown as not available, never counted as zero.
                 {exposure.unvalued.length > 0 ? ` Not valued, so in no bucket: ${exposure.unvalued.map((u) => u.name).join(", ")}.` : ""}
               </p>
-              {EXPOSURE_DIMENSIONS.map((d) => (
+              {exposureDimensionsShown(exposure).map((d) => (
                 <div key={d} data-testid={`record-exposure-${d}`}>
-                  <h3 style={h3}>{DIMENSION_TITLE[d]}</h3>
+                  <h3 style={h3}>{exposureDimensionTitle(exposure, d)}</h3>
                   <p className="pdf-text">
-                    {coverageOf(d)} {NOTE[d]}
+                    {coverageOf(d)} {exposureDimensionNote(exposure, d)}
                   </p>
                   <table className="pdf-table">
                     <thead>
                       <tr>
-                        <th>{DIMENSION_TITLE[d]}</th>
+                        <th>{exposureDimensionTitle(exposure, d)}</th>
                         <th>Today</th>
                         <th>Proposed</th>
                         <th>Change</th>
@@ -1087,6 +1085,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 </div>
               ))}
               <p className="pdf-text" style={{ marginTop: 8 }}>
+                {exposureOmittedText(exposure) ? `${exposureOmittedText(exposure)} ` : ""}
                 {exposure.sources.length > 0
                   ? `Classification sources: ${exposure.sources.map((x) => `${x.label}${x.asOf ? ` (as of ${formatCalendarDate(x.asOf.slice(0, 10))})` : ""}`).join("; ")}.`
                   : "No classification source was used: no holding in this version has a verified or advisor-entered classification."}

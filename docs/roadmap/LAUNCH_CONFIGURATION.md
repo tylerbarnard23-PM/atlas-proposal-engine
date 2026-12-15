@@ -50,8 +50,31 @@ Owner decision of 15 December 2026: Stratovell launches as a complete product th
 - Source attribution of recorded facts stays: a fact SEC EDGAR stated is still labelled with its source and date. That is provenance, not setup.
 - Material missing information is still disclosed, for example "Not available", "can't be checked until …".
 
+## Product-completeness walk
+
+Every advisor screen was walked on desktop and phone in three states (first visit, Okafor after issue, new empty client).
+Evidence and the full list: [launch-walk-2026-12-15](../evidence/launch-walk-2026-12-15/README.md). The corrections are
+narrow and conditional; each has a test:
+
+| Screen | Change | Condition |
+|---|---|---|
+| Introduction | The Console API key card | Shown only where hosted analysis is available; heading "Work with Claude" |
+| Proposal | In-app ask box and suggestions | Only where an in-app analysis can run, or in the sample |
+| Proposal | "Other connection options" | Only where one is offered and the advisor isn't signed in |
+| Recommendations, empty | Hosted-demo wording and Open Stratovell AI button | Replaced by share-or-write guidance when Use in Claude is on |
+| Settings | Deployment line, scripted-demo AI card, `localStorage` | Removed; AI connection only where an in-app Claude applies |
+| Goals | "What a live analysis sends to Anthropic" | Only where an in-app analysis can run |
+| Goals | "Earlier profile fields" | Only where a version approved before discovery prints them |
+| Candidate review | Lone "My own classification" radio | The choice appears only when a public source classifies the candidate |
+| Deliver and advisor record | Version exposure | Dimensions nothing in the version records are left out with one sentence; an SEC-sourced version keeps "SEC SIC" |
+
+The version exposure change is presentation only. The frozen holdings, classifications and fingerprint of every version
+are untouched, and the client proposal is unaffected. No issued production document carries this page: version
+exposure is new in this release candidate.
+
 ## Not changed
 
 - No new market-data provider, risk score or engine.
 - Candidate identification rules, advisor review and the approved investment universe.
-- PDF templates and approved versions.
+- Approved versions, their frozen data and fingerprints, and the client proposal template.
+- Source provenance already recorded on holdings or candidates, including SEC EDGAR attributions.

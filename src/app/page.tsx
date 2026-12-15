@@ -1,8 +1,9 @@
 import * as React from "react";
 import type { Metadata } from "next";
-import { BadgeCheck, Bot, ClipboardList, FileText, Globe, KeyRound, Layers, MessageSquare, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Bot, ClipboardList, FileText, Globe, Layers, MessageSquare, ShieldCheck } from "lucide-react";
 import { LandingActions } from "@/components/landing/LandingActions";
 import { ConnectorBadge } from "@/components/landing/ConnectorCta";
+import { ClaudeOptions } from "@/components/landing/ClaudeOptions";
 import { DEMO_DISCLAIMER } from "@/domain/legal";
 import { PUBLIC_DESCRIPTION, PUBLIC_TITLE } from "@/domain/publicSite";
 
@@ -154,21 +155,14 @@ export default function LandingPage() {
         <section id="claude" className="bg-paper border-y border-ink-100">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 py-14 space-y-8">
             <div className="max-w-2xl space-y-2">
-              <h2 className="font-serif text-3xl">Two ways to work with Claude</h2>
+              <h2 className="font-serif text-3xl">Work with Claude</h2>
               <p className="text-ink-600">
-                Both start in Stratovell AI, which shows the client and your next step. Either way, Claude&apos;s proposal is a draft. It reaches a client only after you review and approve it in Stratovell.
+                Start from the client in Stratovell, which shows what you&apos;ll share and your next step. Claude&apos;s proposal is a draft. It reaches a client only after you review and approve it in Stratovell.
               </p>
             </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <article className={`${card} p-6 space-y-3`} data-testid="claude-in-site">
-                <div className="flex items-center gap-2 text-navy-700">
-                  <KeyRound className="h-5 w-5" aria-hidden />
-                  <h3 className="font-semibold text-[16px] text-ink-900">In Stratovell, with your Claude Console API key</h3>
-                </div>
-                <p className="text-[14px] text-ink-600 leading-relaxed">
-                  Available now. Sign in with GitHub, connect your own Anthropic API key from the Claude Console, and start a session with your own spending limit. The analysis runs inside Stratovell and is billed to your Console account.
-                </p>
-              </article>
+            <ClaudeOptions
+              card={card}
+              connectorCard={
               <article className={`${card} p-6 space-y-3`} data-testid="claude-connector">
                 <div className="flex items-center gap-2 text-navy-700">
                   <MessageSquare className="h-5 w-5" aria-hidden />
@@ -184,7 +178,8 @@ export default function LandingPage() {
                   <li>The conversation takes place in Claude, under your Claude account.</li>
                 </ul>
               </article>
-            </div>
+              }
+            />
           </div>
         </section>
 

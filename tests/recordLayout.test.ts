@@ -195,16 +195,17 @@ describe("PR 7c: the advisor record prints Claude's reasoning and the exposure",
     expect(x.groups[0].unresolved).toEqual(["an open item Claude named, no longer open when this version was approved"]);
   });
 
-  it("Exposure: current and proposed by asset class, SEC SIC industry, geography and currency, with basis and coverage, never zero for missing data", async () => {
+  it("Exposure: current and proposed by asset class and currency, with basis and coverage, never zero for missing data", async () => {
     const { m, v } = await approvedVersion();
     const page = section(html(m, v, "advisor_record"), "record-exposure");
     expect(page).not.toBeNull();
-    for (const d of ["Asset class", "Industry (SEC SIC)", "Geography (issuer)", "Currency"]) expect(page).toContain(d);
+    for (const d of ["Asset class", "Currency"]) expect(page).toContain(d);
     expect(page).toMatch(/Fixed Income 25\.0% 20\.0% −5\.0 pts As recorded on the holding/);
     expect(page).toMatch(/Cash & Equivalents 5\.0% 10\.0% \+5\.0 pts As recorded on the holding/);
-    // Nothing in the fixture is classified: the funds' industry is a bucket of its own, never 0% of something.
-    expect(page).toMatch(/Funds: industry not available 95\.0% 90\.0% −5\.0 pts/);
-    expect(page).toMatch(/not GICS/);
+    // Launch (LAUNCH_CONFIGURATION.md): nothing in the fixture is classified, so industry and issuer country get one
+    // sentence instead of tables of "not available"; no data provider is named because none was used.
+    expect(page).toMatch(/Industry and issuer country aren't shown: nothing in this version records them\./);
+    expect(page).not.toMatch(/\bSEC SIC\b|EDGAR|N-PORT|GICS/);
     expect(page).not.toMatch(/\b0\.0% 0\.0%/);
   });
 });
@@ -257,7 +258,7 @@ describe("PR 7c: a version approved before PR 7 reprints as approved", () => {
 describe("PR 8: each approved version's exposure in the app", () => {
   it("is the advisor record's R4 exposure, from the version alone, and an edit to the live workspace doesn't change it", async () => {
     const { m, v } = await approvedVersion();
-    const { versionExposure, exposureCoverageText, bucketBasisText, exposurePct } = await import("@/engines/versionExposure");
+    const { versionExposure, exposureCoverageText, bucketBasisText, exposurePct, exposureDimensionsShown, exposureOmittedText } = await import("@/engines/versionExposure");
     const { EXPOSURE_DIMENSIONS } = await import("@/engines/exposureEngine");
     const { VersionExposure } = await import("@/components/review/VersionExposure");
     const render = () => textOf(m.renderToStaticMarkup(React.createElement(VersionExposure, { snapshot: v })));
@@ -265,7 +266,10 @@ describe("PR 8: each approved version's exposure in the app", () => {
     const record = section(html(m, v, "advisor_record"), "record-exposure")!;
     const x = versionExposure(v);
     if (x.kind !== "frozen") throw new Error(x.kind);
-    for (const d of EXPOSURE_DIMENSIONS) {
+    const shown = exposureDimensionsShown(x.exposure);
+    expect(record).toContain(exposureOmittedText(x.exposure));
+    expect(app).toContain(exposureOmittedText(x.exposure));
+    for (const d of EXPOSURE_DIMENSIONS.filter((k) => shown.includes(k))) {
       const coverage = exposureCoverageText(x.exposure, d);
       expect(record).toContain(coverage);
       expect(app).toContain(coverage);
