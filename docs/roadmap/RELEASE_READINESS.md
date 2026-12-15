@@ -1,6 +1,6 @@
 # Release readiness: PRs #143 to #165 (feature freeze, 15 Dec)
 
-The release candidate is `claude/release-candidate`: the reviewed stack head `a04a5c9` (PR #165) plus the release-blocking corrections listed here. Nothing else changes in the source tree. The runbook is [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) and the isolated real-Claude rehearsal is [REAL_CLAUDE_REHEARSAL.md](REAL_CLAUDE_REHEARSAL.md).
+The release candidate is `claude/release-candidate`: the reviewed stack head `a04a5c9` (PR #165) plus the release-blocking corrections listed here and the launch configuration of 15 Dec (below). The runbook is [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) and the isolated real-Claude rehearsal is [REAL_CLAUDE_REHEARSAL.md](REAL_CLAUDE_REHEARSAL.md).
 
 ## Release corrections
 
@@ -49,11 +49,19 @@ Each correction has a failing test first. All are on the release branch after `a
   - `tests/capacityFacts.test.ts`.
 - **Unchanged:** the formula and the six other facts.
 
+## Launch configuration (owner, 15 Dec, after the freeze)
+
+The owner revised the launch requirements: no technical configuration for the advisor. Details, the contract impact note and tests are in [LAUNCH_CONFIGURATION.md](LAUNCH_CONFIGURATION.md).
+
+- **SEC off, kept behind the scenes.** With `STRATOVELL_SECURITY_DATA` unset, SEC EDGAR, SIC and N-PORT are never asked and no SEC contact is needed. The code, tests, data structures and recorded provenance stay; `live` mode still works as before.
+- **OpenFIGI identifier mapping on by default**, for new investment candidates only, keyless. Validated live ([evidence](../evidence/openfigi-live-2026-12-15/README.md)): tickers correct, about 140 ms a lookup, 25 a minute respected, 24-hour cache, ambiguous and not-found answers stay honest, outages report "couldn't be checked". Candidate review and the approved investment universe are unchanged.
+- **Product completeness.** Every advisor screen walked on desktop and phone; unavailable options, setup wording and empty exposure tables are hidden conditionally ([evidence](../evidence/launch-walk-2026-12-15/README.md)).
+
 ## Release review results
 
 - **Security review** of the integrated diff (connector and OAuth, share projection, `/api/security-data`, final-PDF gates, client isolation, SQL): no release-blocking defect.
   - Non-blocking notes:
-    - `/api/security-data` and OAuth client registration take requests without sign-in, a mild load surface. The security-data route is off by default.
+    - `/api/security-data` and OAuth client registration take requests without sign-in, a mild load surface. In the launch default the route refuses lookups and makes no outside request.
     - Some free-text brief fields are shared as the advisor wrote them, which is intended.
 - **Correctness review** (persisted state v11 to v13, backups, reprints, discovery, references, MCP retries and stale decisions, limits 12/6/40, candidates, exposure, restriction checks, isolation): the two defects above. Everything else it checked was sound.
 - **Migration rehearsal** on an isolated PostgreSQL 16 database, with the released code and the release code: see [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) and `docs/evidence/release-rehearsal-2026-12-15/`.

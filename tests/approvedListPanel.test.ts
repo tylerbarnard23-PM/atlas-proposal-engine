@@ -72,7 +72,9 @@ describe("the approved-list editor", () => {
     expect(html).toContain("Ticker ZZST");
     expect(html).toContain("ISIN XS0000ZZQT01");
     expect(html).toContain("50.1 USD as of 2026-12-12");
-    expect(html).toContain("SEC SIC 3571 (your entry)");
+    // Launch: the advisor's own industry code no longer says "SEC" (LAUNCH_CONFIGURATION.md).
+    expect(html).toContain("SIC 3571 (your entry)");
+    expect(html).not.toContain("SEC SIC");
     expect(html).toMatch(/never the price or where it comes from/);
     // SEC SIC is never presented as GICS.
     expect(html.replace(/not GICS/g, "")).not.toMatch(/GICS/);

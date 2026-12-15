@@ -105,13 +105,13 @@ This release needs **no change** to production variables. The current names, rea
 - `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `STRATOVELL_ALLOWED_GITHUB_LOGINS`;
 - the Neon integration's `DATABASE_URL` and related variables.
 
-Two are deliberately **not** set:
-- `STRATOVELL_SECURITY_DATA` keeps `/api/security-data` off.
-- `STRATOVELL_SEC_USER_AGENT` is the SEC contact, which the owner supplies.
+Two are deliberately **not** set, and the launch needs neither:
+- `STRATOVELL_SECURITY_DATA` unset is the launch default: keyless OpenFIGI identifier mapping for new investment candidates only. SEC EDGAR and N-PORT are never asked, and holdings aren't looked up ([LAUNCH_CONFIGURATION.md](LAUNCH_CONFIGURATION.md)). Setting it to `off` turns OpenFIGI off too.
+- `STRATOVELL_SEC_USER_AGENT` is read only in `live` mode, which the launch doesn't use. No SEC contact is needed.
 
-Enable live security data in production only after the isolated rehearsal ([REAL_CLAUDE_REHEARSAL.md](REAL_CLAUDE_REHEARSAL.md)) passes and the owner approves. It needs both variables. Previews have no database or connector variables, so preview deployments of the release PR never reach production data.
+Previews have no database or connector variables, so preview deployments of the release PR never reach production data.
 
 ## Known limits carried into the release
 
-- `/api/security-data` and OAuth client registration accept requests without sign-in. This is a mild load surface; the security-data route is off in production.
+- `/api/security-data` and OAuth client registration accept requests without sign-in. This is a mild load surface. In the launch default the security-data route reports only that holdings lookup is off, refuses lookups, and makes no outside request.
 - Proposals saved through the released code during the deploy window or a rollback return a raw server error instead of a friendly message. This is the released code's behaviour, and nothing is saved.

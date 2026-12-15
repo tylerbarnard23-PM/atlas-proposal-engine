@@ -51,7 +51,7 @@ It is read-only and reads only the version's own frozen data. Changing the live 
 
 ## Fixtures and the Okafor run
 
-- **Real tickers.** The Okafor statement holds real tickers. In `recorded` mode they honestly come back Not available, because there is no recorded public response for them until a live recording run with an SEC contact (a release prerequisite).
+- **Real tickers.** The Okafor statement holds real tickers. In `recorded` mode they honestly come back Not available, because there is no recorded public response for them until a live recording run with an SEC contact. Since 15 Dec the launch runs without SEC ([LAUNCH_CONFIGURATION.md](LAUNCH_CONFIGURATION.md)), so this is no longer a launch or rehearsal prerequisite.
 - **Showing a real enrichment.** The run adds one fictional holding with a recorded identifier (ZZQT, Quartzline, a synthetic SEC fixture) to the household. Step 3 therefore records one verified SIC classification from the synthetic fixture, labelled as synthetic data for testing, and reports the rest as Not available. No real security is given data a source didn't return.
 
 ## Findings from the Okafor run
