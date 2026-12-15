@@ -446,12 +446,19 @@ describe("Client objectives has its own page", () => {
     expect(obj).toContain("Advisor discovery notes (private)");
     expect(obj).toContain("Private note (synthetic).");
     expect(obj).toContain("Changed since review");
-    const status = obj.match(/<[^>]*data-testid="objectives-status"[\s\S]*?<\/div>/)?.[0] ?? "";
-    expect(status).toMatch(/10 of 10 answered/);
-    expect(status).toMatch(/9 reviewed/);
-    expect(status).toMatch(/1 changed since review/);
+    // Discovery guidance: one completion count (in the questionnaire), and the page's one primary action. A required
+    // answer changed since review is outstanding, so the primary action finishes the required questions and drafting
+    // stays available as a secondary link that says it is a draft.
+    const status = obj.match(/<[^>]*data-testid="objectives-status"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
+    expect(status).toContain('data-ready="false"');
+    expect(status).toContain("Approval waits until required discovery is complete.");
+    expect(status).toContain('data-testid="finish-required"');
+    expect(status).not.toMatch(/answered|reviewed ·/);
+    expect(obj).toMatch(/\d+ of \d+ required questions complete/);
+    expect(obj).toContain('data-testid="outstanding-taxSensitivity"');
     expect(obj).toMatch(/<a[^>]*href="\/engagement\/proposal"[^>]*data-testid="continue-to-ai"|<a[^>]*data-testid="continue-to-ai"[^>]*href="\/engagement\/proposal"/);
-    expect(obj).toContain("Continue to Proposal"); // Task 9: the screen's name in the navigation
+    expect(obj).toContain("Draft a preliminary proposal");
+    // The complete path (Continue to Proposal as the primary action) is in tests/discoveryGuidanceUi.test.ts.
     // Launch: earlier levels appear only where a version approved before discovery prints them (none here).
     expect(obj).not.toContain('data-testid="earlier-profile"');
     expect(obj).not.toMatch(/<select[^>]*>[\s\S]*?Aggressive/);

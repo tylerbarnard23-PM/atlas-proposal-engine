@@ -11,6 +11,7 @@ import {
   answerValue,
   questionLabel,
   questionStatus,
+  reviewBlockers,
   type DiscoveryFacts,
   type OverviewQuestion,
   type QuestionStatus,
@@ -18,6 +19,7 @@ import {
 import type { ClientProfile, CurrencyCode, DiscoveryFrequency, DiscoveryLevel, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
+import { PLAIN_STATUS_WORD, plainStatus, type PlainStatus } from "./discoveryGuidance";
 
 // PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the pieces every discovery editor shares. A question shows its requirement
 // and what keeps it open only inside the sectioned questionnaire (the overview context); on Claude's question card it
@@ -105,6 +107,55 @@ export function RequirementTag({ requirement }: { requirement: OverviewQuestion[
   );
 }
 
+const PLAIN_STYLE: Record<PlainStatus, string> = {
+  required: "bg-warning-50 text-warning-600 ring-warning-500/40",
+  needs_review: "bg-navy-50 text-navy-800 ring-navy-200",
+  complete: "bg-positive-50 text-positive-600 ring-positive-500/30",
+  optional: "bg-white text-ink-500 ring-ink-200",
+};
+
+/**
+ * Discovery guidance: one plain status per question. Required (information missing), Needs review (answered but not
+ * reviewed, or changed since), Complete (answered and reviewed) or Optional (never blocks).
+ */
+export function PlainStatusBadge({ status }: { status: PlainStatus }) {
+  return (
+    <span
+      className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-2xs font-medium ring-1 ring-inset", PLAIN_STYLE[status])}
+      data-testid="plain-status"
+      data-plain-status={status}
+    >
+      {PLAIN_STATUS_WORD[status]}
+    </span>
+  );
+}
+
+/** The advisor's review of one answer: only on their click, and only once nothing holds the review back. */
+function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientProfile }) {
+  const { P } = useEditing();
+  const review = useAtlasStore((s) => s.recordDiscoveryReview);
+  const blocker = reviewBlockers(client, [q])[0];
+  const stale = questionStatus(client, q) === "review_stale";
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dashed border-ink-100 pt-2.5">
+      <Button
+        size="sm"
+        variant="secondary"
+        id={`${P}-${q}-review`}
+        disabled={!!blocker}
+        aria-describedby={`${P}-${q}-review-help`}
+        onClick={() => review([q])}
+        data-testid={`mark-reviewed-${q}`}
+      >
+        Mark reviewed
+      </Button>
+      <span id={`${P}-${q}-review-help`} className="text-2xs text-ink-500">
+        {blocker ? blocker.reason : stale ? "Changed since your review. Check the answer, then date your review again." : "Dates your review of this answer."}
+      </span>
+    </div>
+  );
+}
+
 /** One question: heading, requirement, status, what keeps it open, and the editor (or its Unknown or Declined note). */
 export function Question({
   q,
@@ -135,11 +186,14 @@ export function Question({
   const open = (ov && status !== "not_discussed" ? [...(ov.issue ? [ov.issue] : []), ...ov.details.filter((d) => d !== ov.issue)] : [])
     .filter((x) => !x.endsWith(": recorded but not reviewed by the advisor."))
     .map((x) => (x.startsWith(`${L}: `) ? x.charAt(L.length + 2).toUpperCase() + x.slice(L.length + 3) : x));
+  const plain = ov ? plainStatus(client, ov) : null;
   return (
     <section
       aria-labelledby={`${P}-${q}`}
-      className="space-y-2.5 scroll-mt-24"
+      className="space-y-2.5 scroll-mt-24 rounded-md transition-shadow data-[highlight=true]:ring-2 data-[highlight=true]:ring-gold-400 data-[highlight=true]:ring-offset-4"
       data-question={q}
+      data-prefix={P}
+      data-plain-status={plain ?? undefined}
       data-status={status}
       data-state={state}
       data-requirement={ov?.requirement}
@@ -148,8 +202,15 @@ export function Question({
         <h3 id={`${P}-${q}`} className="text-sm font-semibold text-ink-900">
           {title}
         </h3>
-        {ov && <RequirementTag requirement={ov.requirement} />}
-        <StatusBadge status={status} reviewedAt={status === "reviewed" ? reviewedAt : undefined} />
+        {plain ? (
+          <>
+            <PlainStatusBadge status={plain} />
+            {status === "reviewed" && reviewedAt && <span className="text-2xs text-ink-500">Reviewed {fmtDate(reviewedAt)}</span>}
+            {ov!.requirement !== "required" && plain !== "optional" && <span className="text-2xs text-ink-500">Doesn’t block progress</span>}
+          </>
+        ) : (
+          <StatusBadge status={status} reviewedAt={status === "reviewed" ? reviewedAt : undefined} />
+        )}
       </div>
       {why && (
         <p className="text-2xs text-navy-700" data-testid={`why-${q}`}>
@@ -170,6 +231,7 @@ export function Question({
           <CantAnswer q={q} client={client} allowed={allowed} />
         </div>
       )}
+      {ov && (status === "recorded" || status === "review_stale") && <MarkReviewed q={q} client={client} />}
     </section>
   );
 }
@@ -193,7 +255,12 @@ function StateNote({ q, client, state }: { q: DiscoveryQuestionId; client: Clien
         <Label htmlFor={`${P}-${q}-state-note`}>Why (needed before review)</Label>
         <Input id={`${P}-${q}-state-note`} value={note} onChange={(e) => set(q, state, e.target.value)} aria-invalid={!note.trim() || undefined} />
       </div>
-      <button type="button" className="text-2xs font-medium text-navy-700 underline underline-offset-2 hover:text-navy-900" onClick={() => notDiscussed(q)}>
+      <button
+        type="button"
+        id={`${P}-${q}-answer-instead`}
+        className="text-2xs font-medium text-navy-700 underline underline-offset-2 hover:text-navy-900"
+        onClick={() => notDiscussed(q)}
+      >
         Record an answer instead
       </button>
     </div>

@@ -2,14 +2,15 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
-import { DiscoveryQuestionnaire } from "@/components/profile/DiscoveryQuestionnaire";
+import { DiscoveryQuestionnaire, useDiscoveryOverview } from "@/components/profile/DiscoveryQuestionnaire";
+import { DiscoveryNextAction } from "@/components/profile/DiscoveryOutstanding";
+import { useDiscoveryMode } from "@/components/profile/discoveryNavigation";
 import { HouseholdAccounts, householdNameOf } from "@/components/onboarding/HouseholdAccounts";
-import { clientBrief } from "@/engines/clientDiscovery";
 
 // Statement-first onboarding, step 2: what the statements supplied, carried forward read-only, then what they can't:
 // the client's goals, liquidity needs and restrictions, recorded and reviewed in the existing discovery questionnaire.
@@ -18,24 +19,33 @@ import { clientBrief } from "@/engines/clientDiscovery";
 export default function OnboardingGoalsPage() {
   return (
     <ClientOnly>
-      <Inner />
+      {/* The questionnaire's view lives in the address (useSearchParams), which needs a Suspense boundary. */}
+      <React.Suspense fallback={null}>
+        <Inner />
+      </React.Suspense>
     </ClientOnly>
   );
 }
 
-const primaryLink =
-  "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-4 h-10 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300";
-
 function Inner() {
   const client = useAtlasStore((s) => s.client);
   const accounts = useAtlasStore((s) => s.accounts);
-  const b = clientBrief(client);
   const household = householdNameOf(client) ?? "this household";
+  const discovery = useDiscoveryOverview();
+  const { mode, go } = useDiscoveryMode();
+  const ready = discovery.overview.ready;
   const next = (
-    <div className="flex flex-wrap items-center gap-3">
-      <Link href="/engagement/proposal" className={primaryLink} data-testid="prepare-with-claude">
-        Prepare proposal with Claude <ArrowRight className="h-4 w-4" />
-      </Link>
+    <div className="flex flex-col items-start gap-1">
+      <DiscoveryNextAction
+        ready={ready}
+        mode={mode}
+        onFinish={() => go("guided", discovery.guide.items[0]?.question)}
+        proposalHref="/engagement/proposal"
+        proposalTestId="prepare-with-claude"
+        continueLabel="Prepare proposal with Claude"
+        draftLabel="Prepare a preliminary draft with Claude"
+        linkAs={Link}
+      />
       <span className="text-2xs text-ink-500">Opens the Proposal screen. Nothing is shared with Claude until you consent there.</span>
     </div>
   );
@@ -77,8 +87,7 @@ function Inner() {
 
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-paper ring-1 ring-inset ring-ink-100 px-4 py-3" data-testid="goals-status">
           <span className="text-[13px] text-ink-700">
-            {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed
-            {b.counts.stale ? ` · ${b.counts.stale} changed since review` : ""}
+            {ready ? "Required discovery is complete." : "Drafting can start now. Approval waits until required discovery is complete."}
           </span>
           {next}
         </div>

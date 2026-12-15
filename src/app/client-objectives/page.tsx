@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
 import { Label, Textarea } from "@/components/ui/Input";
@@ -10,8 +9,9 @@ import { PageHeader } from "@/components/ui/Section";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { activeShare } from "@/components/connector/useConnector";
 import { DiscoveryQuestionnaire, useDiscoveryOverview } from "@/components/profile/DiscoveryQuestionnaire";
+import { DiscoveryNextAction } from "@/components/profile/DiscoveryOutstanding";
+import { useDiscoveryMode } from "@/components/profile/discoveryNavigation";
 import { ClientBriefPanel } from "@/components/profile/ClientBriefPanel";
-import { clientBrief } from "@/engines/clientDiscovery";
 
 // #111: the client's objectives on their own page: the discovery
 // questionnaire, the advisor's review, the full brief and the private
@@ -22,28 +22,28 @@ import { clientBrief } from "@/engines/clientDiscovery";
 export default function ClientObjectivesPage() {
   return (
     <ClientOnly>
-      <Inner />
+      {/* The questionnaire's view lives in the address (useSearchParams), which needs a Suspense boundary. */}
+      <React.Suspense fallback={null}>
+        <Inner />
+      </React.Suspense>
     </ClientOnly>
   );
 }
 
-const continueLink =
-  "inline-flex items-center gap-1.5 rounded-md bg-navy-700 px-3 h-9 text-[13px] font-medium text-white hover:bg-navy-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300";
-
 function Inner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
-  const b = clientBrief(client);
   const discovery = useDiscoveryOverview();
+  const { mode, go } = useDiscoveryMode();
   const [share, setShare] = React.useState<string | null>(null);
   React.useEffect(() => setShare(activeShare()), []);
 
-  // A link to a section (#client-discovery, #client-brief, a question) lands on it once the workspace has loaded.
-  // A question's heading lands with its section below the sticky top bar; the jump is repeated once the page's chrome
-  // has settled, so a link from Stratovell AI ("Answer the question") always ends on the question.
+  // A link to a section (#client-discovery, #client-brief) lands on it once the workspace has loaded; the jump is
+  // repeated once the page's chrome has settled. A question (#dq-…) or questionnaire section (#discovery-…) is opened
+  // and focused by the questionnaire itself, which first expands its section.
   React.useEffect(() => {
     const id = window.location.hash.slice(1);
-    if (!id) return;
+    if (!id || /^(dq-|discovery-)/.test(id)) return;
     const jump = () => {
       const el = document.getElementById(id);
       (el?.closest("section[data-question]") ?? el)?.scrollIntoView({ block: "start" });
@@ -52,6 +52,20 @@ function Inner() {
     const t = window.setTimeout(jump, 400);
     return () => window.clearTimeout(t);
   }, []);
+
+  const ready = discovery.overview.ready;
+  const next = (
+    <DiscoveryNextAction
+      ready={ready}
+      mode={mode}
+      onFinish={() => go("guided", discovery.guide.items[0]?.question)}
+      proposalHref={share ? `/engagement/proposal?share=${encodeURIComponent(share)}&update=1` : "/engagement/proposal"}
+      proposalTestId={share ? "continue-to-share" : "continue-to-ai"}
+      continueLabel="Continue to Proposal"
+      draftLabel="Draft a preliminary proposal"
+      linkAs={Link}
+    />
+  );
 
   return (
     <>
@@ -65,23 +79,14 @@ function Inner() {
         <div
           className="flex flex-wrap items-center justify-between gap-3 rounded-md bg-paper ring-1 ring-inset ring-ink-100 px-4 py-3"
           data-testid="objectives-status"
+          data-ready={ready}
         >
           <span className="text-[13px] text-ink-700">
-            {discovery.overview.ready ? "Required discovery complete" : `Required discovery: ${discovery.requiredDone} of ${discovery.required} complete`} ·
-            Client brief: {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed · {b.counts.stale} changed since review
-            {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
+            {ready ? "Required discovery is complete." : "Drafting can start now. Approval waits until required discovery is complete."}
           </span>
-          {share ? (
-            // #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
-            // updated brief through that share, with fresh consent, on Stratovell AI.
-            <Link href={`/engagement/proposal?share=${encodeURIComponent(share)}&update=1`} className={continueLink} data-testid="continue-to-share">
-              Continue to Proposal <ArrowRight className="h-4 w-4" />
-            </Link>
-          ) : (
-            <Link href="/engagement/proposal" className={continueLink} data-testid="continue-to-ai">
-              Continue to Proposal <ArrowRight className="h-4 w-4" />
-            </Link>
-          )}
+          {/* #123 (Codex re-review of #125, finding 3): answering a question from a Use in Claude share leads to sharing the
+              updated brief through that share, with fresh consent, on the Proposal screen. */}
+          {next}
         </div>
 
         <DiscoveryQuestionnaire />
@@ -105,11 +110,7 @@ function Inner() {
 
         <EarlierProfile />
 
-        <div className="flex justify-end">
-          <Link href="/engagement/proposal" className={continueLink}>
-            Continue to Proposal <ArrowRight className="h-4 w-4" />
-          </Link>
-        </div>
+        <div className="flex justify-end">{next}</div>
       </div>
     </>
   );
