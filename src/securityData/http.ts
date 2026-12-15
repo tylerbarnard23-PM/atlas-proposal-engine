@@ -52,9 +52,13 @@ export class SourceUnavailable extends Error {
   }
 }
 
-export const defaultDeps = (): SourceDeps => ({
+/** A request to a public source is given up after this long, and reported as "couldn't be reached". */
+export const SOURCE_TIMEOUT_MS = 10_000;
+
+export const defaultDeps = (opts: { timeoutMs?: number } = {}): SourceDeps => ({
   fetch: async (url, init) => {
-    const r = await globalThis.fetch(url, { method: init?.method ?? "GET", headers: init?.headers, body: init?.body, cache: "no-store" });
+    const signal = AbortSignal.timeout(opts.timeoutMs ?? SOURCE_TIMEOUT_MS);
+    const r = await globalThis.fetch(url, { method: init?.method ?? "GET", headers: init?.headers, body: init?.body, cache: "no-store", signal });
     return { ok: r.ok, status: r.status, text: () => r.text() };
   },
   now: () => Date.now(),

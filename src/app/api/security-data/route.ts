@@ -6,12 +6,13 @@ import { createOpenFigi, type OpenFigi } from "@/securityData/openFigi";
 import { createSecEdgar, secUserAgent, type SecEdgar } from "@/securityData/secEdgar";
 import { asRecordedFixture, lookupSecurities } from "@/securityData/lookup";
 import { recordedSecurityFetch } from "@/securityData/candidates";
+import { holdingsLookupAvailable, securityDataMode } from "@/securityData/mode";
 
 export const runtime = "nodejs";
 
 // PR 3: public security data by identifier. The request carries identifiers only (ticker, ISIN or CUSIP as on the
 // statement, at most 25); any other field refuses it, so no client, account, value or note can reach SEC EDGAR or
-// OpenFIGI through this route. Off unless STRATOVELL_SECURITY_DATA=live; the SEC is asked only with a configured
+// OpenFIGI through this route. Off unless STRATOVELL_SECURITY_DATA=live (launch leaves it off); the SEC is asked only with a configured
 // contact (STRATOVELL_SEC_USER_AGENT). PR 8: =recorded answers from the committed synthetic responses, labelled as
 // synthetic, and no request leaves the server. Nothing is recorded here: the browser records what a source states.
 
@@ -50,8 +51,13 @@ function sources() {
   return clients;
 }
 
+/** Whether Portfolio › Exposure offers the holdings lookup here (docs/roadmap/LAUNCH_CONFIGURATION.md). */
+export function GET() {
+  return NextResponse.json({ holdingsLookup: holdingsLookupAvailable(process.env) });
+}
+
 export async function POST(req: Request) {
-  const mode = process.env.STRATOVELL_SECURITY_DATA;
+  const mode = securityDataMode(process.env);
   if (mode !== "live" && mode !== "recorded") {
     return NextResponse.json({ error: "Public security data is off in this environment.", code: "security_data_off" }, { status: 503 });
   }

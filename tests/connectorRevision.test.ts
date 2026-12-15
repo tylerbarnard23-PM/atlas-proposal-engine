@@ -19,7 +19,8 @@ const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback";
 const RING = `k1:${Buffer.alloc(32, 3).toString("base64")}`;
 const T0 = new Date("2026-12-12T12:00:00Z");
 const PG_URL = process.env.STRATOVELL_PG_TEST_URL;
-const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/stratovell", STRATOVELL_CREDENTIAL_KEYS: RING };
+// Public security data is off here unless a test turns on the recorded responses (launch default is identifier-only).
+const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/stratovell", STRATOVELL_CREDENTIAL_KEYS: RING, STRATOVELL_SECURITY_DATA: "off" };
 
 let db: PGlite | null = null;
 let sql: Sql;
@@ -172,7 +173,7 @@ describe("on PGlite", () => {
       try {
         return await f();
       } finally {
-        delete (env as Record<string, string | undefined>).STRATOVELL_SECURITY_DATA;
+        (env as Record<string, string>).STRATOVELL_SECURITY_DATA = "off";
       }
     };
     async function specific() {

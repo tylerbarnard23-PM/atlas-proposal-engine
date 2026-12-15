@@ -1,6 +1,7 @@
 import type { IndustryClassification, SecurityIdentifiers } from "@/domain/classification";
 import { defaultDeps, type FetchLike, type SourceDeps } from "./http";
-import { createOpenFigi, type OpenFigi } from "./openFigi";
+import { cachedOpenFigi, createOpenFigi, type OpenFigi } from "./openFigi";
+import { securityDataMode } from "./mode";
 import { createSecEdgar, secUserAgent, type SecEdgar } from "./secEdgar";
 import figiMapping from "./recorded/openfigi-mapping.json";
 import companyTickers from "./recorded/company_tickers.json";
@@ -41,12 +42,13 @@ export const candidateKey = (id: CandidateIdentifier) => {
   return `${n.type}:${n.value}`;
 };
 
-export function createCandidateResolver(deps: { sec: SecEdgar; figi: OpenFigi; now: () => number }): CandidateResolver {
+/** `sec: null` is identifier-only resolution (the launch default): SEC EDGAR is never asked. */
+export function createCandidateResolver(deps: { sec: SecEdgar | null; figi: OpenFigi; now: () => number }): CandidateResolver {
   return {
     async resolve(raw) {
       const identifier = normalizeIdentifier(raw);
       const [f] = await deps.figi.map([identifier]);
-      const s = identifier.type === "ticker" ? await deps.sec.lookupTicker(identifier.value) : null;
+      const s = deps.sec && identifier.type === "ticker" ? await deps.sec.lookupTicker(identifier.value) : null;
       const identifiers: SecurityIdentifiers = {};
       const sources: { source: "openfigi" | "sec_edgar"; retrievedAt: string }[] = [];
       let issuerName: string | undefined;
@@ -94,17 +96,31 @@ export function recordedSecurityFetch(): FetchLike {
 
 const off = (detail: string): CandidateResolver => ({ resolve: async (id) => ({ status: "unavailable", identifier: normalizeIdentifier(id), detail }) });
 
-/**
- * The resolver for this environment: `live` (the public sources; SEC EDGAR only with the configured contact),
- * `recorded` (the committed synthetic responses), otherwise off.
- */
-export function candidateResolverFor(env: Record<string, string | undefined>, deps: SourceDeps = defaultDeps()): CandidateResolver {
-  const mode = env.STRATOVELL_SECURITY_DATA;
-  if (mode === "live") return createCandidateResolver({ sec: createSecEdgar({ ...deps, userAgent: secUserAgent(env) }), figi: createOpenFigi(deps), now: deps.now });
-  if (mode === "recorded") {
-    const rec: SourceDeps = { fetch: recordedSecurityFetch(), now: deps.now, sleep: async () => {} };
-    // The recorded responses are never sent anywhere, so no SEC contact is involved.
-    return createCandidateResolver({ sec: createSecEdgar({ ...rec, userAgent: "Stratovell recorded responses" }), figi: createOpenFigi(rec), now: deps.now });
+// One OpenFIGI client per server process, so its rate limit and its cache hold across requests.
+let shared: OpenFigi | null = null;
+const sharedFigi = () => {
+  if (!shared) {
+    const deps = defaultDeps();
+    shared = cachedOpenFigi(createOpenFigi(deps), deps.now);
   }
-  return off("Public security data is off in this environment.");
+  return shared;
+};
+
+/**
+ * The resolver for this environment (docs/roadmap/LAUNCH_CONFIGURATION.md): identifier-only OpenFIGI by default;
+ * `live` adds SEC EDGAR (only with the configured contact); `recorded` answers from the committed synthetic
+ * responses; `off` (or any other value) is off. `deps` replaces the network, for tests.
+ */
+export function candidateResolverFor(env: Record<string, string | undefined>, deps?: SourceDeps): CandidateResolver {
+  const mode = securityDataMode(env);
+  if (mode === "recorded") {
+    const rec: SourceDeps = { fetch: recordedSecurityFetch(), now: deps?.now ?? (() => Date.now()), sleep: async () => {} };
+    // The recorded responses are never sent anywhere, so no SEC contact is involved.
+    return createCandidateResolver({ sec: createSecEdgar({ ...rec, userAgent: "Stratovell recorded responses" }), figi: createOpenFigi(rec), now: rec.now });
+  }
+  if (mode === "off") return off("Public security data is off in this environment.");
+  const net = deps ?? defaultDeps();
+  const figi = deps ? cachedOpenFigi(createOpenFigi(deps), deps.now) : sharedFigi();
+  const sec = mode === "live" ? createSecEdgar({ ...net, userAgent: secUserAgent(env) }) : null;
+  return createCandidateResolver({ sec, figi, now: net.now });
 }

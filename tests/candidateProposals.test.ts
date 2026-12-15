@@ -127,7 +127,7 @@ describe("PR 6c-1: resolving a candidate's identifier", () => {
     const { resolver } = await resolverOn();
     expect(await resolver.resolve({ type: "ticker", value: "ZZXX" })).toMatchObject({ status: "not_found" });
     const { candidateResolverFor } = await import("@/securityData/candidates");
-    expect(await candidateResolverFor({}).resolve({ type: "ticker", value: "ZZQT" })).toMatchObject({ status: "unavailable", detail: expect.stringMatching(/off/) });
+    expect(await candidateResolverFor({ STRATOVELL_SECURITY_DATA: "off" }).resolve({ type: "ticker", value: "ZZQT" })).toMatchObject({ status: "unavailable", detail: expect.stringMatching(/off/) });
   });
 
   it("one source saying not found while the other couldn't be asked is 'couldn't be checked', not 'doesn't exist'", async () => {

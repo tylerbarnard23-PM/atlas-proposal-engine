@@ -29,16 +29,22 @@ const ID_TYPE = { ticker: "TICKER", isin: "ID_ISIN", cusip: "ID_CUSIP", figi: "I
 const FIGI = /^[A-Z0-9]{12}$/;
 const figiOf = (v: unknown): string | undefined => (typeof v === "string" && FIGI.test(v) ? v : undefined);
 
+// Launch probe (docs/evidence/openfigi-live-2026-12-15): OpenFIGI writes a US share class with a slash (BRK/B), and
+// answers BRK.B with nothing. Only the request is rewritten; the identifier recorded is the one given.
+const US_SHARE_CLASS = /^([A-Z]{1,5})\.([A-Z])$/;
 const job = (id: LookupIdentifier) => {
   const idValue = id.value.trim().toUpperCase();
-  return id.type === "ticker" ? { idType: ID_TYPE.ticker, idValue, exchCode: "US" } : { idType: ID_TYPE[id.type], idValue };
+  return id.type === "ticker" ? { idType: ID_TYPE.ticker, idValue: idValue.replace(US_SHARE_CLASS, "$1/$2"), exchCode: "US" } : { idType: ID_TYPE[id.type], idValue };
 };
 
 /** One job's answer, reduced to the three identifiers. */
 function identifiersOf(item: unknown): FigiResult {
   const data = (item as { data?: unknown })?.data;
   if (!Array.isArray(data) || data.length === 0) {
-    return (item as { error?: unknown })?.error ? { ok: false, reason: "unavailable", detail: "OpenFIGI couldn't map this identifier." } : { ok: false, reason: "not_found" };
+    const error = (item as { error?: unknown })?.error;
+    // "Invalid idValue format." means no such identifier, which is an answer; any other error means it couldn't be checked.
+    if (typeof error === "string" && /^invalid\b/i.test(error.trim())) return { ok: false, reason: "not_found" };
+    return error ? { ok: false, reason: "unavailable", detail: "OpenFIGI couldn't map this identifier." } : { ok: false, reason: "not_found" };
   }
   const rows = data.map((d) => ({ figi: figiOf(d?.figi), composite: figiOf(d?.compositeFIGI) ?? figiOf(d?.figi), shareClass: figiOf(d?.shareClassFIGI) }));
   const composites = new Set(rows.map((r) => r.composite));
@@ -77,6 +83,39 @@ export function createOpenFigi(deps: SourceDeps): OpenFigi {
         out.push(...answers);
       }
       return out;
+    },
+  };
+}
+
+/** How long a found, not-found or ambiguous answer is kept. An unavailable answer is never kept. */
+export const OPENFIGI_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MAX_CACHED = 2000;
+
+/** Keeps definitive answers per identifier, and sends only the identifiers it doesn't have. */
+export function cachedOpenFigi(figi: OpenFigi, now: () => number, ttlMs = OPENFIGI_CACHE_TTL_MS): OpenFigi {
+  const entries = new Map<string, { at: number; value: FigiResult }>();
+  const keyOf = (id: LookupIdentifier) => JSON.stringify(job(id));
+  return {
+    async map(ids) {
+      const out: (FigiResult | undefined)[] = ids.map((id) => {
+        const hit = entries.get(keyOf(id));
+        return hit && now() - hit.at < ttlMs ? hit.value : undefined;
+      });
+      const missing = ids.map((id, i) => ({ id, i })).filter((m) => !out[m.i]);
+      if (missing.length) {
+        const answers = await figi.map(missing.map((m) => m.id));
+        missing.forEach((m, n) => {
+          const value = answers[n];
+          out[m.i] = value;
+          if (value.ok || value.reason !== "unavailable") {
+            const key = keyOf(m.id);
+            entries.delete(key);
+            if (entries.size >= MAX_CACHED) entries.delete(entries.keys().next().value as string);
+            entries.set(key, { at: now(), value });
+          }
+        });
+      }
+      return out as FigiResult[];
     },
   };
 }
