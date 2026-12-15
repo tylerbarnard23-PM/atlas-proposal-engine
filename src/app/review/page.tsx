@@ -27,6 +27,7 @@ import { StopSharingButton, stoppedLine } from "@/components/connector/StopShari
 import { cn } from "@/utils/cn";
 import { formatDateTime } from "@/utils/formatting";
 import { versionOrigins, versionOriginsText } from "@/engines/recommendationOrigin";
+import { VersionExposure } from "@/components/review/VersionExposure";
 import type { ApprovedSnapshot, PdfGenerationJob } from "@/domain/types";
 
 // Task 7b: Deliver. Four distinct things, named the same way everywhere:
@@ -313,6 +314,7 @@ function VersionEntry({
             "."
           : "Approved before the client brief: its meeting view and PDFs show the client profile as it was then."}
       </div>
+      <VersionExposure snapshot={s} />
       {origins && (
         <div className="text-[12px] text-ink-600" data-testid={`version-origins-${s.version}`}>
           Where its actions came from: {origins}. For your records; the client documents don&apos;t print it.

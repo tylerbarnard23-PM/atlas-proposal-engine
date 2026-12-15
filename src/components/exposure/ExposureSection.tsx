@@ -16,6 +16,7 @@ import { cn } from "@/utils/cn";
 import { BasisLegend, BucketRows, basesIn } from "./ExposureBars";
 import { ClassificationReview } from "./ClassificationReview";
 import { Concentration } from "./Concentration";
+import { runEnrichment, type EnrichmentOutcome } from "./enrichment";
 
 // PR 4 (spec 7.4): Portfolio › Exposure. Read-only over the shared desk evaluator and the exposure engine: current
 // holdings against the working draft, in the accounts the proposal covers. Nothing here calculates on its own.
@@ -32,7 +33,78 @@ const LEVELS: { id: IndustryLevel; label: string }[] = [
   { id: "industry", label: "Industry" },
 ];
 
+// PR 8: what this tab has already asked the public sources, and the last answer, per client: switching clients never
+// carries either across. A failure isn't marked tried, so it is asked again only by Look up again.
+const TRIED = new Map<string, Set<string>>();
+const LAST = new Map<string, EnrichmentOutcome>();
+const triedFor = (clientId: string) => TRIED.get(clientId) ?? TRIED.set(clientId, new Set()).get(clientId)!;
+
+function useEnrichment() {
+  const clientId = useAtlasStore((s) => s.client.id);
+  const holdings = useAtlasStore((s) => s.holdings);
+  const classifications = useAtlasStore((s) => s.classifications);
+  const enrich = useAtlasStore((s) => s.enrichClassifications);
+  const [outcome, setOutcome] = React.useState<EnrichmentOutcome>(() => LAST.get(clientId) ?? { kind: "idle" });
+  const [running, setRunning] = React.useState(false);
+  const busy = React.useRef(false);
+  const run = React.useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    setRunning(true);
+    try {
+      const { holdings: hs, classifications: cs } = useAtlasStore.getState();
+      const next = await runEnrichment({
+        holdings: hs,
+        classifications: cs,
+        tried: triedFor(clientId),
+        post: (body) => fetch("/api/security-data", { method: "POST", headers: { "content-type": "application/json" }, body }),
+        record: (records) => (useAtlasStore.getState().client.id === clientId ? enrich(records) : { recorded: [], kept: records.map((r) => r.key) }),
+      });
+      if (next.kind !== "idle") {
+        LAST.set(clientId, next);
+        setOutcome(next);
+      }
+    } finally {
+      busy.current = false;
+      setRunning(false);
+    }
+  }, [clientId, enrich]);
+  React.useEffect(() => {
+    setOutcome(LAST.get(clientId) ?? { kind: "idle" });
+  }, [clientId]);
+  // Runs by itself for holdings not yet tried; once tried, a key waits for Look up again.
+  React.useEffect(() => {
+    if (LAST.get(clientId)?.kind === "off") return;
+    void run();
+  }, [clientId, holdings, classifications, run]);
+  const again = () => {
+    TRIED.delete(clientId);
+    LAST.delete(clientId);
+    void run();
+  };
+  return { outcome, running, again };
+}
+
+function EnrichmentStatus({ outcome, running, again }: ReturnType<typeof useEnrichment>) {
+  if (!running && outcome.kind === "idle") return null;
+  const retry = outcome.kind === "error" || (outcome.kind === "done" && outcome.notAvailable.length > 0);
+  return (
+    <div role="status" data-testid="enrichment-status" className={cn("flex flex-col gap-2 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-start sm:justify-between", outcome.kind === "error" ? "border-negative-200 bg-negative-50 text-negative-700" : "border-navy-100 bg-navy-50/70 text-ink-800")}>
+      <p className="max-w-3xl">
+        <span className="font-medium text-ink-900">Public data. </span>
+        {running ? "Looking up supported holdings by ticker, ISIN or CUSIP only; nothing else is sent." : outcome.kind === "idle" ? "" : outcome.text}
+      </p>
+      {retry && !running && (
+        <Button size="sm" variant="secondary" onClick={again} className="shrink-0">
+          Look up again
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export default function ExposureSection() {
+  const enrichment = useEnrichment();
   const holdings = useAtlasStore((s) => s.holdings);
   const normalized = useNormalizedHoldings();
   const now = useFxNow();
@@ -103,6 +175,8 @@ export default function ExposureSection() {
           </Link>
         </p>
       </header>
+
+      <EnrichmentStatus {...enrichment} />
 
       <div role="tablist" aria-label="Exposure dimension" className="flex gap-1 overflow-x-auto rounded-lg bg-slatey-100 p-1">
         {DIMENSIONS.map((d) => (

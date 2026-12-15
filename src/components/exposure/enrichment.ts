@@ -1,0 +1,80 @@
+// PR 8 (docs/roadmap/OKAFOR_ACCEPTANCE.md): the lookup Portfolio › Exposure starts by itself, and what the advisor is
+// told. Kept out of the component so it is tested on its own. Only identifiers are sent (lookupBody); the store
+// records what a source stated, and only where nothing of the advisor's or Claude's is recorded.
+import type { ProvenanceSource, SecurityClassification } from "@/domain/classification";
+import type { Holding } from "@/domain/types";
+import { enrichmentBatches, enrichmentPlan, enrichmentRecords, type EnrichmentPlan } from "@/engines/classificationEnrichment";
+import type { SourcedSecurityFacts } from "@/securityData/lookup";
+import { formatCalendarDate } from "@/utils/formatting";
+import { lookupBody } from "./classificationReview";
+
+export type EnrichmentOutcome =
+  | { kind: "idle" }
+  | { kind: "done"; recorded: { key: string; name: string }[]; notAvailable: { key: string; name: string; notes: string[] }[]; kept: string[]; text: string }
+  | { kind: "off" | "error"; text: string };
+
+const SOURCE_LABEL: Partial<Record<ProvenanceSource, string>> = {
+  sec_edgar: "SEC EDGAR",
+  sec_nport: "SEC EDGAR (N-PORT)",
+  openfigi: "OpenFIGI identifiers",
+  synthetic_fixture: "synthetic recorded responses (not real data)",
+};
+const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+function summary(recorded: SecurityClassification[], names: Map<string, string>, notAvailable: { name: string; notes: string[] }[], kept: string[], skipped: EnrichmentPlan["skipped"]): string {
+  const parts: string[] = [];
+  if (recorded.length) {
+    const sources = [...new Set(recorded.map((r) => SOURCE_LABEL[r.provenance.source] ?? r.provenance.source))];
+    const dates = [...new Set(recorded.map((r) => formatCalendarDate(r.provenance.retrievedAt)))];
+    parts.push(`Recorded ${recorded.length} classification${recorded.length === 1 ? "" : "s"} from ${list(sources)}, retrieved ${list(dates)}: ${recorded.map((r) => names.get(r.key) ?? r.key).join(", ")}.`);
+  }
+  if (notAvailable.length) parts.push(`Not available from any public source: ${notAvailable.map((n) => (n.notes.length ? `${n.name} (${n.notes.join(" ")})` : n.name)).join("; ")}.`);
+  if (kept.length) parts.push(`${kept.length} kept as you recorded ${kept.length === 1 ? "it" : "them"}.`);
+  if (skipped.some((s) => s.reason === "cash")) parts.push("Cash isn't looked up.");
+  const noId = skipped.filter((s) => s.reason === "no_identifier" || s.reason === "no_security_type");
+  if (noId.length) parts.push(`Not looked up (no ticker, ISIN or CUSIP, or no security type on the statement): ${noId.map((s) => s.name).join(", ")}.`);
+  return parts.join(" ");
+}
+
+/**
+ * One pass over the holdings not yet tried in this tab. A key is marked tried once a source answered for it, so a
+ * failure is retried by Look up again, never automatically.
+ */
+export async function runEnrichment(deps: {
+  holdings: readonly Holding[];
+  classifications: readonly SecurityClassification[];
+  tried: Set<string>;
+  post: (body: string) => Promise<{ status: number; json: () => Promise<unknown> }>;
+  record: (records: SecurityClassification[]) => { recorded: string[]; kept: string[] };
+}): Promise<EnrichmentOutcome> {
+  const plan = enrichmentPlan(deps.holdings, deps.classifications, deps.tried);
+  if (plan.targets.length === 0) return { kind: "idle" };
+  const results: SourcedSecurityFacts[] = [];
+  for (const batch of enrichmentBatches(plan.targets)) {
+    let status: number;
+    let body: { code?: string; error?: string; results?: SourcedSecurityFacts[] };
+    try {
+      const res = await deps.post(lookupBody(batch));
+      status = res.status;
+      body = ((await res.json().catch(() => ({}))) ?? {}) as typeof body;
+    } catch {
+      return { kind: "error", text: "The public data lookup couldn't reach the server. Look up again, or review each holding to enter it yourself." };
+    }
+    if (status === 503 && body.code === "security_data_off")
+      return { kind: "off", text: "Public data lookup is off in this environment. Unclassified holdings stay Not available; review each to enter it yourself." };
+    if (status !== 200 || !Array.isArray(body.results)) return { kind: "error", text: `The public data lookup failed${body.error ? `: ${body.error}` : ""}. Look up again, or review each holding to enter it yourself.` };
+    results.push(...body.results);
+  }
+  for (const t of plan.targets) deps.tried.add(t.key);
+  const { records, notAvailable } = enrichmentRecords(plan.targets, deps.holdings, results);
+  const written = records.length ? deps.record(records) : { recorded: [], kept: [] };
+  const names = new Map(plan.targets.map((t) => [t.key, deps.holdings.find((h) => h.id === t.holdingIds[0])?.assetName ?? t.key] as const));
+  const recorded = records.filter((r) => written.recorded.includes(r.key));
+  return {
+    kind: "done",
+    recorded: recorded.map((r) => ({ key: r.key, name: names.get(r.key)! })),
+    notAvailable,
+    kept: written.kept,
+    text: summary(recorded, names, notAvailable, written.kept, plan.skipped),
+  };
+}

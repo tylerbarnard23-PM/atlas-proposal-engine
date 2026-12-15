@@ -4,14 +4,16 @@ import { describeIssues, readBodyLimited } from "@/server/requestLimits";
 import { defaultDeps } from "@/securityData/http";
 import { createOpenFigi, type OpenFigi } from "@/securityData/openFigi";
 import { createSecEdgar, secUserAgent, type SecEdgar } from "@/securityData/secEdgar";
-import { lookupSecurities } from "@/securityData/lookup";
+import { asRecordedFixture, lookupSecurities } from "@/securityData/lookup";
+import { recordedSecurityFetch } from "@/securityData/candidates";
 
 export const runtime = "nodejs";
 
 // PR 3: public security data by identifier. The request carries identifiers only (ticker, ISIN or CUSIP as on the
 // statement, at most 25); any other field refuses it, so no client, account, value or note can reach SEC EDGAR or
 // OpenFIGI through this route. Off unless STRATOVELL_SECURITY_DATA=live; the SEC is asked only with a configured
-// contact (STRATOVELL_SEC_USER_AGENT). The answer is a proposal the advisor reviews; nothing is recorded here.
+// contact (STRATOVELL_SEC_USER_AGENT). PR 8: =recorded answers from the committed synthetic responses, labelled as
+// synthetic, and no request leaves the server. Nothing is recorded here: the browser records what a source states.
 
 const MAX_BODY_BYTES = 8_000;
 export const MAX_SECURITIES_PER_REQUEST = 25;
@@ -30,6 +32,15 @@ const body = z.object({ securities: z.array(identifier).min(1).max(MAX_SECURITIE
 
 // One client per server process, so the SEC and OpenFIGI rate limits hold across requests.
 let clients: { sec: SecEdgar; figi: OpenFigi; userAgent: string | null } | null = null;
+let recorded: { sec: SecEdgar; figi: OpenFigi } | null = null;
+function recordedSources() {
+  if (!recorded) {
+    const deps = { fetch: recordedSecurityFetch(), now: () => Date.now(), sleep: async () => {} };
+    // The recorded responses are never sent anywhere, so no SEC contact is involved.
+    recorded = { sec: createSecEdgar({ ...deps, userAgent: "Stratovell recorded responses" }), figi: createOpenFigi(deps) };
+  }
+  return recorded;
+}
 function sources() {
   const userAgent = secUserAgent(process.env);
   if (!clients || clients.userAgent !== userAgent) {
@@ -40,7 +51,8 @@ function sources() {
 }
 
 export async function POST(req: Request) {
-  if (process.env.STRATOVELL_SECURITY_DATA !== "live") {
+  const mode = process.env.STRATOVELL_SECURITY_DATA;
+  if (mode !== "live" && mode !== "recorded") {
     return NextResponse.json({ error: "Public security data is off in this environment.", code: "security_data_off" }, { status: 503 });
   }
   const read = await readBodyLimited(req, MAX_BODY_BYTES);
@@ -57,7 +69,7 @@ export async function POST(req: Request) {
   }
   const parsed = body.safeParse(raw);
   if (!parsed.success) return NextResponse.json({ error: describeIssues(parsed.error.issues), code: "identifiers_only" }, { status: 400 });
-  const { sec, figi } = sources();
+  const { sec, figi } = mode === "recorded" ? recordedSources() : sources();
   const results = await lookupSecurities(parsed.data.securities, { sec, figi, now: () => Date.now() });
-  return NextResponse.json({ results });
+  return NextResponse.json({ results: mode === "recorded" ? asRecordedFixture(results) : results });
 }

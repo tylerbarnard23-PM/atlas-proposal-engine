@@ -253,3 +253,44 @@ describe("PR 7c: a version approved before PR 7 reprints as approved", () => {
     expect(m.snapshotStatus(old, store(m) as never, NOW)).toEqual({ kind: "matches" });
   });
 });
+
+describe("PR 8: each approved version's exposure in the app", () => {
+  it("is the advisor record's R4 exposure, from the version alone, and an edit to the live workspace doesn't change it", async () => {
+    const { m, v } = await approvedVersion();
+    const { versionExposure, exposureCoverageText, bucketBasisText, exposurePct } = await import("@/engines/versionExposure");
+    const { EXPOSURE_DIMENSIONS } = await import("@/engines/exposureEngine");
+    const { VersionExposure } = await import("@/components/review/VersionExposure");
+    const render = () => textOf(m.renderToStaticMarkup(React.createElement(VersionExposure, { snapshot: v })));
+    const app = render();
+    const record = section(html(m, v, "advisor_record"), "record-exposure")!;
+    const x = versionExposure(v);
+    if (x.kind !== "frozen") throw new Error(x.kind);
+    for (const d of EXPOSURE_DIMENSIONS) {
+      const coverage = exposureCoverageText(x.exposure, d);
+      expect(record).toContain(coverage);
+      expect(app).toContain(coverage);
+      for (const b of x.exposure.dimensions[d].buckets) {
+        const row = `${b.label} ${exposurePct(b.currentPct)} ${exposurePct(b.proposedPct)}`;
+        expect(record).toContain(row);
+        expect(app).toContain(row);
+        expect(app).toContain(bucketBasisText(b));
+      }
+    }
+    m.useAtlasStore.setState({ holdings: [], classifications: [] });
+    expect(render()).toBe(app);
+  });
+
+  it("a version approved before classifications were kept with it says so, never showing their absence as Not available", async () => {
+    const { m, v } = await approvedVersion();
+    // As a version approved before PR 7 holds it: no evidence layout and no classifications.
+    const older = json(v);
+    delete (older.inputs as { recordLayout?: unknown }).recordLayout;
+    delete (older.inputs as { classifications?: unknown }).classifications;
+    const { versionExposure } = await import("@/engines/versionExposure");
+    expect(versionExposure(older).kind).toBe("not_frozen");
+    const { VersionExposure } = await import("@/components/review/VersionExposure");
+    const text = textOf(m.renderToStaticMarkup(React.createElement(VersionExposure, { snapshot: older })));
+    expect(text).toMatch(/approved before classifications were kept with each version/);
+    expect(text).not.toMatch(/Not available/);
+  });
+});

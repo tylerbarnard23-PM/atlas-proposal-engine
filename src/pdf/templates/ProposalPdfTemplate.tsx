@@ -37,6 +37,7 @@ import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
 import { costIncomeCoverage, describeCoverage } from "@/engines/costIncome";
 import { evaluateDesk } from "@/engines/allocationDesk";
+import { EXPOSURE_DIMENSION_NOTE, EXPOSURE_DIMENSION_TITLE, bucketBasisText, exposureCoverageText, exposurePct, exposurePts, snapshotDesk } from "@/engines/versionExposure";
 import { strategyResultRows } from "@/engines/allocationProposal";
 import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { basisBreakdown, describeBasisCounts, describeDateRange, describeValueDates, provenanceCounts, valueDateSummary, valueProvenance } from "@/engines/valuationProvenance";
@@ -449,17 +450,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // every liability are household context, kept out of the denominators.
   // Readiness, valuation and FX warnings stay household-wide. A document with
   // no version keeps its household-wide figures.
-  const desk = snap
-    ? evaluateDesk({
-        holdings,
-        accounts,
-        recommendations: proposedRecs,
-        draft: { id: snap.id, name: snap.alternativeName, scopeAccountIds: snap.scopeAccountIds, memberIds: proposedRecs.map((r) => r.id), targets: {}, inputBasis: snap.inputBasis, model: props.modelPin ?? null, createdAt: snap.approvedAt, updatedAt: snap.approvedAt },
-        fx,
-        view: "approved",
-        evaluator: props.evaluator,
-      })
-    : null;
+  // PR 8: the one desk for a version, shared with Deliver's in-app exposure view.
+  const desk = snap ? snapshotDesk({ holdings, accounts, approved: proposedRecs, fx, snapshot: snap, modelPin: props.modelPin, evaluator: props.evaluator }) : null;
   const inScope = desk ? new Set(desk.scope.accountIds) : null;
   const scoped = <T extends Holding>(hs: T[]): T[] => (inScope ? hs.filter((h) => inScope.has(h.accountId) && !h.isLiability && h.assetClass !== "liability") : hs);
   const scopeTag = desk ? " (investment scope)" : "";
@@ -1048,26 +1040,13 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
 
     // Exposure from the version's own desk and frozen classifications: the engine the Exposure section uses.
     const exposure = desk ? evaluateExposure({ desk, holdings: props.holdings, classifications: props.classifications ?? [] }) : null;
-    const DIMENSION_TITLE: Record<ExposureDimension, string> = { asset_class: "Asset class", industry: "Industry (SEC SIC)", geography: "Geography (issuer)", currency: "Currency" };
-    const pct = (n: number | null) => (n == null ? "—" : `${n.toFixed(1)}%`);
-    const pts = (n: number | null) => (n == null || Math.abs(n) < 0.05 ? "—" : `${n > 0 ? "+" : "−"}${Math.abs(n).toFixed(1)} pts`);
-    const basisOf = (b: ExposureBucket) => (b.kind === "not_applicable" ? "Doesn't apply" : [...new Set(b.parts.map((p) => EXPOSURE_BASIS_LABEL[p.basis]))].join(", ") || EXPOSURE_BASIS_LABEL.not_available);
-    const coverageOf = (d: ExposureDimension): string => {
-      if (!exposure) return "";
-      const c = exposure.dimensions[d].coverage;
-      if (d === "asset_class") return "Every valued holding has an asset class, as recorded on the holding.";
-      if (c.current == null && c.proposed == null) return d === "industry" ? "No single-company holdings, so industry doesn't apply." : "Nothing here has this kind of data.";
-      const of = c.of === "single_company" ? "single-company holdings" : "the investment scope";
-      const what = d === "industry" ? "Industry data" : d === "geography" ? "Issuer country data" : "Currency data";
-      if ((c.current ?? 0) < 0.05 && (c.proposed ?? 0) < 0.05) return `No source states this for ${of} yet: shown as not available, never as zero.`;
-      return `${what} covers ${formatPercent(c.current ?? 0, 0)} of ${of} today and ${formatPercent(c.proposed ?? 0, 0)} as proposed.`;
-    };
-    const NOTE: Record<ExposureDimension, string> = {
-      asset_class: "Funds count whole, at fund level, as on the allocation desk.",
-      industry: "The SEC's Standard Industrial Classification as EDGAR publishes it, or the advisor's own category: not GICS. Funds aren't spread by industry.",
-      geography: "The issuer's country as a source states it, and funds' holdings by issuer country where N-PORT data is recorded. Not economic exposure.",
-      currency: "Denomination for direct holdings; the underlying currencies for funds with N-PORT data, otherwise the fund's denomination.",
-    };
+    // PR 8: one wording for a version's exposure, shared with Deliver's in-app view.
+    const DIMENSION_TITLE = EXPOSURE_DIMENSION_TITLE;
+    const NOTE = EXPOSURE_DIMENSION_NOTE;
+    const pct = exposurePct;
+    const pts = exposurePts;
+    const basisOf = bucketBasisText;
+    const coverageOf = (d: ExposureDimension): string => (exposure ? exposureCoverageText(exposure, d) : "");
     pages.push(
       <PageWrap key="exposure" title="Exposure" eyebrow="R4">
         <div data-section="record-exposure" data-record-layout="evidence-v1">

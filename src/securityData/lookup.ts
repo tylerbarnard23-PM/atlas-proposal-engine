@@ -109,3 +109,11 @@ export function proposedClassification(holding: { securityType: AssetType; asset
   }
   return { record, notes };
 }
+
+/**
+ * PR 8: answers from the committed synthetic responses (STRATOVELL_SECURITY_DATA=recorded) say so. They are in SEC
+ * EDGAR's and OpenFIGI's published shapes but are not those sources' data, so they are never attributed to them.
+ */
+export function asRecordedFixture(results: SourcedSecurityFacts[]): SourcedSecurityFacts[] {
+  return results.map((r) => ({ ...r, sources: r.sources.map((x) => ({ ...x, source: "synthetic_fixture" as const, detail: `Synthetic recorded response (${x.detail} shape, not real data)` })) }));
+}

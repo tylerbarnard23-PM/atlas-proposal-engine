@@ -1,6 +1,6 @@
 # Handoff
 
-## 14 December 2026 (latest): approved direction, implementation under way
+## 15 December 2026 (latest): approved direction, PRs 1–7 in draft
 
 **Direction (owner, 14 December):** an AI-native investment proposal platform. Stratovell owns client facts, portfolio calculations, approvals and documents; Claude reasons over structured, reviewed evidence. Approved roadmap: [ROADMAP.md](../ROADMAP.md#approved-product-roadmap--14-december-2026). The decisions and their changes are in [EVIDENCE_BASED_PROPOSALS.md section 0](roadmap/EVIDENCE_BASED_PROPOSALS.md#0-owner-decisions-of-14-december-2026); the slices are PR 1 to PR 8 in [the plan](superpowers/plans/2026-12-13-evidence-based-proposals-plan.md).
 
@@ -12,15 +12,21 @@
 
 Nothing is merged, migrated or deployed. Video 2 stays paused until the Okafor end-to-end acceptance (section 11.7) passes.
 
-**Progress:** PR 1, the discovery engine ([#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158), `claude/discovery-engine`): CI green, Codex cleared after the readiness correction. PR 2, the discovery screens (`claude/discovery-screens`, stacked on #158): five sections, readiness links, the PDF risk row and the Okafor desktop and phone acceptance ([evidence](evidence/discovery-screens-2026-12-14/README.md)); [#159](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/159), CI green, Codex found no major issues.
+**Progress (15 December):** one draft PR per slice, each stacked on the one before; CI green and Codex cleared unless noted. Base for the stack below is [#157](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/157).
 
-PR 3, security intelligence ([#160](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/160), `claude/security-intel`, stacked on PR 2; CI green, Codex cleared): the classification store (store and backup v13), the SEC EDGAR, N-PORT and OpenFIGI adapters and `POST /api/security-data` (identifiers only, off unless `STRATOVELL_SECURITY_DATA=live`, SEC only with `STRATOVELL_SEC_USER_AGENT`), on fictional fixtures; `SecEdgarProvider` no longer sends an invented contact. See [SECURITY_INTELLIGENCE.md](roadmap/SECURITY_INTELLIGENCE.md).
+| PR | Slice | Branch | State |
+|---|---|---|---|
+| [#158](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/158) | 1 Discovery engine | `claude/discovery-engine` | Cleared after the readiness correction |
+| [#159](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/159) | 2 Discovery screens, readiness links, PDF risk row | `claude/discovery-screens` | Okafor desktop and phone ([evidence](evidence/discovery-screens-2026-12-14/README.md)) |
+| [#160](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/160) | 3 Security intelligence (SEC SIC, OpenFIGI identifiers, N-PORT) | `claude/security-intel` | Fixtures only; real recording waits on the SEC contact ([note](roadmap/SECURITY_INTELLIGENCE.md)) |
+| [#161](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/161) | 4 Exposure | `claude/exposure` | [note](roadmap/EXPOSURE_ANALYSIS.md) |
+| [#162](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/162) | 5 MCP evidence and sharing modes | `claude/mcp-evidence` | [note](roadmap/MCP_EVIDENCE.md) |
+| [#163](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/163) | 6 Complete proposals (12/6/40, exploratory, candidates, approved list) | `claude/complete-proposals` | Cleared at `a765f6d` ([note](roadmap/COMPLETE_PROPOSALS.md)) |
+| [#164](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/164) | 7 Recommendation experience and documents | `claude/recommendation-experience` | Cleared at `fd36018` after the c8f860a round (group baseline, record sharing view) ([note](roadmap/RECOMMENDATION_EXPERIENCE.md), [evidence](evidence/recommendation-experience-2026-12-15/README.md)) |
 
-PR 4, exposure ([#161](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/161), `claude/exposure`, stacked on PR 3; CI green, Codex found no major issues at `dcf5eb4`): the engine over the shared desk evaluator, Portfolio › Exposure with the classification review, and versions freezing classifications ([note](roadmap/EXPOSURE_ANALYSIS.md), [evidence](evidence/exposure-2026-12-14/README.md)). The Proposal-stage card, PDF table and version view are pending (PRs 7 and 8).
+None of it has been exercised with a real Claude session (needs the owner's approval).
 
-PR 5, MCP evidence ([#162](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/162), `claude/mcp-evidence`, stacked on PR 4): sharing modes, the evidence register and read tools, capacity facts, citations by reference with refusals and "Changed since Claude saw it", and the exposure change on `simulate_scope_change`. Rulings R1 to R23 are in [MCP_EVIDENCE.md](roadmap/MCP_EVIDENCE.md). Draft; Codex review requested.
-
-**Next:** PR 6, complete multi-account proposals: the 12, 6 and 40 limits validated atomically, reviewed new investment candidates, and exploratory versus executable proposals.
+**Next:** PR 8 (`claude/okafor-acceptance`, stacked on #164; [note](roadmap/OKAFOR_ACCEPTANCE.md)). In code with tests: automatic enrichment on opening Exposure and each version's exposure on Deliver. Remaining: the 12-step Okafor run (EVIDENCE_BASED_PROPOSALS.md section 11.7) on desktop and phone, run with `STRATOVELL_SECURITY_DATA=recorded`. A Codex finding on a lower PR is fixed there and merged up (`git merge`, never rebase).
 
 ## Working agreements
 

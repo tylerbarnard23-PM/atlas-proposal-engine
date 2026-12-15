@@ -1,5 +1,6 @@
 "use client";
 
+import { openToSource } from "@/engines/classificationEnrichment";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type {
@@ -265,6 +266,8 @@ export interface AtlasActions {
   // PR 3 (spec 7.1): classifications. Each refuses, changing nothing, a record that breaks a rule. Holdings never change.
   /** Records a sourced classification; a refresh of an existing one keeps the advisor's corrections and reports conflicts. */
   recordClassification: (record: SecurityClassification) => { ok: true; conflicts: SourceConflict[] } | { ok: false; error: string };
+  /** PR 8: records what a source stated, only where the record is still open to a source (none, or "not yet classified"). */
+  enrichClassifications: (records: SecurityClassification[]) => { recorded: string[]; kept: string[] };
   /** An advisor correction, with its reason, kept in the record's history. */
   correctClassificationField: <F extends CorrectableField>(key: string, field: F, to: SecurityClassification[F], reason: string) => { ok: true } | { ok: false; error: string };
   /** Claude's suggestion, kept apart (unverified, uncounted) until the advisor accepts it. */
@@ -677,6 +680,17 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         } catch (e) {
           return { ok: false, error: (e as Error).message };
         }
+      },
+      enrichClassifications: (records) => {
+        const recorded: string[] = [];
+        const kept: string[] = [];
+        for (const r of records) {
+          // Checked again as it writes: the advisor may have recorded this security while the lookup ran.
+          const open = r.provenance.status === "verified" && openToSource(classificationFor(get().classifications, r.key));
+          if (open && get().recordClassification(r).ok) recorded.push(r.key);
+          else kept.push(r.key);
+        }
+        return { recorded, kept };
       },
       correctClassificationField: (key, field, to, reason) =>
         commitClassification(get, set, key, (c) => correctClassification(c, field, to, reason, new Date().toISOString())),

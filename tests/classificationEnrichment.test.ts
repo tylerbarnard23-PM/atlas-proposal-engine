@@ -1,0 +1,174 @@
+import { describe, expect, it } from "vitest";
+import type { SecurityClassification } from "@/domain/classification";
+import type { Holding } from "@/domain/types";
+import { ENRICHMENT_BATCH, enrichmentBatches, enrichmentPlan, enrichmentRecords } from "@/engines/classificationEnrichment";
+import { lookupBody } from "@/components/exposure/classificationReview";
+import type { SourcedSecurityFacts } from "@/securityData/lookup";
+
+// PR 8 (docs/roadmap/OKAFOR_ACCEPTANCE.md): supported holdings are enriched from what a public source states, by
+// identifier only. The advisor's own records are never touched; a holding no source covers stays Not available.
+// Fictional holdings only.
+
+const h = (id: string, extra: Partial<Holding> = {}): Holding =>
+  ({ id, accountId: "acc_fict", assetName: `Fictional ${id}`, assetClass: "equity", assetType: "stock", currency: "USD", nativeMarketValue: 1000, ...extra }) as Holding;
+const ticker = (value: string) => ({ type: "ticker", value }) as Holding["identifier"];
+const rec = (key: string, status: SecurityClassification["provenance"]["status"], extra: Partial<SecurityClassification> = {}): SecurityClassification => ({
+  key,
+  securityType: "stock",
+  assetClass: "equity",
+  provenance: { status, source: status === "advisor_entered" ? "advisor" : status === "ai_suggested" ? "claude" : "statement" },
+  corrections: [],
+  ...extra,
+});
+const facts = (key: string, extra: Partial<SourcedSecurityFacts> = {}): SourcedSecurityFacts => ({ key, sources: [], notes: [], ...extra });
+
+describe("enrichmentPlan: which holdings are looked up", () => {
+  it("each holding with a ticker, ISIN or CUSIP and no record, once per security", () => {
+    const plan = enrichmentPlan(
+      [
+        h("a", { identifier: ticker("zzqt") }),
+        h("b", { identifier: ticker("ZZQT"), accountId: "acc_other" }),
+        h("c", { identifier: { type: "isin", value: "US0000000001" } as Holding["identifier"] }),
+        h("d", { identifier: { type: "cusip", value: "64990FAB1" } as Holding["identifier"], assetType: "corporate_bond", assetClass: "fixed_income" }),
+      ],
+      []
+    );
+    expect(plan.targets.map((t) => [t.key, t.identifier, t.holdingIds])).toEqual([
+      ["ticker:ZZQT", { type: "ticker", value: "ZZQT" }, ["a", "b"]],
+      ["isin:US0000000001", { type: "isin", value: "US0000000001" }, ["c"]],
+      ["cusip:64990FAB1", { type: "cusip", value: "64990FAB1" }, ["d"]],
+    ]);
+    expect(plan.skipped).toEqual([]);
+  });
+
+  it("never the advisor's own record, a correction or a Claude suggestion; a 'not yet classified' record is a target", () => {
+    const holdings = ["A", "B", "C", "D", "E"].map((t) => h(t, { identifier: ticker(`ZZ${t}`) }));
+    const plan = enrichmentPlan(holdings, [
+      rec("ticker:ZZA", "advisor_entered"),
+      rec("ticker:ZZB", "verified", { corrections: [{ field: "issuerCountry", from: "US", to: "GB", reason: "Fictional reason.", at: "2026-12-01T00:00:00Z" }] as never }),
+      rec("ticker:ZZC", "unknown", { suggestion: { fields: { securityType: "etf" }, provenance: { status: "ai_suggested", source: "claude" }, at: "2026-12-01T00:00:00Z" } as never }),
+      rec("ticker:ZZD", "verified"),
+      rec("TICKER:zze", "unknown"),
+    ]);
+    expect(plan.targets.map((t) => t.key)).toEqual(["ticker:ZZE"]);
+  });
+
+  it("cash, liabilities, a holding with no identifier and one with no recorded security type are named, never guessed", () => {
+    const plan = enrichmentPlan(
+      [
+        h("cash", { identifier: ticker("CASH"), assetClass: "cash", assetType: "cash" }),
+        h("loan", { identifier: ticker("ZZLN"), isLiability: true } as Partial<Holding>),
+        h("none"),
+        h("typeless", { identifier: ticker("ZZTY"), assetType: undefined }),
+      ],
+      []
+    );
+    expect(plan.targets).toEqual([]);
+    expect(plan.skipped.map((s) => [s.holdingId, s.reason])).toEqual([
+      ["cash", "cash"],
+      ["loan", "liability"],
+      ["none", "no_identifier"],
+      ["typeless", "no_security_type"],
+    ]);
+  });
+
+  it("a key already tried in this tab is left for Look up again", () => {
+    const plan = enrichmentPlan([h("a", { identifier: ticker("ZZQT") }), h("b", { identifier: ticker("ZZFH") })], [], new Set(["ticker:ZZQT"]));
+    expect(plan.targets.map((t) => t.key)).toEqual(["ticker:ZZFH"]);
+  });
+});
+
+describe("enrichmentBatches: identifiers only, at most 25 per request", () => {
+  it("splits the targets and sends nothing but type and value", () => {
+    const holdings = Array.from({ length: 60 }, (_, i) => h(`h${i}`, { identifier: ticker(`ZZ${i}`) }));
+    const batches = enrichmentBatches(enrichmentPlan(holdings, []).targets);
+    expect(ENRICHMENT_BATCH).toBe(25);
+    expect(batches.map((b) => b.length)).toEqual([25, 25, 10]);
+    const body = JSON.parse(lookupBody(batches[0]));
+    expect(Object.keys(body)).toEqual(["securities"]);
+    for (const s of body.securities) expect(Object.keys(s).sort()).toEqual(["type", "value"]);
+    expect(lookupBody(batches[0])).not.toMatch(/Fictional|acc_fict|1000/);
+  });
+});
+
+describe("enrichmentRecords: what a source states, and nothing it didn't", () => {
+  const holdings = [h("a", { identifier: ticker("ZZQT") }), h("f", { identifier: ticker("ZZBF"), assetType: "etf" }), h("x", { identifier: ticker("AAPL") })];
+  const plan = enrichmentPlan(holdings, []);
+  const industry = { scheme: "sec_sic" as const, code: "3829", label: "MEASURING & CONTROLLING DEVICES, NEC" };
+  const results: SourcedSecurityFacts[] = [
+    facts("ticker:ZZQT", { issuerName: "QUARTZLINE INSTRUMENTS INC", industry, issuerCountry: "US", identifiers: { cik: "9990001", figi: "BBG0ZZQT0001" }, sources: [{ source: "synthetic_fixture", detail: "Synthetic recorded response (SEC EDGAR company filings shape, not real data)", retrievedAt: "2026-12-15T12:00:00.000Z" }] }),
+    facts("ticker:ZZBF", { industry, sources: [{ source: "sec_edgar", detail: "SEC EDGAR fund list", retrievedAt: "2026-12-15T12:00:00.000Z" }] }),
+    facts("ticker:AAPL", { notes: ["SEC EDGAR doesn't list this ticker."] }),
+  ];
+
+  it("a verified record with its source, method and date; industry only for single-company equity", () => {
+    const out = enrichmentRecords(plan.targets, holdings, results);
+    expect(out.records.map((r) => r.key)).toEqual(["ticker:ZZQT", "ticker:ZZBF"]);
+    const [q, f] = out.records;
+    expect(q).toMatchObject({ securityType: "stock", assetClass: "equity", industry, issuerCountry: "US", provenance: { status: "verified", source: "synthetic_fixture", retrievedAt: "2026-12-15T12:00:00.000Z" } });
+    expect(q.provenance.methodology).toBeTruthy();
+    expect(f.securityType).toBe("etf");
+    expect(f.industry).toBeUndefined();
+    // No security description from OpenFIGI is kept: identifiers only.
+    expect(JSON.stringify(out.records)).not.toMatch(/Common Stock|marketSector|exchCode/);
+  });
+
+  it("no source means no record: the holding stays Not available, with the source's own reason", () => {
+    const out = enrichmentRecords(plan.targets, holdings, results);
+    expect(out.notAvailable).toEqual([{ key: "ticker:AAPL", name: "Fictional x", notes: ["SEC EDGAR doesn't list this ticker."] }]);
+  });
+
+  it("a result for a key it didn't ask for is ignored", () => {
+    const out = enrichmentRecords(plan.targets, holdings, [facts("ticker:ZZNOPE", { sources: [{ source: "sec_edgar", detail: "x", retrievedAt: "2026-12-15T12:00:00.000Z" }] })]);
+    expect(out.records).toEqual([]);
+  });
+});
+
+describe("runEnrichment: the lookup Exposure starts, and what the advisor is told", () => {
+  const ok = (results: SourcedSecurityFacts[]) => ({ status: 200, json: async () => ({ results }) });
+  const zzqt = facts("ticker:ZZQT", { industry: { scheme: "sec_sic", code: "3829", label: "MEASURING & CONTROLLING DEVICES, NEC" }, sources: [{ source: "synthetic_fixture", detail: "Synthetic recorded response", retrievedAt: "2026-12-15T12:00:00.000Z" }] });
+
+  it("sends each batch, records what was stated, and says what stayed Not available and why", async () => {
+    const { runEnrichment } = await import("@/components/exposure/enrichment");
+    const sent: string[] = [];
+    const recorded: string[] = [];
+    const tried = new Set<string>();
+    const out = await runEnrichment({
+      holdings: [h("q", { identifier: ticker("ZZQT") }), h("x", { identifier: ticker("AAPL") }), h("c", { assetClass: "cash", assetType: "cash" })],
+      classifications: [],
+      tried,
+      post: async (body) => {
+        sent.push(body);
+        return ok([zzqt, facts("ticker:AAPL", { notes: ["SEC EDGAR doesn't list this ticker."] })]);
+      },
+      record: (records) => {
+        recorded.push(...records.map((r) => r.key));
+        return { recorded: records.map((r) => r.key), kept: [] };
+      },
+    });
+    expect(sent).toEqual([JSON.stringify({ securities: [{ type: "ticker", value: "ZZQT" }, { type: "ticker", value: "AAPL" }] })]);
+    expect(recorded).toEqual(["ticker:ZZQT"]);
+    expect([...tried]).toEqual(["ticker:ZZQT", "ticker:AAPL"]);
+    expect(out).toMatchObject({ kind: "done", recorded: [{ name: "Fictional q" }], notAvailable: [{ name: "Fictional x", notes: ["SEC EDGAR doesn't list this ticker."] }] });
+    expect(out.kind === "done" && out.text).toBe(
+      "Recorded 1 classification from synthetic recorded responses (not real data), retrieved Dec 15, 2026: Fictional q. Not available from any public source: Fictional x (SEC EDGAR doesn't list this ticker.). Cash isn't looked up."
+    );
+  });
+
+  it("nothing to look up says so and sends nothing", async () => {
+    const { runEnrichment } = await import("@/components/exposure/enrichment");
+    const out = await runEnrichment({ holdings: [h("n")], classifications: [], tried: new Set(), post: async () => { throw new Error("no request expected"); }, record: () => ({ recorded: [], kept: [] }) });
+    expect(out).toEqual({ kind: "idle" });
+  });
+
+  it("the route off or failing is said plainly; a failed key isn't marked tried, so Look up again asks it", async () => {
+    const { runEnrichment } = await import("@/components/exposure/enrichment");
+    const base = { holdings: [h("q", { identifier: ticker("ZZQT") })], classifications: [], record: () => ({ recorded: [], kept: [] }) };
+    const tried = new Set<string>();
+    const off = await runEnrichment({ ...base, tried, post: async () => ({ status: 503, json: async () => ({ code: "security_data_off" }) }) });
+    expect(off).toMatchObject({ kind: "off", text: expect.stringMatching(/Public data lookup is off in this environment/) });
+    const failed = await runEnrichment({ ...base, tried, post: async () => { throw new Error("network"); } });
+    expect(failed).toMatchObject({ kind: "error", text: expect.stringMatching(/couldn't reach the server/) });
+    expect(tried.size).toBe(0);
+  });
+});

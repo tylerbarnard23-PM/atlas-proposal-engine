@@ -77,3 +77,30 @@ describe("POST /api/security-data", () => {
     expect(net.calls.some((c) => /sec\.gov/.test(c.url))).toBe(false);
   });
 });
+
+describe("PR 8: STRATOVELL_SECURITY_DATA=recorded", () => {
+  it("answers from the committed synthetic responses, labelled as such, and no request leaves the server", async () => {
+    vi.stubEnv("STRATOVELL_SECURITY_DATA", "recorded");
+    vi.stubEnv("STRATOVELL_SEC_USER_AGENT", "");
+    const r = await post({ securities: [{ type: "ticker", value: "ZZQT" }, { type: "ticker", value: "AAPL" }] });
+    expect(r.status).toBe(200);
+    const [q, real] = r.json.results as { key: string; sources: { source: string; detail: string }[]; industry?: { code: string }; notes: string[] }[];
+    expect(q.industry?.code).toMatch(/^\d{4}$/);
+    // Never presented as SEC EDGAR or OpenFIGI: these are synthetic fixtures in the sources' shape.
+    expect(q.sources.length).toBeGreaterThan(0);
+    for (const x of q.sources) {
+      expect(x.source).toBe("synthetic_fixture");
+      expect(x.detail).toMatch(/Synthetic recorded response/);
+    }
+    // A real ticker has no recorded response: nothing is invented for it.
+    expect(real.sources).toEqual([]);
+    expect(real.industry).toBeUndefined();
+    expect(net.calls).toEqual([]);
+  });
+
+  it("keeps the identifiers-only schema and the limit of 25", async () => {
+    vi.stubEnv("STRATOVELL_SECURITY_DATA", "recorded");
+    expect((await post({ securities: [{ type: "ticker", value: "ZZQT", name: "Quartzline" }] })).status).toBe(400);
+    expect((await post({ securities: Array.from({ length: 26 }, (_, i) => ({ type: "ticker", value: `ZZ${i}` })) })).status).toBe(400);
+  });
+});
