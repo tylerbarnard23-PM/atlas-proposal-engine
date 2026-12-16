@@ -1039,7 +1039,7 @@ export function ConcentrationsField({ client }: { client: ClientProfile }) {
   };
   const others = positions.filter((p) => !facts.some((f) => keyOf(f.key) === keyOf(p.key)));
   const why = facts.length
-    ? `Required because ${facts.length === 1 ? "this position is" : "these positions are"} 8% or more of the portfolio: ${facts.map((f) => `${f.label} (${f.pct.toFixed(1)}%)`).join(", ")}.`
+    ? `Required because ${facts.length === 1 ? "this position is" : "these positions are"} 8% or more of the portfolio: ${facts.map((f) => (f.pct != null ? `${f.label} (${f.pct.toFixed(1)}%)` : f.label)).join(", ")}.`
     : "Shown because the client has a business interest or property outside the portfolio.";
   const [newLabel, setNewLabel] = React.useState("");
   const rows: { key: string; label: string; pct?: number; p?: Position }[] = [

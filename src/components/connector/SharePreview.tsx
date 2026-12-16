@@ -33,6 +33,25 @@ export function PreviewApproved({ approved }: { approved: ConnectorPreview["appr
   );
 }
 
+/**
+ * Final usability task 1: the consent line for the concentrated positions shared. A holding in scope with its percentage
+ * of the household's investible assets; a position outside the scope only as concentrated, with nothing that identifies it.
+ */
+export function PreviewConcentrations({ concentrations, recipient = "Claude" }: { concentrations: ConnectorPreview["concentrations"] | undefined; recipient?: string }) {
+  if (!concentrations?.length) return null;
+  const inScope = concentrations.filter((c) => !c.outsideScope);
+  const outside = concentrations.filter((c) => c.outsideScope).length;
+  return (
+    <li data-testid="connector-preview-concentrations">
+      Which positions are concentrated (8% or more of the household&apos;s investible assets), so {recipient} knows where the client&apos;s intent is needed.
+      {inScope.length > 0 &&
+        ` In the scope: ${inScope.map((c) => (c.pct != null ? `${c.label} (${c.pct.toFixed(1)}% of the household)` : c.label)).join("; ")}. With a holding's own amount, its percentage lets the household's investible total be worked out.`}
+      {outside > 0 &&
+        ` ${outside === 1 ? "1 position outside the scope" : `${outside} positions outside the scope`}, each only as concentrated ("Position N" or, for a security also held in the scope, that holding), without its name, identifier, account, amount or percentage.`}
+    </li>
+  );
+}
+
 export function SharePreview({ build, recipient, grantHours }: { build: ShareBuild; recipient: string; grantHours: number }) {
   const { preview, inputs, engagement } = build;
   return (
@@ -67,6 +86,7 @@ export function SharePreview({ build, recipient, grantHours }: { build: ShareBui
           </li>
         )}
         <PreviewApproved approved={preview.approved} />
+        <PreviewConcentrations concentrations={preview.concentrations} recipient={recipient} />
         {preview.taxFacts.length > 0 && (
           <li data-testid="connector-preview-tax-facts">
             The tax facts you recorded: {preview.taxFacts.map((f) => `${f.label} ${f.fact.toLowerCase()}: ${f.value}`).join("; ")}. Only the value and its date; never the account&apos;s registration or institution.

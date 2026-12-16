@@ -47,12 +47,12 @@ export interface CopilotSnapshot {
 /**
  * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): one concentrated position as a share carries it. `key` and
  * `label` are the share's own ("Holding 2", a named holding's ticker, or "Position N"); `holdingId` is the in-scope
- * holding's share-scoped ID; `pct` is of the household's investible assets.
+ * holding's share-scoped ID; `pct` (of the household's investible assets) only for a holding in scope.
  */
 export interface SharedConcentrationFact {
   key: string;
   label: string;
-  pct: number;
+  pct?: number;
   kind: "issuer" | "asset";
   holdingId?: string;
 }
@@ -95,7 +95,7 @@ export const CopilotRequestSchema = z.object({
     classifications: z.array(record.and(z.object({ key: z.string().max(300) }))).max(LIST_LIMITS.holdings).optional(),
     share: z.object({ mode: z.enum(["private", "security_specific"]), named: z.array(z.string().max(200)).max(LIST_LIMITS.holdings + 100) }).optional(),
     // Final usability task 1: the browser's concentration facts (connector shares only); the server re-labels them.
-    concentrationFacts: z.array(record.and(z.object({ key: z.string().max(300), label: z.string().max(300), pct: z.number().finite(), kind: z.enum(["issuer", "asset"]) }))).max(LIST_LIMITS.holdings).optional(),
+    concentrationFacts: z.array(record.and(z.object({ key: z.string().max(300), label: z.string().max(300), pct: z.number().finite().optional(), kind: z.enum(["issuer", "asset"]) }))).max(LIST_LIMITS.holdings).optional(),
     // PR 6c-3: the approved list, at most 100 entries, with no price.
     approvedEntries: z.array(record.and(z.object({ id: z.string().max(200), ref: z.string().regex(/^approved\.A\d{1,3}$/), name: z.string().max(120) }))).max(100).optional(),
   }),

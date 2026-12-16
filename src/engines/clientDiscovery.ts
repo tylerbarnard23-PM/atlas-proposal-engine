@@ -762,8 +762,11 @@ function newConflicts(c: ClientProfile): string[] {
 
 /** Portfolio facts a condition needs, computed by the caller from the valuation engine (nothing is valued here). */
 export interface DiscoveryFacts {
-  /** Positions in scope at or above the single-issuer review level. */
-  concentratedPositions: { key: string; label: string; pct: number }[];
+  /**
+   * Positions at or above the single-issuer review level. `pct` is absent only for a position outside a connector
+   * share's scope, whose percentage isn't shared (final usability task 1).
+   */
+  concentratedPositions: { key: string; label: string; pct?: number }[];
 }
 
 const RETIREMENT_EARNER_AGE = 50;

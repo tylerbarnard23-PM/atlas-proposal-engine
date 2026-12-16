@@ -34,8 +34,22 @@ export interface InsightInputs {
   reportingCurrency: string;
   /** Final usability task 1: the engagement's classification records, for the concentration rule's fund test. */
   classifications?: readonly SecurityClassification[];
+  /**
+   * Final usability task 1 (fix round 1): concentrated positions already found by `concentratedPositions` on the whole
+   * household (a connector share's facts). When given they replace the evaluation over `holdings`, which on a shared copy
+   * are only the scope's: a holding in scope by its ID and household percentage, any other by its label alone.
+   */
+  concentrations?: readonly GivenConcentration[];
   /** For the stale-rate task: the clock, and whether a valid confirmation covers the stale rates in use. */
   fx?: { now?: Date; confirmed?: boolean };
+}
+
+/** Final usability task 1: one concentrated position found elsewhere (a share's fact); `pct` only for a holding given. */
+export interface GivenConcentration {
+  label: string;
+  kind: "issuer" | "asset";
+  pct?: number;
+  holdingId?: string;
 }
 
 // Product defaults: review levels Stratovell flags at, not regulatory limits
@@ -78,6 +92,66 @@ export function concentratedPositions(
   return out;
 }
 
+/**
+ * Final usability task 1 (fix round 1): the concentration insights for positions found on the whole household elsewhere.
+ * Worded as generateInsights words its own; a position without a holding here or a percentage (outside a share's scope)
+ * is a warning that names only its label.
+ */
+function givenConcentrations(given: readonly GivenConcentration[], investible: NormalizedHolding[], now: string): Insight[] {
+  const ruleOf = (kind: "issuer" | "asset") => (kind === "issuer" ? "Single-issuer concentration" : "Single-asset concentration");
+  const threshold = `${CONCENTRATION_PCT}% of investible assets (${CONCENTRATION_CRITICAL_PCT}% or more is marked critical): ${DEFAULT}`;
+  const limitations = ["Cash, funds, the client's own home and balance-only accounts are not tested for concentration.", "Each holding counts at its recorded value as of its own date; this check doesn't refresh values."];
+  return given.map((g): Insight => {
+    const h = g.holdingId ? investible.find((x) => x.id === g.holdingId) : undefined;
+    if (h && g.pct != null) {
+      return {
+        id: safeId("insight"),
+        category: "concentration",
+        severity: g.pct >= CONCENTRATION_CRITICAL_PCT ? "critical" : "warning",
+        title: `${h.assetName} represents ${g.pct.toFixed(1)}% of investible assets`,
+        detail:
+          g.kind === "issuer"
+            ? `One issuer is at or above the ${CONCENTRATION_PCT}% review level for a single issuer. Whether that matters depends on the client's objectives and constraints.`
+            : `One asset is at or above the ${CONCENTRATION_PCT}% review level for a single asset. How it fits the client's liquidity needs and objectives is for the analysis.`,
+        relatedHoldingIds: [h.id],
+        basis: {
+          source: SOURCE,
+          rule: ruleOf(g.kind),
+          observed: `${g.pct.toFixed(1)}% of investible assets`,
+          threshold,
+          scope: `${HOUSEHOLD}, as Stratovell evaluated it.`,
+          valuationDates: `${h.assetName}: ${datesOf([h]) ?? "no valuation date recorded"}`,
+          limitations,
+        },
+        context: [
+          { label: "Position", value: h.assetName },
+          { label: "Concentration", value: `${g.pct.toFixed(1)}%` },
+          { label: "Currency", value: h.currency },
+        ],
+        generatedAt: now,
+      };
+    }
+    return {
+      id: safeId("insight"),
+      category: "concentration",
+      severity: "warning",
+      title: `${g.label} is at or above the ${CONCENTRATION_PCT}% review level`,
+      detail: `A position outside the proposal's scope is at or above the ${CONCENTRATION_PCT}% review level for a single ${g.kind}. Its name, amount and percentage stay in Stratovell; the client's intent for it is still required.`,
+      relatedHoldingIds: [],
+      basis: {
+        source: SOURCE,
+        rule: ruleOf(g.kind),
+        observed: `At or above ${CONCENTRATION_PCT}% of investible assets (the percentage isn't shared)`,
+        threshold,
+        scope: `${HOUSEHOLD}, as Stratovell evaluated it.`,
+        limitations,
+      },
+      context: [{ label: "Position", value: g.label }],
+      generatedAt: now,
+    };
+  });
+}
+
 /** The source valuation date, or the earliest to latest date across these holdings. */
 function datesOf(hs: Pick<Holding, "valuationDate">[]): string | undefined {
   const days = hs.map((h) => calendarDay(h.valuationDate)).filter((d): d is string => !!d).sort();
@@ -87,7 +161,7 @@ function datesOf(hs: Pick<Holding, "valuationDate">[]): string | undefined {
   return first === last ? first : `${first} to ${last}`;
 }
 
-export function generateInsights({ holdings, reportingCurrency, fx, classifications }: InsightInputs): Insight[] {
+export function generateInsights({ holdings, reportingCurrency, fx, classifications, concentrations }: InsightInputs): Insight[] {
   const out: Insight[] = [];
   const investible = holdings.filter((h) => !h.isLiability);
   const now = todayIso();
@@ -117,11 +191,14 @@ export function generateInsights({ holdings, reportingCurrency, fx, classificati
     limitations: [...extra, "Each holding counts at its recorded value as of its own date; this check doesn't refresh values."],
   });
 
+  // Final usability task 1 (fix round 1): positions the household-wide rule already found (a share's facts).
+  if (concentrations) out.push(...givenConcentrations(concentrations, investible, now));
+
   if (portfolioWide) {
   // Concentration. Only positions with a single issuer or a single asset
   // behind them: not cash, not diversified funds, not a balance-only account
   // whose contents are unknown, not the client's own home.
-  for (const { holdingId, kind, pct } of concentratedPositions(holdings, classifications)) {
+  for (const { holdingId, kind, pct } of concentrations ? [] : concentratedPositions(holdings, classifications)) {
     const h = investible.find((x) => x.id === holdingId)!;
     const v = rv(h);
     {

@@ -492,7 +492,14 @@ const ListInsightsInput = z.object({
 function listInsights(ctx: CopilotContext, input: z.infer<typeof ListInsightsInput>) {
   const rank = { info: 0, warning: 1, critical: 2 } as const;
   const min = rank[input.min_severity ?? "info"];
-  const insights = generateInsights({ holdings: ctx.holdings, reportingCurrency: ctx.reportingCurrency, fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" }, classifications: ctx.snapshot.classifications })
+  // Final usability task 1 (fix round 1): a connector share's household-wide concentration facts, when it carries them.
+  const insights = generateInsights({
+    holdings: ctx.holdings,
+    reportingCurrency: ctx.reportingCurrency,
+    fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" },
+    classifications: ctx.snapshot.classifications,
+    concentrations: ctx.snapshot.concentrationFacts,
+  })
     .filter((i) => (input.category ? i.category === input.category : true))
     .filter((i) => rank[i.severity] >= min);
   return {

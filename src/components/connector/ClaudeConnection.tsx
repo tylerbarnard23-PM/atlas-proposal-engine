@@ -247,7 +247,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         <details>
           <summary className="cursor-pointer">Nothing is shared until you approve it, and names stay in Stratovell.</summary>
           <p className="mt-1.5">
-            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
+            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…, and which positions across the household are concentrated. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
           </p>
         </details>
       </div>

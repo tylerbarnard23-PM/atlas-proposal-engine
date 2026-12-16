@@ -308,7 +308,6 @@ describe("the share carries the browser's household-wide concentration facts", (
     const evidence = run("get_client_evidence") as { questions: { question: string; requirement: string }[]; gaps: { blocking: boolean; text: string }[] };
     return { facts: evidenceRegister(inputs).facts.concentratedPositions, evidence, readiness: run("check_proposal_readiness") as { checks: { check: string; passed: boolean; detail: string | null }[] } };
   }
-  const round2 = (n: number) => Math.round(n * 100) / 100;
 
   it.each([
     ["private", [] as string[], ["Holding 1", "Holding 2", "Holding 3", "position:1"]],
@@ -323,7 +322,7 @@ describe("the share carries the browser's household-wide concentration facts", (
     const shared = (sent as { concentrationFacts?: Fact[] }).concentrationFacts;
     expect(shared?.map((f) => f.key)).toEqual(keys);
     // Fix round 1: in-scope positions keep their household percentage; the one outside the scope carries none.
-    expect(shared?.map((f) => f.pct)).toEqual([...browser.slice(0, 3).map((p) => round2(p.pct)), undefined]);
+    expect(shared?.map((f) => f.pct)).toEqual([...browser.slice(0, 3).map((p) => p.pct), undefined]);
     expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", kind: "issuer" });
     expect(shared?.[3]).not.toHaveProperty("pct");
     // In-scope positions carry the shared holding reference; it maps back to the holding.
@@ -331,7 +330,7 @@ describe("the share carries the browser's household-wide concentration facts", (
     expect(JSON.stringify(shared)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
     // Claude's evidence lists the same positions, at the same percentages.
     const claude = await claudeView(inputs);
-    expect(claude.facts.map((p) => p.pct)).toEqual([...browser.slice(0, 3).map((p) => round2(p.pct)), undefined]);
+    expect(claude.facts.map((p) => p.pct)).toEqual([...browser.slice(0, 3).map((p) => p.pct), undefined]);
     expect(claude.facts.map((p) => p.label)).not.toContain(expect.stringMatching(/Holding (9|10)/));
     expect(claude.evidence.questions.find((q) => q.question === "concentrations")?.requirement).toBe("required");
   });
@@ -362,7 +361,9 @@ describe("the share carries the browser's household-wide concentration facts", (
     const { sent } = await serverCopy();
     const tampered = { ...sent, concentrationFacts: [...(sent as { concentrationFacts: Fact[] }).concentrationFacts, { key: "Zylo Industrial", label: "Zylo Industrial", pct: 12, kind: "issuer" }, { key: "Holding 1", label: "Apple Inc.", pct: 30, kind: "issuer" }] };
     const kept = (connectorInputs(tampered as never) as { concentrationFacts?: Fact[] }).concentrationFacts!;
-    expect(kept.map((f) => f.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Position 1", "Holding 1"]);
+    // Fix round 1: an in-scope key without a valid holding ID is the same security held outside the scope: no percentage.
+    expect(kept.map((f) => f.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Position 1", "Holding 1 (held outside the scope)"]);
+    expect(kept[4]).not.toHaveProperty("pct");
     expect(JSON.stringify(kept)).not.toMatch(/Zylo|Apple/);
   });
 
@@ -389,9 +390,9 @@ describe("the share carries the browser's household-wide concentration facts", (
   }
   const pctIn = (title: string) => title.match(/(\d+\.\d)% of investible assets/)?.[1];
   const INTENTS = [
-    { key: "AAPL", label: "Apple Inc.", intent: "keep", reasons: [] },
-    { key: "NVDA", label: "NVIDIA Corporation", intent: "reduce_gradually", reasons: [] },
-    { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually", reasons: [] },
+    { key: "AAPL", label: "Apple Inc.", intent: "keep" as const, reasons: [] },
+    { key: "NVDA", label: "NVIDIA Corporation", intent: "reduce_gradually" as const, reasons: [] },
+    { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually" as const, reasons: [] },
   ];
 
   it.each(["private", "security_specific"] as const)("list_insights (%s): the home in scope isn't flagged, and the percentages are the browser's household ones", async (mode) => {
@@ -402,7 +403,7 @@ describe("the share carries the browser's household-wide concentration facts", (
     const browser = generateInsights({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), reportingCurrency: "USD", classifications: s.classifications }).filter((i) => i.category === "concentration");
     expect(browser.map((i) => i.relatedHoldingIds)).toEqual([[AAPL], [NVDA], [MSFT], ["h_ira_zzin"]]);
     const { inputs, sent, map } = await serverCopy();
-    const homeLabel = sent.holdings.find((h) => map.ids[h.id as string] === HOME)!.assetName as string;
+    const homeLabel = sent.holdings.find((h: Record<string, unknown>) => map.ids[h.id as string] === HOME)!.assetName as string;
     const claude = await claudeInsights(inputs);
     // The reviewer's probe: before the fix the home (its shared label) was a concentration on the server only.
     expect(claude.insights.map((i) => i.title).join(" | ")).not.toContain(`${homeLabel} represents`);
@@ -428,8 +429,8 @@ describe("the share carries the browser's household-wide concentration facts", (
       s.setDiscoveryAnswer("concentrations", {
         positions: [
           ...INTENTS,
-          { key: "ZZQ", label: "Zylo Quantum (fictional)", intent: "keep", reasons: [] },
-          { key: "Harbor Fictional Holdings", label: "Harbor Fictional Holdings", intent: "keep", reasons: [] },
+          { key: "ZZQ", label: "Zylo Quantum (fictional)", intent: "keep" as const, reasons: [] },
+          { key: "Harbor Fictional Holdings", label: "Harbor Fictional Holdings", intent: "keep" as const, reasons: [] },
         ],
       });
     });
@@ -441,11 +442,11 @@ describe("the share carries the browser's household-wide concentration facts", (
     const { inputs, sent, map } = await serverCopy();
     const facts = (sent as { concentrationFacts: Fact[] }).concentrationFacts;
     const own = (real: string) => facts.find((f) => f.holdingId && map.ids[f.holdingId] === real)!;
-    const sharedLabel = (real: string) => sent.holdings.find((h) => map.ids[h.id as string] === real)!.assetName;
+    const sharedLabel = (real: string) => sent.holdings.find((h: Record<string, unknown>) => map.ids[h.id as string] === real)!.assetName;
     const answerKeys = (sent as unknown as { client: { discovery: { concentrations: { positions: { key: string }[] } } } }).client.discovery.concentrations.positions.map((p) => p.key);
     for (const [i, real] of [[3, "h_zzq_corp"], [4, "h_harbor_co"]] as const) {
       expect(own(real).label).toBe(sharedLabel(real));
-      expect(own(real).pct).toBe(round2(browser.find((p) => p.holdingId === real)!.pct));
+      expect(own(real).pct).toBe(browser.find((p) => p.holdingId === real)!.pct);
       expect(own(real).key).toBe(answerKeys[i]);
     }
     // The server keeps them as they are, and the two intents leave no blocking concentration gap.
