@@ -61,6 +61,12 @@
   },
   {
     "device": "desktop",
+    "name": "P2-2: a rationale typed before the level is never silently lost (it cannot be typed, or it is kept)",
+    "pass": false,
+    "detail": "{\"lockedGuided\":false,\"early\":\"\"}"
+  },
+  {
+    "device": "desktop",
     "name": "P2-2: the rationale survives Save & next and a reload",
     "pass": true,
     "detail": "Willingness and capacity both moderate; held through past falls; 15-year horizon (synthetic)."
