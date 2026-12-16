@@ -736,7 +736,7 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
     <Question q={q} client={client} title={title} help={help}>
       <ChoiceButtons
         labelledBy={`${P}-${q}`}
-        choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
+        choices={[notChoice, { value: "none", label: "None", shortcut: true }] as Choice<string>[]}
         selected={[v ? (v.securities.length === 0 ? "none" : "") : NOT]}
         onSelect={(c) => {
           if (c === NOT) return notDiscussed(q);
@@ -774,7 +774,7 @@ function OtherConstraints({ client }: { client: ClientProfile }) {
     >
       <ChoiceButtons
         labelledBy={`${P}-otherConstraints`}
-        choices={[notChoice, { value: "none", label: "None" }] as Choice<string>[]}
+        choices={[notChoice, { value: "none", label: "None", shortcut: true }] as Choice<string>[]}
         selected={[v ? (v.text.trim() ? "" : "none") : NOT]}
         onSelect={(c) => {
           if (c === NOT) return notDiscussed("otherConstraints");

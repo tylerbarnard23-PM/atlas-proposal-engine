@@ -322,7 +322,7 @@ describe("controls navigation must never choose for a missing answer", () => {
     expect(new Set(resets)).toEqual(new Set(["Not discussed yet", "Not assessed yet"]));
     const shortcuts = [...page.matchAll(/<button[^>]*data-shortcut="true"[^>]*>([^<]*)</g)].map((x) => x[1]);
     expect(shortcuts.length).toBeGreaterThan(0);
-    expect(new Set(shortcuts)).toEqual(new Set(["None"]));
+    expect(new Set(shortcuts)).toEqual(new Set(["None", "No others"])); // "No others": the household list's empty answer
     expect(page).not.toMatch(/<button[^>]*data-reset="true"[^>]*data-shortcut|data-shortcut="true"[^>]*data-reset="true"/);
   });
 

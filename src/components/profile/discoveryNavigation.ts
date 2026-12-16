@@ -33,7 +33,50 @@ export function useDiscoveryMode() {
 
 const reduced = () => typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
-/** The control that resolves an item: the named field, else the first missing choice or empty field in the question. */
+/** A choice button as navigation sees it. A reset clears the recorded answer; a shortcut ("None") replaces a list. */
+export interface ChoiceInfo {
+  reset: boolean;
+  shortcut: boolean;
+  pressed: boolean;
+  usable: boolean;
+}
+export interface ChoiceGroupInfo {
+  multiple?: boolean;
+  buttons: ChoiceInfo[];
+}
+export type ChoiceAt = { group: number; index: number };
+
+// A group whose reset choice is not pressed belongs to an answered question: every button in it clears or replaces
+// that answer, so it is never a destination (Codex review of a2b2028, P2-1).
+const resetsAnAnswer = (g: ChoiceGroupInfo) => g.buttons.some((b) => b.reset && !b.pressed);
+// A group with an answer chosen (a pressed choice other than the reset) needs nothing.
+const answered = (g: ChoiceGroupInfo) => g.buttons.some((b) => b.pressed && !b.reset);
+
+/**
+ * The first single-choice group still missing its answer, and the first real answer in it: never a reset, never a
+ * shortcut. For a question not discussed yet whose answer is itself a choice (a level), that choice comes before any
+ * detail field (P2-2: the risk level before its rationale).
+ */
+export function missingChoice(groups: ChoiceGroupInfo[]): ChoiceAt | null {
+  for (const [gi, g] of groups.entries()) {
+    if (g.multiple || answered(g) || resetsAnAnswer(g)) continue;
+    const index = g.buttons.findIndex((b) => !b.reset && !b.shortcut && !b.pressed && b.usable);
+    if (index >= 0) return { group: gi, index };
+  }
+  return null;
+}
+
+/** When no choice or field is missing: the first unchosen choice outside an answered question's reset group, never a reset. */
+export function fallbackChoice(groups: ChoiceGroupInfo[]): ChoiceAt | null {
+  for (const [gi, g] of groups.entries()) {
+    if (resetsAnAnswer(g)) continue;
+    const index = g.buttons.findIndex((b) => !b.reset && !b.pressed && b.usable);
+    if (index >= 0) return { group: gi, index };
+  }
+  return null;
+}
+
+/** The control that resolves an item: the named field, else the first missing choice, else the first empty field. */
 export function resolveField(section: HTMLElement, prefix: string, field: string | null): HTMLElement | null {
   const usable = (el: Element | null): el is HTMLElement => !!el && !(el as HTMLButtonElement).disabled && (el as HTMLElement).offsetParent !== null;
   if (field) {
@@ -42,21 +85,28 @@ export function resolveField(section: HTMLElement, prefix: string, field: string
   }
   const invalid = section.querySelector('[aria-invalid="true"]');
   if (usable(invalid)) return invalid;
-  // A single-choice group with nothing chosen (a behaviour answer, a position's intent): its first choice.
-  for (const g of section.querySelectorAll<HTMLElement>('[role="group"]:not([data-multiple])')) {
-    if (g.querySelector('[aria-pressed="true"]')) continue;
-    const b = g.querySelector("button");
-    if (usable(b)) return b;
-  }
+  const groups = [...section.querySelectorAll<HTMLElement>('[role="group"]')].map((g) => {
+    const buttons = [...g.querySelectorAll<HTMLButtonElement>("button")];
+    const info: ChoiceGroupInfo = {
+      multiple: g.hasAttribute("data-multiple"),
+      buttons: buttons.map((b) => ({
+        reset: b.hasAttribute("data-reset"),
+        shortcut: b.hasAttribute("data-shortcut"),
+        pressed: b.getAttribute("aria-pressed") === "true",
+        usable: usable(b),
+      })),
+    };
+    return { buttons, info };
+  });
+  const at = (c: ChoiceAt | null) => (c ? groups[c.group].buttons[c.index] : null);
+  // A missing answer that is a choice (a behaviour answer, a position's intent, an unassessed level).
+  const choice = at(missingChoice(groups.map((g) => g.info)));
+  if (choice) return choice;
   for (const el of section.querySelectorAll<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>("input:not([type=hidden]), select, textarea")) {
     if (!el.value && usable(el)) return el;
   }
-  // A question not discussed yet: the first real answer in its first group, not "Not discussed yet".
-  for (const g of section.querySelectorAll<HTMLElement>('[role="group"]')) {
-    const b = g.querySelector<HTMLButtonElement>('button[aria-pressed="false"]');
-    if (usable(b)) return b;
-  }
-  return null;
+  // Nothing missing to type: the first remaining real choice ("None" for a list not discussed yet), never a reset.
+  return at(fallbackChoice(groups.map((g) => g.info)));
 }
 
 /** Scrolls to a question, rings it briefly and focuses the control that resolves it, once it has rendered. */

@@ -30,6 +30,7 @@ export type Not = typeof NOT;
 export const notChoice: Choice<Not> = {
   value: NOT,
   label: "Not discussed yet",
+  reset: true,
 };
 export const LEVELS: Choice<DiscoveryLevel>[] = [
   { value: "low", label: "Low" },
