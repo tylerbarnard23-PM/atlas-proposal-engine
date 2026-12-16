@@ -7,11 +7,14 @@ Fictional Okafor household only. Local production build on an isolated `proposal
 |---|---|
 | `before/` | Released main d979b4c: "Complete 3 required discovery questions" with a generic "Show me" that ringed the whole card. |
 | `after/d-*.png`, `after/m-*.png` | The same household on this branch: outstanding list, exact-field navigation, Outstanding only, guided mode, completion and Proposal. |
-| `after/questionnaire-desktop.webm`, `after/questionnaire-mobile.webm` | Screen recordings (about 21 and 23 seconds) of the list, guided completion and Continue to Proposal. |
-| `after/d-results.json`, `after/m-results.json` | 36 checks per device, all passing; `d-log.txt`, `m-log.txt` hold the step log. |
+| `after/questionnaire-desktop.webm`, `after/questionnaire-mobile.webm` | Screen recordings (about 23 seconds each, rerecorded on the corrected build) of the list, guided completion and Continue to Proposal. |
+| `after/d-results.json`, `after/m-results.json` | 36 checks per device, all passing (rerun on the corrected build); `d-log.txt`, `m-log.txt` hold the step log. |
 | `evidence/compare.json` | Point 9: what Claude receives. |
+| `p2-red/` | Codex review of a2b2028 (16 Dec), `codex-p2.cjs` on the a2b2028 build: 11 of 13 checks fail (reset control focused, rationale focused and typeable before a level, early rationale lost). |
+| `p2-green/` | The same 13 checks on the corrected build, desktop and mobile, all passing; each names the exact focused control. |
+| `approvals/` | `approvals.cjs`: a workspace with version 1 approved and issued on released main d979b4c (launch walk, `SAVE_STATE`) opened on the corrected build. Version 1 still issued with fingerprint 2e3c203c3bedea7a, saved risk level and rationale open as recorded, snapshot, recommendations, proposal and discovery unchanged in storage (only the engagement-opened marker differs); 6 checks per device. |
 
-Scripts: `after.cjs` (acceptance), `okafor.cjs` (shared Okafor steps), `brief.cjs` (full-questionnaire completion on any
+Scripts: `after.cjs` (acceptance), `codex-p2.cjs` (Codex findings), `approvals.cjs` (historical approvals), `okafor.cjs` (shared Okafor steps), `brief.cjs` (full-questionnaire completion on any
 build), `compare.mts` (share projection comparison). Run with
 `docs/evidence/launch-walk-2026-12-15/launch-run.sh <worktree> <db> <script> <outDir> <desktop|mobile>`.
 

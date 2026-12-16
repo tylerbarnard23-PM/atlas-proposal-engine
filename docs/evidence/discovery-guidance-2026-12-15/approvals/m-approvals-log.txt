@@ -1,0 +1,9 @@
+00:36:21 saved on released main  {"fingerprint":"2e3c203c3bedea7a","engagement":"stratovell-engagement:eng_3xat9kx5lsswwptl"}
+00:36:22 PASS A1. Deliver: version 1 approved on released main still reads as issued, same fingerprint  {"pill":"Version 1 issued","fp":"2e3c203c3bedea7a"}
+00:36:23 PASS A2. Goals: the saved risk level and rationale open as recorded, rationale editable  {"level":["Moderate"],"rationale":{"disabled":false,"value":"Moderate overall: a 15-year horizon and moderate capacity, and the client would sell some in a fall (synthetic)."}}
+00:36:23 outstanding list present  1
+00:36:25 PASS A3. after opening the questionnaire: version 1 still issued with the same fingerprint  {"pill":"Version 1 issued","fp2":"2e3c203c3bedea7a"}
+00:36:25 browser storage paths that differ from the saved workspace  {"stratovell-engagement-opened":["eng_3xat9kx5lsswwptl"]}
+00:36:25 PASS A4. version 1 snapshot (approval, approver, fingerprint, frozen inputs) unchanged in storage  []
+00:36:25 PASS A5. approved recommendations, proposal and discovery answers unchanged in storage  []
+00:36:25 PASS A6. no page errors  []

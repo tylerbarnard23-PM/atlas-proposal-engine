@@ -97,6 +97,12 @@ unit tests before any fix.
    (and the reconciliation note) is locked until a level is chosen, with "Choose a level first. The rationale is saved
    with it." Once a level exists, every keystroke is saved through the existing `setDiscoveryAnswer`, as before.
 
+Verified on the corrected build: `codex-p2.cjs` 13/13 on desktop and mobile (11 failed on a2b2028); the acceptance
+suite `after.cjs` 36/36 on each device; `compare.mts` gives identical share inputs, preview and saved discovery for
+released main, this branch and guided completion on both devices (all captured the same day); and `approvals.cjs` opens a
+workspace issued on released main with version 1 still issued under the same fingerprint and its approval data
+unchanged.
+
 No change to question definitions, requirements, the evaluator, risk methodology (the advisor still chooses the level
 and writes the rationale; nothing is defaulted), the store schema, sharing or approvals.
 

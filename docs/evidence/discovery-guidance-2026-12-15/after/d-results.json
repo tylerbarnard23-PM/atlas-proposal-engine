@@ -57,7 +57,7 @@
     "device": "desktop",
     "name": "2: riskAssessment: focus lands in that question, highlighted and on screen",
     "pass": true,
-    "detail": "{\"question\":\"riskAssessment\",\"highlighted\":true,\"tag\":\"TEXTAREA\",\"id\":\"dq-riskAssessment-rationale\",\"onScreen\":true}"
+    "detail": "{\"question\":\"riskAssessment\",\"highlighted\":true,\"tag\":\"BUTTON\",\"id\":null,\"onScreen\":true}"
   },
   {
     "device": "desktop",

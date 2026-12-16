@@ -1,0 +1,80 @@
+[
+  {
+    "device": "desktop",
+    "name": "P2-1: behaviour: the action focuses the first missing answer, not the reset control",
+    "pass": true,
+    "detail": "{\"question\":\"behaviour\",\"tag\":\"BUTTON\",\"id\":null,\"text\":\"Keeping the value steady matters most\",\"pressed\":\"false\",\"row\":null}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-1: behaviour: Enter on the focused control keeps the recorded answer",
+    "pass": true,
+    "detail": "[\"Wait and do nothing\",\"Keeping the value steady matters most\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-1: concentrations: the action focuses the second position's intent, not the reset control",
+    "pass": true,
+    "detail": "{\"question\":\"concentrations\",\"tag\":\"BUTTON\",\"id\":null,\"text\":\"Keep\",\"pressed\":\"false\",\"row\":1}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-1: concentrations: Enter on the focused control keeps the first intent and records the second",
+    "pass": true,
+    "detail": "[[\"Keep\"],[\"Keep\"],[]]"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: risk: the action focuses the first level choice (Low), not the rationale or Not assessed yet",
+    "pass": true,
+    "detail": "{\"question\":\"riskAssessment\",\"tag\":\"BUTTON\",\"id\":null,\"text\":\"Low\",\"pressed\":\"false\",\"row\":null}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: risk: the rationale cannot be typed before a level is chosen (full view)",
+    "pass": true,
+    "detail": "{\"disabled\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-1: guided behaviour: focus lands on the next missing answer, not the reset control",
+    "pass": true,
+    "detail": "{\"question\":\"behaviour\",\"tag\":\"BUTTON\",\"id\":null,\"text\":\"Under 5%\",\"pressed\":\"false\",\"row\":null}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: guided risk: focus lands on Low",
+    "pass": true,
+    "detail": "{\"question\":\"riskAssessment\",\"tag\":\"BUTTON\",\"id\":null,\"text\":\"Low\",\"pressed\":\"false\",\"row\":null}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: guided risk: the rationale cannot be typed before a level is chosen",
+    "pass": true,
+    "detail": "{\"disabled\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: guided risk: the advisor is told to choose the level first",
+    "pass": true,
+    "detail": "4 required questions left · Risk What’s needed: Not discussed yet. Overall risk assessment Required Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. What it rests on Willingness Moderate: Would accept a fall of 10 to 20% to pursue growth (synthetic). Capacity Moderate: 15-year horizon, no planned withdrawals (synthetic). Decline responses After a fall o"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: a rationale typed before the level is never silently lost (it cannot be typed, or it is kept)",
+    "pass": true,
+    "detail": "{\"lockedGuided\":true,\"early\":null}"
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: the rationale survives Save & next and a reload",
+    "pass": true,
+    "detail": "Willingness and capacity both moderate; held through past falls; 15-year horizon (synthetic)."
+  },
+  {
+    "device": "desktop",
+    "name": "P2-2: the rationale survives leaving the page and switching to guided mode",
+    "pass": true,
+    "detail": "Willingness and capacity both moderate; held through past falls; 15-year horizon (synthetic)."
+  }
+]
