@@ -1,0 +1,27 @@
+{
+  "reference": "/tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-dq/docs/evidence/discovery-guidance-2026-12-15/evidence/main/workspace-d.json",
+  "compared": [
+    {
+      "file": "/tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-dq/docs/evidence/discovery-guidance-2026-12-15/evidence/branch/workspace-d.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    },
+    {
+      "file": "/tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-dq/docs/evidence/discovery-guidance-2026-12-15/after/workspace-guided-d.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    },
+    {
+      "file": "/tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-dq/docs/evidence/discovery-guidance-2026-12-15/after/workspace-guided-m.json",
+      "shareInputsIdentical": true,
+      "previewIdentical": true,
+      "savedDiscoveryIdentical": true,
+      "differences": []
+    }
+  ],
+  "shareInputsBytes": 12082
+}

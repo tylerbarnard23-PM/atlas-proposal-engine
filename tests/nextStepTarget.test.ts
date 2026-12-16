@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { stepTarget } from "@/lib/nextStepTarget";
+import { stepTarget, viewAlreadyOpen } from "@/lib/nextStepTarget";
 import { READINESS_TABLE } from "@/engines/readinessTasks";
 import { stageHref } from "@/lib/legacyRoutes";
 
@@ -60,5 +60,29 @@ describe("stepTarget", () => {
     const holdings = normalizeHoldings(STORY_HOLDINGS.map((h) => ({ ...h, advisorVerification: "unverified" as const })), [], "USD");
     const html = renderToStaticMarkup(React.createElement(ValueReviewTable, { holdings, accounts: STORY_ACCOUNTS, reportingCurrency: "USD", onDetails: () => {}, highlight: true }));
     expect(html).toMatch(/data-resolve/);
+  });
+});
+
+// Discovery guidance: one primary action. Once the guided questionnaire is open, its Save & next is the primary
+// action, so the next-step bar keeps its label but drops the button that would only reopen the same view.
+describe("viewAlreadyOpen", () => {
+  const guided = READINESS_TABLE.client_discovery.href;
+  it("is true on the guided questionnaire, whichever question it shows", () => {
+    expect(viewAlreadyOpen(here("/engagement/client/goals", "?discovery=guided"), guided)).toBe(true);
+    expect(viewAlreadyOpen(here("/engagement/client/goals", "?discovery=guided&q=behaviour"), guided)).toBe(true);
+  });
+  it("is false on the full questionnaire, another page, or for actions that open no view", () => {
+    expect(viewAlreadyOpen(here("/engagement/client/goals"), guided)).toBe(false);
+    expect(viewAlreadyOpen(here("/engagement/client/goals", "?discovery=full"), guided)).toBe(false);
+    expect(viewAlreadyOpen(here("/engagement/client/profile", "?discovery=guided"), guided)).toBe(false);
+    const accounts = stageHref(READINESS_TABLE.unverified_holdings.href);
+    expect(viewAlreadyOpen(here("/engagement/portfolio/accounts", "?review=1"), accounts)).toBe(false);
+  });
+  it("the next-step bar drops its button, and keeps its label, when the view is already open", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync("src/components/engagement/StageNav.tsx", "utf8");
+    expect(src).toMatch(/const atView = viewAlreadyOpen\(/);
+    expect(src).toMatch(/\{!atView && <button[\s\S]*?data-testid="next-go"/);
+    expect(src).toMatch(/data-testid="next-label"/);
   });
 });

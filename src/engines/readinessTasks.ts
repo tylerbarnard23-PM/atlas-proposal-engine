@@ -23,6 +23,8 @@ export interface ReadinessItem {
   stage: ReadinessStage;
   /** What to do, in 25 words or fewer. */
   todo: string;
+  /** The button that does it, in a few words (discovery guidance: no generic "Show me"). */
+  action?: string;
   /** Why it matters, in 25 words or fewer. */
   why: string;
   /** The check's own detail, shown on demand. */
@@ -38,6 +40,8 @@ export interface ReadinessItem {
 interface Entry {
   stage: ReadinessStage;
   todo: string;
+  /** The next-step button's words: the specific action, never a generic "Show me". */
+  action: string;
   why: string;
   href: string;
   place: string;
@@ -48,35 +52,35 @@ const RECS = { href: "/engagement/proposal?step=review", place: "Proposal" };
 const FX = { href: "/market-data", place: "Firm › Exchange rates" };
 
 export const READINESS_TABLE: Record<string, Entry> = {
-  client_discovery: { stage: "client", todo: "Complete required discovery", why: "A personal proposal rests on the client's reviewed answers.", href: "/engagement/client/goals#client-discovery", place: "Client › Goals" },
-  client_profile: { stage: "client", todo: "Complete the client profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/engagement/client/profile", place: "Client › Profile" },
-  output_currency: { stage: "client", todo: "Choose the proposal's output currency", why: "Every total in the proposal is stated in it.", href: "/engagement/client/profile", place: "Client › Profile" },
-  accounts_present: { stage: "portfolio", todo: "Add at least one account", why: "A proposal needs the accounts it covers.", ...ACCOUNTS, href: "/engagement/portfolio/accounts" },
-  holdings_present: { stage: "portfolio", todo: "Add or import holdings", why: "The proposal starts from what the client holds today.", href: "/engagement/portfolio/statements", place: "Portfolio › Statements" },
-  holdings_valued: { stage: "portfolio", todo: "Value every holding in the reporting currency", why: "A holding with no exchange rate is left out of every total.", ...FX },
-  imports_complete: { stage: "portfolio", todo: "Account for every imported statement", why: "A statement whose rows don't reach its own total can't be presented as the client's holdings.", ...ACCOUNTS },
-  unverified_holdings: { stage: "portfolio", todo: "Confirm holding values", why: "The proposal states these values as the client's holdings.", ...ACCOUNTS },
-  stale_valuations: { stage: "portfolio", todo: "Review out-of-date values", why: "An old value can misstate today's holdings; update it or confirm it.", ...ACCOUNTS },
-  market_data: { stage: "portfolio", todo: "Review placeholder values", why: "Placeholder prices aren't the client's real values.", ...ACCOUNTS },
-  fx_current: { stage: "portfolio", todo: "Refresh or confirm the exchange rates in use", why: "A rate older than the 7-day policy, or unverified, can misstate converted values.", ...FX },
-  fx_available: { stage: "portfolio", todo: "Add exchange rates for proposed trades", why: "A trade with no rate to the reporting currency isn't applied.", ...FX },
-  approved_recs: { stage: "proposal", todo: "Approve a recommendation and include it in the PDF", why: "The client proposal presents only what you approved.", ...RECS },
-  keep_current: { stage: "proposal", todo: "Give the reason for keeping current holdings", why: "Keeping the holdings is advice too; the proposal states why, without changes beside it.", ...RECS },
-  trades_funded: { stage: "proposal", todo: "Fund proposed purchases", why: "A purchase larger than its account's cash can't be carried out.", ...RECS },
-  recommendation_currency: { stage: "proposal", todo: "Confirm recommendation currencies", why: "An older recommendation's currency label differs from the currency of its amounts.", ...RECS },
-  recommendation_links: { stage: "proposal", todo: "Relink, reject or delete recommendations for holdings that are gone", why: "A recommendation must refer to a holding and account in this engagement.", ...RECS },
-  funding_reserves: { stage: "proposal", todo: "Apply linked replacements whole and keep cash reserves", why: "Part of a linked replacement, or a breached reserve, misstates the proposal.", ...RECS },
-  approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
-  actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
-  allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", why: "An allocation action must still fit the facts being issued.", ...RECS },
-  allocation_executable: { stage: "proposal", todo: "Unapprove exploratory allocation proposals", why: "An exploratory proposal (incomplete, or not fully evaluated) is never issued as a complete proposal.", ...RECS },
-  allocation_current: { stage: "proposal", todo: "Re-review allocation strategies whose facts changed", why: "The facts changed after the strategy was decided.", ...RECS, href: "/engagement/proposal?step=review#strategy-rereview" },
-  strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/engagement/proposal/allocation", place: "Proposal › Allocation desk" },
-  advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm › Firm & Branding" },
-  disclosures_included: { stage: "deliver", todo: "Include the required disclosures", why: "The final PDF must carry every required disclosure.", href: "/assumptions-disclosures", place: "Firm › Disclosures" },
+  client_discovery: { stage: "client", todo: "Complete required discovery", action: "Finish required questions", why: "A personal proposal rests on the client's reviewed answers.", href: "/engagement/client/goals?discovery=guided#discovery-guided", place: "Client › Goals" },
+  client_profile: { stage: "client", todo: "Complete the client profile", action: "Complete the profile", why: "The proposal is addressed to the client by name, base currency and country of residence.", href: "/engagement/client/profile", place: "Client › Profile" },
+  output_currency: { stage: "client", todo: "Choose the proposal's output currency", action: "Choose the currency", why: "Every total in the proposal is stated in it.", href: "/engagement/client/profile", place: "Client › Profile" },
+  accounts_present: { stage: "portfolio", todo: "Add at least one account", action: "Add an account", why: "A proposal needs the accounts it covers.", ...ACCOUNTS, href: "/engagement/portfolio/accounts" },
+  holdings_present: { stage: "portfolio", todo: "Add or import holdings", action: "Upload statements", why: "The proposal starts from what the client holds today.", href: "/engagement/portfolio/statements", place: "Portfolio › Statements" },
+  holdings_valued: { stage: "portfolio", todo: "Value every holding in the reporting currency", action: "Add exchange rates", why: "A holding with no exchange rate is left out of every total.", ...FX },
+  imports_complete: { stage: "portfolio", todo: "Account for every imported statement", action: "Review the import", why: "A statement whose rows don't reach its own total can't be presented as the client's holdings.", ...ACCOUNTS },
+  unverified_holdings: { stage: "portfolio", todo: "Confirm holding values", action: "Confirm values", why: "The proposal states these values as the client's holdings.", ...ACCOUNTS },
+  stale_valuations: { stage: "portfolio", todo: "Review out-of-date values", action: "Review values", why: "An old value can misstate today's holdings; update it or confirm it.", ...ACCOUNTS },
+  market_data: { stage: "portfolio", todo: "Review placeholder values", action: "Review values", why: "Placeholder prices aren't the client's real values.", ...ACCOUNTS },
+  fx_current: { stage: "portfolio", todo: "Refresh or confirm the exchange rates in use", action: "Review rates", why: "A rate older than the 7-day policy, or unverified, can misstate converted values.", ...FX },
+  fx_available: { stage: "portfolio", todo: "Add exchange rates for proposed trades", action: "Add exchange rates", why: "A trade with no rate to the reporting currency isn't applied.", ...FX },
+  approved_recs: { stage: "proposal", todo: "Approve a recommendation and include it in the PDF", action: "Review recommendations", why: "The client proposal presents only what you approved.", ...RECS },
+  keep_current: { stage: "proposal", todo: "Give the reason for keeping current holdings", action: "Give the reason", why: "Keeping the holdings is advice too; the proposal states why, without changes beside it.", ...RECS },
+  trades_funded: { stage: "proposal", todo: "Fund proposed purchases", action: "Fund purchases", why: "A purchase larger than its account's cash can't be carried out.", ...RECS },
+  recommendation_currency: { stage: "proposal", todo: "Confirm recommendation currencies", action: "Confirm currencies", why: "An older recommendation's currency label differs from the currency of its amounts.", ...RECS },
+  recommendation_links: { stage: "proposal", todo: "Relink, reject or delete recommendations for holdings that are gone", action: "Fix recommendations", why: "A recommendation must refer to a holding and account in this engagement.", ...RECS },
+  funding_reserves: { stage: "proposal", todo: "Apply linked replacements whole and keep cash reserves", action: "Review funding", why: "Part of a linked replacement, or a breached reserve, misstates the proposal.", ...RECS },
+  approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", action: "Choose an alternative", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
+  actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", action: "Correct actions", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
+  allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", action: "Review actions", why: "An allocation action must still fit the facts being issued.", ...RECS },
+  allocation_executable: { stage: "proposal", todo: "Unapprove exploratory allocation proposals", action: "Review proposals", why: "An exploratory proposal (incomplete, or not fully evaluated) is never issued as a complete proposal.", ...RECS },
+  allocation_current: { stage: "proposal", todo: "Re-review allocation strategies whose facts changed", action: "Re-review strategies", why: "The facts changed after the strategy was decided.", ...RECS, href: "/engagement/proposal?step=review#strategy-rereview" },
+  strategy_terms: { stage: "proposal", todo: "Supply or review strategy minimums", action: "Review minimums", why: "A sleeve purchase needs its minimum supplied or your recorded review.", href: "/engagement/proposal/allocation", place: "Proposal › Allocation desk" },
+  advisor_profile: { stage: "deliver", todo: "Add the advisor name and firm", action: "Add your details", why: "Your name and firm appear on every page.", href: "/firm-branding", place: "Firm › Firm & Branding" },
+  disclosures_included: { stage: "deliver", todo: "Include the required disclosures", action: "Include disclosures", why: "The final PDF must carry every required disclosure.", href: "/assumptions-disclosures", place: "Firm › Disclosures" },
 };
 
-const FALLBACK: Omit<Entry, "todo" | "why"> = { stage: "proposal", href: "/engagement/deliver/review", place: "Deliver › Approve & present" };
+const FALLBACK: Omit<Entry, "todo" | "why" | "action"> = { stage: "proposal", href: "/engagement/deliver/review", place: "Deliver › Approve & present" };
 
 /** The check's count, where its detail leads with one ("3 holding value(s) not yet confirmed"). */
 const countIn = (c: ComplianceCheck) => {

@@ -1,0 +1,14 @@
+[
+  {
+    "device": "desktop",
+    "name": "before: the next step counts open required questions without naming them",
+    "pass": true,
+    "detail": "Complete 3 required discovery questions"
+  },
+  {
+    "device": "desktop",
+    "name": "before: the button focuses the whole questionnaire card, not a question",
+    "pass": true,
+    "detail": "{\"id\":\"client-discovery\",\"tag\":\"DIV\",\"ring\":true}"
+  }
+]

@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Check } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { useNextAction } from "@/hooks/useNextAction";
 import { stageMarkers } from "@/engines/deliverState";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { FIRM_PAGES, STAGE_SECTIONS, STAGES, sectionHref, stageOfPath, type Stage } from "@/lib/legacyRoutes";
-import { stepTarget } from "@/lib/nextStepTarget";
+import { stepTarget, viewAlreadyOpen } from "@/lib/nextStepTarget";
 import { cn } from "@/utils/cn";
 
 // Task 3: the engagement's primary navigation. Four stages, each one screen (the household is named in the top bar). Stages are not
@@ -117,7 +117,7 @@ export function focusAnchor(id: string, attempts = 40) {
 
 /**
  * The one next action. On a phone it is a bar fixed to the bottom of the screen; on a wide screen it heads the page.
- * "Show me" moves to the item when it is on this page; otherwise the button opens the page that holds it. When the item is
+ * Its button names the action (discovery guidance) and moves to the item on this page, or opens the page that holds it. When the item is
  * on this page but needs another query (Accounts and ?review=1), the address is updated in place first, so the page
  * opens the item, and focus then lands on the control that resolves it.
  */
@@ -147,7 +147,12 @@ export function useStepTarget(href: string) {
 export function NextStep() {
   const hydrated = useAtlasStore((s) => s.hasHydrated);
   const { action } = useNextAction();
-  const { t, go } = useStepTarget(action.href);
+  const { go } = useStepTarget(action.href);
+  // Discovery guidance: when the view the action opens is already showing (the guided questionnaire), that view holds
+  // the one primary action, so the bar keeps the label and drops its button.
+  const pathname = usePathname() ?? "";
+  const params = useSearchParams();
+  const atView = viewAlreadyOpen({ pathname, search: params ? `?${params.toString()}` : "" }, action.href);
   if (!hydrated) return null;
   return (
     <section
@@ -162,14 +167,14 @@ export function NextStep() {
             {action.label}
           </div>
         </div>
-        <button
+        {!atView && <button
           type="button"
           onClick={go}
           data-testid="next-go"
           className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
         >
-          {t.button} <ArrowRight className="h-4 w-4" aria-hidden />
-        </button>
+          {action.button} <ArrowRight className="h-4 w-4" aria-hidden />
+        </button>}
       </div>
     </section>
   );

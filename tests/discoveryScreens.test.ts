@@ -74,7 +74,8 @@ describe("PR 2b: the five sections", () => {
     const m = await load();
     store(m).startNewClient();
     const page = questionnaire(m);
-    const titles = [...page.matchAll(/<h2 id="discovery-([A-E])-title"[^>]*>([^<]+)<\/h2>/g)].map((x) => [x[1], x[2]]);
+    // Discovery guidance: each title is the toggle that expands or collapses its section.
+    const titles = [...page.matchAll(/<h2 id="discovery-([A-E])-title"[^>]*>[\s\S]*?<span class="min-w-0 flex-1">([^<]+)<\/span>/g)].map((x) => [x[1], x[2]]);
     expect(titles).toEqual([
       ["A", "Household and finances"],
       ["B", "Goals"],
@@ -97,10 +98,12 @@ describe("PR 2b: the five sections", () => {
       if (r === "hidden") expect(question(page, q.id)).toBe("");
       else expect(attr(page, q.id, "data-requirement")).toBe(r);
     }
+    // Discovery guidance: plain statuses. A required question still open reads Required; a recommended or optional one
+    // not yet discussed reads Optional and sits in its section's separate group that says it never blocks progress.
     expect(page).toContain(">Required<");
-    expect(page).toContain(">Recommended<");
     expect(page).toContain(">Optional<");
     expect(page).not.toMatch(/>REQUIRED</);
+    expect(page).toContain("these never block progress");
   });
 
   it("never preselects an overall risk level and shows nothing as assessed", async () => {

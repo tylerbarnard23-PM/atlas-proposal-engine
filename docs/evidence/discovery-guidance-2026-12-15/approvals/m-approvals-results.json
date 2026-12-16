@@ -1,0 +1,38 @@
+[
+  {
+    "device": "mobile",
+    "name": "A1. Deliver: version 1 approved on released main still reads as issued, same fingerprint",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 1 issued\",\"fp\":\"2e3c203c3bedea7a\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "A2. Goals: the saved risk level and rationale open as recorded, rationale editable",
+    "pass": true,
+    "detail": "{\"level\":[\"Moderate\"],\"rationale\":{\"disabled\":false,\"value\":\"Moderate overall: a 15-year horizon and moderate capacity, and the client would sell some in a fall (synthetic).\"}}"
+  },
+  {
+    "device": "mobile",
+    "name": "A3. after opening the questionnaire: version 1 still issued with the same fingerprint",
+    "pass": true,
+    "detail": "{\"pill\":\"Version 1 issued\",\"fp2\":\"2e3c203c3bedea7a\"}"
+  },
+  {
+    "device": "mobile",
+    "name": "A4. version 1 snapshot (approval, approver, fingerprint, frozen inputs) unchanged in storage",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "device": "mobile",
+    "name": "A5. approved recommendations, proposal and discovery answers unchanged in storage",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "device": "mobile",
+    "name": "A6. no page errors",
+    "pass": true,
+    "detail": "[]"
+  }
+]

@@ -157,7 +157,7 @@ function Start({
   onNone?: () => void;
 }) {
   const { notDiscussed } = useEditing();
-  const choices: Choice<string>[] = [notChoice, ...(noneLabel ? [{ value: "none", label: noneLabel }] : [])];
+  const choices: Choice<string>[] = [notChoice, ...(noneLabel ? [{ value: "none", label: noneLabel, shortcut: true }] : [])];
   return (
     <ChoiceButtons
       labelledBy={labelledBy}
@@ -779,15 +779,15 @@ export function RiskAssessmentField({ client }: { client: ClientProfile }) {
   const v = answerValue(client, "riskAssessment");
   const will = answerValue(client, "lossWillingness");
   const able = answerValue(client, "lossAbility");
-  const [draft, setDraft] = React.useState({
-    rationale: "",
-    reconciliation: "",
-  });
-  const rationale = v ? v.rationale : draft.rationale;
-  const reconciliation = v ? (v.reconciliation ?? "") : draft.reconciliation;
+  // Codex review of a2b2028 (P2-2): the rationale and reconciliation are saved with the level, so they wait for it.
+  // Before a level is chosen they are locked, never held in this editor's own state where Save & next, leaving the
+  // page or a reload would lose them.
+  const rationale = v?.rationale ?? "";
+  const reconciliation = v?.reconciliation ?? "";
   const differ = !!will && !!able && will.level !== able.level;
+  const levelFirst = !v ? `${P}-riskAssessment-level-first` : undefined;
   const write = (patch: { rationale?: string; reconciliation?: string }) => {
-    if (!v) return setDraft((d) => ({ ...d, ...patch }));
+    if (!v) return;
     const next = { ...v, ...patch };
     setAnswer("riskAssessment", {
       level: next.level,
@@ -837,14 +837,33 @@ export function RiskAssessmentField({ client }: { client: ClientProfile }) {
       />
       <div>
         <Label htmlFor={`${P}-riskAssessment-rationale`}>Rationale (required)</Label>
-        <Textarea id={`${P}-riskAssessment-rationale`} rows={2} value={rationale} onChange={(e) => write({ rationale: e.target.value })} />
+        {levelFirst && (
+          <p id={levelFirst} className="mb-1 text-2xs text-ink-500">
+            Choose a level first. The rationale is saved with it.
+          </p>
+        )}
+        <Textarea
+          id={`${P}-riskAssessment-rationale`}
+          rows={2}
+          value={rationale}
+          disabled={!v}
+          aria-describedby={levelFirst}
+          onChange={(e) => write({ rationale: e.target.value })}
+        />
       </div>
       {differ && (
         <div>
           <Label htmlFor={`${P}-riskAssessment-reconciliation`}>
             Willingness ({LEVEL_WORD[will!.level]}) and capacity ({LEVEL_WORD[able!.level]}) differ: how you reconciled them (required)
           </Label>
-          <Textarea id={`${P}-riskAssessment-reconciliation`} rows={2} value={reconciliation} onChange={(e) => write({ reconciliation: e.target.value })} />
+          <Textarea
+            id={`${P}-riskAssessment-reconciliation`}
+            rows={2}
+            value={reconciliation}
+            disabled={!v}
+            aria-describedby={levelFirst}
+            onChange={(e) => write({ reconciliation: e.target.value })}
+          />
         </div>
       )}
     </Question>

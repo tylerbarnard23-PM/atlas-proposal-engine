@@ -33,7 +33,7 @@ describe("finding 4: status, next action, pill and markers agree", () => {
   it("approved and pending recommendations together: approve the pending ones before any version step", () => {
     const s = surfaces(f({ approved: 1, pending: 1 }));
     expect(s.status).toBe("Awaiting advisor approval");
-    expect(s.action).toEqual({ label: "Approve 1 recommendation", href: "/engagement/proposal#review", stage: "proposal" });
+    expect(s.action).toEqual({ label: "Approve 1 recommendation", href: "/engagement/proposal#review", stage: "proposal", button: "Review recommendations" });
     expect(s.pill).toEqual({ tone: "warning", text: "1 to approve" });
     expect(s.markers).toMatchObject({ proposal: false, deliver: false });
   });
@@ -65,7 +65,7 @@ describe("finding 4: status, next action, pill and markers agree", () => {
   it("a returned draft prepared before the advisor's latest changes is out of date: share the update", () => {
     const s = surfaces(f({ shared: true, draftReturned: true, unsharedChanges: true }));
     expect(s.status).toBe("Draft out of date");
-    expect(s.action).toEqual({ label: "Share the update with Claude", href: "/engagement/proposal#share-control", stage: "proposal" });
+    expect(s.action).toEqual({ label: "Share the update with Claude", href: "/engagement/proposal#share-control", stage: "proposal", button: "Share the update" });
     expect(s.pill).toEqual({ tone: "warning", text: "Claude's draft out of date" });
     expect(s.strip.claude).toBe("current");
   });

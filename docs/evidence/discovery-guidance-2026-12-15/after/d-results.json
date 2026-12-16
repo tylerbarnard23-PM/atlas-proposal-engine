@@ -1,0 +1,218 @@
+[
+  {
+    "device": "desktop",
+    "name": "onboarding: the primary action is Finish required questions",
+    "pass": true,
+    "detail": "Drafting can start now. Approval waits until required discovery is complete. Finish required questions Prepare a preliminary draft with Claude Opens the Proposal screen. Nothing is shared with Claude until you consent there."
+  },
+  {
+    "device": "desktop",
+    "name": "onboarding: preparing with Claude stays available, labelled as a preliminary draft",
+    "pass": true,
+    "detail": "Prepare a preliminary draft with Claude"
+  },
+  {
+    "device": "desktop",
+    "name": "1: the next step's button is specific, not Show me",
+    "pass": true,
+    "detail": "Finish required questions"
+  },
+  {
+    "device": "desktop",
+    "name": "1: the list names exactly the three open required questions",
+    "pass": true,
+    "detail": "[\"behaviour\",\"riskAssessment\",\"concentrations\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "1: behaviour says what is missing and what to do",
+    "pass": true,
+    "detail": "Response to a market decline Risk Required Not discussed yet. Answer : Response to a market decline"
+  },
+  {
+    "device": "desktop",
+    "name": "1: riskAssessment says what is missing and what to do",
+    "pass": true,
+    "detail": "Overall risk assessment Risk Required Not discussed yet. Answer : Overall risk assessment"
+  },
+  {
+    "device": "desktop",
+    "name": "1: concentrations says what is missing and what to do",
+    "pass": true,
+    "detail": "Concentrated positions Tax and holdings Required Not discussed yet. Answer : Concentrated positions"
+  },
+  {
+    "device": "desktop",
+    "name": "1: one completion count",
+    "pass": true,
+    "detail": "9 of 12 required questions complete"
+  },
+  {
+    "device": "desktop",
+    "name": "2: behaviour: focus lands in that question, highlighted and on screen",
+    "pass": true,
+    "detail": "{\"question\":\"behaviour\",\"highlighted\":true,\"tag\":\"BUTTON\",\"id\":null,\"onScreen\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "2: riskAssessment: focus lands in that question, highlighted and on screen",
+    "pass": true,
+    "detail": "{\"question\":\"riskAssessment\",\"highlighted\":true,\"tag\":\"BUTTON\",\"id\":null,\"onScreen\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "2: concentrations: focus lands in that question, highlighted and on screen",
+    "pass": true,
+    "detail": "{\"question\":\"concentrations\",\"highlighted\":true,\"tag\":\"BUTTON\",\"id\":null,\"onScreen\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "5: a changed answer returns to the list as Review",
+    "pass": true,
+    "detail": "Tax sensitivity Tax and holdings Needs review Changed since the advisor's review. Review : Tax sensitivity"
+  },
+  {
+    "device": "desktop",
+    "name": "4: the count drops when a reviewed answer changes",
+    "pass": true,
+    "detail": "8 of 12 required questions complete"
+  },
+  {
+    "device": "desktop",
+    "name": "4: Outstanding only shows just the outstanding questions",
+    "pass": true,
+    "detail": "[\"behaviour\",\"riskAssessment\",\"taxSensitivity\",\"concentrations\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "3: guided opens on the first outstanding question, focused",
+    "pass": true,
+    "detail": "{\"question\":\"behaviour\",\"highlighted\":true,\"tag\":\"BUTTON\",\"id\":null,\"onScreen\":true}"
+  },
+  {
+    "device": "desktop",
+    "name": "5: one primary action in guided mode (Save & next; the bar keeps its label, drops its button)",
+    "pass": true,
+    "detail": "{\"barButtons\":0,\"primaries\":1}"
+  },
+  {
+    "device": "desktop",
+    "name": "3: behaviour: Mark reviewed is the advisor's own click",
+    "pass": true,
+    "detail": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed."
+  },
+  {
+    "device": "desktop",
+    "name": "3: behaviour: stays on screen after review until Save & next",
+    "pass": true,
+    "detail": "behaviour"
+  },
+  {
+    "device": "desktop",
+    "name": "6: reload keeps the answers, the review and the guided question",
+    "pass": true,
+    "detail": "{\"before\":\"9 of 12 required questions complete\",\"after\":\"9 of 12 required questions complete\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "6: the full view shows the same count",
+    "pass": true,
+    "detail": "9 of 12 required questions complete"
+  },
+  {
+    "device": "desktop",
+    "name": "3: taxSensitivity: Mark reviewed is the advisor's own click",
+    "pass": true,
+    "detail": "What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed."
+  },
+  {
+    "device": "desktop",
+    "name": "3: taxSensitivity: stays on screen after review until Save & next",
+    "pass": true,
+    "detail": "taxSensitivity"
+  },
+  {
+    "device": "desktop",
+    "name": "5: a conditional answer covering one position still names what remains",
+    "pass": true,
+    "detail": "What’s needed: No intent recorded for NVIDIA Corporation, Microsoft Corporation. Then review it."
+  },
+  {
+    "device": "desktop",
+    "name": "3: concentrations: Mark reviewed is the advisor's own click",
+    "pass": true,
+    "detail": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed."
+  },
+  {
+    "device": "desktop",
+    "name": "3: concentrations: stays on screen after review until Save & next",
+    "pass": true,
+    "detail": "concentrations"
+  },
+  {
+    "device": "desktop",
+    "name": "3: securitiesToRetain: Mark reviewed is the advisor's own click",
+    "pass": true,
+    "detail": "What’s needed: Changed since the advisor's review. Check the answer below, then select Mark reviewed."
+  },
+  {
+    "device": "desktop",
+    "name": "3: securitiesToRetain: stays on screen after review until Save & next",
+    "pass": true,
+    "detail": "securitiesToRetain"
+  },
+  {
+    "device": "desktop",
+    "name": "3: riskAssessment: Mark reviewed is the advisor's own click",
+    "pass": true,
+    "detail": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed."
+  },
+  {
+    "device": "desktop",
+    "name": "3: riskAssessment: stays on screen after review until Save & next",
+    "pass": true,
+    "detail": "riskAssessment"
+  },
+  {
+    "device": "desktop",
+    "name": "3: guided mode reached every outstanding question without searching",
+    "pass": true,
+    "detail": "[\"behaviour\",\"taxSensitivity\",\"concentrations\",\"securitiesToRetain\",\"riskAssessment\"]"
+  },
+  {
+    "device": "desktop",
+    "name": "3/4: guided mode ends with required discovery complete",
+    "pass": true,
+    "detail": "Required discovery complete"
+  },
+  {
+    "device": "desktop",
+    "name": "7: an unreviewed recommended answer reads Needs review and does not block",
+    "pass": true,
+    "detail": "{\"expStatus\":\"needs_review\",\"count\":\"Required discovery complete\"}"
+  },
+  {
+    "device": "desktop",
+    "name": "7: the outstanding list stays empty",
+    "pass": true,
+    "detail": "[]"
+  },
+  {
+    "device": "desktop",
+    "name": "8: Continue to Proposal is the primary action once discovery is complete",
+    "pass": true,
+    "detail": "Required discovery is complete. Continue to Proposal"
+  },
+  {
+    "device": "desktop",
+    "name": "8: the next step no longer asks for discovery",
+    "pass": true,
+    "detail": "Confirm values for 14 holdings"
+  },
+  {
+    "device": "desktop",
+    "name": "8: Continue to Proposal opens the Proposal stage",
+    "pass": true,
+    "detail": "http://proposal.localhost:3979/engagement/proposal"
+  }
+]

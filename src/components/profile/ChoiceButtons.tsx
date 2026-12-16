@@ -7,6 +7,10 @@ import { cn } from "@/utils/cn";
 export interface Choice<T extends string> {
   value: T;
   label: string;
+  /** Clears the recorded answer ("Not discussed yet"). Navigation never lands on it for a missing answer. */
+  reset?: boolean;
+  /** Replaces a recorded list with an empty one ("None"). Navigation offers it only after the question's fields. */
+  shortcut?: boolean;
 }
 
 export function ChoiceButtons<T extends string>({
@@ -34,6 +38,8 @@ export function ChoiceButtons<T extends string>({
             key={c.value}
             type="button"
             aria-pressed={on}
+            data-reset={c.reset || undefined}
+            data-shortcut={c.shortcut || undefined}
             disabled={disabled}
             onClick={() => onSelect(c.value)}
             className={cn(

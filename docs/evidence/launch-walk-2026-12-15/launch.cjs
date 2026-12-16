@@ -411,6 +411,9 @@ let page;
   fs.writeFileSync(path.join(OUT, `${P}-pages.json`), JSON.stringify(pages, null, 2));
   const overflowing = Object.entries(pages).filter(([, v]) => v.overflow > 0).map(([k]) => k);
   check("layout: no screen scrolls sideways", overflowing.length === 0, overflowing.join(", "));
+  // Optional: keep this workspace (version 1 issued) so a later build can be checked against it (discovery guidance,
+  // historical approvals unaffected).
+  if (process.env.SAVE_STATE) fs.writeFileSync(process.env.SAVE_STATE, JSON.stringify({ fingerprint: fp1, state: await page.context().storageState() }));
   fs.writeFileSync(path.join(OUT, `${P}-mcp-texts.json`), JSON.stringify({ overview: overview.texts, scope: scope.texts, evidence: evidence.texts, exposures: exposures.texts, resolved: resolved.texts, decision: decision.texts }, null, 2));
   await browser.close();
   const failed = save();

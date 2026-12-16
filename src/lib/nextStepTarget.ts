@@ -30,3 +30,16 @@ export function stepTarget(here: { pathname: string; search: string }, href: str
   const same = wanted.every(([k, v]) => now.get(k) === v);
   return { mode: same ? "focus" : "update", href, anchor, button: "Show me" };
 }
+
+// Discovery guidance: query keys that choose a whole view of a page rather than an item on it. When the address
+// already shows the view an action opens, that view carries its own primary action (Save & next), so the next-step
+// bar keeps its label and drops its button.
+const VIEW_KEYS = ["discovery"];
+
+export function viewAlreadyOpen(here: { pathname: string; search: string }, href: string): boolean {
+  const m = /^([^?#]*)(?:\?([^#]*))?/.exec(href)!;
+  if (m[1] !== here.pathname) return false;
+  const now = new URLSearchParams(here.search);
+  const views = [...new URLSearchParams(m[2] ?? "")].filter(([k]) => VIEW_KEYS.includes(k));
+  return views.length > 0 && views.every(([k, v]) => now.get(k) === v);
+}

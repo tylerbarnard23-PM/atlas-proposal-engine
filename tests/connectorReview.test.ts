@@ -400,7 +400,7 @@ describe("finding 6: Connect Claude takes the visitor to Claude, with the addres
       { source: "/engagement/proposal/claude", destination: "/engagement/proposal", permanent: false },
     ]));
     expect(fs.existsSync("src/app/use-in-claude")).toBe(false);
-    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/href=\{`\/engagement\/proposal\?share=\$\{encodeURIComponent\(share\)\}&update=1`\}/);
+    expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).toMatch(/proposalHref=\{share \? `\/engagement\/proposal\?share=\$\{encodeURIComponent\(share\)\}&update=1`/);
     // Task 5: one share control, on Stratovell AI. Client objectives only continues there (the deep link still focuses it).
     expect(fs.readFileSync("src/app/client-objectives/page.tsx", "utf8")).not.toMatch(/Share the updated brief/);
     expect(fs.existsSync("src/components/connector/ShareUpdate.tsx")).toBe(false);
