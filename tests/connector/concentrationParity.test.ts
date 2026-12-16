@@ -275,7 +275,15 @@ describe("Claude's evidence through the real connector", () => {
 describe("the share carries the browser's household-wide concentration facts", () => {
   const IRA = "acc_okafor_ira_out";
   const HOME = "h_okafor_home";
-  type Fact = { key: string; label: string; pct?: number; kind: string; holdingId?: string };
+  type Fact = { key: string; label: string; pct?: number; band?: string; kind: string; holdingId?: string };
+  /** Addendum 3: the grade a browser percentage shares, from the engine's own review levels. */
+  async function bandOf(pct: number | undefined) {
+    const { CONCENTRATION_PCT, CONCENTRATION_CRITICAL_PCT } = await import("@/engines/insightEngine");
+    expect(typeof CONCENTRATION_PCT).toBe("number");
+    expect(pct! >= CONCENTRATION_PCT).toBe(true);
+    return pct! >= CONCENTRATION_CRITICAL_PCT ? "critical" : "review";
+  }
+  const bandsOf = (ps: { pct?: number }[]) => Promise.all(ps.map((p) => bandOf(p.pct)));
   /** Okafor as in the run, plus an account outside the scope holding a 10%-plus position, and the client's home in scope. */
   function household(edit?: (s: ReturnType<typeof store>) => void) {
     okafor(m, (s) => {
@@ -321,16 +329,16 @@ describe("the share carries the browser's household-wide concentration facts", (
     const { inputs, sent, map } = await serverCopy();
     const shared = (sent as { concentrationFacts?: Fact[] }).concentrationFacts;
     expect(shared?.map((f) => f.key)).toEqual(keys);
-    // Fix round 1: in-scope positions keep their household percentage; the one outside the scope carries none.
-    expect(shared?.map((f) => f.pct)).toEqual([...browser.slice(0, 3).map((p) => p.pct), undefined]);
-    expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", kind: "issuer" });
-    expect(shared?.[3]).not.toHaveProperty("pct");
+    // Addendum 3: no fact carries a percentage, in scope or out; each carries the browser's grade.
+    expect(shared?.filter((f) => "pct" in f)).toEqual([]);
+    expect(shared?.map((f) => f.band)).toEqual(await bandsOf(browser));
+    expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", kind: "issuer", band: await bandOf(browser[3].pct) });
     // In-scope positions carry the shared holding reference; it maps back to the holding.
     expect(shared?.slice(0, 3).map((f) => map.ids[f.holdingId!])).toEqual([AAPL, NVDA, MSFT]);
     expect(JSON.stringify(shared)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
     // Claude's evidence lists the same positions, at the same percentages.
     const claude = await claudeView(inputs);
-    expect(claude.facts.map((p) => p.pct)).toEqual([...browser.slice(0, 3).map((p) => p.pct), undefined]);
+    expect(claude.facts.filter((p) => "pct" in p)).toEqual([]);
     expect(claude.facts.map((p) => p.label)).not.toContain(expect.stringMatching(/Holding (9|10)/));
     expect(claude.evidence.questions.find((q) => q.question === "concentrations")?.requirement).toBe("required");
   });
@@ -359,11 +367,14 @@ describe("the share carries the browser's household-wide concentration facts", (
     household();
     const { connectorInputs } = await import("@/copilot/connectorInputs");
     const { sent } = await serverCopy();
-    const tampered = { ...sent, concentrationFacts: [...(sent as { concentrationFacts: Fact[] }).concentrationFacts, { key: "Zylo Industrial", label: "Zylo Industrial", pct: 12, kind: "issuer" }, { key: "Holding 1", label: "Apple Inc.", pct: 30, kind: "issuer" }] };
+    const tampered = { ...sent, concentrationFacts: [...(sent as { concentrationFacts: Fact[] }).concentrationFacts, { key: "Zylo Industrial", label: "Zylo Industrial", band: "critical", kind: "issuer" }, { key: "Holding 1", label: "Apple Inc.", pct: 30, band: "critical", kind: "issuer" }, { key: "Holding 2", label: "Holding 2", band: "huge", kind: "issuer" }, { key: "Holding 3", label: "Holding 3", kind: "issuer" }] };
     const kept = (connectorInputs(tampered as never) as { concentrationFacts?: Fact[] }).concentrationFacts!;
     // Fix round 1: an in-scope key without a valid holding ID is the same security held outside the scope: no percentage.
     expect(kept.map((f) => f.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Position 1", "Holding 1 (held outside the scope)"]);
     expect(kept[4]).not.toHaveProperty("pct");
+    // Addendum 3: a band other than "review" or "critical", or none, is dropped; a percentage is never kept.
+    expect(kept.filter((f) => "pct" in f)).toEqual([]);
+    expect(kept.every((f) => f.band === "review" || f.band === "critical")).toBe(true);
     expect(JSON.stringify(kept)).not.toMatch(/Zylo|Apple/);
   });
 
@@ -395,7 +406,7 @@ describe("the share carries the browser's household-wide concentration facts", (
     { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually" as const, reasons: [] },
   ];
 
-  it.each(["private", "security_specific"] as const)("list_insights (%s): the home in scope isn't flagged, and the percentages are the browser's household ones", async (mode) => {
+  it.each(["private", "security_specific"] as const)("list_insights (%s): the home in scope isn't flagged, and every position is graded as in the browser", async (mode) => {
     household();
     if (mode === "security_specific") store(m).setShareSettings({ mode, named: [AAPL, HOME] });
     const { generateInsights } = await import("@/engines/insightEngine");
@@ -409,15 +420,17 @@ describe("the share carries the browser's household-wide concentration facts", (
     expect(claude.insights.map((i) => i.title).join(" | ")).not.toContain(`${homeLabel} represents`);
     expect(claude.count).toBe(4);
     expect(claude.insights.flatMap((i) => i.related_holding_ids).map((id) => map.ids[id])).toEqual([AAPL, NVDA, MSFT]);
-    expect(claude.insights.slice(0, 3).map((i) => pctIn(i.title))).toEqual(browser.slice(0, 3).map((i) => pctIn(i.title)));
-    expect(claude.insights.slice(0, 3).map((i) => i.severity)).toEqual(browser.slice(0, 3).map((i) => i.severity));
-    // Outside the scope: "Position 1", with no percentage.
+    // Addendum 3: graded from the band, as the browser grades its percentage, the one outside the scope included.
+    expect(claude.insights.map((i) => i.severity)).toEqual(browser.map((i) => i.severity));
+    expect(browser[3].severity).toBe("critical");
+    // Outside the scope: "Position 1". No figure derived from the household anywhere.
     expect(claude.insights[3].title).toMatch(/Position 1/);
-    expect(JSON.stringify(claude.insights[3])).not.toMatch(/\d+\.\d+%/);
+    expect(claude.insights.map((i) => pctIn(i.title))).toEqual([undefined, undefined, undefined, undefined]);
+    expect(JSON.stringify(claude)).not.toMatch(/\d+\.\d+%/);
     expect(JSON.stringify(claude)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
   });
 
-  it.each(["private", "security_specific"] as const)("ambiguous identifiers (%s): a fact's label, percentage and holding are its own; its key is the answer's, so the intent closes it", async (mode) => {
+  it.each(["private", "security_specific"] as const)("ambiguous identifiers (%s): a fact's label, band and holding are its own; its key is the answer's, so the intent closes it", async (mode) => {
     okafor(m, (s) => {
       untyped();
       add([
@@ -446,13 +459,42 @@ describe("the share carries the browser's household-wide concentration facts", (
     const answerKeys = (sent as unknown as { client: { discovery: { concentrations: { positions: { key: string }[] } } } }).client.discovery.concentrations.positions.map((p) => p.key);
     for (const [i, real] of [[3, "h_zzq_corp"], [4, "h_harbor_co"]] as const) {
       expect(own(real).label).toBe(sharedLabel(real));
-      expect(own(real).pct).toBe(browser.find((p) => p.holdingId === real)!.pct);
+      expect(own(real)).not.toHaveProperty("pct");
+      expect(own(real).band).toBe(await bandOf(browser.find((p) => p.holdingId === real)!.pct));
       expect(own(real).key).toBe(answerKeys[i]);
     }
     // The server keeps them as they are, and the two intents leave no blocking concentration gap.
     expect((inputs as { concentrationFacts?: Fact[] }).concentrationFacts).toEqual(facts);
     const claude = await claudeView(inputs);
     expect(claude.evidence.gaps.filter((g) => g.blocking)).toEqual([]);
+  });
+
+  it.each(["private", "security_specific"] as const)("bands (%s): a 9 percent position is \"review\" and a 21.6 percent one \"critical\", with no percentage", async (mode) => {
+    okafor(m, () =>
+      m.useAtlasStore.setState({
+        holdings: [
+          holding("h_alder", "Alder Tools (fictional)", "equity", 90_000, { assetType: "stock", identifier: { type: "ticker", value: "ZZAL" } }, OKAFOR_ACC),
+          holding("h_birch", "Birch Motors (fictional)", "equity", 216_000, { assetType: "stock", identifier: { type: "ticker", value: "ZZBM" } }, OKAFOR_ACC),
+          holding("h_fund", "Fictional Broad Market ETF", "equity", 694_000, { assetType: "etf", identifier: { type: "ticker", value: "ZZBR" } }, OKAFOR_ACC),
+        ] as never,
+      })
+    );
+    if (mode === "security_specific") store(m).setShareSettings({ mode, named: ["h_birch"] });
+    const browser = await browserFacts();
+    expect(browser.map((p) => Math.round(p.pct! * 10) / 10)).toEqual([9, 21.6]);
+    const { sent, inputs, map } = await serverCopy();
+    const facts = (sent as { concentrationFacts: Fact[] }).concentrationFacts;
+    expect(facts.map((f) => [map.ids[f.holdingId!], f.band])).toEqual([
+      ["h_alder", "review"],
+      ["h_birch", "critical"],
+    ]);
+    expect(facts.filter((f) => "pct" in f)).toEqual([]);
+    const claude = await claudeInsights(inputs);
+    expect(claude.insights.map((i) => i.severity)).toEqual(["warning", "critical"]);
+    expect(claude.insights.map((i) => i.title)).toEqual([
+      expect.stringMatching(/at or above 8% of the household's investible assets$/),
+      expect.stringMatching(/at or above 12% of the household's investible assets$/),
+    ]);
   });
 
   it("the same security inside and outside the scope takes the in-scope key, so one intent closes both", async () => {
@@ -490,15 +532,17 @@ describe("the share carries the browser's household-wide concentration facts", (
     const { CONNECTOR_NEVER_SHARED } = await import("@/copilot/connectorInputs");
     const { PreviewConcentrations } = await import("@/components/connector/SharePreview");
     const b = buildShare(store(m), SALT, false);
-    const listed = (b.preview as { concentrations?: { label: string; pct: number | null; outsideScope: boolean }[] }).concentrations;
-    expect(listed?.map((c) => [c.label, c.pct == null, c.outsideScope])).toEqual([
-      ["Holding 1", false, false],
-      ["Holding 2", false, false],
-      ["Holding 3", false, false],
-      ["Position 1", true, true],
+    const listed = (b.preview as { concentrations?: { label: string; band?: string; outsideScope: boolean }[] }).concentrations;
+    expect(listed?.map((c) => [c.label, c.band, c.outsideScope])).toEqual([
+      ["Holding 1", "critical", false],
+      ["Holding 2", "critical", false],
+      ["Holding 3", "critical", false],
+      ["Position 1", "critical", true],
     ]);
-    const html = renderToStaticMarkup(React.createElement(PreviewConcentrations, { concentrations: listed }));
-    expect(html).toMatch(/Holding 1 \(\d+\.\d%/);
+    expect(listed?.filter((c) => "pct" in c)).toEqual([]);
+    const html = renderToStaticMarkup(React.createElement(PreviewConcentrations, { concentrations: listed as never }));
+    expect(html).toMatch(/Holding 1 \(12% or more\)/);
+    expect(html).not.toMatch(/\d+\.\d%|worked out/);
     expect(html).toMatch(/1 position outside the scope/);
     expect(html).toMatch(/without its name, identifier, account, amount or percentage/);
     expect(CONNECTOR_NEVER_SHARED.join("; ")).toMatch(/outside the proposal's scope/);
