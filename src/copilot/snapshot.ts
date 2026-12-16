@@ -36,10 +36,25 @@ export interface CopilotSnapshot {
   alternatives?: WorkingDraft[];
   /** PR 5a: the engagement's classification records; absent from older clients. */
   classifications?: SecurityClassification[];
+  /** Final usability task 1: a share's household-wide concentration facts, as the browser found them (connector shares only). */
+  concentrationFacts?: SharedConcentrationFact[];
   /** PR 5a: a share's recorded mode (connector shares only). PR 6c-1: absent means private (nothing is looked up). */
   share?: { mode: "private" | "security_specific"; named: string[] };
   /** PR 6c-3: the advisor's approved list as Claude may see it (never a price); absent from older clients. */
   approvedEntries?: ApprovedListEntry[];
+}
+
+/**
+ * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): one concentrated position as a share carries it. `key` and
+ * `label` are the share's own ("Holding 2", a named holding's ticker, or "Position N"); `holdingId` is the in-scope
+ * holding's share-scoped ID; `pct` is of the household's investible assets.
+ */
+export interface SharedConcentrationFact {
+  key: string;
+  label: string;
+  pct: number;
+  kind: "issuer" | "asset";
+  holdingId?: string;
 }
 
 // Structural guard only: the engines are defensive about optional fields, so
@@ -79,6 +94,8 @@ export const CopilotRequestSchema = z.object({
     // PR 5a: classifications (one per holding at most) and a share's recorded mode (connector shares only).
     classifications: z.array(record.and(z.object({ key: z.string().max(300) }))).max(LIST_LIMITS.holdings).optional(),
     share: z.object({ mode: z.enum(["private", "security_specific"]), named: z.array(z.string().max(200)).max(LIST_LIMITS.holdings + 100) }).optional(),
+    // Final usability task 1: the browser's concentration facts (connector shares only); the server re-labels them.
+    concentrationFacts: z.array(record.and(z.object({ key: z.string().max(300), label: z.string().max(300), pct: z.number().finite(), kind: z.enum(["issuer", "asset"]) }))).max(LIST_LIMITS.holdings).optional(),
     // PR 6c-3: the approved list, at most 100 entries, with no price.
     approvedEntries: z.array(record.and(z.object({ id: z.string().max(200), ref: z.string().regex(/^approved\.A\d{1,3}$/), name: z.string().max(120) }))).max(100).optional(),
   }),

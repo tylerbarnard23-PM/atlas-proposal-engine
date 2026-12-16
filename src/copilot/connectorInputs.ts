@@ -7,7 +7,10 @@ import { isFundLike, type SharedFundFlag } from "@/engines/insightEngine";
 import { contentHash } from "@/engines/snapshotRecord";
 import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { CopilotSnapshot } from "./snapshot";
+import type { CopilotSnapshot, SharedConcentrationFact } from "./snapshot";
+import { normalizeHoldings } from "@/engines/normalizationEngine";
+import { concentratedPositions } from "@/engines/insightEngine";
+import type { DiscoveryFacts } from "@/engines/clientDiscovery";
 import { accountFact, holdingFact } from "./questionFacts";
 
 // #123: what "Use in Claude" may share. The advisor previews exactly this on the consent page and approves it before
@@ -344,6 +347,39 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
         })
       )
     : {};
+  // Final usability task 1 (controller ruling): the browser's household-wide concentration facts, from the one evaluator
+  // on every holding (not only the scope's), so Claude's evidence lists exactly the positions the browser requires an
+  // intent for. A position that is a holding in scope is keyed and labelled as the concentration answer above keys it,
+  // with that holding's shared ID; any other is "Position N", numbered as the reviewed answer numbers it (else after it).
+  // The server, re-applying this, keeps only entries of those two forms and labels them itself; without any (an upload
+  // from before this change) it computes them from the copy, which is the recomputation every older share gets.
+  const answered = reviewed("concentrations") ? (d?.concentrations?.positions ?? []) : [];
+  const extra: string[] = [];
+  const positionOf = (key: string) => {
+    let i = answered.findIndex((p) => up(p.key) === up(key));
+    if (i < 0) i = answered.length + (extra.includes(up(key)) ? extra.indexOf(up(key)) : extra.push(up(key)) - 1);
+    return { key: `position:${i + 1}`, label: `Position ${i + 1}` };
+  };
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const sharedKey = (h: Holding) => (sharedTicker(h) ?? sharedName(h)).trim();
+  const received = (ws as ConnectorSource & { concentrationFacts?: unknown }).concentrationFacts;
+  const concentrationFacts: SharedConcentrationFact[] = Array.isArray(received)
+    ? received.flatMap((f): SharedConcentrationFact[] => {
+        if (!f || typeof f !== "object") return [];
+        const { key, pct, kind, holdingId } = f as Record<string, unknown>;
+        if (typeof key !== "string" || typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 100 || (kind !== "issuer" && kind !== "asset")) return [];
+        const n = /^position:(\d{1,4})$/.exec(key)?.[1];
+        if (n) return [{ key, label: `Position ${n}`, pct: round2(pct), kind }];
+        const at = holdingByKey(key);
+        if (!at || sharedKey(at) !== key.trim()) return [];
+        return [{ key: sharedKey(at), label: sharedName(at), pct: round2(pct), kind, ...(typeof holdingId === "string" && holdingIds.has(holdingId) ? { holdingId: m("h", holdingId)! } : {}) }];
+      })
+    : concentratedPositions(normalizeHoldings(ws.holdings, ws.fxRates, c.proposalOutputCurrency), records).map((p) => {
+        const at = holdingByKey(p.key);
+        const fact = at ? { key: sharedKey(at), label: sharedName(at) } : positionOf(p.key);
+        return { ...fact, pct: round2(p.pct), kind: p.kind, ...(at && holdingIds.has(p.holdingId) ? { holdingId: m("h", p.holdingId)! } : {}) };
+      });
+
   const client = {
     ...pick(c, CLIENT_KEYS),
     id: m("client", c.id),
@@ -469,6 +505,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
     } as unknown as WorkingDraft,
     alternatives: [],
     classifications,
+    concentrationFacts,
     approvedEntries: approved.map((e) => ({
       id: m("appr", e.id)!,
       ref: e.ref,
@@ -520,6 +557,15 @@ export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings"
     destinations,
     approved: (inputs.approvedEntries ?? []).map((e) => ({ label: e.name, id: e.id })),
   };
+}
+
+/**
+ * Final usability task 1: the discovery facts a shared copy carries (the browser's household-wide positions), or
+ * undefined for a share made before them, whose readers then recompute from its own holdings as before.
+ */
+export function sharedDiscoveryFacts(inputs: Pick<CopilotSnapshot, "concentrationFacts">): DiscoveryFacts | undefined {
+  const f = inputs.concentrationFacts;
+  return Array.isArray(f) ? { concentratedPositions: f.map(({ key, label, pct }) => ({ key, label, pct })) } : undefined;
 }
 
 /** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */

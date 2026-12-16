@@ -13,7 +13,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
-import { connectorInputs, type ConnectorSource } from "./connectorInputs";
+import { connectorInputs, sharedDiscoveryFacts, type ConnectorSource } from "./connectorInputs";
 import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
@@ -664,6 +664,8 @@ function checkReadiness(ctx: CopilotContext) {
     now: ctx.now,
     drafts: [...(s.workingDraft ? [s.workingDraft] : []), ...(s.alternatives ?? [])],
     classifications: s.classifications,
+    // Final usability task 1: a connector share's own household-wide facts (absent in-app and from older shares).
+    discoveryFacts: sharedDiscoveryFacts(s),
   });
   return {
     ready: readinessOk(checks),

@@ -23,7 +23,7 @@ import { EXPOSURE_DIMENSIONS, evaluateExposure, type IndustryLevel } from "@/eng
 import { classificationFor, classificationKey, normalClassificationKey } from "@/engines/securityClassification";
 import { contentHash } from "@/engines/snapshotRecord";
 import { costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
-import type { ConnectorInputs } from "./connectorInputs";
+import { sharedDiscoveryFacts, type ConnectorInputs } from "./connectorInputs";
 
 export const EVIDENCE_SCHEMA = "stratovell-evidence-v1";
 export type EvidenceState = "reviewed" | "unknown" | "declined" | "not_discussed" | "withheld_until_reviewed";
@@ -157,7 +157,8 @@ export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
       classification: record ? record.provenance.status : "none",
     });
   });
-  const facts = discoveryFactsOf(inputs.holdings, inputs.fxRates, inputs.client.proposalOutputCurrency || "USD", classifications);
+  // Final usability task 1: the browser's household-wide facts when the share carries them; else, as before, recomputed.
+  const facts = sharedDiscoveryFacts(inputs) ?? discoveryFactsOf(inputs.holdings, inputs.fxRates, inputs.client.proposalOutputCurrency || "USD", classifications);
   return { inputs, refs, accounts, holdings, client: clientEvidence(inputs, refs, facts), facts };
 }
 
