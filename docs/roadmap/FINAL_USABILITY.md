@@ -172,3 +172,59 @@ from the advisor"), `tests/engines/allocationProposal.followsTargets.test.ts` (t
 from the synthetic statements, targets 60/35/5 and the run's six legs: aligned within the tolerance; no targets, targets
 not totalling 100, a held class without a target, an unvalued holding; a retained security and a refused group explained;
 Claude's departure with and without client_basis; through the real agent loop, the tool result's `follows_targets`).
+
+## Task 3: one-screen review and approval of Claude's proposal
+
+Owner finding R3: the owner approved version 1 of the fictional Okafor proposal after the real-Claude run and was slowed
+down by the review. Each recommendation had an "Advisor approved" checkbox and a status dropdown that repeated it, a
+prose toggle whose help text named a "math toggle" that doesn't exist, 26 lowercase types in one list (the plan counted
+31), and a long always-open card; approving the recommendations ("Approve all eligible") and approving the version (on
+Deliver) were two separate acts on two screens. Claude's draft card led with its inputs and evidence, not its decision.
+Owner corrections (binding): keep the advisor's client-facing control and never default it on; group the types without
+removing any; one review-and-approval action that is all or nothing, revalidated when it is confirmed, and that can't
+bypass any safeguard.
+
+### What the code holds today (read before the change)
+
+- **Status.** `RecommendationStatus` is `draft | needs_review | approved | excluded | implemented`. `excluded` is a
+  rejection, set and cleared by Reject and Reopen with its reason and date; `approved` is set beside `approvedByAdvisor`
+  by every approve path; `needs_review` marks drafts from Claude or the connector and approvals cleared by an edit;
+  `draft` is the default. `implemented` is set only by the dropdown; the dashboard shows the status as a label. The
+  dropdown could also set `approved` without the approval or `excluded` without the Reject flow, so it duplicated, and
+  could contradict, the checkbox and Reject.
+- **`includeInPdf`.** New recommendations are created with `false` (`newRecommendation`, desk drafts, Claude and
+  connector drafts); a Keep current draft with `true`. The card's Approve button and `approveAllRecommendations` set it
+  to `true` when they approve; the editor's checkbox sets it either way. It decides whether the recommendation's prose is
+  printed in the client proposal (`proposalStory`, the PDF template); an approved action left out still moves the
+  figures. Readiness requires at least one approved recommendation with it on (`approved_recs`).
+- **Version approval.** `approveVersion(note)` in the store (`buildSnapshot`, the shared readiness via
+  `workspaceReadiness`) appends a version and changes nothing else; it is called from Deliver (`src/app/review/page.tsx`).
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (composition only, no new rule).** `src/engines/bulkApproval.ts` adds `approveVersionPlan(ws, now)`: the active alternative's non-example recommendations are judged by `bulkApproval` (pending, known Claude, connector or advisor origin, explicitly sized, a Keep current with its reason, not exploratory, not restricted); if any pending one isn't eligible the plan is refused with one reason per record, worded as the card already words it. Otherwise the eligible records are marked approved (`approvedByAdvisor: true`, `status: "approved"`; `includeInPdf` untouched) on a copy of the workspace and the shared readiness (`workspaceReadiness`, the gate `buildSnapshot` applies) is run on that copy; every failing check is a reason. A version that already matches the workspace with nothing new to approve is refused (`snapshotStatus`). It returns `{ ok: true, ids, recommendations }` or `{ ok: false, reasons }` and changes nothing. No calculation, eligibility rule or readiness check changes. |
+| Desk and previews | **N/A in behaviour.** Previews, the desk and the card's `evaluateSelection` are unchanged; the card's summary reads `followsTargets` (Task 2) and `groupPaper`/`evaluateSelection` figures it already showed. |
+| Store paths | **Affected.** A new action `approveRecommendationsAndVersion(note?)` re-reads the workspace when it is confirmed (every action freshens from storage first), runs `approveVersionPlan` and then `buildSnapshot` on the approved copy (the same gate again), and only when both pass writes the approvals and the new version in **one** `set()` (one persisted write). A refusal or an error writes nothing: no approval without its version, no version without its approvals. The existing paths stay: `approveVersion` (Deliver, unchanged), the card's per-record approval (now the row's Approved checkbox, the same linked-group rule and store guard), the editor checkbox, Reject and Reopen. **No approve path in the interface sets `includeInPdf` any more** (owner correction: previously excluded prose is never included automatically); the row's and editor's "Show in client proposal" control is the only thing that changes it, and the default for new records stays `false` (Keep current `true`). `approveAllRecommendations` keeps its stored behaviour for existing callers but is no longer called by the page. `STORE_VERSION` stays 13; no field, migration or default changes; existing records' values are never rewritten. |
+| Readiness | **Unchanged.** The plan and the store run the one shared readiness on the would-be workspace; the browser, Deliver and the final-PDF route keep the same evaluation. |
+| Copilot | **N/A.** No snapshot, tool or instruction change. The draft card is reorganised only: the decision and a plain summary first, every piece of evidence, the working paper and citations kept behind "Show working", the same add semantics and guards behind one "Add to proposal" button. |
+| Old shares and drafts | **Unchanged.** Nothing is stored about the summary; it is derived when read. Earlier drafts open with their stored wording; "Follows your targets" appears only when `followsTargets(...).aligned` is true, never for no valid targets. |
+| Backups | **N/A.** No persisted shape changes; `status`, `includeInPdf` and the types keep their stored values. |
+| Transitions | **N/A.** No holding, account or recommendation reference changes. |
+| Alternatives | **Affected (read only).** Approve version covers the active alternative's records; approvals outside it stay subject to readiness's one-alternative rule, as before. |
+| Money semantics | **N/A.** No amount, currency or FX change. |
+| Privacy and authority | **Unchanged.** Only the advisor approves, through one confirmation; nothing is shared; synthetic data only. |
+
+Interface changes: the status dropdown leaves the editor; "Approved" (checkbox) is the one approval state, Reject keeps
+rejection, and the remaining progress values (draft, needs review, implemented) stay reachable under the editor's
+"More options" without changing the stored field. The 26 types are grouped into six sentence-case groups
+(`src/domain/recommendationTypes.ts`); every stored value stays selectable and is stored unchanged.
+
+Tests: `tests/engines/bulkApproval.version.test.ts` (Okafor after Add to proposal: ok with the run's ids; one
+recommendation that can't be funded or sized refuses with its reason and approves nothing; excluded prose stays excluded;
+revalidation at confirmation; a failing gate or an error mid-way leaves no approval and no version; earlier versions and a
+Keep current untouched), `tests/recommendations/simplePage.test.tsx` (no status select, no "math toggle", every type
+selectable, the client-facing control kept, one Approve version action).
