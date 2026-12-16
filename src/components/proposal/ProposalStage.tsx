@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, ChevronRight, History } from "lucide-react";
+import { ArrowRight, Bot, Check, ChevronRight, History, PenLine } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -16,6 +16,7 @@ import { focusAnchor } from "@/components/engagement/StageNav";
 import { earlierQuestion } from "@/components/connector/shareStatus";
 import { useProposalShare } from "./ProposalShare";
 import { useNextAction } from "@/hooks/useNextAction";
+import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
 import { sectionHref, stageHref } from "@/lib/legacyRoutes";
 import RecommendationsPage from "@/app/recommendations/page";
@@ -127,6 +128,33 @@ function Strip({ strip }: { strip: Record<StripStep, StripState> }) {
   );
 }
 
+/** Final usability task 4: before anything exists, the two ways to start are equal first choices. */
+const CHOICE_CLASS =
+  "group flex min-h-11 w-full flex-col items-start gap-1 rounded-lg border border-ink-200 bg-white px-4 py-3 text-left transition-colors hover:border-navy-300 hover:bg-slatey-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2";
+
+export function StartChoices({ onClaude, onManual }: { onClaude: () => void; onManual: () => void }) {
+  return (
+    <section aria-label="How to start" className="mb-6" data-testid="start-choices">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button type="button" className={CHOICE_CLASS} onClick={onClaude} data-testid="start-choice-claude">
+          <span className="flex items-center gap-2 text-[16px] font-semibold text-ink-900">
+            <Bot className="h-4 w-4 text-navy-700" aria-hidden />
+            Prepare with Claude
+          </span>
+          <span className="text-[13px] text-ink-600">Share this engagement with Claude and review the draft it returns.</span>
+        </button>
+        <button type="button" className={CHOICE_CLASS} onClick={onManual} data-testid="start-choice-manual">
+          <span className="flex items-center gap-2 text-[16px] font-semibold text-ink-900">
+            <PenLine className="h-4 w-4 text-navy-700" aria-hidden />
+            Build it myself
+          </span>
+          <span className="text-[13px] text-ink-600">Write your own recommendations, with no Claude needed.</span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function StepHeading({ id, n, title, children }: { id: string; n: number; title: string; children?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -189,6 +217,10 @@ function Inner() {
     focusAnchor("prepare");
   }
 
+  // Task 4: with nothing added yet and no Claude work under way, the two ways to start lead the screen.
+  const noRecommendations = useAtlasStore((s) => s.recommendations.length === 0);
+  const choices = noRecommendations && status === "Not started";
+
   const items = view.byStage.proposal;
   const readyForDeliver = items.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered" || status === "Changed since approval");
 
@@ -208,9 +240,10 @@ function Inner() {
       </header>
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>
+        {choices && <StartChoices onClaude={() => focusAnchor("claude-start")} onManual={() => focusAnchor("review")} />}
         <StepHeading id="prepare" n={1} title="Prepare with Claude">
           Connect Claude, share the engagement and answer its questions.{" "}
-          <a
+          {!choices && <a
             href="#review"
             onClick={(e) => {
               e.preventDefault();
@@ -220,7 +253,7 @@ function Inner() {
             data-testid="manual-path"
           >
             Or write the recommendations yourself
-          </a>
+          </a>}
         </StepHeading>
         {earlier && !proposal.questionOpen && (
           <div className="mb-3 flex gap-3 rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-100" data-testid="earlier-question" role="note">
@@ -237,19 +270,21 @@ function Inner() {
             <ClientBriefPanel variant="compact" />
           </div>
         )}
-        <Card>
-          <CardBody>
-            <CopilotWorkspace
-              initialQuestion={initialQuestion}
-              prefill={prefill}
-              shareId={opened}
-              jump={!!linked}
-              update={params?.get("update") === "1"}
-              connector={connector}
-              shares={share?.list}
-            />
-          </CardBody>
-        </Card>
+        <div id="claude-start" className="scroll-mt-24 outline-none" tabIndex={-1}>
+          <Card>
+            <CardBody>
+              <CopilotWorkspace
+                initialQuestion={initialQuestion}
+                prefill={prefill}
+                shareId={opened}
+                jump={!!linked}
+                update={params?.get("update") === "1"}
+                connector={connector}
+                shares={share?.list}
+              />
+            </CardBody>
+          </Card>
+        </div>
         <details ref={checksRef} id="portfolio-checks" className="group/checks mt-3 scroll-mt-24 rounded-md ring-1 ring-inset ring-ink-100 bg-paper" data-testid="portfolio-checks">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-ink-700 hover:text-ink-900">
             <ChevronRight className="h-4 w-4 transition-transform group-open/checks:rotate-90" aria-hidden />
