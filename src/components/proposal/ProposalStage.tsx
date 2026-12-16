@@ -241,36 +241,38 @@ function Inner() {
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>
         {choices && <StartChoices onClaude={() => focusAnchor("claude-start")} onManual={() => focusAnchor("review")} />}
-        <StepHeading id="prepare" n={1} title="Prepare with Claude">
-          Connect Claude, share the engagement and answer its questions.{" "}
-          {!choices && <a
-            href="#review"
-            onClick={(e) => {
-              e.preventDefault();
-              focusAnchor("review");
-            }}
-            className="font-medium text-navy-700 hover:underline"
-            data-testid="manual-path"
-          >
-            Or write the recommendations yourself
-          </a>}
-        </StepHeading>
-        {earlier && !proposal.questionOpen && (
-          <div className="mb-3 flex gap-3 rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-100" data-testid="earlier-question" role="note">
-            <History className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden />
-            <div className="text-[13px] text-ink-700">
-              <p className="font-semibold text-ink-900">{earlier.headline}</p>
-              <p>{earlier.detail}</p>
-              <p className="text-ink-500">{earlier.note}</p>
-            </div>
-          </div>
-        )}
-        {!hosted && (
-          <div className="mb-3">
-            <ClientBriefPanel variant="compact" />
-          </div>
-        )}
         <div id="claude-start" className="scroll-mt-24 outline-none" tabIndex={-1}>
+          <StepHeading id="prepare" n={1} title="Prepare with Claude">
+            Connect Claude, share the engagement and answer its questions.{" "}
+            {!choices && (
+              <a
+                href="#review"
+                onClick={(e) => {
+                  e.preventDefault();
+                  focusAnchor("review");
+                }}
+                className="font-medium text-navy-700 hover:underline"
+                data-testid="manual-path"
+              >
+                Or write the recommendations yourself
+              </a>
+            )}
+          </StepHeading>
+          {earlier && !proposal.questionOpen && (
+            <div className="mb-3 flex gap-3 rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-100" data-testid="earlier-question" role="note">
+              <History className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+              <div className="text-[13px] text-ink-700">
+                <p className="font-semibold text-ink-900">{earlier.headline}</p>
+                <p>{earlier.detail}</p>
+                <p className="text-ink-500">{earlier.note}</p>
+              </div>
+            </div>
+          )}
+          {!hosted && (
+            <div className="mb-3">
+              <ClientBriefPanel variant="compact" />
+            </div>
+          )}
           <Card>
             <CardBody>
               <CopilotWorkspace
