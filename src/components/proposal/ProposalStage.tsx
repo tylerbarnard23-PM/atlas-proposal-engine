@@ -14,7 +14,7 @@ import { PortfolioChecks, findingQuestion } from "@/components/insights/Portfoli
 import { takePendingQuestion } from "@/components/copilot/pendingQuestion";
 import { focusAnchor } from "@/components/engagement/StageNav";
 import { earlierQuestion } from "@/components/connector/shareStatus";
-import { useProposalShare } from "./ProposalShare";
+import { useProposalShare, type ProposalShare } from "./ProposalShare";
 import { useNextAction } from "@/hooks/useNextAction";
 import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
@@ -133,6 +133,19 @@ function Strip({ strip }: { strip: Record<StripStep, StripState> }) {
 const CHOICE_CLASS =
   "group flex min-h-11 w-full flex-col items-start gap-1 rounded-lg border border-ink-200 bg-white px-4 py-3 text-left transition-colors hover:border-navy-300 hover:bg-slatey-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2";
 
+/**
+ * The first choices lead the screen only when nothing exists and nothing is under way, and only once the share state is
+ * known (connector checked and, where it is available, the share list answered or failed), so a returning advisor with
+ * a share never sees them flash. Without a connector they show at once.
+ */
+export function startChoicesVisible(p: { recommendations: number; status: ProposalStatus; share: { connector: ProposalShare["connector"]; list: Pick<ProposalShare["list"], "shares" | "failed"> } | null }): boolean {
+  if (p.recommendations > 0 || p.status !== "Not started") return false;
+  const s = p.share;
+  if (!s) return true;
+  if (!s.connector) return false;
+  return !s.connector.available || s.list.shares !== null || s.list.failed;
+}
+
 export function StartChoices({ onClaude, onManual }: { onClaude: () => void; onManual: () => void }) {
   return (
     <section aria-label="How to start" className="mb-6" data-testid="start-choices">
@@ -219,8 +232,8 @@ function Inner() {
   }
 
   // Task 4: with nothing added yet and no Claude work under way, the two ways to start lead the screen.
-  const noRecommendations = useAtlasStore((s) => s.recommendations.length === 0);
-  const choices = noRecommendations && status === "Not started";
+  const recommendationCount = useAtlasStore((s) => s.recommendations.length);
+  const choices = startChoicesVisible({ recommendations: recommendationCount, status, share });
 
   const items = view.byStage.proposal;
   const readyForDeliver = items.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered" || status === "Changed since approval");

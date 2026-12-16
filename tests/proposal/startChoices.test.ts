@@ -125,3 +125,26 @@ describe("the Proposal stage's first choices", () => {
     expect(page(m)).toContain('id="prepare"');
   });
 });
+
+describe("when the first choices are visible", () => {
+  const known = { connector: { available: true } as never, list: { shares: [] as never[], failed: false } };
+  it("waits until the share state is known: no choices while the connector check or the share list is still loading", async () => {
+    const { startChoicesVisible } = await import("@/components/proposal/ProposalStage");
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: { connector: null, list: { shares: null, failed: false } } })).toBe(false);
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: { connector: { available: true } as never, list: { shares: null, failed: false } } })).toBe(false);
+  });
+  it("zero recommendations with a pending share, a returned draft or an open question shows no choices", async () => {
+    const { startChoicesVisible } = await import("@/components/proposal/ProposalStage");
+    for (const status of ["Awaiting Claude", "Additional information required", "Draft ready for review", "Draft out of date"] as const)
+      expect(startChoicesVisible({ recommendations: 0, status, share: known }), status).toBe(false);
+  });
+  it("zero recommendations, share list loaded, nothing pending shows the choices; a failed list or no connector also does", async () => {
+    const { startChoicesVisible } = await import("@/components/proposal/ProposalStage");
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: known })).toBe(true);
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: { connector: { available: true } as never, list: { shares: null, failed: true } } })).toBe(true);
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: { connector: { available: false } as never, list: { shares: null, failed: false } } })).toBe(true);
+    expect(startChoicesVisible({ recommendations: 0, status: "Not started", share: null })).toBe(true);
+    expect(startChoicesVisible({ recommendations: 1, status: "Not started", share: known })).toBe(false);
+  });
+});
+
