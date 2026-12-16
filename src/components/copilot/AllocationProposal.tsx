@@ -119,8 +119,9 @@ export function AllocationProposal(props: {
   // Final usability task 3: the decision measured against the advisor's recorded targets (Task 2's engine, read now from
   // the stored decision; nothing is stored). Fix round 1: on the groups selected, which are what "Add to proposal" adds.
   const targetCheck = React.useMemo(
-    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(chosen))),
-    [inputs, a, result.drafts, chosen] // eslint-disable-line react-hooks/exhaustive-deps
+    // Codex round 1: with the approval guard's restriction check read now, so a purchase restricted since cannot pass.
+    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(chosen), { classifications: s.classifications })),
+    [inputs, a, result.drafts, chosen, s.classifications] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const adds =
     a.outcome === "maintain"
@@ -444,6 +445,7 @@ function TargetsSummary({ check, hold }: { check: FollowsTargetsResult; hold: bo
     ...(check.exploratory ? [check.exploratory] : []),
     ...check.pendingCandidates.map((n) => `${n} is a new candidate you still need to review.`),
     ...check.refusedGroups.map((g) => `Group ${g.index}, "${g.title}", couldn't be used: ${g.problem}`),
+    ...check.restrictedPurchases,
     ...check.combinedProblems,
     ...check.deviations.flatMap((d) => d.reasons.map((r) => `${label(d.assetClass)}: ${r}`)),
     ...(check.unexplainedDeparture ? ["Claude's weights differ from your targets and it gave no client basis to explain why."] : []),

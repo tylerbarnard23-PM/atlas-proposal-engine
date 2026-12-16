@@ -831,7 +831,8 @@ export interface FollowsTargets {
   allClassesWithinTolerance: boolean;
   /**
    * The only case described as aligned with the targets: every class within the tolerance, and a complete, executable
-   * decision: not exploratory, no candidate waiting for review, no refused group, and the actions apply together.
+   * decision: not exploratory, no candidate waiting for review, no refused group, no purchase the client's restrictions
+   * refuse now, and the actions apply together.
    */
   aligned: boolean;
   tolerancePts: number;
@@ -841,6 +842,12 @@ export interface FollowsTargets {
   pendingCandidates: string[];
   /** Every group the engines refused (1-based, in the decision's order), whether or not a class is off its target. */
   refusedGroups: { index: number; title: string; problem: string }[];
+  /**
+   * Final usability task 3, Codex round 1: the purchases among the measured actions that the client's restrictions refuse
+   * now, in the approval guard's words (approvalRestriction on each action, read on the workspace as it is). A
+   * restriction recorded after the decision is caught here though the stored groups carry no problem for it.
+   */
+  restrictedPurchases: string[];
   /** Why the feasible actions can't all be applied together (funding, shortfall, reserve, blocked unit). */
   combinedProblems: string[];
   /** Claude's proposed weights (a hold's are the current weights) differ from the targets in some class. */
@@ -891,7 +898,12 @@ export interface TargetDecision {
  * candidates waiting for review and an exploratory decision are reported once, and each keeps it from being aligned.
  * Reads only; generates no trade.
  */
-export function followsTargets(inp: ProposalInputs, decision: TargetDecision, legs: Recommendation[]): FollowsTargetsResult | null {
+export function followsTargets(
+  inp: ProposalInputs,
+  decision: TargetDecision,
+  legs: Recommendation[],
+  opts: { classifications?: readonly SecurityClassification[] } = {}
+): FollowsTargetsResult | null {
   if (!decision.proposedWeights) return null;
   const before = deskWith(inp);
   const problem = recordedTargetProblem(inp, before);
@@ -920,6 +932,10 @@ export function followsTargets(inp: ProposalInputs, decision: TargetDecision, le
   const exploratory = marked || why.length ? `Exploratory: it can't be described as aligned until the facts are complete (${why.join("; ") || "marked exploratory"}).` : null;
   const pendingCandidates = [...new Set(legs.filter((l) => candidateGaps(l, inp.client).length > 0).map((l) => l.destination?.name ?? l.title))];
   const refusedGroups = decision.groups.flatMap((g, i) => (g.problem ? [{ index: i + 1, title: g.title, problem: g.problem }] : []));
+  // The approval guard's own restriction check, on each measured action with its group as the workspace holds it now.
+  const withLegs = [...inp.recommendations.filter((r) => !legs.some((l) => l.id === r.id)), ...legs];
+  const guard = { recommendations: withLegs, client: inp.client, holdings: inp.holdings, classifications: opts.classifications };
+  const restrictedPurchases = [...new Set(legs.map((l) => approvalRestriction(l, guard)).filter((t): t is string => t != null))];
   const combinedProblems = legs.length ? candidateProblems({ holdings: inp.holdings, accounts: inp.accounts, recommendations: inp.recommendations, draft: inp.draft, candidates: legs, fx: inp.fx }) : [];
   // The classes a refused group touches; null when a leg's class can't be told (a candidate with no class given).
   const touches = (g: TargetDecision["groups"][number]): Set<AssetClass> | null => {
@@ -975,11 +991,12 @@ export function followsTargets(inp: ProposalInputs, decision: TargetDecision, le
     perClass,
     maxDiffPts,
     allClassesWithinTolerance,
-    aligned: allClassesWithinTolerance && !exploratory && pendingCandidates.length === 0 && refusedGroups.length === 0 && combinedProblems.length === 0,
+    aligned: allClassesWithinTolerance && !exploratory && pendingCandidates.length === 0 && refusedGroups.length === 0 && restrictedPurchases.length === 0 && combinedProblems.length === 0,
     tolerancePts: TARGET_ALIGNMENT_TOLERANCE_PTS,
     exploratory,
     pendingCandidates,
     refusedGroups,
+    restrictedPurchases,
     combinedProblems,
     claudeWeightsDifferFromTargets: differs,
     unexplainedDeparture: differs && explanations.length === 0,
