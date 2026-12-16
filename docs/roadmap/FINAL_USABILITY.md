@@ -58,3 +58,23 @@ server only. The fix sends the result instead of recomputing it.
 Tests (`tests/connector/concentrationParity.test.ts`): a scope that leaves out an account holding an 8%-plus position;
 a primary home in scope; an old share without the facts; both sharing modes; intents recorded in the browser for every
 flagged position leave no blocking concentration gap on the server (real connector).
+
+### Addendum 2: review fixes to the shared concentration facts (written before the code)
+
+The task review found that the shared facts still left three differences and that the privacy row above was wrong.
+This addendum supersedes the "Privacy" row and the "absent list" sentence of the addendum above.
+
+| Area | Impact |
+|---|---|
+| Copilot / connector contract | **Affected.** (1) A position outside the scope now carries only `key` "position:N", `label` "Position N" and `kind`: **no `pct`**. Claude needs only to know that an intent is required for it. (2) The same security held both in the scope and outside it takes the in-scope holding's key (not "Position N"), so one recorded intent closes both; its label says it is held outside the scope, and it carries no `pct` or `holdingId`. (3) With ambiguous identifiers (two in-scope holdings on one ticker or one name), the `label`, `pct` and `holdingId` follow the flagged holding itself; the `key` stays the one the shared concentration answer uses, so a recorded intent still closes the gap. (4) The facts are built only when the browser builds a share from its workspace (a source without a recorded sharing mode). A shared copy, which always records its mode, keeps only the valid entries it received, as before. A copy with no facts gets none, so every reader recomputes from its holdings as today. The schema's `pct` becomes optional. |
+| Readiness and evidence | **Affected, server side.** `list_insights` builds its concentration entries from the shared facts when present: an in-scope position as in the browser (its household percentage, severity at the browser's 12% critical level), an out-of-scope one as a warning with no percentage. Without facts (an older share) it evaluates the copy's holdings as before. `get_client_evidence` and `check_proposal_readiness` are as in the addendum above. |
+| Privacy | **Changed; shown on the consent page.** Claude is told that a position outside the scope is concentrated (at or above 8%), with its kind, but not its name, identifier, account, amount or percentage. For a concentrated holding in the scope, Claude receives its percentage of the household's investible assets; with the holding's own amount, that lets the household's investible total be worked out. The consent preview lists the facts, and the "never shared" copy says what is and isn't shared about positions outside the scope. |
+| Browser, PDF, store, money | **N/A.** The browser's own facts, the final-PDF route and persisted state are unchanged. |
+
+Tests (`tests/connector/concentrationParity.test.ts`):
+- the reviewer's `list_insights` probe (a primary residence in scope);
+- duplicate tickers and duplicate names in both sharing modes;
+- no `pct` on an out-of-scope fact in both modes;
+- one security in and out of the scope, closed by one intent;
+- the consent preview lists the facts;
+- the real connector (upload through the consent handler, then the MCP tools) carries the facts end to end where recomputation would differ.
