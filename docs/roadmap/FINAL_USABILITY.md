@@ -78,3 +78,22 @@ Tests (`tests/connector/concentrationParity.test.ts`):
 - one security in and out of the scope, closed by one intent;
 - the consent preview lists the facts;
 - the real connector (upload through the consent handler, then the MCP tools) carries the facts end to end where recomputation would differ.
+
+### Addendum 3: a band instead of a percentage (controller ruling, written before the code)
+
+With an in-scope holding's household percentage and its own amount, Claude could work out the household's investible
+total, which the share never otherwise contains. This addendum supersedes every `pct` in addenda 1 and 2, including
+the unrounded-percentage sentence.
+
+| Area | Impact |
+|---|---|
+| Copilot / connector contract | **Affected.** No concentration fact carries a percentage, whether in scope or out of scope. Instead every fact carries a `band`. The band is `"critical"` at or above the existing critical level (`CONCENTRATION_CRITICAL_PCT`, 12%) and `"review"` at or above the existing review level (`CONCENTRATION_PCT`, 8%). Both levels are the existing constants; no new numbers are introduced. The schema requires the band, and it must be one of those two values. When the server re-applies a share, it drops any entry whose band is missing or different, as it does for `kind`, and never copies a `pct`. A share made before this PR has no facts and keeps the recomputation fallback. Facts that carried a `pct` existed only on this unreleased branch and need no support. |
+| Readiness and evidence | **Affected, wording only.** Parity now means two things: the same positions are flagged, with the same grade. `list_insights` grades every shared fact from its band, including a fact outside the scope ("critical" or "warning"). It words the fact as "at or above 12% (or 8%) of the household's investible assets", with no figure derived from the household. `get_client_evidence` and `check_proposal_readiness` never printed the percentage, so they are unchanged. |
+| Privacy | **Changed; shown on the consent page.** Claude learns which positions are concentrated and whether each is at or above 8% or 12%. A position in scope is named by its shared label; a position outside the scope travels as "Position N". Claude never receives an exact percentage of the household, so it cannot work out the household's total. The consent preview and the "never shared" copy say this. |
+
+Tests:
+- a fact never has a `pct`, in both modes, in scope and out of scope;
+- bands for a 9% position ("review") and a 21.6% position ("critical");
+- `list_insights` grades an out-of-scope position from its band;
+- an unknown band is dropped;
+- the real-connector test still passes.
