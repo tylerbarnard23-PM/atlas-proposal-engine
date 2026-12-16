@@ -32,7 +32,7 @@ export function useWorkspaceReadiness() {
   return useMemo(() => {
     const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, classifications });
     const failing = checks.filter((c) => !c.passed);
-    const view = readinessTasks(checks, briefFactsOf(client, holdings));
+    const view = readinessTasks(checks, briefFactsOf(client, holdings, classifications));
     return { checks, failing, ready: readinessOk(checks), view };
   }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts, classifications]);
 }

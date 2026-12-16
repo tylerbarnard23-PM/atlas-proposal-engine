@@ -468,6 +468,18 @@ export const BEHAVIOUR_WORDS = {
   pastDecline: { sold_most: "sold most", sold_some: "sold some", held: "held", bought_more: "bought more", no_experience: "no such experience" },
 } as const;
 
+type ConcentrationIntent = DiscoveryConcentrations["positions"][number]["intent"];
+/** A concentrated position's intent in words (the questionnaire's choices and the question card's summary). */
+export const CONCENTRATION_INTENT_LABEL: Record<ConcentrationIntent, string> = { keep: "Keep", reduce_gradually: "Reduce gradually", reduce_now: "Reduce now", undecided: "Undecided" };
+
+/**
+ * Final usability task 1: a concentration answer position by position, as Claude's question card reads it ("Apple Inc.:
+ * Keep; …"). `nameOf` reads a shared copy's label back as the holding's name. Not part of the shared brief's wording.
+ */
+export function concentrationWords(v: DiscoveryConcentrations, nameOf: (label: string) => string = (l) => l): string {
+  return v.positions.length ? v.positions.map((p) => `${nameOf(p.label)}: ${CONCENTRATION_INTENT_LABEL[p.intent]}`).join("; ") : "No positions recorded";
+}
+
 /** Unknown and Declined in words: what the brief says instead of an answer. */
 export const STATE_WORDS: Record<StateBeyond, string> = { unknown: "Unknown", declined: "Declined to share" };
 
@@ -750,8 +762,11 @@ function newConflicts(c: ClientProfile): string[] {
 
 /** Portfolio facts a condition needs, computed by the caller from the valuation engine (nothing is valued here). */
 export interface DiscoveryFacts {
-  /** Positions in scope at or above the single-issuer review level. */
-  concentratedPositions: { key: string; label: string; pct: number }[];
+  /**
+   * Positions at or above the single-issuer review level. `pct` is absent from a connector share's facts, which carry
+   * the level reached but never a percentage (final usability task 1, addendum 3).
+   */
+  concentratedPositions: { key: string; label: string; pct?: number }[];
 }
 
 const RETIREMENT_EARNER_AGE = 50;

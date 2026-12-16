@@ -6,6 +6,8 @@ import { calendarDay, formatCalendarDate, formatCurrency, safeId, todayIso } fro
 import { CODES_COVERED_BY_TASKS, dataTasks, isBalanceOnly, MARKET_STALE_DAYS } from "./dataTasks";
 import { STALE_FX_DAYS } from "./fxAge";
 import type { DataTaskKind } from "@/domain/types";
+import type { SecurityClassification } from "@/domain/classification";
+import { recordForHolding, trustedField } from "./securityClassification";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const TASK_TITLE: Record<DataTaskKind, (n: number) => string> = {
@@ -30,14 +32,39 @@ const TASK_WHY: Record<DataTaskKind, string> = {
 export interface InsightInputs {
   holdings: NormalizedHolding[];
   reportingCurrency: string;
+  /** Final usability task 1: the engagement's classification records, for the concentration rule's fund test. */
+  classifications?: readonly SecurityClassification[];
+  /**
+   * Final usability task 1: concentrated positions already found by `concentratedPositions` on the whole household (a
+   * connector share's facts). When given they replace the evaluation over `holdings`, which on a shared copy are only
+   * the scope's: each graded by its band, a holding in scope by its ID, any other by its label.
+   */
+  concentrations?: readonly GivenConcentration[];
   /** For the stale-rate task: the clock, and whether a valid confirmation covers the stale rates in use. */
   fx?: { now?: Date; confirmed?: boolean };
 }
 
+/**
+ * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md, addendum 3): how far a concentrated position is past the
+ * review levels below, without its percentage: "critical" at or above CONCENTRATION_CRITICAL_PCT, else "review" (every
+ * concentrated position is at or above CONCENTRATION_PCT).
+ */
+export type ConcentrationBand = "review" | "critical";
+
+/** Final usability task 1: one concentrated position found elsewhere (a share's fact), graded by its band. */
+export interface GivenConcentration {
+  label: string;
+  kind: "issuer" | "asset";
+  band: ConcentrationBand;
+  holdingId?: string;
+}
+
 // Product defaults: review levels Stratovell flags at, not regulatory limits
 // and not the client's own policy. Portfolio checks say so with each figure.
-const CONCENTRATION_PCT = 8; // single-issuer warning
-const CONCENTRATION_CRITICAL_PCT = 12;
+export const CONCENTRATION_PCT = 8; // single-issuer warning
+export const CONCENTRATION_CRITICAL_PCT = 12;
+/** Final usability task 1: a concentrated position's band (addendum 3), from the two review levels above. */
+export const concentrationBand = (pct: number): ConcentrationBand => (pct >= CONCENTRATION_CRITICAL_PCT ? "critical" : "review");
 const SINGLE_COUNTRY_NON_BASE_PCT = 30;
 const SINGLE_CURRENCY_NON_BASE_PCT = 25;
 const ILLIQUID_PCT = 25;
@@ -52,20 +79,73 @@ const HOUSEHOLD = "Every account in the household: investible assets, liabilitie
  * PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the one single-issuer concentration rule, shared by the Insights screen and
  * the discovery facts, so the two never disagree. Positions at or above the review level, once every holding is valued
  * (otherwise the denominator is unknown and nothing is flagged). Keyed by the holding's identifier, else its name.
+ * Final usability task 1: with the engagement's classification records, so a verified type wins over the name; each
+ * holding is evaluated as itself (a security held in two accounts is two positions).
  */
-export function concentratedPositions(holdings: NormalizedHolding[]): { key: string; label: string; pct: number; holdingId: string; kind: "issuer" | "asset" }[] {
+export function concentratedPositions(
+  holdings: NormalizedHolding[],
+  classifications: readonly SecurityClassification[] = []
+): { key: string; label: string; pct: number; holdingId: string; kind: "issuer" | "asset" }[] {
   const investible = holdings.filter((h) => !h.isLiability);
   const valued = valuationTotal(investible);
   const total = valued.value ?? 0;
   if (!(holdings.every((h) => reportingValue(h) != null) && valued.status === "complete" && total > 0)) return [];
   const out: { key: string; label: string; pct: number; holdingId: string; kind: "issuer" | "asset" }[] = [];
   for (const h of investible) {
-    const kind = concentrationKind(h);
+    // Final usability task 1: per holding, with its classification record (a shared copy's own flag wins).
+    const kind = concentrationKind({ ...h, fund: sharedFund(h) ?? isFundLike(h, recordForHolding(classifications, h)) });
     if (!kind) continue;
     const pct = (reportingValue(h)! / total) * 100;
     if (pct >= CONCENTRATION_PCT) out.push({ key: (h.identifier?.value ?? h.assetName).trim(), label: h.assetName, pct, holdingId: h.id, kind });
   }
   return out;
+}
+
+/**
+ * Final usability task 1: the concentration insights for positions found on the whole household elsewhere (a share's
+ * facts). Graded by the band as generateInsights grades a percentage; worded with the band's level, never a figure
+ * derived from the household. A position with no holding here is outside the share's scope and named by its label.
+ */
+function givenConcentrations(given: readonly GivenConcentration[], investible: NormalizedHolding[], now: string): Insight[] {
+  const threshold = `${CONCENTRATION_PCT}% of investible assets (${CONCENTRATION_CRITICAL_PCT}% or more is marked critical): ${DEFAULT}`;
+  const limitations = [
+    "Cash, funds, the client's own home and balance-only accounts are not tested for concentration.",
+    "Each holding counts at its recorded value as of its own date; this check doesn't refresh values.",
+    "Stratovell shares the level reached, not the exact percentage of the household.",
+  ];
+  return given.map((g): Insight => {
+    const h = g.holdingId ? investible.find((x) => x.id === g.holdingId) : undefined;
+    const level = g.band === "critical" ? CONCENTRATION_CRITICAL_PCT : CONCENTRATION_PCT;
+    const reached = `at or above ${level}% of the household's investible assets`;
+    const name = h ? h.assetName : `${g.label} (outside the proposal's scope)`;
+    return {
+      id: safeId("insight"),
+      category: "concentration",
+      severity: g.band === "critical" ? "critical" : "warning",
+      title: `${name} is ${reached}`,
+      detail:
+        (g.kind === "issuer"
+          ? `One issuer is at or above the ${CONCENTRATION_PCT}% review level for a single issuer. Whether that matters depends on the client's objectives and constraints.`
+          : `One asset is at or above the ${CONCENTRATION_PCT}% review level for a single asset. How it fits the client's liquidity needs and objectives is for the analysis.`) +
+        (h ? "" : " It is outside the proposal's scope: its name, amount and percentage stay in Stratovell; the client's intent for it is still required."),
+      relatedHoldingIds: h ? [h.id] : [],
+      basis: {
+        source: SOURCE,
+        rule: g.kind === "issuer" ? "Single-issuer concentration" : "Single-asset concentration",
+        observed: reached.charAt(0).toUpperCase() + reached.slice(1),
+        threshold,
+        scope: `${HOUSEHOLD}, as Stratovell evaluated it.`,
+        ...(h ? { valuationDates: `${h.assetName}: ${datesOf([h]) ?? "no valuation date recorded"}` } : {}),
+        limitations,
+      },
+      context: [
+        { label: "Position", value: name },
+        { label: "Concentration", value: `${level}% or more` },
+        ...(h ? [{ label: "Currency", value: h.currency }] : []),
+      ],
+      generatedAt: now,
+    };
+  });
 }
 
 /** The source valuation date, or the earliest to latest date across these holdings. */
@@ -77,7 +157,7 @@ function datesOf(hs: Pick<Holding, "valuationDate">[]): string | undefined {
   return first === last ? first : `${first} to ${last}`;
 }
 
-export function generateInsights({ holdings, reportingCurrency, fx }: InsightInputs): Insight[] {
+export function generateInsights({ holdings, reportingCurrency, fx, classifications, concentrations }: InsightInputs): Insight[] {
   const out: Insight[] = [];
   const investible = holdings.filter((h) => !h.isLiability);
   const now = todayIso();
@@ -107,11 +187,14 @@ export function generateInsights({ holdings, reportingCurrency, fx }: InsightInp
     limitations: [...extra, "Each holding counts at its recorded value as of its own date; this check doesn't refresh values."],
   });
 
+  // Final usability task 1 (fix round 1): positions the household-wide rule already found (a share's facts).
+  if (concentrations) out.push(...givenConcentrations(concentrations, investible, now));
+
   if (portfolioWide) {
   // Concentration. Only positions with a single issuer or a single asset
   // behind them: not cash, not diversified funds, not a balance-only account
   // whose contents are unknown, not the client's own home.
-  for (const { holdingId, kind, pct } of concentratedPositions(holdings)) {
+  for (const { holdingId, kind, pct } of concentrations ? [] : concentratedPositions(holdings, classifications)) {
     const h = investible.find((x) => x.id === holdingId)!;
     const v = rv(h);
     {
@@ -341,12 +424,30 @@ export function insightKey(i: Pick<Insight, "category" | "title" | "relatedHoldi
 const FUND_NAME = /\b(ETF|FUND|INDEX|TRUST SHARES|PORTFOLIO)\b/i;
 const OWN_HOME = /primary|residence|\bhome\b|vacation/i;
 
+/**
+ * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): the one fund test, shared by the browser and the copy Claude
+ * reads. A security type the advisor entered or corrected, or a source verified, wins (an ETF or mutual fund is a fund,
+ * and a REIT counts as the REIT sub-class does; any other recorded type is not, whatever the name says); never a Claude
+ * suggestion. Otherwise the holding's own type, a REIT sub-class or a fund's name. An unknown type with nothing in the
+ * name is not assumed to be a fund.
+ */
+export function isFundLike(h: Pick<Holding, "assetType" | "subAssetClass" | "assetName">, record?: SecurityClassification): boolean {
+  const recorded = trustedField(record, "securityType");
+  if (recorded) return recorded === "etf" || recorded === "mutual_fund" || recorded === "reit";
+  return h.assetType === "etf" || h.assetType === "mutual_fund" || h.subAssetClass === "reit" || FUND_NAME.test(h.assetName);
+}
+
+/** The flag a shared holding carries: isFundLike as the browser evaluated it (absent from a share made before it). */
+export type SharedFundFlag = { fund?: boolean };
+const sharedFund = (h: object): boolean | undefined => (typeof (h as SharedFundFlag).fund === "boolean" ? (h as SharedFundFlag).fund : undefined);
+
 // "issuer": a stock, bond or award tied to one company. "asset": one
 // property, business or collectible. undefined: not a concentration
 // question (cash, funds, unclassified balances, the family home).
-export function concentrationKind(h: Pick<Holding, "assetClass" | "assetType" | "subAssetClass" | "assetName">): "issuer" | "asset" | undefined {
+// A shared holding's `fund` flag stands for the fund test (its name there is "Holding N").
+export function concentrationKind(h: Pick<Holding, "assetClass" | "assetType" | "subAssetClass" | "assetName"> & SharedFundFlag): "issuer" | "asset" | undefined {
   if (["cash", "custom", "liability", "insurance"].includes(h.assetClass) || h.subAssetClass === "unclassified") return undefined;
-  if (h.assetType === "etf" || h.assetType === "mutual_fund" || h.subAssetClass === "reit" || FUND_NAME.test(h.assetName)) return undefined;
+  if (sharedFund(h) ?? isFundLike(h)) return undefined;
   if (["real_estate", "business", "collectible", "private_equity", "private_credit", "hedge_fund", "venture"].includes(h.assetClass)) {
     if (h.assetClass === "real_estate" && OWN_HOME.test(h.assetName)) return undefined;
     return "asset";

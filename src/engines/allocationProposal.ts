@@ -10,7 +10,7 @@ import { draftedInAllocationTask } from "./recommendationOrigin";
 import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
 import { conflictsOf, missingDetailsOf, QUESTIONS, questionLabel, questionStatus } from "./clientDiscovery";
-import { canHaveIndustry, classificationFor, classificationKey } from "./securityClassification";
+import { canHaveIndustry, classificationFor, classificationKey, trustedField } from "./securityClassification";
 import type { SecurityClassification } from "@/domain/classification";
 export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 
@@ -246,13 +246,6 @@ export function candidateRestriction(client: ClientProfile, c: CandidateRecord):
     }
   }
   return null;
-}
-
-/** PR 7: a record's field, only when the advisor entered or corrected it or a source verified it (never Claude's suggestion). */
-function trustedField<F extends "securityType" | "assetClass" | "industry">(r: SecurityClassification | undefined, field: F): SecurityClassification[F] | undefined {
-  if (!r || r[field] === undefined) return undefined;
-  if (r.corrections.some((k) => k.field === field)) return r[field];
-  return r.provenance.status === "verified" || r.provenance.status === "advisor_entered" ? r[field] : undefined;
 }
 
 /**

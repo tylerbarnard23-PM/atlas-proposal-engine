@@ -129,7 +129,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
       now: opts.now,
       classifications: state.classifications,
     });
-    const view = readinessTasks(checks, briefFactsOf(state.client, holdings));
+    const view = readinessTasks(checks, briefFactsOf(state.client, holdings, state.classifications));
     const latest = latestVersionFacts(state.snapshots ?? [], state.pdfHistory ?? [], (v) => snapshotStatus(v, state, opts.now).kind === "matches");
     const proposal = proposalFactsOf({
       share: null,

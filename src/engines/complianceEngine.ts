@@ -367,13 +367,16 @@ export function holdingsNeedingReview(holdings: Holding[]): HoldingNeedingReview
   return out;
 }
 
-/** PR 2: the portfolio facts discovery's conditions read (concentrated positions, by the Insights rule). */
-export function discoveryFactsOfNormalized(holdings: NormalizedHolding[]): DiscoveryFacts {
-  return { concentratedPositions: concentratedPositions(holdings).map(({ key, label, pct }) => ({ key, label, pct })) };
+/**
+ * PR 2: the portfolio facts discovery's conditions read (concentrated positions, by the Insights rule). Final usability
+ * task 1: with the engagement's classification records, as every surface passes them.
+ */
+export function discoveryFactsOfNormalized(holdings: NormalizedHolding[], classifications: readonly SecurityClassification[] = []): DiscoveryFacts {
+  return { concentratedPositions: concentratedPositions(holdings, classifications).map(({ key, label, pct }) => ({ key, label, pct })) };
 }
 
-export function discoveryFactsOf(holdings: Holding[], fxRates: FxRate[], reportingCurrency: string): DiscoveryFacts {
-  return discoveryFactsOfNormalized(normalizeHoldings(holdings, fxRates, reportingCurrency));
+export function discoveryFactsOf(holdings: Holding[], fxRates: FxRate[], reportingCurrency: string, classifications: readonly SecurityClassification[] = []): DiscoveryFacts {
+  return discoveryFactsOfNormalized(normalizeHoldings(holdings, fxRates, reportingCurrency), classifications);
 }
 
 export interface WorkspaceReadinessInputs {
@@ -400,6 +403,11 @@ export interface WorkspaceReadinessInputs {
    * approved purchase. Without them, asset-class and security-type restrictions still apply from the holding.
    */
   classifications?: readonly SecurityClassification[];
+  /**
+   * Final usability task 1: a shared copy's own discovery facts (the browser's household-wide concentrated positions),
+   * passed only by Claude's tools on a connector share; every other caller recomputes them from the holdings.
+   */
+  discoveryFacts?: DiscoveryFacts;
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -415,7 +423,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
   return evaluateReadiness({
     // PR 2: the live workspace's required discovery; an approved version keeps what it was approved with.
-    discovery: ws.frozenVersion ? undefined : requiredDiscovery(ws.client, discoveryFactsOfNormalized(holdings)),
+    discovery: ws.frozenVersion ? undefined : requiredDiscovery(ws.client, ws.discoveryFacts ?? discoveryFactsOfNormalized(holdings, ws.classifications)),
     // An action that would take an investment below zero is reported by the executability check instead.
     blockedUnits: proposed.blocked.filter((b) => b.cause !== "below_zero"),
     reserveBreaches: reserveStatus(proposed.holdings, ws.accounts).filter((r) => r.breached),

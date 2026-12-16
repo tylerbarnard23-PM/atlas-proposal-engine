@@ -13,7 +13,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
-import { connectorInputs, type ConnectorSource } from "./connectorInputs";
+import { connectorInputs, sharedDiscoveryFacts, type ConnectorSource } from "./connectorInputs";
 import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
@@ -492,7 +492,14 @@ const ListInsightsInput = z.object({
 function listInsights(ctx: CopilotContext, input: z.infer<typeof ListInsightsInput>) {
   const rank = { info: 0, warning: 1, critical: 2 } as const;
   const min = rank[input.min_severity ?? "info"];
-  const insights = generateInsights({ holdings: ctx.holdings, reportingCurrency: ctx.reportingCurrency, fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" } })
+  // Final usability task 1 (fix round 1): a connector share's household-wide concentration facts, when it carries them.
+  const insights = generateInsights({
+    holdings: ctx.holdings,
+    reportingCurrency: ctx.reportingCurrency,
+    fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" },
+    classifications: ctx.snapshot.classifications,
+    concentrations: ctx.snapshot.concentrationFacts,
+  })
     .filter((i) => (input.category ? i.category === input.category : true))
     .filter((i) => rank[i.severity] >= min);
   return {
@@ -664,6 +671,8 @@ function checkReadiness(ctx: CopilotContext) {
     now: ctx.now,
     drafts: [...(s.workingDraft ? [s.workingDraft] : []), ...(s.alternatives ?? [])],
     classifications: s.classifications,
+    // Final usability task 1: a connector share's own household-wide facts (absent in-app and from older shares).
+    discoveryFacts: sharedDiscoveryFacts(s),
   });
   return {
     ready: readinessOk(checks),
@@ -993,7 +1002,11 @@ const ALLOCATION_CLASSES = (Object.keys(ASSET_CLASS_LABELS) as AssetClass[]).fil
 const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [CoreDiscoveryQuestionId, ...CoreDiscoveryQuestionId[]];
 /** Task 6: a field an answer to Claude's question is recorded in: a client-brief answer, or a fact on the accounts or holdings. */
 export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
-const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
+/**
+ * The fields Claude may name in its question. Each opens a working editor on the question card (final usability task 1
+ * adds concentrations: Claude can ask for a concentrated position's intent where the advisor records it).
+ */
+export const QUESTION_FIELDS = [...QUESTION_IDS, "concentrations", "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
 const WeightIn = z.object({ asset_class: z.enum(ALLOCATION_CLASSES), pct: z.number().finite() });
 const HoldingLegIn = z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }).strict();
 // PR 6c-1: a security not held, named by the ref resolve_security returned (a security-specific share), or described for
@@ -1590,7 +1603,7 @@ const TOOLS: Record<string, ToolSpec> = {
             properties: {
               text: { type: "string", maxLength: 600 },
               decides: { type: "string", maxLength: 600 },
-              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
+              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, concentrations (the intent for each concentrated position), account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
             },
             required: ["text", "decides"],
           },

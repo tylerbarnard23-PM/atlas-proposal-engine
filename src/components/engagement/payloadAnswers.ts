@@ -1,5 +1,5 @@
 import type { Account, ClientProfile, Holding } from "@/domain/types";
-import { answerValue, describeAnswer, questionLabel, questionStatus } from "@/engines/clientDiscovery";
+import { answerValue, concentrationWords, describeAnswer, questionLabel, questionStatus } from "@/engines/clientDiscovery";
 import { TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import { formatCurrencyCode } from "@/utils/formatting";
 import { maskId, type ConnectorInputs } from "@/copilot/connectorInputs";
@@ -63,6 +63,10 @@ export function payloadAnswers(parts: PayloadParts, salt: string, fields: Questi
       else if (f === "securitiesToRetain" || f === "restrictedInvestments") {
         const list = (answerValue(parts.client, f)?.securities ?? []).map(nameOf);
         out.push({ field: f, label: questionLabel(f), value: list.length ? list.join(", ") : "None" });
+      } else if (f === "concentrations") {
+        // Each position by name: a held one is shared under its holding's label, read back here.
+        const v = answerValue(parts.client, f);
+        out.push({ field: f, label: questionLabel(f), value: v ? concentrationWords(v, nameOf) : null });
       } else {
         // An answer with a part still missing ("[currency not recorded]") isn't an answer to the question.
         const v = describeAnswer(parts.client, f);
