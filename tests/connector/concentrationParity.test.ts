@@ -269,3 +269,110 @@ describe("Claude's evidence through the real connector", () => {
     expect((JSON.parse(insights.first) as { count: number }).count).toBe(3);
   });
 });
+
+// Controller ruling on task 1: the browser evaluates concentration household-wide, and the share carries the result, so
+// a position outside the proposal's scope and the client's own home read the same on both sides.
+describe("the share carries the browser's household-wide concentration facts", () => {
+  const IRA = "acc_okafor_ira_out";
+  const HOME = "h_okafor_home";
+  type Fact = { key: string; label: string; pct: number; kind: string; holdingId?: string };
+  /** Okafor as in the run, plus an account outside the scope holding a 10%-plus position, and the client's home in scope. */
+  function household(edit?: (s: ReturnType<typeof store>) => void) {
+    okafor(m, (s) => {
+      untyped();
+      m.useAtlasStore.setState({ accounts: [...store(m).accounts, account(IRA, "Okafor rollover IRA (fictional)")] as never });
+      add([
+        untypedHolding("h_ira_zzin", "Zylo Industrial (fictional)", 600_000, "ZZIN", IRA),
+        holding(HOME, "Primary Residence - Lagos Road (fictional)", "real_estate", 900_000, { assetType: "real_estate" }, OKAFOR_ACC),
+      ]);
+      edit?.(s);
+    });
+    store(m).setDraftScope([OKAFOR_ACC]);
+  }
+  /** The browser's own discovery facts: every holding, with its classification records. */
+  async function browserFacts() {
+    const { discoveryFactsOf } = await import("@/engines/complianceEngine");
+    const s = store(m);
+    return discoveryFactsOf(s.holdings, s.fxRates, "USD", s.classifications).concentratedPositions;
+  }
+  /** What Claude's tools read from the copy the server keeps. */
+  async function claudeView(inputs: import("@/copilot/connectorInputs").ConnectorInputs) {
+    const { evidenceRegister } = await import("@/copilot/evidenceRegister");
+    const T = await import("@/copilot/tools");
+    const ctx = new T.CopilotContext(inputs, T0);
+    const run = (name: string) => {
+      const r = T.executeTool(ctx, name, {});
+      expect(r.isError, r.content).toBe(false);
+      return JSON.parse(r.content);
+    };
+    const evidence = run("get_client_evidence") as { questions: { question: string; requirement: string }[]; gaps: { blocking: boolean; text: string }[] };
+    return { facts: evidenceRegister(inputs).facts.concentratedPositions, evidence, readiness: run("check_proposal_readiness") as { checks: { check: string; passed: boolean; detail: string | null }[] } };
+  }
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+
+  it.each([
+    ["private", [] as string[], ["Holding 1", "Holding 2", "Holding 3", "position:1"]],
+    ["security-specific, naming Apple and the home", ["AAPL", "HOME"], ["AAPL", "Holding 2", "Holding 3", "position:1"]],
+  ])("%s: a position outside the scope and the home in scope read as in the browser", async (_mode, named, keys) => {
+    household();
+    if (named.length) store(m).setShareSettings({ mode: "security_specific", named: store(m).holdings.filter((h) => named.includes(h.identifier?.value ?? "") || (named.includes("HOME") && h.id === HOME)).map((h) => h.id) });
+    const browser = await browserFacts();
+    // The home is not a concentration; the out-of-scope Zylo position is.
+    expect(browser.map((p) => p.label)).toEqual(["Apple Inc.", "NVIDIA Corporation", "Microsoft Corporation", "Zylo Industrial (fictional)"]);
+    const { inputs, sent, map } = await serverCopy();
+    const shared = (sent as { concentrationFacts?: Fact[] }).concentrationFacts;
+    expect(shared?.map((f) => f.key)).toEqual(keys);
+    expect(shared?.map((f) => f.pct)).toEqual(browser.map((p) => round2(p.pct)));
+    expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", pct: round2(browser[3].pct), kind: "issuer" });
+    // In-scope positions carry the shared holding reference; it maps back to the holding.
+    expect(shared?.slice(0, 3).map((f) => map.ids[f.holdingId!])).toEqual([AAPL, NVDA, MSFT]);
+    expect(JSON.stringify(shared)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
+    // Claude's evidence lists the same positions, at the same percentages.
+    const claude = await claudeView(inputs);
+    expect(claude.facts.map((p) => p.pct)).toEqual(browser.map((p) => round2(p.pct)));
+    expect(claude.facts.map((p) => p.label)).not.toContain(expect.stringMatching(/Holding (9|10)/));
+    expect(claude.evidence.questions.find((q) => q.question === "concentrations")?.requirement).toBe("required");
+  });
+
+  it("intents recorded in the browser for every flagged position leave no blocking concentration gap for Claude", async () => {
+    household((s) =>
+      s.setDiscoveryAnswer("concentrations", {
+        positions: [
+          { key: "AAPL", label: "Apple Inc.", intent: "keep", reasons: [] },
+          { key: "NVDA", label: "NVIDIA Corporation", intent: "reduce_gradually", reasons: [] },
+          { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually", reasons: [] },
+          { key: "ZZIN", label: "Zylo Industrial (fictional)", intent: "undecided", reasons: [] },
+        ],
+      })
+    );
+    const { requiredDiscovery } = await import("@/engines/clientDiscovery");
+    expect(requiredDiscovery(store(m).client, { concentratedPositions: await browserFacts() }).items.find((i) => i.question === "concentrations")?.issue).toBeNull();
+    const { inputs } = await serverCopy();
+    const claude = await claudeView(inputs);
+    expect(claude.evidence.gaps.filter((g) => g.blocking)).toEqual([]);
+    const discovery = claude.readiness.checks.find((c) => /discovery/i.test(c.check));
+    expect(discovery?.passed, discovery?.detail ?? "").toBe(true);
+  });
+
+  it("the server keeps only position labels or in-scope shared keys, labelling them itself", async () => {
+    household();
+    const { connectorInputs } = await import("@/copilot/connectorInputs");
+    const { sent } = await serverCopy();
+    const tampered = { ...sent, concentrationFacts: [...(sent as { concentrationFacts: Fact[] }).concentrationFacts, { key: "Zylo Industrial", label: "Zylo Industrial", pct: 12, kind: "issuer" }, { key: "Holding 1", label: "Apple Inc.", pct: 30, kind: "issuer" }] };
+    const kept = (connectorInputs(tampered as never) as { concentrationFacts?: Fact[] }).concentrationFacts!;
+    expect(kept.map((f) => f.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Position 1", "Holding 1"]);
+    expect(JSON.stringify(kept)).not.toMatch(/Zylo|Apple/);
+  });
+
+  it("a share stored before the facts falls back to recomputing from its own holdings, as before", async () => {
+    household();
+    const { inputs, sent } = await serverCopy();
+    expect(Array.isArray((sent as { concentrationFacts?: unknown }).concentrationFacts)).toBe(true);
+    const old = JSON.parse(JSON.stringify(inputs));
+    delete old.concentrationFacts;
+    old.holdings.forEach((h: Record<string, unknown>) => delete h.fund);
+    const claude = await claudeView(old);
+    // The scope's own holdings, by their shared names: the home is "Holding 9" and the out-of-scope position is unknown.
+    expect(claude.facts.map((p) => p.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Holding 4", "Holding 9"]);
+  });
+});
