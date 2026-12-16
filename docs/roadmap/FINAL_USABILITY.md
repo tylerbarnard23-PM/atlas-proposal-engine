@@ -97,3 +97,48 @@ Tests:
 - `list_insights` grades an out-of-scope position from its band;
 - an unknown band is dropped;
 - the real-connector test still passes.
+
+## Task 2: Claude follows the advisor's recorded targets
+
+Owner finding R4: in the real-Claude run Claude read the desk targets (Equity 60 / Fixed Income 35 / Cash 5) from
+`get_scope_overview`, returned two funded groups with six trades on holdings already owned, and the engines calculated
+60.1 / 35.0 / 4.9. It did so only by choice: step 3 of the allocation task, and the `propose_allocation` description,
+told Claude its weights were "separate from the advisor's own targets". The owner's correction: Claude follows valid
+recorded targets unless reviewed client evidence conflicts; the review shows target against the calculated result from
+the existing engine; "aligned" only within an explicit, documented tolerance; any remaining deviation is explained.
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+**The tolerance.** No "on target" band exists in `src/engines` (the desk, `keepOrMove`, `proposalStory`) or the PDF:
+`evaluateSelection` hides a gap under 0.05 points, which is display rounding, not a band. So one constant is defined:
+`TARGET_ALIGNMENT_TOLERANCE_PTS = 1.0` in `src/engines/allocationProposal.ts`, in percentage points of the scope,
+applied to every asset class: a class is within tolerance when |calculated proposed % − target %| ≤ 1.0. A proposal is
+described as aligned only when every class is within it.
+
+**Valid recorded targets.** Targets are valid only when all of these hold, else there is no target comparison and the
+reason is given: the active alternative records at least one target; they total 100 within the desk's own complete-model
+rounding (`modelKind(targetSum) === "complete"`, 99.95 to 100.05, as `keepOrMove` and the desk read it); every class held
+in scope has a target (0 allowed); no target is set on a class that isn't an investment class (liability); and the scope
+is fully valued (no unvalued holding in scope, a positive valued total).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (read only, no new calculation).** `src/engines/allocationProposal.ts` adds `TARGET_ALIGNMENT_TOLERANCE_PTS`, `recordedTargetProblem` (the validity rule above) and `followsTargets(inputs, decision, legs)`. The calculated proposed allocation is the shared evaluator's own result for the alternative with the decision's feasible legs added (`deskWith`, i.e. `evaluateDesk` draft view; each row's `proposedPct`, `targetPct` and `driftPts`), the same run `evaluateSelection` makes. A deviation's reasons come only from facts the engines already compute: `legProblem` for the class's holdings in the needed direction (retained, restricted, locked-up, not reviewed), no eligible buyer (`eligibleBuyers`), the groups the engines refused (`checkGroup`'s problem), `candidateProblems` (funding, shortfall, reserve, blocked unit), and Claude's own departure from the targets with its client_basis (or, without one, an unexplained departure the advisor sees; the decision is not refused). Nothing generates a trade; the limits stay 12, 6 and 40. |
+| Desk and previews | **N/A in behaviour.** The desk, contextual preview and Recommendations preview are unchanged; `followsTargets` reads the same evaluator run the card's `evaluateSelection` makes. |
+| Store paths | **N/A.** No store field, action or migration; `STORE_VERSION` stays 13. Targets are read, never written; current holdings never change. |
+| Readiness | **N/A.** No readiness check reads the target comparison; the final-PDF route is unchanged. |
+| Copilot | **Affected.** (1) Step 3 of `ALLOCATION_TASK_TEXT` (`src/copilot/agent.ts`, the hosted and web allocation task, and through it `CONNECTOR_INSTRUCTIONS` in `src/server/connector/connector.ts`) and the `proposed_weights` sentence of the `propose_allocation` description (`src/copilot/tools.ts`) carry the owner's text word for word: "If the scope overview shows the advisor's target mix, use it as proposed_weights unless the reviewed brief contradicts it; if you depart from it, say which answer requires that in client_basis. With no recorded target, the weights are your judgment. The engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result." `ALLOCATION_TASK_VERSION` moves to `allocation-task-2026-12-16` and `TOOLS_VERSION` to `claude-led-2026-12-16-targets`; their pinning tests are updated as intended. (2) `get_scope_overview`'s `targets_note` says, from `recordedTargetProblem`, whether the recorded targets are a valid target mix and, if not, why, so "with no recorded target, the weights are your judgment" applies to invalid targets too. (3) `propose_allocation`'s result adds `follows_targets`: for a mix or a hold, the per-class target, the engines' result and the difference (one decimal), the tolerance, whether it is aligned and whether Claude's weights differ from the targets; or the reason there are no valid targets. Claude's own words are never echoed in it (review finding 3). `diff_pts` and `tolerance_pts` are percentage keys for the figure check (`diff_pts` a signed change). Demo mode and the test provider need no key; the scripted decisions are unchanged. |
+| Old shares and drafts | **Unchanged.** No field is added to the stored decision (`AllocationRunView`, the connector's sealed draft) or to any record: the comparison is derived at read time from the stored decision (weights, client_basis, citations, groups) and the engines, so a draft made before this change opens exactly as before. A draft's prompt version (`provider.promptVersion`, `…+allocation-task-2026-12-16` from now on) tells a decision made under this instruction from an earlier one, so the review (Task 3) can avoid re-labelling earlier drafts. |
+| Backups | **N/A.** No persisted shape changes. |
+| Transitions | **N/A.** No holding, account or recommendation reference changes. |
+| Alternatives | **Affected (read only).** Targets are the active alternative's own (`draft.targets`); another alternative's are never read. |
+| Money semantics | **N/A.** No amount, currency, FX or denominator changes; percentages are of the evaluator's in-scope proposed total. |
+| Privacy and authority | **Unchanged.** Targets were already shared (`target_pct`); nothing new is shared. Claude still chooses the trades, the engines check them, and the advisor reviews and approves. Synthetic data only; no new service, key, provider or model. |
+
+Tests: `tests/connector/instructions.test.ts` (the three texts carry the owner's sentence and no longer say "separate
+from the advisor"), `tests/engines/allocationProposal.followsTargets.test.ts` (the fictional Okafor brokerage and IRA
+from the synthetic statements, targets 60/35/5 and the run's six legs: aligned within the tolerance; no targets, targets
+not totalling 100, a held class without a target, an unvalued holding; a retained security and a refused group explained;
+Claude's departure with and without client_basis; through the real agent loop, the tool result's `follows_targets`).
