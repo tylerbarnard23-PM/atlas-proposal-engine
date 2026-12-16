@@ -1,0 +1,271 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import type { SecurityClassification } from "@/domain/classification";
+import { account, holding, load, store, type M } from "../support/allocationFixture";
+import { AAPL, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "../support/okaforFixture";
+import { call, connect, harness, type Harness } from "../support/connectorHarness";
+
+// Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): the concentration rule gives the same answer in Stratovell
+// and in the copy Claude's tools read. In the real-Claude run the fictional Okafor statement recorded no security type
+// and the share replaced every name with "Holding N", so the server's copy treated the VTI fund as a single issuer and
+// Claude reported a blocking gap the advisor could neither see nor answer. Fictional data only.
+
+vi.mock("zustand", async (orig) => ({ ...(await orig<typeof import("zustand")>()), create: (await import("../support/liveStore")).liveCreate }));
+
+const T0 = new Date("2026-12-16T12:00:00Z");
+const SALT = "0123456789abcdef0123456789abcdef";
+let m: M;
+beforeEach(async () => {
+  vi.resetModules();
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(T0);
+  m = await load();
+});
+afterEach(() => vi.useRealTimers());
+
+/** As in the run: the statement recorded no security type (cash aside). */
+const untyped = () => m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.assetClass === "cash" ? h : { ...h, assetType: undefined })) as never });
+const add = (h: Record<string, unknown>[]) => m.useAtlasStore.setState({ holdings: [...store(m).holdings, ...h] as never });
+const untypedHolding = (id: string, name: string, value: number, ticker: string | null, accountId = OKAFOR_ACC) =>
+  holding(id, name, "equity", value, { assetType: undefined, ...(ticker ? { identifier: { type: "ticker", value: ticker } } : {}) }, accountId);
+
+/** The browser's flagged holdings: the one rule on the workspace, with its classification records. */
+async function browserFlags() {
+  const { concentratedPositions } = await import("@/engines/insightEngine");
+  const s = store(m);
+  return concentratedPositions(m.normalizeHoldings(s.holdings, s.fxRates, "USD"), s.classifications).map((p) => p.holdingId);
+}
+
+/** The copy the server keeps: built in the browser, sent as JSON, and re-applied by the server (validatedShare). */
+async function serverCopy(strip?: (inputs: { holdings: Record<string, unknown>[] }) => void) {
+  const { connectorShare, connectorInputs } = await import("@/copilot/connectorInputs");
+  const { copilotRequest } = await import("@/copilot/request");
+  const s = store(m);
+  const { inputs, map } = connectorShare(copilotRequest(s, "").snapshot, { salt: SALT, share: s.shareSettings });
+  const sent = JSON.parse(JSON.stringify(inputs));
+  strip?.(sent);
+  return { inputs: connectorInputs(sent), sent, map: map! };
+}
+
+/** The server's flagged holdings, read back to the workspace's IDs through the share's own map. */
+async function sharedFlags(strip?: (inputs: { holdings: Record<string, unknown>[] }) => void) {
+  const { concentratedPositions } = await import("@/engines/insightEngine");
+  const { inputs, map } = await serverCopy(strip);
+  return concentratedPositions(m.normalizeHoldings(inputs.holdings, inputs.fxRates, "USD"), inputs.classifications).map((p) => map.ids[p.holdingId]);
+}
+
+const withoutFund = (inputs: { holdings: Record<string, unknown>[] }) => inputs.holdings.forEach((h) => delete h.fund);
+
+describe("the fund test is one exported function, and a shared flag is read when present", () => {
+  it("isFundLike: the holding's type, a REIT sub-class or a fund's name; an unknown type with no fund signal is not a fund", async () => {
+    const { isFundLike } = await import("@/engines/insightEngine");
+    expect(isFundLike({ assetName: "Holding 4", assetType: "etf" } as never)).toBe(true);
+    expect(isFundLike({ assetName: "Vanguard 500 Index Admiral" } as never)).toBe(true);
+    expect(isFundLike({ assetName: "Harbor Realty", subAssetClass: "reit" } as never)).toBe(true);
+    expect(isFundLike({ assetName: "Holding 4" } as never)).toBe(false);
+    expect(isFundLike({ assetName: "Zylo Capital Partners (fictional)" } as never)).toBe(false);
+    // A type the advisor entered or a source verified wins over the holding's own fields; a REIT counts as the sub-class does.
+    const rec = (securityType: string, status = "verified") => ({ key: "holding:x", securityType, assetClass: "equity", provenance: { status, source: "advisor" }, corrections: [] }) as never;
+    expect(isFundLike({ assetName: "Brightline Index Holdings Inc. (fictional)", assetType: "etf" } as never, rec("stock"))).toBe(false);
+    expect(isFundLike({ assetName: "Holding 4" } as never, rec("mutual_fund", "advisor_entered"))).toBe(true);
+    expect(isFundLike({ assetName: "Holding 4" } as never, rec("reit"))).toBe(true);
+    // A record not yet classified is not trusted: the holding's own fields decide.
+    expect(isFundLike({ assetName: "Holding 4", assetType: "etf" } as never, rec("stock", "unknown"))).toBe(true);
+  });
+
+  it("concentrationKind: fund true is never a concentration question; fund false keeps the name from deciding", async () => {
+    const { concentrationKind } = await import("@/engines/insightEngine");
+    expect(concentrationKind({ assetName: "Holding 4", assetClass: "equity", fund: true } as never)).toBeUndefined();
+    expect(concentrationKind({ assetName: "Brightline Index Holdings Inc. (fictional)", assetClass: "equity", fund: false } as never)).toBe("issuer");
+    // Without the flag, as before.
+    expect(concentrationKind({ assetName: "Vanguard Total Stock Market ETF", assetClass: "equity" } as never)).toBeUndefined();
+    expect(concentrationKind({ assetName: "Holding 4", assetClass: "equity" } as never)).toBe("issuer");
+  });
+});
+
+describe("the Okafor share flags the same concentrated positions as the browser", () => {
+  it("private: Apple, NVIDIA and Microsoft only; the VTI fund is not flagged on either side", async () => {
+    okafor(m, untyped);
+    const browser = await browserFlags();
+    expect(browser).toEqual([AAPL, NVDA, MSFT]);
+    expect(await sharedFlags()).toEqual(browser);
+    // The share carries a derived flag and no name.
+    const { sent } = await serverCopy();
+    const vti = sent.holdings[3] as Record<string, unknown>;
+    expect(vti).toMatchObject({ assetName: "Holding 4", fund: true });
+    expect(JSON.stringify(sent)).not.toMatch(/Vanguard|VTI/);
+    expect(sent.holdings.map((h: Record<string, unknown>) => h.fund)).toEqual([false, false, false, true, true, true, false, false]);
+  });
+
+  it.each([[["AAPL"]], [["AAPL", "VTI"]]])("security-specific, naming %j: the same positions", async (tickers) => {
+    okafor(m, untyped);
+    const ids = store(m).holdings.filter((h) => tickers.includes(h.identifier?.value ?? "")).map((h) => h.id);
+    store(m).setShareSettings({ mode: "security_specific", named: ids });
+    expect(store(m).shareSettings?.mode).toBe("security_specific");
+    const browser = await browserFlags();
+    expect(browser).toEqual([AAPL, NVDA, MSFT]);
+    expect(await sharedFlags()).toEqual(browser);
+  });
+
+  it("a share made before the flag reads without error and is evaluated as before (the name it was given)", async () => {
+    okafor(m, untyped);
+    const { inputs } = await serverCopy(withoutFund);
+    expect(inputs.holdings.every((h) => typeof (h as { fund?: unknown }).fund === "boolean")).toBe(true);
+    // An old copy stored as it was (no flag at all): the tools still read it, and flag "Holding 4" as they did.
+    const { sent } = await serverCopy(withoutFund);
+    const { concentratedPositions } = await import("@/engines/insightEngine");
+    const { evidenceRegister } = await import("@/copilot/evidenceRegister");
+    const old = sent as unknown as import("@/copilot/connectorInputs").ConnectorInputs;
+    expect(concentratedPositions(m.normalizeHoldings(old.holdings, old.fxRates, "USD"), old.classifications).map((p) => p.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Holding 4"]);
+    expect(() => evidenceRegister(old)).not.toThrow();
+    expect(await sharedFlags(withoutFund)).toEqual([AAPL, NVDA, MSFT, VTI]);
+  });
+
+  it("a holding's evidence hash leaves the derived flag out, so citations made from an earlier share stay current", async () => {
+    okafor(m, untyped);
+    const { evidenceRegister } = await import("@/copilot/evidenceRegister");
+    const { sent } = await serverCopy();
+    const old = (await serverCopy(withoutFund)).sent;
+    const cites = (inputs: unknown) => [...evidenceRegister(inputs as never).holdings.values()].map((h) => [h.cite, h.classCite, h.costBasisCite]);
+    expect(cites(sent)).toEqual(cites(old));
+  });
+});
+
+describe("a classification the advisor entered or a source verified wins over the name, on both sides", () => {
+  const record = (key: string, securityType: SecurityClassification["securityType"], status: "verified" | "advisor_entered" | "unknown"): SecurityClassification => ({
+    key,
+    securityType,
+    assetClass: "equity",
+    currency: "USD",
+    provenance: { status, source: status === "verified" ? "synthetic_fixture" : "advisor", effectiveDate: "2026-12-01" },
+    corrections: [],
+  });
+
+  it("a verified stock named like an index is flagged; an advisor-entered fund with no fund word is not; a suggestion alone changes nothing", async () => {
+    okafor(m, () => {
+      untyped();
+      add([
+        untypedHolding("h_zzbi", "Brightline Index Holdings Inc. (fictional)", 600_000, "ZZBI"),
+        untypedHolding("h_zzad", "Zylo Admiral Shares (fictional)", 600_000, "ZZAD"),
+        untypedHolding("h_zzqg", "Quill Growth Index (fictional)", 600_000, "ZZQG"),
+      ]);
+    });
+    expect(store(m).recordClassification(record("ticker:ZZBI", "stock", "verified"))).toMatchObject({ ok: true });
+    expect(store(m).recordClassification(record("ticker:ZZAD", "mutual_fund", "advisor_entered"))).toMatchObject({ ok: true });
+    // Not yet classified, with Claude's suggestion that it is a stock: neither is trusted, so the name still decides.
+    expect(store(m).recordClassification(record("ticker:ZZQG", "stock", "unknown"))).toMatchObject({ ok: true });
+    store(m).suggestClassification("ticker:ZZQG", { securityType: "stock" });
+    const browser = await browserFlags();
+    expect(browser).toContain("h_zzbi");
+    expect(browser).not.toContain("h_zzad");
+    expect(browser).not.toContain("h_zzqg");
+    expect(await sharedFlags()).toEqual(browser);
+  });
+
+  it("the Client › Goals facts and the readiness check read the same records", async () => {
+    okafor(m, () => {
+      untyped();
+      add([untypedHolding("h_zzad", "Zylo Admiral Shares (fictional)", 600_000, "ZZAD")]);
+    });
+    const { discoveryFactsOf } = await import("@/engines/complianceEngine");
+    const s = () => store(m);
+    const labels = () => discoveryFactsOf(s().holdings, s().fxRates, "USD", s().classifications).concentratedPositions.map((p) => p.label);
+    expect(labels()).toContain("Zylo Admiral Shares (fictional)");
+    expect(s().recordClassification(record("ticker:ZZAD", "mutual_fund", "advisor_entered"))).toMatchObject({ ok: true });
+    expect(labels()).not.toContain("Zylo Admiral Shares (fictional)");
+  });
+});
+
+describe("ambiguous and missing identifiers", () => {
+  it("a fund named as one but with no identifier or type is a fund on both sides; an unknown with no fund signal stays an issuer", async () => {
+    okafor(m, () => {
+      untyped();
+      add([untypedHolding("h_v500", "Vanguard 500 Index Admiral", 600_000, null), untypedHolding("h_zcp", "Zylo Capital Partners (fictional)", 600_000, null)]);
+    });
+    const browser = await browserFlags();
+    expect(browser).not.toContain("h_v500");
+    expect(browser).toContain("h_zcp");
+    expect(await sharedFlags()).toEqual(browser);
+  });
+
+  it("the same ticker on two different securities, and the same name on two: each holding is evaluated as itself", async () => {
+    okafor(m, () => {
+      untyped();
+      add([
+        holding("h_zzq_fund", "Zylo Quant Fund (fictional)", "equity", 600_000, { assetType: "mutual_fund", identifier: { type: "ticker", value: "ZZQ" } }, OKAFOR_ACC),
+        untypedHolding("h_zzq_corp", "Zylo Quantum (fictional)", 600_000, "ZZQ"),
+        holding("h_harbor_etf", "Harbor Fictional Holdings", "equity", 600_000, { assetType: "etf", identifier: { type: "ticker", value: "ZZHF" } }, OKAFOR_ACC),
+        untypedHolding("h_harbor_co", "Harbor Fictional Holdings", 600_000, null),
+      ]);
+    });
+    const browser = await browserFlags();
+    expect(browser).toEqual(expect.arrayContaining(["h_zzq_corp", "h_harbor_co"]));
+    expect(browser).not.toContain("h_zzq_fund");
+    expect(browser).not.toContain("h_harbor_etf");
+    expect(await sharedFlags()).toEqual(browser);
+    store(m).setShareSettings({ mode: "security_specific", named: ["h_zzq_corp", "h_harbor_etf"] });
+    expect(await sharedFlags()).toEqual(browser);
+  });
+});
+
+describe("the same security in two accounts", () => {
+  const IRA = "acc_okafor_ira";
+  beforeEach(() => {
+    okafor(m, () => {
+      untyped();
+      m.useAtlasStore.setState({ accounts: [...store(m).accounts, account(IRA, "Okafor IRA (fictional)")] as never });
+      add([untypedHolding("h_ira_aapl", "Apple Inc.", 450_000, "AAPL", IRA), untypedHolding("h_ira_vti", "Vanguard Total Stock Market ETF", 450_000, "VTI", IRA)]);
+    });
+    store(m).setDraftScope([OKAFOR_ACC, IRA]);
+  });
+
+  it("each holding is evaluated per holding, the same way in the browser and in the share", async () => {
+    const browser = await browserFlags();
+    expect(browser).toContain("h_ira_aapl");
+    expect(browser).not.toContain("h_ira_vti");
+    expect(browser).not.toContain(VTI);
+    expect(await sharedFlags()).toEqual(browser);
+  });
+
+  it("references are stable: the same salt gives the same share-scoped IDs, distinct for the two Apple holdings", async () => {
+    const a = (await serverCopy()).inputs.holdings.map((h) => h.id);
+    const b = (await serverCopy()).inputs.holdings.map((h) => h.id);
+    expect(a).toEqual(b);
+    const { map } = await serverCopy();
+    const ids = Object.entries(map.ids).filter(([, real]) => real === AAPL || real === "h_ira_aapl");
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids.map(([masked]) => masked)).size).toBe(2);
+  });
+});
+
+describe("Claude's evidence through the real connector", () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await harness(T0);
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it("lists no blocking concentration gap once Apple, NVIDIA and Microsoft have an intent", async () => {
+    okafor(m, (s) => {
+      untyped();
+      // Keyed as the screen keys them (the identifier, else the name).
+      s.setDiscoveryAnswer("concentrations", {
+        positions: [
+          { key: "AAPL", label: "Apple Inc.", intent: "keep", reasons: [] },
+          { key: "NVDA", label: "NVIDIA Corporation", intent: "reduce_gradually", reasons: [] },
+          { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually", reasons: [] },
+        ],
+      });
+    });
+    const { token } = await connect(h, m, randomBytes(32).toString("base64url"));
+    const evidence = await call(h, token, "get_client_evidence");
+    expect(evidence.isError, evidence.text).toBe(false);
+    const gaps = (JSON.parse(evidence.first) as { gaps: { blocking: boolean; text: string }[] }).gaps;
+    expect(gaps.filter((g) => g.blocking)).toEqual([]);
+    expect(evidence.text).not.toMatch(/Holding 4/);
+    const insights = await call(h, token, "list_insights", { category: "concentration" });
+    expect((JSON.parse(insights.first) as { count: number }).count).toBe(3);
+  });
+});
