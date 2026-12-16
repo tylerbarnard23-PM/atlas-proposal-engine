@@ -590,7 +590,7 @@ function ActionRow({ rec, member, justAdded, owner, onToggle }: { rec: Recommend
           {justAdded && <Badge tone="navy">Just added from Stratovell AI</Badge>}
           {member && <Badge tone="navy">In draft</Badge>}
           {rec.approvedByAdvisor ? <Badge tone="positive">Approved</Badge> : <Badge tone="neutral">Not approved</Badge>}
-          {rec.includeInPdf && <Badge tone="gold">In PDF prose</Badge>}
+          {rec.includeInPdf && <Badge tone="gold">In client proposal</Badge>}
           {rec.status === "excluded" && rec.approvedByAdvisor && <Badge tone="warning">Marked rejected but still approved (legacy)</Badge>}
           {rec.linked && <Badge tone="info">Linked replacement</Badge>}
         </div>

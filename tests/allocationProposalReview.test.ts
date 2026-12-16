@@ -339,7 +339,7 @@ describe("finding 5: the screen says what the advisor can do", () => {
     const text = await card(m, r);
     expect(text).toMatch(/What your selection produces/);
     expect(text).toMatch(/Real Estate 0\.0% 10\.0% 0\.0% \+10\.0 pp \(\$50,000\.00\) No eligible candidate/);
-    expect(text).toMatch(/Add the strategy only \(no trades\)/);
+    expect(text).toMatch(/Adds the strategy only \(no trades\)/);
   });
 
   it("a hold on USD 350,123 / 124,877 / 25,000 proposes no action: exact weights, $0 change", async () => {

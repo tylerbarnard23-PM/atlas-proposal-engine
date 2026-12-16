@@ -409,7 +409,7 @@ describe("#119 the advisor's screen", () => {
     expect(text).toMatch(/The sale and the purchase form one funded group/);
     expect(text).toMatch(/What your selection produces/);
     expect(text).toMatch(/Preview only — nothing added\./);
-    expect(text).toMatch(/Add the strategy and 2 selected groups/);
+    expect(text).toMatch(/Add to proposal Discard Adds the strategy and 2 selected groups/);
   });
 
   it("a restricted security: the group says why it isn't available and the gap names no eligible candidate", async () => {
@@ -428,6 +428,6 @@ describe("#119 the advisor's screen", () => {
     expect(text).toMatch(/Please discuss "Ability to absorb losses" with the client/);
     // Task 6: the question card replaces the old no-mix text; it asks on the page and offers nothing to add.
     expect(text).toMatch(/Additional information required/);
-    expect(text).not.toMatch(/Add the strategy/);
+    expect(text).not.toMatch(/Adds the strategy|Add to proposal/);
   });
 });

@@ -89,8 +89,8 @@ describe("one approval state, no status dropdown, no 'math toggle'", () => {
     const m = await load();
     const [rec] = workspace(m);
     const editor = form(m, { ...rec, status: "needs_review" });
+    expect(editor).toMatch(/<details[^>]*data-testid="rec-form-more"/);
     const more = editor.slice(editor.indexOf('data-testid="rec-form-more"'));
-    expect(more).toMatch(/<details[^>]*data-testid="rec-form-more"/);
     expect(more).toContain('value="draft"');
     expect(more).toContain('value="needs_review"');
     // Approved and rejected are the checkbox's and Reject's, never set from this list.

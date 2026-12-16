@@ -132,7 +132,7 @@ describe("approveVersionPlan: eligibility and the version gates together, changi
     const plan = b.approveVersionPlan(store(m), T0);
     expect(plan.ok).toBe(false);
     if (plan.ok) return;
-    expect(plan.reasons.join(" ")).toMatch(/cash|fund/i);
+    expect(plan.reasons).toEqual([expect.stringMatching(/^Proposed trades are funded: Okafor Rollover IRA short /)]);
     expect(store(m).recommendations.filter((r) => r.approvedByAdvisor)).toEqual([]);
     const done = store(m).approveRecommendationsAndVersion("Fictional.");
     expect(done.ok).toBe(false);

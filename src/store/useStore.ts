@@ -57,6 +57,7 @@ import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBac
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
+import { approveVersionPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
@@ -434,6 +435,13 @@ export interface AtlasActions {
    * approvals, drafts and holdings stay as they are.
    */
   approveVersion: (note?: string) => { ok: true; snapshot: ApprovedSnapshot } | { ok: false; failing: string[] };
+  /**
+   * Final usability task 3: "Approve version". Re-reads the workspace now (when the advisor confirms), approves every
+   * pending recommendation of the active alternative and approves the next version, in one write, only when every
+   * record is eligible (bulkApproval) and the shared readiness passes on the result (approveVersionPlan, then
+   * buildSnapshot). Otherwise nothing changes and every reason is returned. Never changes what the client proposal shows.
+   */
+  approveRecommendationsAndVersion: (note?: string) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
 }
 
 function initialProposal(): Proposal {
@@ -1189,6 +1197,17 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const result = buildSnapshot(s, { now: new Date(fxClock.now()), id: safeId("ver"), note });
         if (result.ok) set({ snapshots: [...s.snapshots, result.snapshot] });
         return result;
+      },
+      approveRecommendationsAndVersion: (note) => {
+        const s = get();
+        const now = new Date(fxClock.now());
+        const plan = approveVersionPlan(s, now);
+        if (!plan.ok) return plan;
+        // The version gate runs again on exactly what will be written; approvals and the version land together or not at all.
+        const built = buildSnapshot({ ...s, recommendations: plan.recommendations }, { now, id: safeId("ver"), note });
+        if (!built.ok) return { ok: false, reasons: built.failing };
+        set({ recommendations: plan.recommendations, snapshots: [...s.snapshots, built.snapshot] });
+        return { ok: true, approved: plan.ids, snapshot: built.snapshot };
       },
       reviewAllocationStrategy: (id, note) => {
         const text = note.trim();

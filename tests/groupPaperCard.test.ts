@@ -122,7 +122,7 @@ describe("PR 7: each group reads as the advisor's working paper", () => {
     expect(box).toMatch(/disabled/);
     expect(box).not.toMatch(/checked/);
     // Only the cash group is counted for adding.
-    expect(textOf(html)).toMatch(/Add the strategy and 1 selected group/);
+    expect(textOf(html)).toMatch(/Adds the strategy and 1 selected group/);
   });
 
   it("a restricted industry that can't be checked leaves the group selectable, with the warning in words", async () => {

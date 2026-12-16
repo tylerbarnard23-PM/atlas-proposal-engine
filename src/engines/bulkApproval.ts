@@ -1,7 +1,8 @@
 import type { ClientProfile, Holding, Recommendation } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { needsIntentRestatement } from "./allocationDesk";
-import { knownOrigin } from "./recommendationOrigin";
+import { exampleKind, knownOrigin } from "./recommendationOrigin";
+import { snapshotStatus, workspaceReadiness, type SnapshotSource } from "./approvedSnapshot";
 import { approvalRestriction, isExploratory } from "./allocationProposal";
 import { hasReason, isKeepCurrent } from "./keepCurrent";
 
@@ -33,4 +34,49 @@ export function bulkApproval(
     needsSize: authored.filter((r) => pending(r) && needsIntentRestatement(r)),
     anyEligibleApproved: authored.some((r) => r.approvedByAdvisor && r.status !== "excluded"),
   };
+}
+
+/** Why a pending record isn't eligible for approval in one step, in the words its row uses. */
+function blockedReason(r: Recommendation, ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications?: SecurityClassification[] }): string {
+  const name = `“${r.title.trim() || "Untitled recommendation"}”`;
+  const kind = knownOrigin(r)?.kind;
+  if (kind == null || kind === "unrecorded") return `${name} has no recorded origin: approve it on its own row if you mean to use it, or reject it.`;
+  if (isExploratory(r, ws.recommendations, ws.client)) return `${name} is exploratory: it can't be approved as part of a complete proposal.`;
+  const restriction = approvalRestriction(r, ws);
+  if (restriction) return `${name} is restricted: ${restriction}`;
+  if (needsIntentRestatement(r)) return `${name} needs an explicit amount first.`;
+  if (isKeepCurrent(r) && !hasReason(r)) return `${name} needs the reason for keeping the current holdings.`;
+  return `${name} can't be approved in one step: review it on its own row.`;
+}
+
+export type ApproveVersionPlan =
+  | { ok: true; ids: string[]; recommendations: Recommendation[] }
+  | { ok: false; reasons: string[] };
+
+/**
+ * Final usability task 3: what "Approve version" would do now, changing nothing. The active alternative's records that
+ * aren't examples are judged by bulkApproval; if any pending one isn't eligible, nothing is approved and each such record
+ * gives its reason. Otherwise the eligible ones are marked approved on a copy (approval and status only: whether a
+ * record's explanation is shown in the client proposal stays the advisor's own choice) and the shared readiness, the
+ * gate buildSnapshot applies, is run on that copy; every failing check is a reason. A version that already matches the
+ * workspace, with nothing new to approve, isn't approved again. The caller re-reads the workspace when the advisor
+ * confirms, runs this and buildSnapshot on `recommendations`, and writes both together or neither.
+ */
+export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersionPlan {
+  const members = new Set(ws.workingDraft.memberIds);
+  const inDraft = ws.recommendations.filter((r) => members.has(r.id) && exampleKind(r) == null);
+  const judged = { recommendations: ws.recommendations, client: ws.client, holdings: ws.holdings, classifications: ws.classifications };
+  const eligible = new Set(bulkApproval(inDraft, judged).eligible.map((r) => r.id));
+  const pending = inDraft.filter((r) => !r.approvedByAdvisor && r.status !== "excluded");
+  const blocked = pending.filter((r) => !eligible.has(r.id)).map((r) => blockedReason(r, judged));
+  if (blocked.length) return { ok: false, reasons: blocked };
+  const ids = pending.map((r) => r.id);
+  const at = now.toISOString();
+  const recommendations = ws.recommendations.map((r) => (eligible.has(r.id) ? { ...r, approvedByAdvisor: true, status: "approved" as const, updatedAt: at } : r));
+  const latest = [...ws.snapshots].sort((a, b) => b.version - a.version)[0];
+  if (ids.length === 0 && latest && snapshotStatus(latest, ws, now).kind === "matches")
+    return { ok: false, reasons: [`Version ${latest.version} already matches the working proposal: there is nothing new to approve.`] };
+  const failing = workspaceReadiness({ ...ws, recommendations }, now).filter((c) => !c.passed);
+  if (failing.length) return { ok: false, reasons: failing.map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)) };
+  return { ok: true, ids, recommendations };
 }

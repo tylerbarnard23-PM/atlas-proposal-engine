@@ -64,7 +64,7 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
     case "Awaiting advisor approval":
       return `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.`;
     case "Approved":
-      return `${plural(f.approved, "recommendation")} approved. Continue to Deliver to approve the version.`;
+      return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
     case "Changed since approval":
       return "The facts changed after you approved. Review the proposal and approve it again.";
     case "Ready to deliver":
