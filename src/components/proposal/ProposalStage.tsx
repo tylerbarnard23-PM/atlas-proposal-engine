@@ -20,6 +20,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
 import { sectionHref, stageHref } from "@/lib/legacyRoutes";
 import RecommendationsPage from "@/app/recommendations/page";
+import { NEW_RECOMMENDATION_EVENT } from "@/components/recommendations/EmptyRecommendations";
 import type { Insight } from "@/domain/types";
 import { cn } from "@/utils/cn";
 
@@ -240,7 +241,10 @@ function Inner() {
       </header>
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>
-        {choices && <StartChoices onClaude={() => focusAnchor("claude-start")} onManual={() => focusAnchor("review")} />}
+        {choices && <StartChoices onClaude={() => focusAnchor("claude-start")} onManual={() => {
+              focusAnchor("review");
+              window.dispatchEvent(new Event(NEW_RECOMMENDATION_EVENT));
+            }} />}
         <div id="claude-start" className="scroll-mt-24 outline-none" tabIndex={-1}>
           <StepHeading id="prepare" n={1} title="Prepare with Claude">
             Connect Claude, share the engagement and answer its questions.{" "}

@@ -9,6 +9,9 @@ import { useConnectorStatus } from "@/components/connector/useConnector";
 // here. An empty list says nothing about whether an analysis has run: a
 // preview that wasn't added leaves no record.
 
+/** Task 4: the Proposal stage's "Build it myself" asks the mounted Recommendations section to open its new-recommendation editor. A page event: nothing is stored or put in the address. */
+export const NEW_RECOMMENDATION_EVENT = "stratovell:new-recommendation";
+
 export const EMPTY_RECOMMENDATIONS_TITLE = "No recommendations added yet.";
 
 /** The empty state's explanation for the server's actual mode (null while it isn't known). */

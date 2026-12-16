@@ -85,6 +85,21 @@ describe("the Proposal stage's first choices", () => {
     expect(html).toContain('id="claude-start"');
   });
 
+  it("Build it myself opens the existing new-recommendation editor in one click, without a URL or stored signal", async () => {
+    const stage = fs.readFileSync("src/components/proposal/ProposalStage.tsx", "utf8");
+    const recs = fs.readFileSync("src/app/recommendations/page.tsx", "utf8");
+    const empty = fs.readFileSync("src/components/recommendations/EmptyRecommendations.tsx", "utf8");
+    expect(empty).toMatch(/export const NEW_RECOMMENDATION_EVENT = /);
+    // the stage asks for it; the Recommendations section answers with the same handler as its New recommendation button
+    expect(stage).toMatch(/onManual=\{[^}]*NEW_RECOMMENDATION_EVENT/s);
+    expect(recs).toMatch(/addEventListener\(NEW_RECOMMENDATION_EVENT, open\)/);
+    expect(recs).toMatch(/const open = \(\) => newRecRef\.current\(\)/);
+    expect(recs).toMatch(/removeEventListener\(NEW_RECOMMENDATION_EVENT/);
+    expect(recs).toMatch(/onClick=\{newRec\}[\s\S]{0,120}New recommendation/);
+    // nothing persisted or in the address
+    expect(stage + recs).not.toMatch(/add=1|searchParams\.set\("add"/);
+  });
+
   it("with recommendations present the stage shows no first choices and keeps the manual-path link", async () => {
     const m = await load();
     loadSampleRecommendations(m.useAtlasStore);
