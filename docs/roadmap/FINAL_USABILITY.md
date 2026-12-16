@@ -147,13 +147,14 @@ aligned, and that deviation reasons were attached too widely. The documented con
   `candidateProblems`). `allClassesWithinTolerance` keeps the measured answer on its own. A decision is exploratory when
   the stored decision says so (`TargetDecision.exploratory`, the same `AllocationExploratory` an `AllocationRunView`
   carries: Claude's `incomplete.reason`, or a group Stratovell couldn't evaluate), when a leg is marked exploratory, or
-  when a candidate leg still has gaps for the advisor (`candidateGaps`). Its reason reads "Exploratory: it can't be
+  when a candidate leg still has gaps for the advisor (`candidateGaps`; listed by name in `pendingCandidates` and
+  reported as such, not as exploratory, since an approved-list purchase is reviewed when the advisor adds it). Its reason reads "Exploratory: it can't be
   described as aligned until …". `refusedGroups` lists every refused group (its 1-based number, title and the engines'
   problem) even when every class is within the tolerance; `combinedProblems` lists what keeps the actions from applying
   together. The tool result's `follows_targets.status` is `exploratory`, `not_aligned` or `aligned`, with
   `all_classes_within_tolerance`, `refused_groups` (group numbers only, never Claude's titles or the problem text, which
-  restates its amounts) and `not_aligned_because` (codes: exploratory, refused_groups, combined_problems,
-  outside_tolerance).
+  restates its amounts) and `not_aligned_because` (codes: exploratory, candidates_need_review, refused_groups,
+  combined_problems, outside_tolerance).
 - **A refused group's reason goes only to the classes its legs touch** (a holding leg's class from the holding; a
   candidate leg's class when the decision gives it, `TargetDecision.groups[].legs[].assetClass`). A refused group whose
   classes can't all be told (a candidate leg with no class, as in a stored `AllocationRunView`) is attached to every
