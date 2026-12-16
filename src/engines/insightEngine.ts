@@ -35,27 +35,36 @@ export interface InsightInputs {
   /** Final usability task 1: the engagement's classification records, for the concentration rule's fund test. */
   classifications?: readonly SecurityClassification[];
   /**
-   * Final usability task 1 (fix round 1): concentrated positions already found by `concentratedPositions` on the whole
-   * household (a connector share's facts). When given they replace the evaluation over `holdings`, which on a shared copy
-   * are only the scope's: a holding in scope by its ID and household percentage, any other by its label alone.
+   * Final usability task 1: concentrated positions already found by `concentratedPositions` on the whole household (a
+   * connector share's facts). When given they replace the evaluation over `holdings`, which on a shared copy are only
+   * the scope's: each graded by its band, a holding in scope by its ID, any other by its label.
    */
   concentrations?: readonly GivenConcentration[];
   /** For the stale-rate task: the clock, and whether a valid confirmation covers the stale rates in use. */
   fx?: { now?: Date; confirmed?: boolean };
 }
 
-/** Final usability task 1: one concentrated position found elsewhere (a share's fact); `pct` only for a holding given. */
+/**
+ * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md, addendum 3): how far a concentrated position is past the
+ * review levels below, without its percentage: "critical" at or above CONCENTRATION_CRITICAL_PCT, else "review" (every
+ * concentrated position is at or above CONCENTRATION_PCT).
+ */
+export type ConcentrationBand = "review" | "critical";
+
+/** Final usability task 1: one concentrated position found elsewhere (a share's fact), graded by its band. */
 export interface GivenConcentration {
   label: string;
   kind: "issuer" | "asset";
-  pct?: number;
+  band: ConcentrationBand;
   holdingId?: string;
 }
 
 // Product defaults: review levels Stratovell flags at, not regulatory limits
 // and not the client's own policy. Portfolio checks say so with each figure.
-const CONCENTRATION_PCT = 8; // single-issuer warning
-const CONCENTRATION_CRITICAL_PCT = 12;
+export const CONCENTRATION_PCT = 8; // single-issuer warning
+export const CONCENTRATION_CRITICAL_PCT = 12;
+/** Final usability task 1: a concentrated position's band (addendum 3), from the two review levels above. */
+export const concentrationBand = (pct: number): ConcentrationBand => (pct >= CONCENTRATION_CRITICAL_PCT ? "critical" : "review");
 const SINGLE_COUNTRY_NON_BASE_PCT = 30;
 const SINGLE_CURRENCY_NON_BASE_PCT = 25;
 const ILLIQUID_PCT = 25;
@@ -93,60 +102,47 @@ export function concentratedPositions(
 }
 
 /**
- * Final usability task 1 (fix round 1): the concentration insights for positions found on the whole household elsewhere.
- * Worded as generateInsights words its own; a position without a holding here or a percentage (outside a share's scope)
- * is a warning that names only its label.
+ * Final usability task 1: the concentration insights for positions found on the whole household elsewhere (a share's
+ * facts). Graded by the band as generateInsights grades a percentage; worded with the band's level, never a figure
+ * derived from the household. A position with no holding here is outside the share's scope and named by its label.
  */
 function givenConcentrations(given: readonly GivenConcentration[], investible: NormalizedHolding[], now: string): Insight[] {
-  const ruleOf = (kind: "issuer" | "asset") => (kind === "issuer" ? "Single-issuer concentration" : "Single-asset concentration");
   const threshold = `${CONCENTRATION_PCT}% of investible assets (${CONCENTRATION_CRITICAL_PCT}% or more is marked critical): ${DEFAULT}`;
-  const limitations = ["Cash, funds, the client's own home and balance-only accounts are not tested for concentration.", "Each holding counts at its recorded value as of its own date; this check doesn't refresh values."];
+  const limitations = [
+    "Cash, funds, the client's own home and balance-only accounts are not tested for concentration.",
+    "Each holding counts at its recorded value as of its own date; this check doesn't refresh values.",
+    "Stratovell shares the level reached, not the exact percentage of the household.",
+  ];
   return given.map((g): Insight => {
     const h = g.holdingId ? investible.find((x) => x.id === g.holdingId) : undefined;
-    if (h && g.pct != null) {
-      return {
-        id: safeId("insight"),
-        category: "concentration",
-        severity: g.pct >= CONCENTRATION_CRITICAL_PCT ? "critical" : "warning",
-        title: `${h.assetName} represents ${g.pct.toFixed(1)}% of investible assets`,
-        detail:
-          g.kind === "issuer"
-            ? `One issuer is at or above the ${CONCENTRATION_PCT}% review level for a single issuer. Whether that matters depends on the client's objectives and constraints.`
-            : `One asset is at or above the ${CONCENTRATION_PCT}% review level for a single asset. How it fits the client's liquidity needs and objectives is for the analysis.`,
-        relatedHoldingIds: [h.id],
-        basis: {
-          source: SOURCE,
-          rule: ruleOf(g.kind),
-          observed: `${g.pct.toFixed(1)}% of investible assets`,
-          threshold,
-          scope: `${HOUSEHOLD}, as Stratovell evaluated it.`,
-          valuationDates: `${h.assetName}: ${datesOf([h]) ?? "no valuation date recorded"}`,
-          limitations,
-        },
-        context: [
-          { label: "Position", value: h.assetName },
-          { label: "Concentration", value: `${g.pct.toFixed(1)}%` },
-          { label: "Currency", value: h.currency },
-        ],
-        generatedAt: now,
-      };
-    }
+    const level = g.band === "critical" ? CONCENTRATION_CRITICAL_PCT : CONCENTRATION_PCT;
+    const reached = `at or above ${level}% of the household's investible assets`;
+    const name = h ? h.assetName : `${g.label} (outside the proposal's scope)`;
     return {
       id: safeId("insight"),
       category: "concentration",
-      severity: "warning",
-      title: `${g.label} is at or above the ${CONCENTRATION_PCT}% review level`,
-      detail: `A position outside the proposal's scope is at or above the ${CONCENTRATION_PCT}% review level for a single ${g.kind}. Its name, amount and percentage stay in Stratovell; the client's intent for it is still required.`,
-      relatedHoldingIds: [],
+      severity: g.band === "critical" ? "critical" : "warning",
+      title: `${name} is ${reached}`,
+      detail:
+        (g.kind === "issuer"
+          ? `One issuer is at or above the ${CONCENTRATION_PCT}% review level for a single issuer. Whether that matters depends on the client's objectives and constraints.`
+          : `One asset is at or above the ${CONCENTRATION_PCT}% review level for a single asset. How it fits the client's liquidity needs and objectives is for the analysis.`) +
+        (h ? "" : " It is outside the proposal's scope: its name, amount and percentage stay in Stratovell; the client's intent for it is still required."),
+      relatedHoldingIds: h ? [h.id] : [],
       basis: {
         source: SOURCE,
-        rule: ruleOf(g.kind),
-        observed: `At or above ${CONCENTRATION_PCT}% of investible assets (the percentage isn't shared)`,
+        rule: g.kind === "issuer" ? "Single-issuer concentration" : "Single-asset concentration",
+        observed: reached.charAt(0).toUpperCase() + reached.slice(1),
         threshold,
         scope: `${HOUSEHOLD}, as Stratovell evaluated it.`,
+        ...(h ? { valuationDates: `${h.assetName}: ${datesOf([h]) ?? "no valuation date recorded"}` } : {}),
         limitations,
       },
-      context: [{ label: "Position", value: g.label }],
+      context: [
+        { label: "Position", value: name },
+        { label: "Concentration", value: `${level}% or more` },
+        ...(h ? [{ label: "Currency", value: h.currency }] : []),
+      ],
       generatedAt: now,
     };
   });

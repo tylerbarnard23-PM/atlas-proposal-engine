@@ -9,7 +9,7 @@ import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import type { CopilotSnapshot, SharedConcentrationFact } from "./snapshot";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
-import { concentratedPositions } from "@/engines/insightEngine";
+import { concentratedPositions, concentrationBand } from "@/engines/insightEngine";
 import type { DiscoveryFacts } from "@/engines/clientDiscovery";
 import { accountFact, holdingFact } from "./questionFacts";
 
@@ -38,8 +38,8 @@ import { accountFact, holdingFact } from "./questionFacts";
 // the known set isn't shared.
 // Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): each holding carries a derived `fund` boolean (never the name
 // behind it), so the concentration rule reads the same on both sides; and the share carries the browser's household-wide
-// concentrated positions: a holding in scope with its percentage of household investible assets, any other position
-// with its kind only. The consent preview lists them.
+// concentrated positions, each with its kind and band (8% or 12% or more), never a percentage: a holding in scope by its
+// label, any other as "Position N". The consent preview lists them.
 
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
@@ -49,7 +49,8 @@ export const CONNECTOR_NEVER_SHARED = [
   "institutions, account numbers, account registrations and names",
   "holding names and identifiers (holdings are labelled Holding 1, Holding 2…)",
   "account and holding notes, and who confirmed a value",
-  "accounts outside the proposal's scope and their holdings (a concentrated position there is shared only as \"Position N\" with its kind, without its name, identifier, account, amount or percentage), other alternatives and their actions",
+  "accounts outside the proposal's scope and their holdings (a concentrated position there is shared only as \"Position N\" with its kind and whether it is 8% or 12% or more, without its name, identifier, account, amount or percentage), other alternatives and their actions",
+  "any position's exact percentage of the household's investible assets, or the household's total",
   "brief answers not reviewed, or changed since review",
   "outside assets' descriptions, the account a reserve is held in and external profiles' documents",
   "security identifiers (CIK, FIGI) and, unless you name the holding, its issuer and a fund's own holdings",
@@ -352,14 +353,15 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
   // Final usability task 1 (controller ruling; docs/roadmap/FINAL_USABILITY.md, addenda 1 and 2): the browser's
   // household-wide concentration facts, from the one evaluator on every holding (not only the scope's), so Claude's
   // evidence and checks list exactly the positions the browser requires an intent for.
-  //   - A flagged holding in scope: its own label, percentage (of household investible assets, unrounded, so Claude's
-  //     tools print and grade the browser's figure) and shared ID; keyed as
+  //   - Every fact carries its band ("review" or "critical", from the engine's review levels), never a percentage, so
+  //     the household's total can't be worked out from a holding's amount (addendum 3).
+  //   - A flagged holding in scope: its own label and shared ID; keyed as
   //     the concentration answer above keys it (the first in-scope holding on its identifier or name), so a recorded
   //     intent closes it even where two holdings share an identifier.
   //   - The same security held outside the scope: that in-scope key (one intent closes both), "held outside the scope",
-  //     no percentage or ID.
+  //     no ID.
   //   - Any other position outside the scope: "Position N" (numbered as the reviewed answer numbers it, else after its
-  //     positions) and its kind only: no name, identifier, account, amount or percentage.
+  //     positions), its kind and band only: no name, identifier, account, amount or percentage.
   // Built only from the browser's workspace (a source with no recorded sharing mode). A shared copy always records its
   // mode: re-applying keeps only valid entries of those forms and labels them itself; a copy without any gets none, so
   // every reader recomputes from its holdings as before.
@@ -377,16 +379,15 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
   const sanitized = (list: unknown[]) =>
     list.flatMap((f): SharedConcentrationFact[] => {
       if (!f || typeof f !== "object") return [];
-      const { key, pct, kind, holdingId } = f as Record<string, unknown>;
-      if (typeof key !== "string" || (kind !== "issuer" && kind !== "asset")) return [];
-      if (pct !== undefined && (typeof pct !== "number" || !Number.isFinite(pct) || pct < 0 || pct > 100)) return [];
+      const { key, kind, band, holdingId } = f as Record<string, unknown>;
+      if (typeof key !== "string" || (kind !== "issuer" && kind !== "asset") || (band !== "review" && band !== "critical")) return [];
       const n = /^position:(\d{1,4})$/.exec(key)?.[1];
-      if (n) return [{ key, label: `Position ${n}`, kind }];
+      if (n) return [{ key, label: `Position ${n}`, kind, band }];
       const at = holdingByKey(key);
       if (!at || sharedKey(at) !== key.trim()) return [];
       const own = typeof holdingId === "string" ? holdingById(holdingId) : undefined;
-      if (!own) return [{ key: sharedKey(at), label: heldOutside(at), kind }];
-      return [{ key: sharedKey(at), label: sharedName(own), ...(typeof pct === "number" ? { pct } : {}), kind, holdingId: m("h", own.id)! }];
+      if (!own) return [{ key: sharedKey(at), label: heldOutside(at), kind, band }];
+      return [{ key: sharedKey(at), label: sharedName(own), kind, band, holdingId: m("h", own.id)! }];
     });
   const concentrationFacts: SharedConcentrationFact[] | undefined = ws.share
     ? Array.isArray(received)
@@ -395,9 +396,10 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
     : concentratedPositions(normalizeHoldings(ws.holdings, ws.fxRates, c.proposalOutputCurrency), records).map((p): SharedConcentrationFact => {
         const own = holdingById(p.holdingId);
         const at = holdingByKey(p.key);
-        if (own) return { key: sharedKey(at ?? own), label: sharedName(own), pct: p.pct, kind: p.kind, holdingId: m("h", own.id)! };
-        if (at) return { key: sharedKey(at), label: heldOutside(at), kind: p.kind };
-        return { ...positionOf(p.key), kind: p.kind };
+        const band = concentrationBand(p.pct);
+        if (own) return { key: sharedKey(at ?? own), label: sharedName(own), kind: p.kind, band, holdingId: m("h", own.id)! };
+        if (at) return { key: sharedKey(at), label: heldOutside(at), kind: p.kind, band };
+        return { ...positionOf(p.key), kind: p.kind, band };
       });
 
   const client = {
@@ -585,7 +587,7 @@ export function shareIndex(inputs: Pick<ConnectorInputs, "accounts" | "holdings"
  */
 export function sharedDiscoveryFacts(inputs: Pick<CopilotSnapshot, "concentrationFacts">): DiscoveryFacts | undefined {
   const f = inputs.concentrationFacts;
-  return Array.isArray(f) ? { concentratedPositions: f.map(({ key, label, pct }) => ({ key, label, ...(pct != null ? { pct } : {}) })) } : undefined;
+  return Array.isArray(f) ? { concentratedPositions: f.map(({ key, label }) => ({ key, label })) } : undefined;
 }
 
 /** The minimum analysis inputs (masked when a salt is given). Idempotent without a salt, as the server applies it. */
@@ -613,10 +615,10 @@ export interface ConnectorPreview {
   /** Advisor UX phase 1: the tax facts the advisor recorded that are shared, by label (not recorded ones aren't listed). */
   taxFacts: { label: string; fact: "Tax treatment" | "Cost basis"; value: string }[];
   /**
-   * Final usability task 1: the concentrated positions shared, as labelled in the share. `pct` (of the household's
-   * investible assets) only for a holding in scope; a position outside the scope travels with its kind alone.
+   * Final usability task 1: the concentrated positions shared, as labelled in the share, with the level each reached
+   * (addendum 3: never a percentage).
    */
-  concentrations: { label: string; pct: number | null; outsideScope: boolean }[];
+  concentrations: { label: string; band: "review" | "critical"; outsideScope: boolean }[];
 }
 
 /** How a shared tax fact reads on the consent and update previews. */
@@ -680,6 +682,6 @@ export function connectorPreview(inputs: ConnectorInputs): ConnectorPreview {
     emptyScope: inputs.accounts.length === 0,
     freeText,
     taxFacts: taxFactsOf(inputs),
-    concentrations: (inputs.concentrationFacts ?? []).map((f) => ({ label: f.label, pct: f.pct ?? null, outsideScope: !f.holdingId })),
+    concentrations: (inputs.concentrationFacts ?? []).map((f) => ({ label: f.label, band: f.band, outsideScope: !f.holdingId })),
   };
 }

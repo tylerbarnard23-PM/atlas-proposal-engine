@@ -34,20 +34,21 @@ export function PreviewApproved({ approved }: { approved: ConnectorPreview["appr
 }
 
 /**
- * Final usability task 1: the consent line for the concentrated positions shared. A holding in scope with its percentage
- * of the household's investible assets; a position outside the scope only as concentrated, with nothing that identifies it.
+ * Final usability task 1: the consent line for the concentrated positions shared, each with the level it reached and
+ * never its percentage (addendum 3). A position outside the scope is shared with nothing that identifies it.
  */
 export function PreviewConcentrations({ concentrations, recipient = "Claude" }: { concentrations: ConnectorPreview["concentrations"] | undefined; recipient?: string }) {
   if (!concentrations?.length) return null;
+  const level = (c: { band: "review" | "critical" }) => (c.band === "critical" ? "12% or more" : "8% or more");
   const inScope = concentrations.filter((c) => !c.outsideScope);
   const outside = concentrations.filter((c) => c.outsideScope).length;
   return (
     <li data-testid="connector-preview-concentrations">
-      Which positions are concentrated (8% or more of the household&apos;s investible assets), so {recipient} knows where the client&apos;s intent is needed.
-      {inScope.length > 0 &&
-        ` In the scope: ${inScope.map((c) => (c.pct != null ? `${c.label} (${c.pct.toFixed(1)}% of the household)` : c.label)).join("; ")}. With a holding's own amount, its percentage lets the household's investible total be worked out.`}
+      Which positions are concentrated (8% or more of the household&apos;s investible assets) and whether each is 12% or more, so {recipient} knows where the
+      client&apos;s intent is needed; never a position&apos;s exact percentage or the household&apos;s total.
+      {inScope.length > 0 && ` In the scope: ${inScope.map((c) => `${c.label} (${level(c)})`).join("; ")}.`}
       {outside > 0 &&
-        ` ${outside === 1 ? "1 position outside the scope" : `${outside} positions outside the scope`}, each only as concentrated ("Position N" or, for a security also held in the scope, that holding), without its name, identifier, account, amount or percentage.`}
+        ` ${outside === 1 ? "1 position outside the scope" : `${outside} positions outside the scope`}, each only as concentrated ("Position N" or, for a security also held in the scope, that holding) with its level, without its name, identifier, account, amount or percentage.`}
     </li>
   );
 }

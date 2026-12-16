@@ -763,8 +763,8 @@ function newConflicts(c: ClientProfile): string[] {
 /** Portfolio facts a condition needs, computed by the caller from the valuation engine (nothing is valued here). */
 export interface DiscoveryFacts {
   /**
-   * Positions at or above the single-issuer review level. `pct` is absent only for a position outside a connector
-   * share's scope, whose percentage isn't shared (final usability task 1).
+   * Positions at or above the single-issuer review level. `pct` is absent from a connector share's facts, which carry
+   * the level reached but never a percentage (final usability task 1, addendum 3).
    */
   concentratedPositions: { key: string; label: string; pct?: number }[];
 }
