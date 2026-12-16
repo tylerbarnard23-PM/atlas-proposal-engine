@@ -12,9 +12,9 @@ export const COPILOT_MODEL = "claude-opus-5-5";
 /** Versions of what the model sees, recorded with each run so a live evaluation can tell configurations apart. */
 export const PROMPT_VERSION = "claude-led-2026-11-21";
 /** #119: the system prompt is unchanged; an allocation run adds its task instruction to the user turn, recorded as PROMPT_VERSION+this. */
-export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-15`;
-/** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. Final usability task 1: a question may name concentrations; shared holdings carry the fund flag. */
-export const TOOLS_VERSION = "claude-led-2026-12-16-concentrations";
+export const ALLOCATION_TASK_VERSION = `${ALLOCATION_TASK_PREFIX}2026-12-16`;
+/** #113: the scope overview labels target_pct as the advisor's own target. #119: propose_allocation. Advisor UX phase 1: accounts' tax treatment and holdings' cost-basis status. Final usability task 1: a question may name concentrations; shared holdings carry the fund flag. Final usability task 2: propose_allocation says to follow the advisor's valid recorded targets; the scope overview says whether they are valid and the decision result compares them with the engines' result. */
+export const TOOLS_VERSION = "claude-led-2026-12-16-targets";
 
 /** A run's task: an open question (absent), or Prepare allocation proposal (#119). */
 export type CopilotTask = "allocation_proposal";
@@ -29,7 +29,7 @@ export const ALLOCATION_TASK_TEXT = `Prepare one allocation decision for the act
    - ask_question: when information that would change the decision is missing, unreviewed or conflicting, ask one specific question and say what its answer decides; propose no weights.
    If a mix or a hold is still useful to show but rests on facts that are missing, set incomplete.reason: it is saved as exploratory and can't be approved as a complete proposal.
    client_basis lists each reviewed client answer the decision rests on: question (its id) and supports (how it supports the decision); Stratovell quotes the answer itself. Cite only answers the brief shows as reviewed; anything changed or not reviewed stays unknown.
-3. Your weights are your judgment, separate from the advisor's own targets; the engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result.
+3. If the scope overview shows the advisor's target mix, use it as proposed_weights unless the reviewed brief contradicts it; if you depart from it, say which answer requires that in client_basis. With no recorded target, the weights are your judgment. The engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result.
 Then answer the advisor briefly: the decision, the figures the tool returned, any infeasible group or gap, and what the advisor should review next.`;
 const ALLOCATION_TASK = `${ALLOCATION_TASK_MARKER}
 ${ALLOCATION_TASK_TEXT}`;

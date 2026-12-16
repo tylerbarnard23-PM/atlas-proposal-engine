@@ -6,6 +6,7 @@ import type { FxContext } from "./proposalEngine";
 import { reportingValue } from "./valuationTotals";
 import { candidateProblems, evaluateDesk, EXPLICIT_SALE, positionEditRecommendation, PURCHASE_TYPES, scopeAccountIds, scopeCandidates, type DeskResult } from "./allocationDesk";
 import { strategyAlternative } from "./allocationBasis";
+import { modelKind } from "./keepOrMove";
 import { draftedInAllocationTask } from "./recommendationOrigin";
 import { applyWithActionRecord, rateToReporting } from "./proposalEngine";
 import { contentHash } from "./snapshotRecord";
@@ -21,8 +22,10 @@ export { weightProblems, strategyRecordProblems } from "./allocationBasis";
 // each leg's eligibility) and builds implementation legs as ordinary position
 // edits on holdings already owned; every figure comes from the shared desk
 // evaluator (evaluateDesk / candidateProblems), so the Copilot tool, the
-// page's live selection and the PDF agree. The AI's weights are its judgment:
-// never written to the advisor's desk targets, never presented as achieved.
+// page's live selection and the PDF agree. The AI's weights are never written
+// to the advisor's desk targets and never presented as achieved. Final
+// usability task 2: Claude is asked to follow the advisor's valid recorded
+// targets; followsTargets compares them with what the engines calculate.
 
 export type AllocationOutcome = "propose" | "maintain" | "ask";
 
@@ -757,6 +760,231 @@ export function evaluateSelection(inp: ProposalInputs, legs: Recommendation[], p
   });
   rows.sort((x, y) => y.currentAmount - x.currentAmount || (y.proposedPct ?? 0) - (x.proposedPct ?? 0) || x.label.localeCompare(y.label));
   return { rows, totals: { current: cents(before.totals.current), result: cents(after.totals.proposed) }, problems, existingActions: before.actions.length };
+}
+
+// ---------------------------------------------------------------------------
+// Final usability task 2: the advisor's recorded targets beside the engines' result
+// ---------------------------------------------------------------------------
+
+/**
+ * Final usability task 2 (docs/roadmap/FINAL_USABILITY.md): how far, in percentage points of the in-scope total, the
+ * engines' calculated weight of an asset class may be from the advisor's target for that class to count as on target:
+ * |calculated proposed % − target %| ≤ 1.0, applied to every class. A proposal is described as aligned with the targets
+ * only when every class is within it. No earlier "on target" band exists in the engines or the PDF (the 0.05-point
+ * cut-offs in evaluateSelection and strategyResultRows are display rounding, not a band).
+ */
+export const TARGET_ALIGNMENT_TOLERANCE_PTS = 1.0;
+/** Claude's weight differs from a target when they differ at the one-decimal precision weights are shown in. */
+const SAME_WEIGHT_PTS = 0.05;
+
+/**
+ * Why the active alternative has no valid recorded target mix, or null when it has one: at least one target recorded;
+ * no target on a class that isn't an investment class; the targets total 100 within the desk's own complete-model
+ * rounding (modelKind: 99.95 to 100.05); every class held in scope has a target (0 is a target); and the scope is fully
+ * valued. Only valid recorded targets are followed and compared.
+ */
+export function recordedTargetProblem(inp: ProposalInputs, desk: DeskResult = deskWith(inp)): string | null {
+  const targets = Object.entries(inp.draft.targets).filter((e): e is [AssetClass, number] => typeof e[1] === "number" && Number.isFinite(e[1]));
+  if (targets.length === 0) return "No target mix is recorded for this alternative.";
+  const notInvestment = targets.filter(([c, pct]) => c === "liability" && pct > 0).map(([c]) => label(c));
+  if (notInvestment.length) return `A target is set on ${notInvestment.join(", ")}, which isn't an investment asset class.`;
+  const sum = targets.reduce((a, [, pct]) => a + pct, 0);
+  if (modelKind(sum) !== "complete") return `The targets total ${round1(sum)}%, not 100%.`;
+  const missing = desk.rows.filter((r) => r.current > 0.005 && inp.draft.targets[r.assetClass] == null).map((r) => label(r.assetClass));
+  if (missing.length) return `No target is recorded for ${missing.join(", ")}, which ${missing.length > 1 ? "are" : "is"} held in scope (0 is a target).`;
+  if (desk.unvalued.length || !(desk.totals.current > 0))
+    return `The investment scope isn't fully valued (${desk.unvalued.length ? `${desk.unvalued.map((u) => u.name).join(", ")} without a usable value in ${inp.fx.reportingCurrency}` : "nothing in it is valued"}), so the targets can't be measured.`;
+  return null;
+}
+
+/** One asset class: the advisor's target beside the engines' calculated weight for the decision. */
+export interface TargetClassCheck {
+  assetClass: AssetClass;
+  /** The advisor's target (0 for a class the targets leave out, since valid targets total 100). */
+  targetPct: number;
+  /** The evaluator's weight for the alternative with the decision's feasible actions: exact, round only for display. */
+  proposedPct: number;
+  /** proposedPct − targetPct, in percentage points (positive: above the target). Exact. */
+  diffPts: number;
+  /** |diffPts| ≤ TARGET_ALIGNMENT_TOLERANCE_PTS. */
+  withinTolerance: boolean;
+}
+
+/** A class outside the tolerance, and why, from facts the engines already know (never a guess). */
+export interface TargetDeviation {
+  assetClass: AssetClass;
+  diffPts: number;
+  reasons: string[];
+}
+
+/** Final usability task 2: the decision measured against valid recorded targets. */
+export interface FollowsTargets {
+  status: "checked";
+  /** The advisor's recorded targets for the active alternative. */
+  targets: Partial<Record<AssetClass, number>>;
+  /** The engines' calculated weights for the alternative with the decision's feasible actions (exact). */
+  proposed: Partial<Record<AssetClass, number>>;
+  perClass: TargetClassCheck[];
+  /** The largest |diffPts|. */
+  maxDiffPts: number;
+  /** Every class within the tolerance (the measured answer on its own; not enough to call the decision aligned). */
+  allClassesWithinTolerance: boolean;
+  /**
+   * The only case described as aligned with the targets: every class within the tolerance, and a complete, executable
+   * decision: not exploratory, no candidate waiting for review, no refused group, and the actions apply together.
+   */
+  aligned: boolean;
+  tolerancePts: number;
+  /** Why the decision is exploratory ("Exploratory: it can't be described as aligned until …"), or null. */
+  exploratory: string | null;
+  /** Securities the client doesn't hold that still need the advisor's review (candidateGaps), by name. */
+  pendingCandidates: string[];
+  /** Every group the engines refused (1-based, in the decision's order), whether or not a class is off its target. */
+  refusedGroups: { index: number; title: string; problem: string }[];
+  /** Why the feasible actions can't all be applied together (funding, shortfall, reserve, blocked unit). */
+  combinedProblems: string[];
+  /** Claude's proposed weights (a hold's are the current weights) differ from the targets in some class. */
+  claudeWeightsDifferFromTargets: boolean;
+  /**
+   * They differ and the decision carries no explanation: shown to the advisor, never refused. The check is global: any
+   * client_basis or cited-basis text counts as the explanation (Stratovell can't judge whether it addresses the departure).
+   */
+  unexplainedDeparture: boolean;
+  deviations: TargetDeviation[];
+}
+
+/** There is nothing valid to follow: the reason is shown, and Claude's weights are its judgment. */
+export interface NoValidTargets {
+  status: "no_valid_targets";
+  reason: string;
+}
+
+export type FollowsTargetsResult = FollowsTargets | NoValidTargets;
+
+/**
+ * What followsTargets reads of a decision. An AllocationRunView (the decision as stored and reviewed) satisfies it, so
+ * the comparison is derived when read, from the stored decision and the engines, and never stored itself.
+ */
+export interface TargetDecision {
+  /** Claude's weights; a hold proposes the current weights; null for a question. */
+  proposedWeights: ClassWeight[] | null;
+  /** The cited client answers and how each supports the decision. */
+  clientBasis: { label?: string; supports: string }[];
+  /** Facts cited by ref (risk.*, capacity.*), with how each supports the decision. */
+  citations?: { basis: { ref: string; supports: string }[] };
+  /** Set when the decision is exploratory: Claude marked it incomplete, or Stratovell couldn't evaluate a group. */
+  exploratory?: { claude: string | null; stratovell: string[] } | null;
+  /**
+   * The decision's groups, in order; a group the engines refused carries its problem. Its legs tell which classes it
+   * touches: a holding leg by the holding's class, a candidate leg by `assetClass` when given.
+   */
+  groups: { title: string; problem: string | null; legs?: { holdingId: string | null; assetClass?: AssetClass }[] }[];
+}
+
+/**
+ * Final usability task 2: the advisor's valid recorded targets beside what the engines calculate for the decision (the
+ * shared evaluator's draft view with `legs`, the decision's feasible actions, added: the run evaluateSelection makes).
+ * Null for a question (no weights). Without valid targets, the reason. A class outside the tolerance is explained from
+ * the engines' own findings: Claude's departure from the target and its client_basis (or none), holdings of the class
+ * that can't be sold or bought (legProblem: a block when no holding of the class can move, else a contributing factor),
+ * no eligible existing holding to buy, and a refused group that touches the class. Combined problems, refused groups,
+ * candidates waiting for review and an exploratory decision are reported once, and each keeps it from being aligned.
+ * Reads only; generates no trade.
+ */
+export function followsTargets(inp: ProposalInputs, decision: TargetDecision, legs: Recommendation[]): FollowsTargetsResult | null {
+  if (!decision.proposedWeights) return null;
+  const before = deskWith(inp);
+  const problem = recordedTargetProblem(inp, before);
+  if (problem) return { status: "no_valid_targets", reason: problem };
+  const after = deskWith(inp, legs);
+  const targets = inp.draft.targets;
+  const perClass: TargetClassCheck[] = after.rows
+    .filter((r) => r.targetPct != null || r.proposed > 0.005)
+    .map((r) => {
+      const targetPct = r.targetPct ?? 0;
+      const proposedPct = r.proposedPct ?? 0;
+      const diffPts = r.driftPts ?? proposedPct - targetPct;
+      return { assetClass: r.assetClass, targetPct, proposedPct, diffPts, withinTolerance: Math.abs(diffPts) <= TARGET_ALIGNMENT_TOLERANCE_PTS };
+    });
+  const claude = new Map(decision.proposedWeights.map((w) => [w.assetClass, w.pct] as const));
+  const departed = (c: AssetClass) => Math.abs((claude.get(c) ?? 0) - (targets[c] ?? 0)) > SAME_WEIGHT_PTS;
+  // Global: any class departs, and any basis text at all counts as the explanation.
+  const differs = [...new Set<AssetClass>([...claude.keys(), ...(Object.keys(targets) as AssetClass[])])].some(departed);
+  const basis = [...decision.clientBasis.map((b) => (b.label ? `${b.label}: ${b.supports}` : b.supports)), ...(decision.citations?.basis ?? []).map((b) => b.supports)];
+  const explanations = [...new Set(basis.map((b) => b.trim()).filter(Boolean))];
+
+  // What keeps the decision from being complete and executable, whatever the measured weights.
+  const marked = decision.exploratory;
+  const why = [...(marked?.claude ? [`Claude marked it incomplete: ${marked.claude}`] : []), ...(marked?.stratovell ?? []).map((x) => `Stratovell couldn't evaluate ${x}`)];
+  if (!why.length && legs.some((l) => l.allocationLeg?.exploratory === true)) why.push("its actions are marked exploratory");
+  const exploratory = marked || why.length ? `Exploratory: it can't be described as aligned until the facts are complete (${why.join("; ") || "marked exploratory"}).` : null;
+  const pendingCandidates = [...new Set(legs.filter((l) => candidateGaps(l, inp.client).length > 0).map((l) => l.destination?.name ?? l.title))];
+  const refusedGroups = decision.groups.flatMap((g, i) => (g.problem ? [{ index: i + 1, title: g.title, problem: g.problem }] : []));
+  const combinedProblems = legs.length ? candidateProblems({ holdings: inp.holdings, accounts: inp.accounts, recommendations: inp.recommendations, draft: inp.draft, candidates: legs, fx: inp.fx }) : [];
+  // The classes a refused group touches; null when a leg's class can't be told (a candidate with no class given).
+  const touches = (g: TargetDecision["groups"][number]): Set<AssetClass> | null => {
+    if (!g.legs?.length) return null;
+    const out = new Set<AssetClass>();
+    for (const l of g.legs) {
+      const c = l.holdingId ? inp.holdings.find((h) => h.id === l.holdingId)?.assetClass : l.assetClass;
+      if (!c) return null;
+      out.add(c);
+    }
+    return out;
+  };
+  const refusedTouching = refusedGroups.map((r) => ({ text: `"${r.title}" couldn't be used: ${r.problem}`, classes: touches(decision.groups[r.index - 1]) }));
+
+  const inScope = new Set(before.scope.accountIds);
+  const deviations: TargetDeviation[] = perClass
+    .filter((c) => !c.withinTolerance)
+    .map((c) => {
+      const reasons: string[] = [];
+      const name = label(c.assetClass);
+      if (departed(c.assetClass)) {
+        const pct = (n: number) => `${round1(n).toFixed(1)}%`;
+        const said = `Claude proposed ${pct(claude.get(c.assetClass) ?? 0)} instead of your ${pct(c.targetPct)} target`;
+        reasons.push(explanations.length ? `${said}. Its client basis: ${explanations.join(" ")}` : `${said}, and gave no client_basis to explain it.`);
+      }
+      // Above the target the class needs sales; below it, purchases. Cash moves only as the other legs' offset.
+      const change = c.diffPts > 0 ? "reduce" : "increase";
+      if (c.assetClass !== "cash") {
+        const owned = inp.holdings.filter((h) => h.assetClass === c.assetClass && inScope.has(h.accountId) && !h.isLiability && (reportingValue(h) ?? 0) > 0.005);
+        const blocked = owned.map((h) => legProblem(inp, before, { holdingId: h.id, change, amount: 1 })).filter((p): p is string => p != null);
+        if (change === "increase" && eligibleBuyers(inp, before, c.assetClass).length === 0) {
+          reasons.push(`No ${name} holding already owned in scope can take a purchase: a security the client doesn't hold would be needed.`, ...blocked);
+        } else if (blocked.length && blocked.length === owned.length) {
+          reasons.push(`No ${name} holding in scope can be ${change === "reduce" ? "sold" : "bought"}.`, ...blocked);
+        } else {
+          // Some holdings of the class can still move: a blocked one limits the change, it doesn't block it.
+          for (const p of blocked) reasons.push(`${p} Other ${name} holdings in scope can still be ${change === "reduce" ? "sold" : "bought"}, so this limits the change but doesn't block it.`);
+        }
+      }
+      for (const r of refusedTouching) {
+        if (!r.classes) reasons.push(`${r.text} (a security in it has no recorded class, so it is listed for every class off its target)`);
+        else if (r.classes.has(c.assetClass)) reasons.push(r.text);
+      }
+      const unique = [...new Set(reasons)];
+      return { assetClass: c.assetClass, diffPts: c.diffPts, reasons: unique.length ? unique : [`The actions returned don't move ${name} to your target.`] };
+    });
+  const maxDiffPts = perClass.reduce((a, c) => Math.max(a, Math.abs(c.diffPts)), 0);
+  const allClassesWithinTolerance = perClass.every((c) => c.withinTolerance);
+  return {
+    status: "checked",
+    targets: { ...targets },
+    proposed: Object.fromEntries(perClass.map((c) => [c.assetClass, c.proposedPct])),
+    perClass,
+    maxDiffPts,
+    allClassesWithinTolerance,
+    aligned: allClassesWithinTolerance && !exploratory && pendingCandidates.length === 0 && refusedGroups.length === 0 && combinedProblems.length === 0,
+    tolerancePts: TARGET_ALIGNMENT_TOLERANCE_PTS,
+    exploratory,
+    pendingCandidates,
+    refusedGroups,
+    combinedProblems,
+    claudeWeightsDifferFromTargets: differs,
+    unexplainedDeparture: differs && explanations.length === 0,
+    deviations,
+  };
 }
 
 // ---------------------------------------------------------------------------
