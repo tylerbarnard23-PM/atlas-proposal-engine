@@ -137,6 +137,35 @@ is fully valued (no unvalued holding in scope, a positive valued total).
 | Money semantics | **N/A.** No amount, currency, FX or denominator changes; percentages are of the evaluator's in-scope proposed total. |
 | Privacy and authority | **Unchanged.** Targets were already shared (`target_pct`); nothing new is shared. Claude still chooses the trades, the engines check them, and the advisor reviews and approves. Synthetic data only; no new service, key, provider or model. |
 
+### Addendum: review fix round 1 (controller ruling, written before the code)
+
+The independent review of 2c84f5d found that an exploratory decision, or one with a refused group, could be reported as
+aligned, and that deviation reasons were attached too widely. The documented contract changes as follows.
+
+- **Aligned requires a complete, executable decision.** `aligned` is true only when every class is within the tolerance
+  **and** the decision isn't exploratory **and** no group was refused **and** the feasible actions apply together (no
+  `candidateProblems`). `allClassesWithinTolerance` keeps the measured answer on its own. A decision is exploratory when
+  the stored decision says so (`TargetDecision.exploratory`, the same `AllocationExploratory` an `AllocationRunView`
+  carries: Claude's `incomplete.reason`, or a group Stratovell couldn't evaluate), when a leg is marked exploratory, or
+  when a candidate leg still has gaps for the advisor (`candidateGaps`). Its reason reads "Exploratory: it can't be
+  described as aligned until …". `refusedGroups` lists every refused group (its 1-based number, title and the engines'
+  problem) even when every class is within the tolerance; `combinedProblems` lists what keeps the actions from applying
+  together. The tool result's `follows_targets.status` is `exploratory`, `not_aligned` or `aligned`, with
+  `all_classes_within_tolerance`, `refused_groups` (group numbers only, never Claude's titles or the problem text, which
+  restates its amounts) and `not_aligned_because` (codes: exploratory, refused_groups, combined_problems,
+  outside_tolerance).
+- **A refused group's reason goes only to the classes its legs touch** (a holding leg's class from the holding; a
+  candidate leg's class when the decision gives it, `TargetDecision.groups[].legs[].assetClass`). A refused group whose
+  classes can't all be told (a candidate leg with no class, as in a stored `AllocationRunView`) is attached to every
+  deviating class, and says so. Combined problems are listed once at the top, not per class.
+- **A partial block reads as a contributing factor.** When some holdings of a class can still move in the needed
+  direction, a blocked holding's `legProblem` is worded as limiting the change, not blocking it ("… Other Equity
+  holdings in scope can still be sold, so this limits the change but doesn't block it."). Only when no holding of the
+  class can move are the problems listed as they are, after "No Equity holding in scope can be sold: …" (or bought).
+- **The unexplained-departure check is global.** `claudeWeightsDifferFromTargets` looks at every class, and
+  `unexplainedDeparture` is true only when the decision carries no client_basis or cited-basis text at all; any such
+  text counts as the explanation (Stratovell can't judge whether it addresses the departure; the advisor reads it).
+
 Tests: `tests/connector/instructions.test.ts` (the three texts carry the owner's sentence and no longer say "separate
 from the advisor"), `tests/engines/allocationProposal.followsTargets.test.ts` (the fictional Okafor brokerage and IRA
 from the synthetic statements, targets 60/35/5 and the run's six legs: aligned within the tolerance; no targets, targets
