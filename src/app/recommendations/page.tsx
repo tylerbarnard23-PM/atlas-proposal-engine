@@ -41,7 +41,7 @@ import { approvalRestriction, candidateGaps, isExploratory } from "@/engines/all
 import { CandidateReview } from "@/components/recommendations/CandidateReview";
 import { focusAnchor } from "@/components/engagement/StageNav";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
-import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
+import { EmptyRecommendations, NEW_RECOMMENDATION_EVENT, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
@@ -190,6 +190,14 @@ function Inner() {
   function newRec() {
     setEditing(newRecommendation(reportingCurrency));
   }
+  // Task 4: the Proposal stage's "Build it myself" opens this same editor. The listener keeps the latest handler.
+  const newRecRef = React.useRef(newRec);
+  newRecRef.current = newRec;
+  React.useEffect(() => {
+    const open = () => newRecRef.current();
+    window.addEventListener(NEW_RECOMMENDATION_EVENT, open);
+    return () => window.removeEventListener(NEW_RECOMMENDATION_EVENT, open);
+  }, []);
   // Keep current or Move toward my model, on the working draft's scope, model and funding rules.
   const keepOrMove = React.useMemo(
     () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
