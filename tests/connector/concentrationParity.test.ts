@@ -275,7 +275,7 @@ describe("Claude's evidence through the real connector", () => {
 describe("the share carries the browser's household-wide concentration facts", () => {
   const IRA = "acc_okafor_ira_out";
   const HOME = "h_okafor_home";
-  type Fact = { key: string; label: string; pct: number; kind: string; holdingId?: string };
+  type Fact = { key: string; label: string; pct?: number; kind: string; holdingId?: string };
   /** Okafor as in the run, plus an account outside the scope holding a 10%-plus position, and the client's home in scope. */
   function household(edit?: (s: ReturnType<typeof store>) => void) {
     okafor(m, (s) => {
@@ -322,14 +322,16 @@ describe("the share carries the browser's household-wide concentration facts", (
     const { inputs, sent, map } = await serverCopy();
     const shared = (sent as { concentrationFacts?: Fact[] }).concentrationFacts;
     expect(shared?.map((f) => f.key)).toEqual(keys);
-    expect(shared?.map((f) => f.pct)).toEqual(browser.map((p) => round2(p.pct)));
-    expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", pct: round2(browser[3].pct), kind: "issuer" });
+    // Fix round 1: in-scope positions keep their household percentage; the one outside the scope carries none.
+    expect(shared?.map((f) => f.pct)).toEqual([...browser.slice(0, 3).map((p) => round2(p.pct)), undefined]);
+    expect(shared?.[3]).toEqual({ key: "position:1", label: "Position 1", kind: "issuer" });
+    expect(shared?.[3]).not.toHaveProperty("pct");
     // In-scope positions carry the shared holding reference; it maps back to the holding.
     expect(shared?.slice(0, 3).map((f) => map.ids[f.holdingId!])).toEqual([AAPL, NVDA, MSFT]);
     expect(JSON.stringify(shared)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
     // Claude's evidence lists the same positions, at the same percentages.
     const claude = await claudeView(inputs);
-    expect(claude.facts.map((p) => p.pct)).toEqual(browser.map((p) => round2(p.pct)));
+    expect(claude.facts.map((p) => p.pct)).toEqual([...browser.slice(0, 3).map((p) => round2(p.pct)), undefined]);
     expect(claude.facts.map((p) => p.label)).not.toContain(expect.stringMatching(/Holding (9|10)/));
     expect(claude.evidence.questions.find((q) => q.question === "concentrations")?.requirement).toBe("required");
   });
@@ -374,5 +376,158 @@ describe("the share carries the browser's household-wide concentration facts", (
     const claude = await claudeView(old);
     // The scope's own holdings, by their shared names: the home is "Holding 9" and the out-of-scope position is unknown.
     expect(claude.facts.map((p) => p.label)).toEqual(["Holding 1", "Holding 2", "Holding 3", "Holding 4", "Holding 9"]);
+  });
+
+  // Fix round 1 (task review): list_insights, ambiguous identifiers, the same security in and out of scope, the consent
+  // preview, and the real connector end to end.
+  /** Claude's list_insights on the copy the server keeps: the concentration entries. */
+  async function claudeInsights(inputs: import("@/copilot/connectorInputs").ConnectorInputs) {
+    const T = await import("@/copilot/tools");
+    const r = T.executeTool(new T.CopilotContext(inputs, T0), "list_insights", { category: "concentration" });
+    expect(r.isError, r.content).toBe(false);
+    return JSON.parse(r.content) as { count: number; insights: { title: string; severity: string; related_holding_ids: string[] }[] };
+  }
+  const pctIn = (title: string) => title.match(/(\d+\.\d)% of investible assets/)?.[1];
+  const INTENTS = [
+    { key: "AAPL", label: "Apple Inc.", intent: "keep", reasons: [] },
+    { key: "NVDA", label: "NVIDIA Corporation", intent: "reduce_gradually", reasons: [] },
+    { key: "MSFT", label: "Microsoft Corporation", intent: "reduce_gradually", reasons: [] },
+  ];
+
+  it.each(["private", "security_specific"] as const)("list_insights (%s): the home in scope isn't flagged, and the percentages are the browser's household ones", async (mode) => {
+    household();
+    if (mode === "security_specific") store(m).setShareSettings({ mode, named: [AAPL, HOME] });
+    const { generateInsights } = await import("@/engines/insightEngine");
+    const s = store(m);
+    const browser = generateInsights({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), reportingCurrency: "USD", classifications: s.classifications }).filter((i) => i.category === "concentration");
+    expect(browser.map((i) => i.relatedHoldingIds)).toEqual([[AAPL], [NVDA], [MSFT], ["h_ira_zzin"]]);
+    const { inputs, sent, map } = await serverCopy();
+    const homeLabel = sent.holdings.find((h) => map.ids[h.id as string] === HOME)!.assetName as string;
+    const claude = await claudeInsights(inputs);
+    // The reviewer's probe: before the fix the home (its shared label) was a concentration on the server only.
+    expect(claude.insights.map((i) => i.title).join(" | ")).not.toContain(`${homeLabel} represents`);
+    expect(claude.count).toBe(4);
+    expect(claude.insights.flatMap((i) => i.related_holding_ids).map((id) => map.ids[id])).toEqual([AAPL, NVDA, MSFT]);
+    expect(claude.insights.slice(0, 3).map((i) => pctIn(i.title))).toEqual(browser.slice(0, 3).map((i) => pctIn(i.title)));
+    expect(claude.insights.slice(0, 3).map((i) => i.severity)).toEqual(browser.slice(0, 3).map((i) => i.severity));
+    // Outside the scope: "Position 1", with no percentage.
+    expect(claude.insights[3].title).toMatch(/Position 1/);
+    expect(JSON.stringify(claude.insights[3])).not.toMatch(/\d+\.\d+%/);
+    expect(JSON.stringify(claude)).not.toMatch(/Zylo|ZZIN|Lagos|Residence/);
+  });
+
+  it.each(["private", "security_specific"] as const)("ambiguous identifiers (%s): a fact's label, percentage and holding are its own; its key is the answer's, so the intent closes it", async (mode) => {
+    okafor(m, (s) => {
+      untyped();
+      add([
+        holding("h_zzq_fund", "Zylo Quant Fund (fictional)", "equity", 600_000, { assetType: "mutual_fund", identifier: { type: "ticker", value: "ZZQ" } }, OKAFOR_ACC),
+        untypedHolding("h_zzq_corp", "Zylo Quantum (fictional)", 600_000, "ZZQ"),
+        holding("h_harbor_etf", "Harbor Fictional Holdings", "equity", 600_000, { assetType: "etf", identifier: { type: "ticker", value: "ZZHF" } }, OKAFOR_ACC),
+        untypedHolding("h_harbor_co", "Harbor Fictional Holdings", 600_000, null),
+      ]);
+      s.setDiscoveryAnswer("concentrations", {
+        positions: [
+          ...INTENTS,
+          { key: "ZZQ", label: "Zylo Quantum (fictional)", intent: "keep", reasons: [] },
+          { key: "Harbor Fictional Holdings", label: "Harbor Fictional Holdings", intent: "keep", reasons: [] },
+        ],
+      });
+    });
+    if (mode === "security_specific") store(m).setShareSettings({ mode, named: ["h_zzq_corp", "h_harbor_etf"] });
+    const { concentratedPositions } = await import("@/engines/insightEngine");
+    const s = store(m);
+    const browser = concentratedPositions(m.normalizeHoldings(s.holdings, s.fxRates, "USD"), s.classifications);
+    expect(browser.map((p) => p.holdingId)).toEqual([AAPL, NVDA, MSFT, "h_zzq_corp", "h_harbor_co"]);
+    const { inputs, sent, map } = await serverCopy();
+    const facts = (sent as { concentrationFacts: Fact[] }).concentrationFacts;
+    const own = (real: string) => facts.find((f) => f.holdingId && map.ids[f.holdingId] === real)!;
+    const sharedLabel = (real: string) => sent.holdings.find((h) => map.ids[h.id as string] === real)!.assetName;
+    const answerKeys = (sent as unknown as { client: { discovery: { concentrations: { positions: { key: string }[] } } } }).client.discovery.concentrations.positions.map((p) => p.key);
+    for (const [i, real] of [[3, "h_zzq_corp"], [4, "h_harbor_co"]] as const) {
+      expect(own(real).label).toBe(sharedLabel(real));
+      expect(own(real).pct).toBe(round2(browser.find((p) => p.holdingId === real)!.pct));
+      expect(own(real).key).toBe(answerKeys[i]);
+    }
+    // The server keeps them as they are, and the two intents leave no blocking concentration gap.
+    expect((inputs as { concentrationFacts?: Fact[] }).concentrationFacts).toEqual(facts);
+    const claude = await claudeView(inputs);
+    expect(claude.evidence.gaps.filter((g) => g.blocking)).toEqual([]);
+  });
+
+  it("the same security inside and outside the scope takes the in-scope key, so one intent closes both", async () => {
+    okafor(m, (s) => {
+      untyped();
+      m.useAtlasStore.setState({ accounts: [...store(m).accounts, account(IRA, "Okafor rollover IRA (fictional)")] as never });
+      add([untypedHolding("h_ira_aapl", "Apple Inc.", 600_000, "AAPL", IRA)]);
+      s.setDiscoveryAnswer("concentrations", { positions: INTENTS });
+    });
+    store(m).setDraftScope([OKAFOR_ACC]);
+    const { requiredDiscovery } = await import("@/engines/clientDiscovery");
+    const browser = await browserFacts();
+    expect(browser.filter((p) => p.key === "AAPL")).toHaveLength(2);
+    expect(requiredDiscovery(store(m).client, { concentratedPositions: browser }).items.find((i) => i.question === "concentrations")?.issue).toBeNull();
+    for (const named of [[] as string[], [AAPL]]) {
+      if (named.length) store(m).setShareSettings({ mode: "security_specific", named });
+      const { inputs, sent } = await serverCopy();
+      const facts = (sent as { concentrationFacts: Fact[] }).concentrationFacts;
+      expect(facts.some((f) => f.key.startsWith("position:"))).toBe(false);
+      const apple = facts.filter((f) => f.key === facts[0].key);
+      expect(apple).toHaveLength(2);
+      expect(apple[1]).not.toHaveProperty("pct");
+      expect(apple[1]).not.toHaveProperty("holdingId");
+      expect(apple[1].label).toMatch(/outside the scope/);
+      const claude = await claudeView(inputs);
+      expect(claude.evidence.gaps.filter((g) => g.blocking)).toEqual([]);
+    }
+  });
+
+  it("the consent preview lists the facts, and the never-shared copy says what Claude is told about a position outside the scope", async () => {
+    household();
+    const React = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { buildShare } = await import("@/components/connector/shareBuild");
+    const { CONNECTOR_NEVER_SHARED } = await import("@/copilot/connectorInputs");
+    const { PreviewConcentrations } = await import("@/components/connector/SharePreview");
+    const b = buildShare(store(m), SALT, false);
+    const listed = (b.preview as { concentrations?: { label: string; pct: number | null; outsideScope: boolean }[] }).concentrations;
+    expect(listed?.map((c) => [c.label, c.pct == null, c.outsideScope])).toEqual([
+      ["Holding 1", false, false],
+      ["Holding 2", false, false],
+      ["Holding 3", false, false],
+      ["Position 1", true, true],
+    ]);
+    const html = renderToStaticMarkup(React.createElement(PreviewConcentrations, { concentrations: listed }));
+    expect(html).toMatch(/Holding 1 \(\d+\.\d%/);
+    expect(html).toMatch(/1 position outside the scope/);
+    expect(html).toMatch(/without its name, identifier, account, amount or percentage/);
+    expect(CONNECTOR_NEVER_SHARED.join("; ")).toMatch(/outside the proposal's scope/);
+    expect(CONNECTOR_NEVER_SHARED.join("; ")).toMatch(/concentrated position there.*without its name.*amount or percentage/);
+  });
+
+  describe("through the real connector (consent upload, then Claude's tools)", () => {
+    let h: Harness;
+    beforeEach(async () => {
+      h = await harness(T0);
+    });
+    afterEach(async () => {
+      await h.close();
+    });
+
+    it("the uploaded facts survive end to end: Claude sees the out-of-scope position recomputation can't, and not the home", async () => {
+      household((s) => s.setDiscoveryAnswer("concentrations", { positions: INTENTS }));
+      const { token } = await connect(h, m, randomBytes(32).toString("base64url"));
+      const evidence = await call(h, token, "get_client_evidence");
+      expect(evidence.isError, evidence.text).toBe(false);
+      const blocking = (JSON.parse(evidence.first) as { gaps: { blocking: boolean; text: string }[] }).gaps.filter((g) => g.blocking).map((g) => g.text);
+      // Recomputing over the scope would ask about the home ("Holding 9") and never see the IRA position, which is
+      // numbered after the three positions the reviewed answer records.
+      expect(blocking).toEqual(["Concentrated positions: no intent recorded for Position 4."]);
+      const insights = await call(h, token, "list_insights", { category: "concentration" });
+      expect(insights.isError, insights.text).toBe(false);
+      const list = JSON.parse(insights.first) as { count: number; insights: { title: string }[] };
+      expect(list.count).toBe(4);
+      expect(list.insights[3].title).toMatch(/Position 4/);
+      expect(insights.text).not.toMatch(/Holding 9 represents/);
+    });
   });
 });
