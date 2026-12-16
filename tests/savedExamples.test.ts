@@ -146,8 +146,9 @@ describe("bulk approval covers only eligible Claude and advisor records in view 
     store(m).setDraftMember(UNRECORDED, true);
     for (const view of ["draft", "all"] as const) {
       const html = render(m, view);
-      expect(html, view).toContain("Approve all eligible (2)");
-      expect(html, view).not.toMatch(/Approve all (listed|eligible) \((3|4|5|6)\)/);
+      // Final usability task 3: one Approve version action replaces "Approve all eligible"; bulkApproval still decides.
+      expect(html, view).toContain('data-testid="approve-version"');
+      expect(html, view).not.toMatch(/Approve all (listed|eligible)/);
       // Unknown-origin records stay in the list, labelled as such, for individual review.
       const main = between(html, "recs-main", "run-examples");
       expect(cards(main), view).toEqual(expect.arrayContaining([UNKNOWN, UNRECORDED]));
@@ -174,7 +175,7 @@ describe("bulk approval covers only eligible Claude and advisor records in view 
     legacyWorkspace(m, [CLAUDE, ADVISOR, UNKNOWN]);
     store(m).approveAllRecommendations([CLAUDE, ADVISOR]);
     const html = render(m, "draft");
-    expect(html).toContain("All eligible approved");
+    expect(html).toContain('data-testid="approve-version"');
     expect(html).not.toContain("All listed approved");
     expect(html).toContain("1 listed with origin not recorded isn");
     expect(byId(m, UNKNOWN).approvedByAdvisor).toBe(false);
@@ -187,9 +188,11 @@ describe("bulk approval covers only eligible Claude and advisor records in view 
     withExplicitUnrecorded(m);
     store(m).setDraftMember(UNRECORDED, true);
     const html = render(m, "draft");
-    const button = html.slice(html.lastIndexOf("<button", html.indexOf('data-testid="approve-all"')), html.indexOf("</button>", html.indexOf('data-testid="approve-all"')));
-    expect(button).toContain("Nothing eligible to approve");
-    expect(button).toMatch(/\sdisabled=""/);
+    // Approve version refuses while they wait, naming each, and approves nothing.
+    const plan = m.approveVersionPlan(store(m), new Date());
+    expect(plan.ok).toBe(false);
+    if (!plan.ok) expect(plan.reasons.filter((x) => /has no recorded origin/.test(x))).toHaveLength(2);
+    expect(store(m).recommendations.some((r) => r.approvedByAdvisor)).toBe(false);
     expect(cards(between(html, "recs-main", "run-examples")).sort()).toEqual([UNKNOWN, UNRECORDED].sort());
   });
 
@@ -202,7 +205,7 @@ describe("bulk approval covers only eligible Claude and advisor records in view 
     store(m).setDraftMember(SIZELESS, true);
     expect(m.needsIntentRestatement(byId(m, SIZELESS))).toBe(true);
     const html = render(m, "draft");
-    expect(html).toContain("Approve all eligible (1)");
+    expect(html).not.toContain("Approve all eligible");
     const plan = m.bulkApproval(store(m).recommendations.filter((r) => store(m).workingDraft.memberIds.includes(r.id)));
     expect(plan.eligible.map((r) => r.id)).toEqual([CLAUDE]);
     expect(plan.needsSize.map((r) => r.id)).toEqual([SIZELESS]);

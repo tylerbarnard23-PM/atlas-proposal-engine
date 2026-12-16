@@ -2,10 +2,10 @@
 
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
-import { linkTargets, linkToHolding, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
+import { linkTargets, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
 import { ImportNotice, IncompleteImportTag } from "@/components/import/ImportNotice";
 import Link from "next/link";
-import { Ban, Bot, CheckCheck, CheckCircle2, Plus, RotateCcw, Trash2 } from "lucide-react";
+import { Ban, Bot, CheckCircle2, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
@@ -13,15 +13,16 @@ import { Embedded } from "@/components/ui/stageContext";
 import { Card, CardBody } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Input, Label, Select, Textarea } from "@/components/ui/Input";
+import { Label, Textarea } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Drawer } from "@/components/ui/Drawer";
 import { ReasonPicker } from "@/components/ui/ReasonPicker";
-import type { Holding, Recommendation, RecommendationStatus, RecommendationType } from "@/domain/types";
+import type { Recommendation } from "@/domain/types";
+import { typeLabel } from "@/domain/recommendationTypes";
 import { proposedCashShortfalls } from "@/engines/proposalEngine";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
-import { hasMoneyAmounts, newRecommendation } from "@/engines/recommendationAmounts";
+import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
@@ -30,11 +31,10 @@ import { strategiesNeedingReview } from "@/engines/allocationBasis";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { cn } from "@/utils/cn";
 import { describeFunding, summarizePreview } from "@/components/recommendations/recEffect";
-import { RecPreview } from "@/components/recommendations/RecPreview";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { actionTaxFacts } from "@/engines/actionTaxFacts";
 import { TaxFactsNote } from "@/components/recommendations/TaxFactsNote";
-import { exampleKind, originLabel, originOf } from "@/engines/recommendationOrigin";
+import { exampleKind, originLabel } from "@/engines/recommendationOrigin";
 import { actionShareReferences, referenceWarning } from "@/copilot/shareReferences";
 import { bulkApproval } from "@/engines/bulkApproval";
 import { approvalRestriction, candidateGaps, isExploratory } from "@/engines/allocationProposal";
@@ -43,25 +43,12 @@ import { focusAnchor } from "@/components/engagement/StageNav";
 import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSections";
 import { EmptyRecommendations, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
-import { RecCurrencyField } from "@/components/recommendations/RecCurrencyField";
+import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
+import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
+import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
-const TYPES: RecommendationType[] = [
-  "buy", "sell", "hold", "reduce", "increase", "rebalance", "transfer",
-  "consolidate_accounts", "tax_loss_harvest", "improve_asset_location",
-  "currency_hedge", "replace_high_fee_fund", "increase_diversification",
-  "reduce_concentration", "raise_cash", "add_income_strategy",
-  "add_downside_protection", "add_insurance_coverage", "adjust_risk_level",
-  "refinance_liability", "pay_down_debt", "review_private_valuation",
-  "review_source_data", "refresh_market_data", "request_updated_statement",
-  "custom",
-];
-
 const REJECT_REASONS = ["Client declined", "Not suitable", "Tax impact too high", "Timing"];
-
-/** The holding picker's entry for a removed account link (never saved as a holding). */
-const REMOVED_ACCOUNT = "__removed_account__";
-const STATUSES: RecommendationStatus[] = ["draft", "needs_review", "approved", "excluded", "implemented"];
 
 export default function RecommendationsPage() {
   return (
@@ -100,45 +87,14 @@ function Inner() {
       ),
     [client, accounts, rawHoldings, fxRates, recs, activeDraft, otherDrafts]
   );
-  const approveAll = useAtlasStore((s) => s.approveAllRecommendations);
   const isRejected = (r: Recommendation) => r.status === "excluded";
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
   const [rejecting, setRejecting] = React.useState<string | null>(null);
   // Rejected ones sink to the bottom; otherwise keep the advisor's order.
   const ordered = React.useMemo(() => [...recs.filter((r) => !isRejected(r)), ...recs.filter(isRejected)], [recs]);
-  const [approvedNotice, setApprovedNotice] = React.useState<number | null>(null);
+  const [versionNotice, setVersionNotice] = React.useState<{ version: number; approved: number } | null>(null);
 
-  // #113: bulk approval covers exactly the eligible records in the open view (bulkApproval: pending, a known Claude or
-  // advisor origin, sized explicitly). The same list gives the count, the confirmation and the ids submitted.
-  // Records whose origin wasn't recorded and examples (prewritten, scripted or test) are never approved in bulk.
-  function onApproveAll() {
-    const pending = bulk.eligible;
-    if (pending.length === 0) return;
-    const fromConnector = pending.filter((r) => originOf(r).kind === "connector").length;
-    const fromClaude = pending.filter((r) => originOf(r).kind === "claude").length;
-    const fromAdvisor = pending.length - fromClaude - fromConnector;
-    const left = [
-      bulk.unknownPending.length ? `${bulk.unknownPending.length} with origin not recorded` : "",
-      bulk.needsSize.length ? `${bulk.needsSize.length} that need${bulk.needsSize.length === 1 ? "s" : ""} an explicit size first` : "",
-      bulk.exploratory.length ? `${bulk.exploratory.length} exploratory (never approved)` : "",
-    ].filter(Boolean);
-    const ok = confirm(
-      `Approve the ${pending.length} eligible pending recommendation${pending.length === 1 ? "" : "s"}${view === "draft" ? ` in "${draft.name}"` : ""} and include ${pending.length === 1 ? "it" : "them"} in the PDF?` +
-        (fromClaude === pending.length
-          ? `\n\n${fromClaude === 1 ? "It is a Claude draft" : "They are Claude drafts"}.`
-          : fromClaude
-            ? `\n\n${fromClaude} of these ${fromClaude === 1 ? "is a Claude draft" : "are Claude drafts"}${fromAdvisor ? "; the rest are advisor-authored" : ""}.`
-            : fromAdvisor === pending.length
-              ? `\n\n${pending.length === 1 ? "It is" : "They are"} advisor-authored.`
-              : "") +
-        (fromConnector ? `\n\n${fromConnector} of ${fromConnector === 1 ? "them was" : "them were"} returned via connector (Use in Claude): the model that wrote ${fromConnector === 1 ? "it" : "them"} is unverified.` : "") +
-        (left.length ? `\n\nNot included: ${left.join(" and ")}. Review those on their own cards.` : "") +
-        "\n\nExamples (prewritten, scripted or test) are never approved in bulk: approve one on its own card if you mean to use it." +
-        "\n\nApproved recommendations reshape the Before / After allocation and appear in the client proposal. You can unapprove any of them afterwards."
-    );
-    if (ok) setApprovedNotice(approveAll(pending.map((r) => r.id)));
-  }
   const [editing, setEditing] = React.useState<Recommendation | null>(null);
   // Delete straight from the list, with Undo instead of a confirm dialog.
   const [deleted, setDeleted] = React.useState<{ rec: Recommendation; index: number } | null>(null);
@@ -252,39 +208,74 @@ function Inner() {
     setEditing(keepCurrentDraft(newRecommendation(reportingCurrency)));
   }
 
-  // One recommendation card (the same card in every section).
+  // Final usability task 3: one row per recommendation. The row carries what the advisor decides on (approval, whether
+  // its explanation is shown to the client, Edit) and everything that blocks it; the rest is under Details.
+  function setApproved(r: Recommendation, approved: boolean) {
+    // A linked replacement is approved (or unapproved) as a whole (D2). Approving never changes what the client sees.
+    const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
+    for (const leg of legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
+  }
   function renderCard(r: Recommendation) {
     const rejected = isRejected(r);
     const preview = previews[r.id];
     const effect = summarizePreview(preview);
     const focused = focus.has(r.id);
     const justSaved = r.id === saved;
+    const exploratory = isExploratory(r, recs, client);
+    const restriction = restrictionOf(r);
+    const blocked = !r.approvedByAdvisor
+      ? exploratory
+        ? "Exploratory: it can't be approved as part of a complete proposal"
+        : restriction
+        ? "Restricted: the client's restrictions don't allow this purchase"
+        : restatementMessage(r)
+        ? "Enter an explicit amount first"
+        : isKeepCurrent(r) && !hasReason(r)
+        ? "Add the reason for keeping the current holdings first"
+        : null
+      : null;
+    const title = r.title || "Untitled recommendation";
     return (
       <Card
         key={r.id}
         id={`rec-${r.id}`}
         tabIndex={-1}
         data-testid={justSaved ? "rec-saved" : focused ? "rec-focused" : undefined}
-        className={cn("scroll-mt-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-500", rejected && "opacity-80 bg-slatey-50", (focused || justSaved) && "ring-2 ring-navy-300")}
+        data-approved={r.approvedByAdvisor ? "true" : "false"}
+        className={cn(
+          "scroll-mt-4 border-l-4 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-500",
+          rejected ? "border-l-ink-200 opacity-80 bg-slatey-50" : r.approvedByAdvisor ? "border-l-positive-500" : "border-l-gold-400",
+          (focused || justSaved) && "ring-2 ring-navy-300"
+        )}
       >
-        <CardBody>
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
+        <CardBody className="px-4 py-3 sm:px-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
+            {!rejected && (
+              <label
+                className={cn("flex min-h-11 shrink-0 items-center gap-2 text-[13px] font-medium sm:min-h-0 sm:pt-1", blocked ? "cursor-not-allowed text-ink-400" : "cursor-pointer text-ink-800")}
+                title={blocked ?? undefined}
+                data-testid="rec-approve"
+              >
+                <input
+                  type="checkbox"
+                  className="h-5 w-5 accent-positive-600"
+                  checked={r.approvedByAdvisor}
+                  disabled={!!blocked}
+                  aria-label={`Approve “${title}”`}
+                  onChange={(e) => setApproved(r, e.target.checked)}
+                />
+                <span className="sm:sr-only">Approved</span>
+              </label>
+            )}
+            <div className="min-w-0 flex-1">
+              <h4 className={`font-serif text-[17px] leading-snug ${rejected ? "text-ink-500 line-through decoration-ink-300" : "text-ink-900"}`}>{title}</h4>
+              <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-ink-600">
                 {justSaved ? <Badge tone="navy">Just saved</Badge> : focused && <Badge tone="navy">Just added</Badge>}
-                <Badge tone="navy">{r.type.replace(/_/g, " ")}</Badge>
-                {rejected ? (
-                  <Badge tone="negative">Rejected</Badge>
-                ) : (
-                  <Badge tone={r.approvedByAdvisor ? "positive" : "warning"}>
-                    {r.approvedByAdvisor ? "Approved" : "Not approved"}
-                  </Badge>
-                )}
-                <Badge tone="neutral">{r.priority} priority</Badge>
+                {rejected && <Badge tone="negative">Rejected</Badge>}
+                <span data-testid="rec-type-label">{typeLabel(r.type)}</span>
                 <Badge tone={originLabel(r).tone} title={originLabel(r).detail} data-testid="rec-origin">
                   {originLabel(r).label}
                 </Badge>
-                {r.includeInPdf && <Badge tone="gold">In PDF prose</Badge>}
                 {view === "all" && <Badge tone="neutral">{inDraft.has(r.id) ? `In ${draft.name}` : alternatives.find((a) => a.memberIds.includes(r.id))?.name ? `In ${alternatives.find((a) => a.memberIds.includes(r.id))!.name}` : "In no draft"}</Badge>}
                 {r.relatedHoldingId && fromIncomplete.has(r.relatedHoldingId) && <IncompleteImportTag />}
                 {unresolved.has(r.id) && (
@@ -293,7 +284,11 @@ function Inner() {
                   </Badge>
                 )}
               </div>
-              <h4 className={`font-serif text-lg mt-1.5 ${rejected ? "text-ink-500 line-through decoration-ink-300" : "text-ink-900"}`}>{r.title}</h4>
+              {!rejected && (
+                <p className="mt-1 text-[13px] text-ink-700 tabular" data-testid="rec-row-effect">
+                  {effect.position ? `This recommendation alone: ${effect.position}` : effect.headline}
+                </p>
+              )}
               {!rejected && isKeepCurrent(r) && !hasReason(r) && (
                 <p className="mt-1 text-[12px] font-medium text-warning-600" data-testid="keep-current-needs-reason">
                   Add the reason for keeping the current holdings (Edit) before approving it. It is printed in the proposal.
@@ -311,16 +306,55 @@ function Inner() {
                   {r.rejectionReason ? `: ${r.rejectionReason}` : ""}. Not applied to the Before / After and left out of the PDF.
                 </p>
               )}
-              <p className="text-sm text-ink-600 mt-1 leading-relaxed">{r.rationale}</p>
               {/* #123 (live Claude web test): share labels a returned draft left that couldn't be matched, flagged until edited. */}
               {actionShareReferences(r).length > 0 && (
                 <p role="note" className="mt-1 rounded bg-warning-50 px-2 py-1 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-unresolved-refs">
                   <span className="font-medium">{referenceWarning(actionShareReferences(r)).lead}</span> {referenceWarning(actionShareReferences(r)).detail}
                 </p>
               )}
+              {/* PR 6b: an exploratory decision is shown for review and never approved. */}
+              {exploratory && <ExploratoryNote r={r} />}
+              {restriction && (
+                <p role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-restricted">
+                  <span className="font-medium">Restricted, not approvable.</span> {restriction} Remove that purchase from the proposal, or correct what&apos;s recorded.
+                </p>
+              )}
+              {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
+              {!rejected && (
+                <CurrencyReviewPanel rec={r} fx={fx} onResolve={(next) => upsert({ ...next, updatedAt: todayIso() })} onEdit={() => setEditing(r)} />
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:shrink-0 sm:flex-col sm:items-end">
+              {!rejected && (
+                <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[13px] text-ink-700 sm:min-h-0" data-testid="rec-client-facing">
+                  <input type="checkbox" className="h-4 w-4 accent-navy-700" checked={r.includeInPdf} onChange={(e) => upsert({ ...r, includeInPdf: e.target.checked })} />
+                  Show in client proposal
+                </label>
+              )}
+              {rejected ? (
+                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenRec(r.id)}>
+                  Reopen
+                </Button>
+              ) : (
+                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setEditing(r)} aria-label={`Edit “${title}”`}>
+                  Edit
+                </Button>
+              )}
+            </div>
+          </div>
+          {/* PR 6c-2: the advisor's review of a new candidate, the only thing that makes it executable. Full card width. */}
+          {!rejected && r.destination?.candidate && <CandidateReview rec={r} />}
+          <details className="group/details mt-2" data-testid="rec-details">
+            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1 text-[13px] font-medium text-navy-700 hover:underline sm:min-h-0 [&::-webkit-details-marker]:hidden">
+              <ChevronRight className="h-4 w-4 transition-transform group-open/details:rotate-90" aria-hidden />
+              Details
+            </summary>
+            <div className="mt-2 space-y-2 border-t border-ink-100 pt-2">
+              <p className="text-sm text-ink-600 leading-relaxed">{r.rationale}</p>
+              <p className="text-[12px] text-ink-500">{r.priority[0].toUpperCase() + r.priority.slice(1)} priority.{r.includeInPdf ? " Its explanation is shown in the client proposal." : " Its explanation appears only in the advisor record."}</p>
               {/* #119: an allocation strategy's weights, labelled as a judgment; what approved actions achieve is shown with the version. */}
               {r.allocationStrategy && (
-                <p className="mt-1 text-[13px] text-ink-700" data-testid="rec-allocation-strategy">
+                <p className="text-[13px] text-ink-700" data-testid="rec-allocation-strategy">
                   <span className="font-medium">{r.allocationStrategy.outcome === "maintain" ? "Keeps the current mix" : "Proposed mix"} (a judgment, not a calculated result):</span>{" "}
                   {weightsText(r.allocationStrategy.proposedWeights, (c) => ASSET_CLASS_LABELS[c] ?? c)}
                   <span className="text-ink-500">
@@ -329,117 +363,62 @@ function Inner() {
                   </span>
                 </p>
               )}
-              {/* PR 6b: an exploratory decision is shown for review and never approved. */}
-              {isExploratory(r, recs, client) && <ExploratoryNote r={r} />}
-              {restrictionOf(r) && (
-                <p role="note" className="mt-2 rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="rec-restricted">
-                  <span className="font-medium">Restricted, not approvable.</span> {restrictionOf(r)} Remove that purchase from the proposal, or correct what&apos;s recorded.
-                </p>
-              )}
-              {r.allocationStrategy && staleStrategies.has(r.id) && <StrategyReReview id={r.id} changes={staleStrategies.get(r.id)!} anchor={r.id === staleStrategies.keys().next().value} />}
               {r.allocationStrategy?.reviews?.length ? (
-                <p className="mt-1 text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
+                <p className="text-[12px] text-ink-500" data-testid="rec-allocation-reviews">
                   Re-reviewed {r.allocationStrategy.reviews.length === 1 ? "once" : `${r.allocationStrategy.reviews.length} times`}; last {formatTimestampDate(r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].at)}: {r.allocationStrategy.reviews[r.allocationStrategy.reviews.length - 1].note}
                 </p>
               ) : null}
               {!rejected && (
-              <div
-                data-testid="rec-card-effect"
-                className={`mt-2 text-[12px] tabular px-2.5 py-1.5 rounded-md inline-block space-y-0.5 ${
-                  effect.tone === "positive"
-                    ? "bg-positive-50 text-positive-600"
-                    : effect.tone === "negative"
-                    ? "bg-negative-50 text-negative-600"
-                    : effect.tone === "warning"
-                    ? "bg-warning-50 text-warning-600"
-                    : "bg-slatey-100 text-ink-700"
-                }`}
-              >
-                <div>
-                  {r.approvedByAdvisor ? "↻ " : "○ "}
-                  {effect.position ? `This recommendation alone: ${effect.position}` : effect.headline}
-                </div>
-                {effect.position && preview.funding && (
-                  <div data-testid="rec-card-funding" data-status={preview.funding.status} className={preview.funding.status === "underfunded" ? "font-medium text-warning-600" : undefined}>
-                    {describeFunding(preview.funding, reportingCurrency)}
+                <div
+                  data-testid="rec-card-effect"
+                  className={`text-[12px] tabular px-2.5 py-1.5 rounded-md inline-block space-y-0.5 ${
+                    effect.tone === "positive"
+                      ? "bg-positive-50 text-positive-600"
+                      : effect.tone === "negative"
+                      ? "bg-negative-50 text-negative-600"
+                      : effect.tone === "warning"
+                      ? "bg-warning-50 text-warning-600"
+                      : "bg-slatey-100 text-ink-700"
+                  }`}
+                >
+                  <div>
+                    {r.approvedByAdvisor ? "↻ " : "○ "}
+                    {effect.position ? `This recommendation alone: ${effect.position}` : effect.headline}
                   </div>
-                )}
-                {effect.position && effect.cash && <div>{effect.cash}</div>}
-                <TaxFactsNote facts={actionTaxFacts(r, { holdings: normalized, accounts, preview })} testId="rec-card-tax-facts" />
-                {effect.combined && <div className="text-ink-700">{effect.combined}</div>}
-              </div>
+                  {effect.position && preview.funding && (
+                    <div data-testid="rec-card-funding" data-status={preview.funding.status} className={preview.funding.status === "underfunded" ? "font-medium text-warning-600" : undefined}>
+                      {describeFunding(preview.funding, reportingCurrency)}
+                    </div>
+                  )}
+                  {effect.position && effect.cash && <div>{effect.cash}</div>}
+                  <TaxFactsNote facts={actionTaxFacts(r, { holdings: normalized, accounts, preview })} testId="rec-card-tax-facts" />
+                  {effect.combined && <div className="text-ink-700">{effect.combined}</div>}
+                </div>
               )}
               {!rejected && preview.amounts && (
-                <p className="mt-1 text-2xs text-ink-500 tabular">
+                <p className="text-2xs text-ink-500 tabular">
                   Amount: {preview.amounts}. Any figures written in the text above are as entered, not converted.
                 </p>
               )}
-              {!rejected && (
-                <CurrencyReviewPanel rec={r} fx={fx} onResolve={(next) => upsert({ ...next, updatedAt: todayIso() })} onEdit={() => setEditing(r)} />
-              )}
-            </div>
-            <div className="flex flex-col gap-2 shrink-0">
-              {rejected ? (
-                <Button size="sm" variant="secondary" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenRec(r.id)}>
-                  Reopen
-                </Button>
-              ) : (
-                <>
-                  <Button size="sm" variant="secondary" onClick={() => setEditing(r)}>Edit</Button>
-                  <Button
-                    size="sm"
-                    variant={r.approvedByAdvisor ? "secondary" : "primary"}
-                    disabled={!r.approvedByAdvisor && (isExploratory(r, recs, client) || !!restrictionOf(r) || !!restatementMessage(r) || (isKeepCurrent(r) && !hasReason(r)))}
-                    title={
-                      !r.approvedByAdvisor && isExploratory(r, recs, client)
-                        ? "Exploratory: it can't be approved as part of a complete proposal"
-                        : !r.approvedByAdvisor && restrictionOf(r)
-                        ? "Restricted: the client's restrictions don't allow this purchase"
-                        : !r.approvedByAdvisor && restatementMessage(r)
-                        ? "Enter an explicit amount first"
-                        : !r.approvedByAdvisor && isKeepCurrent(r) && !hasReason(r)
-                        ? "Add the reason for keeping the current holdings first"
-                        : undefined
-                    }
-                    onClick={() => {
-                      // A linked replacement is approved (or unapproved) as a whole (D2).
-                      const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
-                      for (const leg of legs)
-                        upsert({
-                          ...leg,
-                          approvedByAdvisor: !r.approvedByAdvisor,
-                          status: !r.approvedByAdvisor ? "approved" : leg.status,
-                          includeInPdf: !r.approvedByAdvisor ? true : leg.includeInPdf,
-                        });
-                    }}
-                  >
-                    {r.approvedByAdvisor ? "Unapprove" : "Approve"}
-                  </Button>
+              <div className="flex flex-wrap gap-2 pt-1">
+                {!rejected && (
                   <Button
                     size="sm"
                     variant="ghost"
-                    className="text-negative-600 hover:bg-negative-50"
+                    className="min-h-11 text-negative-600 hover:bg-negative-50 sm:min-h-0"
                     aria-label={`Reject ${r.title}`}
                     iconLeft={<Ban className="h-3.5 w-3.5" />}
                     onClick={() => setRejecting(rejecting === r.id ? null : r.id)}
                   >
                     Reject
                   </Button>
-                </>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                aria-label={`Delete ${r.title}`}
-                iconLeft={<Trash2 className="h-3.5 w-3.5" />}
-                onClick={() => deleteRec(r)}
-              >
-                Delete
-              </Button>
+                )}
+                <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-0" aria-label={`Delete ${r.title}`} iconLeft={<Trash2 className="h-3.5 w-3.5" />} onClick={() => deleteRec(r)}>
+                  Delete
+                </Button>
+              </div>
             </div>
-          </div>
-          {/* PR 6c-2: the advisor's review of a new candidate, the only thing that makes it executable. Full card width. */}
-          {!rejected && r.destination?.candidate && <CandidateReview rec={r} />}
+          </details>
           {rejecting === r.id && !rejected && (
             <ReasonPicker
               className="mt-3"
@@ -462,9 +441,9 @@ function Inner() {
   return (
     <>
       <PageHeader
-        eyebrow="Advisor Recommendations"
-        title="Recommendation Builder"
-        description="Approving a recommendation reshapes the Before / After allocation immediately. The Include-in-PDF toggle controls only whether its prose appears in the final document. Holding values are confirmed separately, in Accounts & Assets."
+        eyebrow="Proposal"
+        title="Recommendations"
+        description="Tick each recommendation you approve and choose which explanations the client sees, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
         actions={
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
@@ -475,25 +454,14 @@ function Inner() {
                 </Button>
               </Link>
             )}
-            <Button
-              variant="secondary"
-              onClick={onApproveAll}
-              disabled={bulk.eligible.length === 0}
-              iconLeft={<CheckCheck className="h-4 w-4" />}
-              data-testid="approve-all"
-            >
-              {bulk.eligible.length > 0
-                ? `Approve all eligible (${bulk.eligible.length})`
-                : bulk.anyEligibleApproved
-                ? "All eligible approved"
-                : "Nothing eligible to approve"}
-            </Button>
             <Button variant="secondary" onClick={keepCurrent} data-testid="keep-current">
               Keep current holdings
             </Button>
-            <Button onClick={newRec} iconLeft={<Plus className="h-4 w-4" />}>
+            <Button variant="secondary" onClick={newRec} iconLeft={<Plus className="h-4 w-4" />}>
               New recommendation
             </Button>
+            {/* Final usability task 3: one action approves the recommendations and the version together. */}
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} />}
           </>
         }
       />
@@ -501,18 +469,23 @@ function Inner() {
       {bulk.unknownPending.length > 0 && (
         <p className="mb-4 text-2xs text-ink-500" data-testid="bulk-approval-unknown-note">
           {bulk.unknownPending.length === 1
-            ? "1 listed with origin not recorded isn’t approved in bulk: review it on its card."
-            : `${bulk.unknownPending.length} listed with origin not recorded aren’t approved in bulk: review each on its card.`}
+            ? "1 listed with origin not recorded isn’t approved with the version: approve it on its row if you mean to use it, or reject it."
+            : `${bulk.unknownPending.length} listed with origin not recorded aren’t approved with the version: approve each on its row if you mean to use it, or reject it.`}
         </p>
       )}
 
-      {approvedNotice != null && approvedNotice > 0 && (
-        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-positive-50 ring-1 ring-inset ring-positive-500/40 px-4 py-2.5 text-[13px]">
+      {versionNotice && (
+        <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-positive-50 ring-1 ring-inset ring-positive-500/40 px-4 py-2.5 text-[13px]" data-testid="approve-version-done">
           <span className="inline-flex items-center gap-1.5 font-semibold text-positive-600">
-            <CheckCircle2 className="h-4 w-4" />
-            Approved {approvedNotice} recommendation{approvedNotice === 1 ? "" : "s"} and included {approvedNotice === 1 ? "it" : "them"} in the PDF.
+            <CheckCircle2 className="h-4 w-4" aria-hidden />
+            Version {versionNotice.version} approved
+            {versionNotice.approved ? `, with ${versionNotice.approved} recommendation${versionNotice.approved === 1 ? "" : "s"} approved in the same step` : ""}.
           </span>
-          <Link href="/engagement/deliver/documents" className="font-medium text-navy-700 hover:underline">Check readiness in PDF Preview →</Link>
+          <span className="text-ink-700">It won&apos;t change when the working proposal does.</span>
+          <Link href={sectionHref("deliver")} className="font-medium text-navy-700 hover:underline" data-testid="issue-to-client">
+            Issue to client
+          </Link>
+          <button className="ml-auto text-ink-500 hover:text-ink-800" onClick={() => setVersionNotice(null)}>Dismiss</button>
         </div>
       )}
 
@@ -694,203 +667,6 @@ function Inner() {
         )}
       </Drawer>
     </>
-  );
-}
-
-function RecForm({
-  value,
-  wasApproved,
-  onChange,
-  onSave,
-  onRemove,
-}: {
-  value: Recommendation;
-  wasApproved: boolean;
-  onChange: (p: Partial<Recommendation>) => void;
-  onSave: () => void;
-  onRemove: () => void;
-}) {
-  const { holdings, reportingCurrency } = useNormalizedHoldings();
-  const fxRates = useAtlasStore((s) => s.fxRates);
-  const now = useFxNow();
-  const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
-  const accounts = useAtlasStore((s) => s.accounts);
-  const accountById = React.useMemo(
-    () => Object.fromEntries(accounts.map((a) => [a.id, a])),
-    [accounts]
-  );
-  const savedRecs = useAtlasStore((s) => s.recommendations);
-  const sourceDocuments = useAtlasStore((s) => s.sourceDocuments);
-  // Live: the edited recommendation (not yet saved) simulated with the
-  // complete engine; its saved version is replaced by id, never added twice.
-  const preview = React.useMemo(
-    () => previewRecommendation({ rec: value, holdings, recommendations: savedRecs, accounts, fx, sourceDocuments }),
-    [value, holdings, savedRecs, accounts, fx, sourceDocuments]
-  );
-  const targetSet = value.proposedValue != null;
-  const keep = isKeepCurrent(value);
-  // An account-only recommendation whose account was removed: shown, so None can clear it.
-  const removedAccountOnly = !value.relatedHoldingId && !!value.relatedAccountId && !accountById[value.relatedAccountId];
-
-  return (
-    <div className="space-y-3">
-      <Label>Title</Label>
-      <Input value={value.title} onChange={(e) => onChange({ title: e.target.value })} />
-      <Label>Type</Label>
-      <Select value={value.type} onChange={(e) => onChange({ type: e.target.value as RecommendationType })}>
-        {TYPES.map((t) => <option key={t} value={t}>{t.replace(/_/g, " ")}</option>)}
-      </Select>
-      <Label>Status</Label>
-      <Select value={value.status} onChange={(e) => onChange({ status: e.target.value as RecommendationStatus })}>
-        {STATUSES.map((s) => <option key={s} value={s}>{s.replace("_", " ")}</option>)}
-      </Select>
-      <Label>Priority</Label>
-      <Select value={value.priority} onChange={(e) => onChange({ priority: e.target.value as Recommendation["priority"] })}>
-        <option value="low">Low</option>
-        <option value="medium">Medium</option>
-        <option value="high">High</option>
-      </Select>
-      <RecCurrencyField value={value} fx={fx} onChange={(next) => onChange(next)} />
-
-      <div className="border-t border-ink-100 pt-3">
-        <Label>Linked holding</Label>
-        <Select
-          value={value.relatedHoldingId ?? (removedAccountOnly ? REMOVED_ACCOUNT : "")}
-          onChange={(e) => {
-            if (e.target.value === REMOVED_ACCOUNT) return;
-            // Holding and account links change together (engines/recommendationLinks).
-            onChange(linkToHolding(value, e.target.value || undefined, { holdings, accounts }));
-          }}
-        >
-          <option value="">— None (advisory only) —</option>
-          {value.relatedHoldingId && !holdings.some((h) => h.id === value.relatedHoldingId) && (
-            <option value={value.relatedHoldingId}>Removed holding ({value.relatedHoldingId}): choose a current one or None</option>
-          )}
-          {removedAccountOnly && <option value={REMOVED_ACCOUNT}>Removed account ({value.relatedAccountId}): choose a holding or None</option>}
-          {holdings.map((h) => {
-            const acct = accountById[h.accountId];
-            return (
-              <option key={h.id} value={h.id}>
-                {h.assetName} {h.identifier ? `(${h.identifier.value})` : ""} · {acct?.name ?? "—"}
-              </option>
-            );
-          })}
-        </Select>
-
-        <div className="grid grid-cols-2 gap-3 mt-3">
-          <div>
-            <Label>Action amount (optional)</Label>
-            <div className="flex gap-1.5">
-              <Input
-                type="number"
-                value={value.actionAmount ?? ""}
-                onChange={(e) =>
-                  onChange({ actionAmount: e.target.value === "" ? undefined : Number(e.target.value) })
-                }
-                placeholder={
-                  value.actionAmountUnit === "percent"
-                    ? "e.g. 40 for 40%"
-                    : value.type === "rebalance"
-                    ? "Signed (negative trims)"
-                    : "e.g. 50000"
-                }
-                disabled={(!value.relatedHoldingId && value.type !== "buy") || targetSet}
-                aria-label="Action amount"
-              />
-              <Select
-                className="w-20"
-                value={value.actionAmountUnit ?? "amount"}
-                onChange={(e) =>
-                  onChange({ actionAmountUnit: e.target.value as "amount" | "percent" })
-                }
-                aria-label="Action amount unit"
-              >
-                <option value="amount">{value.currency}</option>
-                <option value="percent">%</option>
-              </Select>
-            </div>
-            <div className={`text-2xs mt-1 ${targetSet ? "text-warning-600 font-medium" : "text-ink-500"}`} data-testid="action-amount-note">
-              {targetSet
-                ? "Ignored while a target value is set: the target takes precedence. Clear the target to use an action amount."
-                : value.actionAmountUnit === "percent"
-                ? "Percent of the linked holding's current value."
-                : `Absolute amount in ${value.currency}.`}
-            </div>
-          </div>
-          <div>
-            <Label>Proposed value (override)</Label>
-            <Input
-              type="number"
-              value={value.proposedValue ?? ""}
-              onChange={(e) =>
-                onChange({ proposedValue: e.target.value === "" ? undefined : Number(e.target.value) })
-              }
-              placeholder="e.g. 0 to fully sell"
-              disabled={!value.relatedHoldingId}
-              aria-label="Proposed value"
-            />
-            <div className="text-2xs text-ink-500 mt-1">
-              In {value.currency}. Wins over the action amount if both are set.
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-3">
-          <RecPreview preview={preview} taxFacts={actionTaxFacts(value, { holdings, accounts, preview })} />
-        </div>
-      </div>
-
-      <Label>{keep ? "Reason for keeping the current holdings (required)" : "Rationale"}</Label>
-      <Textarea rows={4} value={value.rationale} onChange={(e) => onChange({ rationale: e.target.value })} aria-label={keep ? "Reason for keeping the current holdings" : "Rationale"} />
-      {keep && (
-        <div className="text-2xs text-ink-500" data-testid="keep-current-note">
-          A proposal that keeps the current holdings: no holding or cash changes. The reason is printed first in the proposal. It can&apos;t be approved
-          without one, or issued beside approved changes.
-        </div>
-      )}
-      <Label>Client benefit</Label>
-      <Textarea rows={2} value={value.clientBenefit ?? ""} onChange={(e) => onChange({ clientBenefit: e.target.value })} />
-      <Label>Risk / tradeoff</Label>
-      <Textarea rows={2} value={value.riskTradeoff ?? ""} onChange={(e) => onChange({ riskTradeoff: e.target.value })} />
-      <Label>Tax note</Label>
-      <Textarea rows={2} value={value.taxNote ?? ""} onChange={(e) => onChange({ taxNote: e.target.value })} />
-      <Label>Implementation step</Label>
-      <Textarea rows={2} value={value.implementationStep ?? ""} onChange={(e) => onChange({ implementationStep: e.target.value })} />
-      <div className="border-t border-ink-100 pt-3 space-y-2">
-        <label className="flex items-start gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={value.approvedByAdvisor && !(keep && !hasReason(value))}
-            disabled={keep && !hasReason(value)}
-            onChange={(e) => onChange({ approvedByAdvisor: e.target.checked })}
-          />
-          <div>
-            <div className="font-medium text-ink-900">Advisor approved</div>
-            <div className="text-2xs text-ink-500">
-              Approving applies this recommendation to the Before / After allocation immediately.
-              {wasApproved && " Changing its amounts, currency, linked holding or type clears the approval when you save; approve it again afterwards."}
-            </div>
-          </div>
-        </label>
-        <label className="flex items-start gap-2 text-[13px]">
-          <input
-            type="checkbox"
-            className="mt-0.5"
-            checked={value.includeInPdf}
-            onChange={(e) => onChange({ includeInPdf: e.target.checked })}
-          />
-          <div>
-            <div className="font-medium text-ink-900">Include in client PDF</div>
-            <div className="text-2xs text-ink-500">Adds this recommendation's prose to the Recommendations section. Independent of the math toggle above.</div>
-          </div>
-        </label>
-      </div>
-      <div className="flex gap-2 pt-3 border-t border-ink-100">
-        <Button onClick={onSave}>Save</Button>
-        <Button variant="ghost" onClick={onRemove}>Delete</Button>
-      </div>
-    </div>
   );
 }
 

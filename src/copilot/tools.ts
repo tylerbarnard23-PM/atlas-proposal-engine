@@ -771,6 +771,7 @@ function followsTargetsResult(f: FollowsTargetsResult) {
     ...(f.exploratory ? ["exploratory"] : []),
     ...(f.pendingCandidates.length ? ["candidates_need_review"] : []),
     ...(f.refusedGroups.length ? ["refused_groups"] : []),
+    ...(f.restrictedPurchases.length ? ["restricted_purchases"] : []),
     ...(f.combinedProblems.length ? ["combined_problems"] : []),
     ...(f.allClassesWithinTolerance ? [] : ["outside_tolerance"]),
   ];
@@ -782,7 +783,7 @@ function followsTargetsResult(f: FollowsTargetsResult) {
     not_aligned_because: because,
     classes: f.perClass.map((c) => ({ asset_class: c.assetClass, target_pct: c.targetPct, result_pct: r1(c.proposedPct), diff_pts: r1(c.diffPts), within_tolerance: c.withinTolerance })),
     your_weights_differ_from_targets: f.claudeWeightsDifferFromTargets,
-    note: `target_pct is the advisor's recorded target; result_pct is the engines' result with every feasible group selected; diff_pts is result minus target. Aligned means every class is within ${f.tolerancePts} percentage point of its target and the decision is complete and executable (not exploratory, no candidate waiting for review, no refused group, the actions apply together); refused_groups are group numbers. The advisor sees the same comparison, with the reason for any class outside it.`,
+    note: `target_pct is the advisor's recorded target; result_pct is the engines' result with every feasible group selected; diff_pts is result minus target. Aligned means every class is within ${f.tolerancePts} percentage point of its target and the decision is complete and executable (not exploratory, no candidate waiting for review, no refused group, no purchase the client's restrictions refuse, the actions apply together); refused_groups are group numbers. The advisor sees the same comparison, with the reason for any class outside it.`,
   };
 }
 
@@ -1384,7 +1385,9 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
         legs: g.group.legs.map((l) => (isCandidateLeg(l) ? { holdingId: null, assetClass: l.candidate.review?.classification.assetClass ?? l.candidate.suggested.assetClass } : { holdingId: l.holdingId })),
       })),
     },
-    feasibleLegs
+    feasibleLegs,
+    // Final usability task 3, Codex round 1: the approval guard's restriction check, with the classifications shared.
+    { classifications: ctx.snapshot.classifications ?? [] }
   );
   const strategyScope = desk.scope.accountIds;
   const strategyId = `rec_ai_${contentHash({ revision, outcome, headline: input.headline, proposed })}`;

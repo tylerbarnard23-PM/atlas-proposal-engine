@@ -434,4 +434,40 @@ describe("through the real agent loop (a scripted stand-in for Claude, no provid
     expect(ft).toMatchObject({ status: "not_aligned", all_classes_within_tolerance: true, refused_groups: [3], not_aligned_because: ["refused_groups"] });
     expect(JSON.stringify(ft)).not.toContain("Across accounts");
   });
+
+  // Final usability task 3, Codex round 1: the alignment check reads the client's restrictions now, with the approval
+  // guard's own check (approvalRestriction), so a decision whose purchase is refused today is never "aligned".
+  it("a restriction recorded after the decision (the card still mounted, another tab): not aligned, and says which purchase is refused", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const { r } = await run();
+    const legs = r.drafts.filter((d) => r.allocation.groups.some((g) => g.legIds.includes(d.id)));
+    const before = m.followsTargets(inputs(m), r.allocation, legs, { classifications: store(m).classifications });
+    expect(before?.status === "checked" && before.aligned).toBe(true);
+    store(m).setDiscoveryAnswer("restrictedInvestments", { securities: ["iShares Core U.S. Aggregate Bond ETF"] });
+    store(m).reviewDiscoveryAnswers(["restrictedInvestments"]);
+    const read = m.followsTargets(inputs(m), r.allocation, legs, { classifications: store(m).classifications });
+    if (!read || read.status !== "checked") throw new Error(JSON.stringify(read));
+    expect(read.allClassesWithinTolerance).toBe(true);
+    expect(read.aligned).toBe(false);
+    const refused = "iShares Core U.S. Aggregate Bond ETF is a restricted investment for this client, so it can't be bought.";
+    expect(read.restrictedPurchases).toEqual([refused]);
+    // The same words the approval guard refuses each leg with.
+    const ws = { ...store(m), holdings: inputs(m).holdings };
+    expect([...new Set(legs.map((l) => m.approvalRestriction(l, { ...ws, recommendations: [...ws.recommendations, ...legs] })))]).toEqual([refused]);
+  });
+
+  it("a restricted category the decision's purchases fall in: the tool result isn't aligned either (code only)", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 }, (s) => {
+      s.setDiscoveryAnswer("restrictedInvestments", { securities: [], categories: [{ kind: "asset_class", value: "fixed_income", label: "Bonds", appliesTo: "new_purchases" }] as never });
+      s.reviewDiscoveryAnswers(["restrictedInvestments"]);
+    });
+    const { r, seen } = await run();
+    const ft = (seen.get("propose_allocation") as { follows_targets: { status: string; not_aligned_because: string[] } }).follows_targets;
+    expect(ft.status).toBe("not_aligned");
+    expect(ft.not_aligned_because).toContain("restricted_purchases");
+    expect(JSON.stringify(ft)).not.toContain("Bonds");
+    const legs = r.drafts.filter((d) => r.allocation.groups.some((g) => g.legIds.includes(d.id)));
+    const read = m.followsTargets(inputs(m), r.allocation, legs, { classifications: store(m).classifications });
+    expect(read?.status === "checked" && read.aligned).toBe(false);
+  });
 });

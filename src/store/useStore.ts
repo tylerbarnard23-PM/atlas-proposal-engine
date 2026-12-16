@@ -57,6 +57,7 @@ import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBac
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
+import { approveVersionPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
@@ -332,8 +333,10 @@ export interface AtlasActions {
   setProposalNotes: (notes: string) => void;
   // Optional disclosures only; required ones always stay in the proposal.
   toggleDisclosure: (id: string) => void;
-  // Approves every recommendation not yet approved and includes it in the PDF.
-  /** Approves every pending recommendation, or (#113) only those among `ids` (the records in view). Returns how many. */
+  /**
+   * Approves every pending recommendation, or (#113) only those among `ids` (the records in view). Returns how many.
+   * Final usability task 3, fix round 1: whether each explanation is shown in the client proposal stays as stored.
+   */
   approveAllRecommendations: (ids?: string[]) => number;
   /** PR 6c-1: records the advisor's review of a candidate purchase (validated). It never approves. */
   reviewCandidate: (recommendationId: string, review: CandidateReviewInput) => { ok: true } | { ok: false; error: string };
@@ -434,6 +437,14 @@ export interface AtlasActions {
    * approvals, drafts and holdings stay as they are.
    */
   approveVersion: (note?: string) => { ok: true; snapshot: ApprovedSnapshot } | { ok: false; failing: string[] };
+  /**
+   * Final usability task 3: "Approve version". Re-reads the workspace now (when the advisor confirms), approves every
+   * pending recommendation of the active alternative and approves the next version, in one write, only when every
+   * record is eligible (bulkApproval) and the shared readiness passes on the result (approveVersionPlan, then
+   * buildSnapshot). Otherwise nothing changes and every reason is returned. Never changes what the client proposal shows.
+   * `shown`: the pending records the advisor saw in the dialog; if the set to approve is different now, nothing changes.
+   */
+  approveRecommendationsAndVersion: (note?: string, shown?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
 }
 
 function initialProposal(): Proposal {
@@ -622,6 +633,14 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 // approval needs an explicit size first (R07): the approval isn't recorded.
 // PR 6b: an exploratory decision's records are never approved either.
 // PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
+/** Final usability task 3, fix round 1: Approve version refuses when the pending set differs from what the dialog showed. */
+const LIST_CHANGED = "The list changed after you opened this. Nothing was approved: review the updated list and approve again.";
+function sameIds(a: string[], b: string[]): boolean {
+  const x = new Set(a);
+  const y = new Set(b);
+  return x.size === y.size && [...x].every((id) => y.has(id));
+}
+
 function guardApproval(
   prev: Recommendation | undefined,
   next: Recommendation,
@@ -919,7 +938,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           recommendations: s.recommendations.map((r) =>
             skip(r)
               ? r
-              : { ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true, updatedAt: now }
+              : { ...r, approvedByAdvisor: true, status: "approved", updatedAt: now }
           ),
         }));
         return pending.length;
@@ -1189,6 +1208,19 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const result = buildSnapshot(s, { now: new Date(fxClock.now()), id: safeId("ver"), note });
         if (result.ok) set({ snapshots: [...s.snapshots, result.snapshot] });
         return result;
+      },
+      approveRecommendationsAndVersion: (note, shown) => {
+        const s = get();
+        const now = new Date(fxClock.now());
+        const plan = approveVersionPlan(s, now);
+        if (!plan.ok) return plan;
+        // Approve exactly the records the advisor confirmed: a set that changed meanwhile (another tab) is shown again first.
+        if (shown && !sameIds(shown, plan.ids)) return { ok: false, reasons: [LIST_CHANGED] };
+        // The version gate runs again on exactly what will be written; approvals and the version land together or not at all.
+        const built = buildSnapshot({ ...s, recommendations: plan.recommendations }, { now, id: safeId("ver"), note });
+        if (!built.ok) return { ok: false, reasons: built.failing };
+        set({ recommendations: plan.recommendations, snapshots: [...s.snapshots, built.snapshot] });
+        return { ok: true, approved: plan.ids, snapshot: built.snapshot };
       },
       reviewAllocationStrategy: (id, note) => {
         const text = note.trim();

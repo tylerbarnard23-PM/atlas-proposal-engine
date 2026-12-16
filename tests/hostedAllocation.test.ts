@@ -7,7 +7,7 @@ import type { MessagesClient } from "@/copilot/agent";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { HostedDeps, HostedInfo } from "@/server/hosted/hosted";
-import { ACC, BONDS, EQUITY, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, BONDS, EQUITY, load, portfolio, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
@@ -327,7 +327,7 @@ describe("a proposed mix, end to end: preview → explicit Add → approval → 
     expect(holdingsOf(m)).toBe(original);
 
     // 3. Advisor approval, then 4. the saved version.
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     const v = store(m).approveVersion("Fictional approval of the proposed mix.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     expect(store(m).snapshots.map((s: ApprovedSnapshot) => s.id)).toEqual([v.snapshot.id]);
@@ -348,7 +348,7 @@ describe("a proposed mix, end to end: preview → explicit Add → approval → 
     const leg = (id: string, type: Recommendation["type"], holdingId: string, amount: number): Recommendation => ({ ...newRecommendation("USD"), id, title: `Fictional ${type}`, type, relatedHoldingId: holdingId, relatedAccountId: ACC, rationale: "Fictional.", actionAmountUnit: "amount", actionAmount: amount });
     const oversale = [leg("rec_oversale", "rebalance", EQUITY, -400_000), leg("rec_funded_buy", "buy", BONDS, 400_000)];
     store(m).addDraftEdit(oversale);
-    store(m).approveAllRecommendations(oversale.map((x) => x.id));
+    approveAndShow(m, oversale.map((x) => x.id));
     const refused = store(m).approveVersion("Should be refused.");
     expect(refused.ok).toBe(false);
     const workspace = await pdf(m, workspaceBody(m));

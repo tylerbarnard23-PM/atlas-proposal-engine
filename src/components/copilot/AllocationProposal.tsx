@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { Check, CircleAlert, CircleCheck, Eye, X } from "lucide-react";
+import { Check, ChevronRight, CircleAlert, CircleCheck, Eye, X } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
-import { evaluateSelection, type MixRow } from "@/engines/allocationProposal";
+import { evaluateSelection, followsTargets, type FollowsTargetsResult, type MixRow } from "@/engines/allocationProposal";
+import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { groupPaper, type GroupPaper } from "@/engines/groupPaper";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
 import { citableFactViews, citationStatus, citedFact, citedSource, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
@@ -47,7 +48,8 @@ export function AllocationProposal(props: {
   const a = result.allocation;
   const s = useAtlasStore();
   const ccy = a.reportingCurrency;
-  const money = (n: number | null) => (n == null ? "—" : formatCurrency(n, ccy));
+  // Whole units, as the recommendation titles in the list and the Approve version dialog show them.
+  const money = (n: number | null) => (n == null ? "—" : formatCurrency(n, ccy, { minimumFractionDigits: 0 }));
   const legsOf = (ids: Set<string>) => result.drafts.filter((d) => a.groups.some((g) => ids.has(g.id) && g.legIds.includes(d.id)));
   const strategy = result.drafts.find((d) => d.id === a.strategyDraftId) ?? null;
   const judgment =
@@ -114,9 +116,22 @@ export function AllocationProposal(props: {
   const { phase, added } = previewPhase(result.drafts.filter((d) => toAdd.includes(d.id) || existing.has(d.id)), existing, stale, addedHere);
   const targets = Object.keys(s.workingDraft.targets).length > 0;
   const canAdd = phase === "preview" && toAdd.length > 0 && selection.problems.length === 0;
+  // Final usability task 3: the decision measured against the advisor's recorded targets (Task 2's engine, read now from
+  // the stored decision; nothing is stored). Fix round 1: on the groups selected, which are what "Add to proposal" adds.
+  const targetCheck = React.useMemo(
+    // Codex round 1: with the approval guard's restriction check read now, so a purchase restricted since cannot pass.
+    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(chosen), { classifications: s.classifications })),
+    [inputs, a, result.drafts, chosen, s.classifications] // eslint-disable-line react-hooks/exhaustive-deps
+  );
+  const adds =
+    a.outcome === "maintain"
+      ? "Adds the hold as a no-trade recommendation"
+      : legsOf(chosen).length
+      ? `Adds the strategy and ${chosen.size} selected group${chosen.size === 1 ? "" : "s"}`
+      : "Adds the strategy only (no trades)";
 
   return (
-    <Card className={cn("border-l-4", phase === "added" ? "border-l-positive-500" : "border-l-warning-500")} data-testid="allocation-proposal" data-outcome={a.outcome}>
+    <Card className={cn("border-l-4", phase === "added" ? "border-l-positive-500" : "border-l-gold-400")} data-testid="allocation-proposal" data-outcome={a.outcome}>
       <CardHeader className="flex flex-wrap items-center gap-2">
         <CardTitle>Allocation proposal</CardTitle>
         <Badge tone={a.outcome === "ask" ? "warning" : "navy"} data-testid="allocation-outcome">
@@ -129,16 +144,6 @@ export function AllocationProposal(props: {
         )}
       </CardHeader>
       <CardBody className="space-y-4">
-        <p className="text-[13px] text-ink-600" data-testid="allocation-inputs">
-          <span className="font-medium text-ink-800">Reviewed inputs:</span> {money(a.scopeTotal)} in &ldquo;{result.context.alternativeName}&rdquo;&apos;s scope · client brief{" "}
-          {a.briefReady ? "material answers reviewed" : "not ready"} · {targets ? "your desk targets are separate and unchanged" : "no advisor-set target"}
-          {a.scopeAccounts.length > 0 && <> · accounts: {a.scopeAccounts.join(", ")}</>}.
-        </p>
-        {a.unknowns.length > 0 && (
-          <p className="text-[13px] text-ink-700" data-testid="allocation-unknowns">
-            <span className="font-medium text-ink-800">Still unknown:</span> {a.unknowns.join(" ")} Nothing is assumed for these; tax and cost-basis effects aren&apos;t estimated.
-          </p>
-        )}
         {/* PR 6b: exploratory: shown and addable for review, never approved as a complete proposal. */}
         {a.exploratory && (
           <div role="note" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="allocation-exploratory">
@@ -162,137 +167,178 @@ export function AllocationProposal(props: {
         )}
 
         {a.outcome === "ask" ? (
-          <div className="space-y-2" data-testid="allocation-question">
-            {/* Task 6: the card carries the question, what it decides, the answer fields and the share; nothing above it repeats them. */}
-            {a.question && <QuestionCard question={a.question} scopeAccountIds={result.context.scopeAccountIds} share={props.answers?.share ?? null} onPrepareAgain={props.answers?.onPrepareAgain} />}
-            {a.briefIssues.length > 0 && (
-              <details className="text-[13px] text-ink-700" data-testid="allocation-question-issues">
-                <summary className="cursor-pointer">What else the brief is missing ({a.briefIssues.length})</summary>
-                <ul className="mt-1 list-disc pl-5">
-                  {a.briefIssues.map((x) => (
-                    <li key={x}>{x}</li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </div>
+          <>
+            <p className="text-[13px] text-ink-600" data-testid="allocation-inputs">
+              <span className="font-medium text-ink-800">Reviewed inputs:</span> {money(a.scopeTotal)} in &ldquo;{result.context.alternativeName}&rdquo;&apos;s scope · client brief{" "}
+              {a.briefReady ? "material answers reviewed" : "not ready"}
+              {a.scopeAccounts.length > 0 && <> · accounts: {a.scopeAccounts.join(", ")}</>}.
+            </p>
+            <div className="space-y-2" data-testid="allocation-question">
+              {/* Task 6: the card carries the question, what it decides, the answer fields and the share; nothing above it repeats them. */}
+              {a.question && <QuestionCard question={a.question} scopeAccountIds={result.context.scopeAccountIds} share={props.answers?.share ?? null} onPrepareAgain={props.answers?.onPrepareAgain} />}
+              {a.briefIssues.length > 0 && (
+                <details className="text-[13px] text-ink-700" data-testid="allocation-question-issues">
+                  <summary className="cursor-pointer">What else the brief is missing ({a.briefIssues.length})</summary>
+                  <ul className="mt-1 list-disc pl-5">
+                    {a.briefIssues.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </>
         ) : (
           <>
-            <div>
+            {/* Final usability task 3: the plain summary first. Every figure is the engines'. */}
+            <div data-testid="allocation-summary">
               <h3 className="font-serif text-xl text-ink-900" data-testid="allocation-headline">
                 {a.headline}
               </h3>
-              <p className="text-sm text-ink-700 mt-1 leading-relaxed">{a.rationale}</p>
-              {a.clientBasis.length > 0 && (
-                <ul className="mt-2 space-y-1 text-[13px] text-ink-700" data-testid="allocation-client-basis">
-                  {a.clientBasis.map((b) => (
-                    <li key={b.question}>
-                      <span className="font-medium text-ink-800">
-                        {b.label}: &ldquo;{b.said}&rdquo;
-                      </span>{" "}
-                      — {b.supports}
+              {targetCheck && <TargetsSummary check={targetCheck} hold={a.outcome === "maintain"} />}
+              {a.outcome === "propose" && a.groups.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-[14px] text-ink-800" data-testid="allocation-group-lines">
+                  {a.groups.map((g) => (
+                    <li key={g.id} className={cn("tabular", g.problem && "text-negative-600", !g.problem && !chosen.has(g.id) && "text-ink-500")}>
+                      {groupLine(g, money)}
+                      {!g.problem && !chosen.has(g.id) && " (not selected, so not added)"}
                     </li>
                   ))}
                 </ul>
               )}
-              <p className="text-2xs text-ink-500 mt-1">The quoted answers are the client&apos;s, as you recorded and reviewed them; how they support the decision is {judgment}.</p>
-              {cited && <ChangedBasis citations={a.citations!} status={cited.status} plain={plain} />}
+              {a.outcome === "propose" && a.groups.length === 0 && <p className="mt-2 text-[13px] text-ink-700">No funded group was proposed from the holdings already owned.</p>}
+              {a.outcome === "maintain" && (
+                <p className="mt-2 text-[13px] text-ink-700" data-testid="allocation-hold-note">
+                  This hold adds no action: it keeps the recorded mix.
+                  {selection.existingActions > 0 &&
+                    ` ${selection.existingActions} action${selection.existingActions === 1 ? "" : "s"} already in this alternative (not part of this hold) would change the mix to ${selection.rows.map((r) => `${r.label} ${pct(r.resultPct)}`).join(", ")}.`}
+                </p>
+              )}
             </div>
-            <MixTable rows={unselected.rows} money={money} judgment={judgment} hold={a.outcome === "maintain"} />
-            {a.alternative && (
-              <p className="text-[13px] text-ink-700" data-testid="allocation-alternative">
-                <span className="font-medium text-ink-800">Alternative considered: </span>
-                {a.alternative.summary}
-                {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${pct(w.pct)} ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
-              </p>
-            )}
-            {a.citations && a.citations.uncertainties.length > 0 && (
-              <div className="text-[13px] text-ink-700" data-testid="allocation-uncertainties">
-                <span className="font-medium text-ink-800">What this decision is unsure of</span> ({judgment}):
-                <ul className="list-disc pl-5 mt-0.5">
-                  {a.citations.uncertainties.map((u) => (
-                    <li key={u}>{u}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {a.unclassified.length > 0 && (
-              <p role="note" className="text-[13px] text-warning-600">
-                Unclassified holdings in scope (shown as their own class, never spread across the others): {a.unclassified.map((u) => u.name).join(", ")}.
-              </p>
-            )}
 
-            {a.outcome === "maintain" && (
-              <p className="text-[13px] text-ink-700" data-testid="allocation-hold-note">
-                This hold adds no action: it keeps the recorded mix.
-                {selection.existingActions > 0 &&
-                  ` ${selection.existingActions} action${selection.existingActions === 1 ? "" : "s"} already in this alternative (not part of this hold) would change the mix to ${selection.rows.map((r) => `${r.label} ${pct(r.resultPct)}`).join(", ")}.`}
-              </p>
-            )}
-            {a.outcome === "propose" && (
-              <div className="space-y-2">
-                <h4 className="text-[13px] font-semibold uppercase tracking-wide text-ink-500">How could it be implemented?</h4>
-                {a.groups.length === 0 && <p className="text-[13px] text-ink-700">No funded group was proposed from the holdings already owned; the mix below is what is achievable now.</p>}
-                {a.groups.map((g, i) => {
-                  const paper = papers.get(g.id)!;
-                  const cites = a.citations?.groups.find((x) => x.groupId === g.id) ?? null;
-                  const blocked = !!g.problem || paper.restriction === "blocked";
-                  return (
-                  <div key={g.id} className={cn("block rounded-md border p-3", blocked ? "border-negative-500/30 bg-negative-50" : "border-ink-100")} data-testid="allocation-group" data-restriction={paper.restriction ?? "none"}>
-                    <div className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        disabled={!selectable(g) || phase !== "preview"}
-                        checked={chosen.has(g.id)}
-                        onChange={() =>
-                          setChosen((c) => {
-                            const n = new Set(c);
-                            if (n.has(g.id)) n.delete(g.id);
-                            else n.add(g.id);
-                            return n;
-                          })
-                        }
-                        aria-label={`Select "${g.title}"`}
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="font-medium text-ink-900">
-                          {i + 1}. {g.title}
-                        </div>
-                        <p className="text-[13px] text-ink-700">{g.rationale}</p>
-                        <ul className="text-[13px] text-ink-700 mt-1">
-                          {g.legs.map((l, li) => (
-                            <li key={`${l.holdingId ?? "candidate"}-${l.change}-${li}`}>
-                              {l.candidate ? "Buy" : l.change === "reduce" ? "Reduce" : "Buy more of"} {l.name} {l.candidate ? "for" : "by"} <span className="tabular">{money(l.amount)}</span> ({l.accountName})
-                              {l.candidate && <span className="text-warning-600"> · new candidate, exploratory until you review it</span>}
-                            </li>
-                          ))}
-                        </ul>
-                        {g.legs.length > 1 && <p className="text-2xs text-ink-500">The sale and the purchase form one funded group: applied together or not at all.</p>}
-                        <WorkingPaper paper={paper} money={money} tradeOff={cites?.tradeOffs ?? null} open={cites && cited && cites.unresolved.length > 0 ? <FactList cites={cites.unresolved} status={cited.status} plain={plain} /> : null} judgment={judgment} />
-                        {cited && cites && (
-                          <details className="mt-2 text-[13px]" data-testid="group-evidence">
-                            <summary className="cursor-pointer select-none font-medium text-navy-700">Show evidence</summary>
-                            <GroupCitations cites={cites} status={cited.status} plain={plain} judgment={judgment} sourceOf={sourceOf} />
-                          </details>
-                        )}
-                        {g.problem && (
-                          <p role="alert" className="text-[13px] text-negative-600 mt-1" data-testid="allocation-group-problem">
-                            Not available: {g.problem}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  );
-                })}
-                <SelectionTable rows={selection.rows} money={money} existingActions={selection.existingActions} />
-                {selection.problems.length > 0 && (
-                  <p role="alert" className="text-[13px] text-negative-600" data-testid="allocation-selection-problems">
-                    These groups can&apos;t be applied together: {selection.problems.join(" ")}
+            <details className="group/working rounded-md ring-1 ring-inset ring-ink-100" data-testid="show-working">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-[13px] font-medium text-navy-700 hover:text-navy-800 [&::-webkit-details-marker]:hidden">
+                <ChevronRight className="h-4 w-4 transition-transform group-open/working:rotate-90" aria-hidden />
+                Show working
+                <span className="ml-1 hidden font-normal text-ink-500 sm:inline">Claude&apos;s reasons, the evidence and each group&apos;s working paper</span>
+              </summary>
+              <div className="space-y-4 border-t border-ink-100 px-3 pb-3 pt-3">
+                <p className="text-[13px] text-ink-600" data-testid="allocation-inputs">
+                  <span className="font-medium text-ink-800">Reviewed inputs:</span> {money(a.scopeTotal)} in &ldquo;{result.context.alternativeName}&rdquo;&apos;s scope · client brief{" "}
+                  {a.briefReady ? "material answers reviewed" : "not ready"} · {targets ? "your desk targets are compared above and never changed" : "no advisor-set target"}
+                  {a.scopeAccounts.length > 0 && <> · accounts: {a.scopeAccounts.join(", ")}</>}.
+                </p>
+                {a.unknowns.length > 0 && (
+                  <p className="text-[13px] text-ink-700" data-testid="allocation-unknowns">
+                    <span className="font-medium text-ink-800">Still unknown:</span> {a.unknowns.join(" ")} Nothing is assumed for these; tax and cost-basis effects aren&apos;t estimated.
                   </p>
                 )}
+                <div>
+                  <p className="text-sm text-ink-700 leading-relaxed">{a.rationale}</p>
+                  {a.clientBasis.length > 0 && (
+                    <ul className="mt-2 space-y-1 text-[13px] text-ink-700" data-testid="allocation-client-basis">
+                      {a.clientBasis.map((b) => (
+                        <li key={b.question}>
+                          <span className="font-medium text-ink-800">
+                            {b.label}: &ldquo;{b.said}&rdquo;
+                          </span>{" "}
+                          — {b.supports}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <p className="text-2xs text-ink-500 mt-1">The quoted answers are the client&apos;s, as you recorded and reviewed them; how they support the decision is {judgment}.</p>
+                  {cited && <ChangedBasis citations={a.citations!} status={cited.status} plain={plain} />}
+                </div>
+                <MixTable rows={unselected.rows} money={money} judgment={judgment} hold={a.outcome === "maintain"} />
+                {a.alternative && (
+                  <p className="text-[13px] text-ink-700" data-testid="allocation-alternative">
+                    <span className="font-medium text-ink-800">Alternative considered: </span>
+                    {a.alternative.summary}
+                    {a.alternative.weights && ` (${a.alternative.weights.map((w) => `${pct(w.pct)} ${unselected.rows.find((r) => r.assetClass === w.assetClass)?.label ?? w.assetClass}`).join(" / ")})`}
+                  </p>
+                )}
+                {a.citations && a.citations.uncertainties.length > 0 && (
+                  <div className="text-[13px] text-ink-700" data-testid="allocation-uncertainties">
+                    <span className="font-medium text-ink-800">What this decision is unsure of</span> ({judgment}):
+                    <ul className="list-disc pl-5 mt-0.5">
+                      {a.citations.uncertainties.map((u) => (
+                        <li key={u}>{u}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                {a.unclassified.length > 0 && (
+                  <p role="note" className="text-[13px] text-warning-600">
+                    Unclassified holdings in scope (shown as their own class, never spread across the others): {a.unclassified.map((u) => u.name).join(", ")}.
+                  </p>
+                )}
+                {a.outcome === "propose" && (
+                  <div className="space-y-2">
+                    <h4 className="text-[13px] font-semibold text-ink-700">How it would be implemented</h4>
+                    {a.groups.length === 0 && <p className="text-[13px] text-ink-700">No funded group was proposed from the holdings already owned; the mix below is what is achievable now.</p>}
+                    {a.groups.map((g, i) => {
+                      const paper = papers.get(g.id)!;
+                      const cites = a.citations?.groups.find((x) => x.groupId === g.id) ?? null;
+                      const blocked = !!g.problem || paper.restriction === "blocked";
+                      return (
+                        <div key={g.id} className={cn("block rounded-md border p-3", blocked ? "border-negative-500/30 bg-negative-50" : "border-ink-100")} data-testid="allocation-group" data-restriction={paper.restriction ?? "none"}>
+                          <div className="flex items-start gap-2">
+                            <input
+                              type="checkbox"
+                              className="mt-1 h-4 w-4 accent-navy-700"
+                              disabled={!selectable(g) || phase !== "preview"}
+                              checked={chosen.has(g.id)}
+                              onChange={() =>
+                                setChosen((c) => {
+                                  const n = new Set(c);
+                                  if (n.has(g.id)) n.delete(g.id);
+                                  else n.add(g.id);
+                                  return n;
+                                })
+                              }
+                              aria-label={`Select "${g.title}"`}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="font-medium text-ink-900">
+                                {i + 1}. {g.title}
+                              </div>
+                              <p className="text-[13px] text-ink-700">{g.rationale}</p>
+                              <ul className="text-[13px] text-ink-700 mt-1">
+                                {g.legs.map((l, li) => (
+                                  <li key={`${l.holdingId ?? "candidate"}-${l.change}-${li}`}>
+                                    {l.candidate ? "Buy" : l.change === "reduce" ? "Reduce" : "Buy more of"} {l.name} {l.candidate ? "for" : "by"} <span className="tabular">{money(l.amount)}</span> ({l.accountName})
+                                    {l.candidate && <span className="text-warning-600"> · new candidate, exploratory until you review it</span>}
+                                  </li>
+                                ))}
+                              </ul>
+                              {g.legs.length > 1 && <p className="text-2xs text-ink-500">The sale and the purchase form one funded group: applied together or not at all.</p>}
+                              <WorkingPaper paper={paper} money={money} tradeOff={cites?.tradeOffs ?? null} open={cites && cited && cites.unresolved.length > 0 ? <FactList cites={cites.unresolved} status={cited.status} plain={plain} /> : null} judgment={judgment} />
+                              {cited && cites && (
+                                <details className="mt-2 text-[13px]" data-testid="group-evidence">
+                                  <summary className="cursor-pointer select-none font-medium text-navy-700">Show evidence</summary>
+                                  <GroupCitations cites={cites} status={cited.status} plain={plain} judgment={judgment} sourceOf={sourceOf} />
+                                </details>
+                              )}
+                              {g.problem && (
+                                <p role="alert" className="text-[13px] text-negative-600 mt-1" data-testid="allocation-group-problem">
+                                  Not available: {g.problem}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    <SelectionTable rows={selection.rows} money={money} existingActions={selection.existingActions} />
+                  </div>
+                )}
               </div>
+            </details>
+            {selection.problems.length > 0 && (
+              <p role="alert" className="text-[13px] text-negative-600" data-testid="allocation-selection-problems">
+                These groups can&apos;t be applied together: {selection.problems.join(" ")}
+              </p>
             )}
 
             <div role="status" data-testid="allocation-phase" data-phase={a.addable ? phase : "not_addable"} className="text-[13px]">
@@ -319,25 +365,25 @@ export function AllocationProposal(props: {
                   </span>
                 </span>
               ) : (
-                <span className="flex items-center gap-2 text-warning-600">
-                  <Eye className="h-4 w-4" />
-                  <strong>{PREVIEW_ONLY}</strong>
-                  <span className="text-ink-700">A preview is not an order. Adding puts the strategy record{chosen.size ? " and the selected groups" : ""} in &ldquo;{result.context.alternativeName}&rdquo;, unapproved.</span>
+                <span className="flex items-start gap-2 text-warning-600">
+                  <Eye className="h-4 w-4 mt-0.5 shrink-0" />
+                  <span>
+                    <strong>{PREVIEW_ONLY}</strong> <span className="text-ink-700">A preview is not an order. Nothing is approved by adding it.</span>
+                  </span>
                 </span>
               )}
             </div>
             {a.addable && phase === "preview" && (
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" onClick={() => props.onAdd(toAdd)} disabled={!canAdd} iconLeft={<Check className="h-4 w-4" />} data-testid="allocation-add">
-                  {a.outcome === "maintain"
-                    ? "Add as a no-trade recommendation"
-                    : legsOf(chosen).length
-                    ? `Add the strategy and ${chosen.size} selected group${chosen.size === 1 ? "" : "s"}`
-                    : "Add the strategy only (no trades)"}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+                <Button onClick={() => props.onAdd(toAdd)} disabled={!canAdd} iconLeft={<Check className="h-4 w-4" />} className="min-h-11 sm:min-h-0" data-testid="allocation-add">
+                  Add to proposal
                 </Button>
-                <Button size="sm" variant="secondary" onClick={props.onDiscard} iconLeft={<X className="h-4 w-4" />}>
+                <Button variant="ghost" onClick={props.onDiscard} iconLeft={<X className="h-4 w-4" />} className="min-h-11 sm:min-h-0">
                   Discard
                 </Button>
+                <p className="basis-full text-[12px] text-ink-600" data-testid="allocation-add-what">
+                  {adds} to &ldquo;{result.context.alternativeName}&rdquo;, unapproved. Approve it on the Recommendations page.
+                </p>
               </div>
             )}
           </>
@@ -349,6 +395,83 @@ export function AllocationProposal(props: {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+/** One group in plain words: "Account: sell $X of A and $Y of B; buy $Z of C", or why the engines refused it. */
+function groupLine(g: AllocationRunView["groups"][number], money: (n: number | null) => string): string {
+  if (g.problem) return `${g.title}: not available. ${g.problem}`;
+  const account = [...new Set(g.legs.map((l) => l.accountName))].join(" and ");
+  const list = (xs: string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+  const sells = g.legs.filter((l) => l.change === "reduce").map((l) => `${money(l.amount)} of ${l.name}`);
+  const buys = g.legs.filter((l) => l.change === "increase").map((l) => `${money(l.amount)} of ${l.name}${l.candidate ? " (a new candidate you still review)" : ""}`);
+  const parts = [sells.length ? `sell ${list(sells)}` : "", buys.length ? `buy ${list(buys)}` : ""].filter(Boolean);
+  return `${account}: ${parts.join("; ")}`;
+}
+
+const fmtTarget = (n: number) => (Number.isInteger(n) ? `${n}` : n.toFixed(1));
+
+/**
+ * Final usability task 3: the advisor's targets beside the engines' calculated mix for the decision (followsTargets).
+ * "Follows your targets" only when the engine says aligned; otherwise each class's target and result with the reasons.
+ */
+function TargetsSummary({ check, hold }: { check: FollowsTargetsResult; hold: boolean }) {
+  if (check.status === "no_valid_targets") {
+    const none = /^No target mix is recorded/.test(check.reason);
+    return (
+      <p className="mt-2 text-[13px] text-ink-700" data-testid="allocation-targets" data-state="no_valid_targets">
+        {none ? "You haven't recorded targets for this alternative, so the weights are Claude's judgment." : `Your targets aren't a valid target mix: ${check.reason} The weights are Claude's judgment.`}
+      </p>
+    );
+  }
+  const label = (c: string) => ASSET_CLASS_LABELS[c as keyof typeof ASSET_CLASS_LABELS] ?? c;
+  const classes = check.perClass.map((c) => label(c.assetClass)).join(" / ");
+  const mix = `${check.perClass.map((c) => fmtTarget(c.targetPct)).join(" / ")} → ${check.perClass.map((c) => c.proposedPct.toFixed(1)).join(" / ")}`;
+  if (check.aligned)
+    return (
+      <div className="mt-2 rounded-md bg-positive-50 px-3 py-2 ring-1 ring-inset ring-positive-500/30" data-testid="allocation-targets" data-state="aligned">
+        <p className="flex items-center gap-1.5 text-[14px] font-semibold text-positive-600">
+          <CircleCheck className="h-4 w-4" aria-hidden />
+          Follows your targets
+        </p>
+        <p className="mt-0.5 text-[14px] text-ink-800 tabular">
+          {classes}: {mix}
+        </p>
+        <p className="text-[12px] text-ink-600">Your target → the engines&apos; calculated mix{hold ? " (no trades)" : " after the selected trades"}, each class within {check.tolerancePts} point{check.tolerancePts === 1 ? "" : "s"}.</p>
+      </div>
+    );
+  const heading = check.exploratory ? "Exploratory: not yet a complete proposal" : check.allClassesWithinTolerance ? `Within ${check.tolerancePts} point${check.tolerancePts === 1 ? "" : "s"} of your targets, but not ready` : "Doesn't reach your targets";
+  const reasons = [
+    ...(check.exploratory ? [check.exploratory] : []),
+    ...check.pendingCandidates.map((n) => `${n} is a new candidate you still need to review.`),
+    ...check.refusedGroups.map((g) => `Group ${g.index}, "${g.title}", couldn't be used: ${g.problem}`),
+    ...check.restrictedPurchases,
+    ...check.combinedProblems,
+    ...check.deviations.flatMap((d) => d.reasons.map((r) => `${label(d.assetClass)}: ${r}`)),
+    ...(check.unexplainedDeparture ? ["Claude's weights differ from your targets and it gave no client basis to explain why."] : []),
+  ];
+  return (
+    <div className="mt-2 rounded-md bg-warning-50 px-3 py-2 ring-1 ring-inset ring-warning-500/40" data-testid="allocation-targets" data-state="not_aligned">
+      <p className="flex items-center gap-1.5 text-[14px] font-semibold text-warning-700">
+        <CircleAlert className="h-4 w-4" aria-hidden />
+        {heading}
+      </p>
+      <ul className="mt-1 space-y-0.5 text-[13px] text-ink-800 tabular">
+        {check.perClass.map((c) => (
+          <li key={c.assetClass}>
+            {label(c.assetClass)}: target {c.targetPct.toFixed(1)}%, calculated {c.proposedPct.toFixed(1)}%
+            {!c.withinTolerance && <span className="text-warning-700"> ({c.diffPts > 0 ? "+" : "\u2212"}{Math.abs(c.diffPts).toFixed(1)} points)</span>}
+          </li>
+        ))}
+      </ul>
+      {reasons.length > 0 && (
+        <ul className="mt-1.5 list-disc space-y-0.5 pl-5 text-[13px] text-ink-700" data-testid="allocation-targets-reasons">
+          {reasons.map((r) => (
+            <li key={r}>{r}</li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 
