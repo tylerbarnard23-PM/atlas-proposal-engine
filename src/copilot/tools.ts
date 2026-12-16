@@ -34,6 +34,7 @@ import {
   evaluateSelection,
   followsTargets,
   groupLegs,
+  isCandidateLeg,
   legIdOf,
   legProblem,
   legUnevaluable,
@@ -765,12 +766,23 @@ function targetsNote(ctx: CopilotContext): string {
 function followsTargetsResult(f: FollowsTargetsResult) {
   if (f.status === "no_valid_targets") return { status: f.status, reason: f.reason };
   const r1 = (n: number) => Math.round(n * 10) / 10 + 0;
+  // Codes only: a refused group by its number, never its title or problem text (they restate Claude's request).
+  const because = [
+    ...(f.exploratory ? ["exploratory"] : []),
+    ...(f.pendingCandidates.length ? ["candidates_need_review"] : []),
+    ...(f.refusedGroups.length ? ["refused_groups"] : []),
+    ...(f.combinedProblems.length ? ["combined_problems"] : []),
+    ...(f.allClassesWithinTolerance ? [] : ["outside_tolerance"]),
+  ];
   return {
-    status: f.aligned ? "aligned" : "not_aligned",
+    status: f.exploratory ? "exploratory" : f.aligned ? "aligned" : "not_aligned",
     tolerance_pts: f.tolerancePts,
+    all_classes_within_tolerance: f.allClassesWithinTolerance,
+    refused_groups: f.refusedGroups.map((g) => g.index),
+    not_aligned_because: because,
     classes: f.perClass.map((c) => ({ asset_class: c.assetClass, target_pct: c.targetPct, result_pct: r1(c.proposedPct), diff_pts: r1(c.diffPts), within_tolerance: c.withinTolerance })),
     your_weights_differ_from_targets: f.claudeWeightsDifferFromTargets,
-    note: `target_pct is the advisor's recorded target; result_pct is the engines' result with every feasible group selected; diff_pts is result minus target. Aligned means every class is within ${f.tolerancePts} percentage point of its target. The advisor sees the same comparison, with the reason for any class outside it.`,
+    note: `target_pct is the advisor's recorded target; result_pct is the engines' result with every feasible group selected; diff_pts is result minus target. Aligned means every class is within ${f.tolerancePts} percentage point of its target and the decision is complete and executable (not exploratory, no candidate waiting for review, no refused group, the actions apply together); refused_groups are group numbers. The advisor sees the same comparison, with the reason for any class outside it.`,
   };
 }
 
@@ -1359,7 +1371,21 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   const feasibleLegs = groups.flatMap((g) => g.legs ?? []);
   const selection = evaluateSelection(inp, feasibleLegs, proposed);
   // Final usability task 2: the advisor's valid recorded targets beside the engines' result (derived, never stored).
-  const targetCheck = followsTargets(inp, { proposedWeights: proposed, clientBasis, citations: { basis: basisCites }, groups: groups.map((g) => ({ title: g.group.title, problem: g.problem })) }, feasibleLegs);
+  const targetCheck = followsTargets(
+    inp,
+    {
+      proposedWeights: proposed,
+      clientBasis,
+      citations: { basis: basisCites },
+      exploratory: exploratory ?? null,
+      groups: groups.map((g) => ({
+        title: g.group.title,
+        problem: g.problem,
+        legs: g.group.legs.map((l) => (isCandidateLeg(l) ? { holdingId: null, assetClass: l.candidate.review?.classification.assetClass ?? l.candidate.suggested.assetClass } : { holdingId: l.holdingId })),
+      })),
+    },
+    feasibleLegs
+  );
   const strategyScope = desk.scope.accountIds;
   const strategyId = `rec_ai_${contentHash({ revision, outcome, headline: input.headline, proposed })}`;
   // R21: stored for the feasible groups the strategy keeps; only a decision under the v2 rules carries them.

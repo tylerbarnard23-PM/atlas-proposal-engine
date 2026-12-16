@@ -84,13 +84,17 @@ function built(groups = RUN_GROUPS) {
   return groups.map((g, gi) => {
     const legs = m.groupLegs(inp, g, { group: `grp_test_${gi}`, leg: (i: number) => `rec_test_${gi}_${i}` }, T0.toISOString());
     const { problem } = m.checkGroup(inp, desk, g, legs);
-    return { title: g.title, problem, legs: problem ? [] : legs };
+    return { title: g.title, problem, recs: problem ? [] : legs, legs: g.legs.map((l) => ({ holdingId: l.holdingId })) };
   });
 }
-function follows(weights: ReturnType<typeof W> | null, opts: { basis?: typeof BASIS; groups?: typeof RUN_GROUPS } = {}) {
+function follows(weights: ReturnType<typeof W> | null, opts: { basis?: typeof BASIS; groups?: typeof RUN_GROUPS; exploratory?: { claude: string | null; stratovell: string[] } } = {}) {
   const groups = built(opts.groups);
-  const legs: Recommendation[] = groups.flatMap((g) => g.legs);
-  return m.followsTargets(inputs(m), { proposedWeights: weights, clientBasis: opts.basis ?? BASIS, groups }, legs);
+  const legs: Recommendation[] = groups.flatMap((g) => g.recs);
+  return m.followsTargets(
+    inputs(m),
+    { proposedWeights: weights, clientBasis: opts.basis ?? BASIS, groups: groups.map(({ title, problem, legs }) => ({ title, problem, legs })), ...(opts.exploratory ? { exploratory: opts.exploratory } : {}) },
+    legs
+  );
 }
 
 describe("the documented tolerance", () => {
@@ -115,7 +119,14 @@ describe("Okafor, targets 60 / 35 / 5, the run's six trades", () => {
       ["fixed_income", 35, 35.4, true],
       ["cash", 5, 4.8, true],
     ]);
+    // Controller ruling (review of 2c84f5d): the live run's IRA values aren't in the repo, so the plan's 0.2 can't be
+    // reproduced; with the synthetic statements' IRA the run's six trades give 59.8 / 35.4 / 4.8, a largest gap of 0.44.
     expect(f.maxDiffPts).toBeLessThanOrEqual(0.5);
+    expect(f.allClassesWithinTolerance).toBe(true);
+    expect(f.exploratory).toBeNull();
+    expect(f.refusedGroups).toEqual([]);
+    expect(f.combinedProblems).toEqual([]);
+    expect(f.pendingCandidates).toEqual([]);
     expect(f.aligned).toBe(true);
     expect(f.tolerancePts).toBe(1);
     expect(f.claudeWeightsDifferFromTargets).toBe(false);
@@ -127,7 +138,7 @@ describe("Okafor, targets 60 / 35 / 5, the run's six trades", () => {
     household({ equity: 60, fixed_income: 35, cash: 5 });
     const f = follows(W(60, 35, 5));
     if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
-    const rows = m.deskWith(inputs(m), built().flatMap((g) => g.legs)).rows;
+    const rows = m.deskWith(inputs(m), built().flatMap((g) => g.recs)).rows;
     for (const c of f.perClass) {
       const r = rows.find((x) => x.assetClass === c.assetClass)!;
       expect(c.proposedPct).toBe(r.proposedPct);
@@ -190,7 +201,34 @@ describe("a remaining deviation is explained from what the engines know", () => 
     expect(f.aligned).toBe(false);
     const equity = f.deviations.find((d) => d.assetClass === "equity")!;
     expect(equity.diffPts).toBeGreaterThan(1);
-    expect(equity.reasons).toContain("Vanguard Total Stock Market ETF is a security the client wants to retain, so it can't fund a sale.");
+    // Other equities can still be sold, so the retained fund limits the change but doesn't block it.
+    expect(equity.reasons).toContain(
+      "Vanguard Total Stock Market ETF is a security the client wants to retain, so it can't fund a sale. Other Equity holdings in scope can still be sold, so this limits the change but doesn't block it."
+    );
+    expect(equity.reasons.some((r) => r.startsWith("No Equity holding in scope can be sold"))).toBe(false);
+  });
+
+  it("when no holding of the class can move, the class is blocked and each holding's reason is listed as it is", () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 }, (s) => s.setDiscoveryAnswer("securitiesToRetain", { securities: ["AAPL", "NVDA", "MSFT", "VTI", "VXUS"] }));
+    const f = follows(W(60, 35, 5), { groups: [] });
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    const equity = f.deviations.find((d) => d.assetClass === "equity")!;
+    expect(equity.reasons[0]).toBe("No Equity holding in scope can be sold.");
+    expect(equity.reasons).toContain("Apple Inc. is a security the client wants to retain, so it can't fund a sale.");
+    expect(equity.reasons.some((r) => r.includes("limits the change"))).toBe(false);
+  });
+
+  it("a refused group's reason goes only to the classes its legs touch", () => {
+    // Cash 10 is a valid target the trades don't reach; the refused groups move equities and bonds, never cash.
+    household({ equity: 60, fixed_income: 30, cash: 10 }, (s) => s.setDiscoveryAnswer("restrictedInvestments", { securities: ["AGG"] }));
+    const f = follows(W(60, 30, 10));
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    const cash = f.deviations.find((d) => d.assetClass === "cash")!;
+    expect(cash).toBeDefined();
+    expect(cash.reasons.some((r) => r.includes("couldn't be used"))).toBe(false);
+    const equity = f.deviations.find((d) => d.assetClass === "equity")!;
+    expect(equity.reasons.filter((r) => r.includes("couldn't be used"))).toHaveLength(2);
+    expect(f.refusedGroups.map((g) => g.index)).toEqual([1, 2]);
   });
 
   it("a group the engines refused is named with its reason", () => {
@@ -201,6 +239,11 @@ describe("a remaining deviation is explained from what the engines know", () => 
     const fixed = f.deviations.find((d) => d.assetClass === "fixed_income")!;
     expect(fixed.diffPts).toBeLessThan(-1);
     expect(fixed.reasons.some((r) => r.startsWith('"Account 1: move equities into the bond fund" couldn\'t be used:') && r.includes("restricted investment"))).toBe(true);
+    // The municipal bond can still be bought, so the restricted fund is a contributing factor, not a block.
+    expect(fixed.reasons).toContain(
+      "iShares Core U.S. Aggregate Bond ETF is a restricted investment for this client, so it can't be bought. Other Fixed Income holdings in scope can still be bought, so this limits the change but doesn't block it."
+    );
+    expect(f.aligned).toBe(false);
   });
 
   it("Claude's departure from the targets carries its client_basis", () => {
@@ -230,6 +273,47 @@ describe("a remaining deviation is explained from what the engines know", () => 
   });
 });
 
+describe("aligned only for a complete, executable decision", () => {
+  it("a decision Claude marked incomplete is exploratory: never aligned, even within the tolerance", () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const f = follows(W(60, 35, 5), { exploratory: { claude: "The IRA's beneficiary isn't recorded.", stratovell: [] } });
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    expect(f.allClassesWithinTolerance).toBe(true);
+    expect(f.aligned).toBe(false);
+    expect(f.exploratory).toBe("Exploratory: it can't be described as aligned until the facts are complete (Claude marked it incomplete: The IRA's beneficiary isn't recorded.).");
+  });
+
+  it("a group Stratovell couldn't evaluate makes it exploratory", () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const f = follows(W(60, 35, 5), { exploratory: { claude: null, stratovell: ['"Account 2": Holding 11\'s value isn\'t confirmed by the advisor yet.'] } });
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    expect(f.aligned).toBe(false);
+    expect(f.exploratory).toContain("Stratovell couldn't evaluate \"Account 2\"");
+  });
+
+  it("a refused group is listed and the decision isn't aligned, though the rest lands within the tolerance", () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const across = { title: "Across accounts", rationale: "Sale in one account, purchase in the other.", legs: [{ holdingId: "h_okafor_aapl", change: "reduce" as const, amount: 1_000 }, { holdingId: IRA_AGG, change: "increase" as const, amount: 1_000 }] };
+    const f = follows(W(60, 35, 5), { groups: [...RUN_GROUPS, across] });
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    expect(f.allClassesWithinTolerance).toBe(true);
+    expect(f.deviations).toEqual([]);
+    expect(f.refusedGroups).toEqual([{ index: 3, title: "Across accounts", problem: expect.stringContaining("one account") }]);
+    expect(f.aligned).toBe(false);
+  });
+
+  it("a candidate purchase still waiting for the advisor's review keeps it from being aligned", () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const inp = inputs(m);
+    const candidate = m.candidateRecommendation(inp, { candidate: { origin: "described", description: "A short-term Treasury fund", suggested: { assetClass: "fixed_income" } }, accountId: OKAFOR_ACC, name: "A short-term Treasury fund", change: "increase", amount: 1_000 }, "rec_test_candidate", T0.toISOString());
+    const legs = [...built().flatMap((g) => g.recs), candidate];
+    const f = m.followsTargets(inp, { proposedWeights: W(60, 35, 5), clientBasis: BASIS, groups: built().map(({ title, problem, legs }) => ({ title, problem, legs })) }, legs);
+    if (!f || f.status !== "checked") throw new Error(JSON.stringify(f));
+    expect(f.pendingCandidates).toEqual(["A short-term Treasury fund"]);
+    expect(f.aligned).toBe(false);
+  });
+});
+
 describe("through the real agent loop (a scripted stand-in for Claude, no provider call)", () => {
   const READ = { tools: [{ name: "get_portfolio_overview", input: {} }, { name: "get_scope_overview", input: {} }, { name: "get_client_evidence", input: {} }] };
   const PROPOSE = {
@@ -246,7 +330,7 @@ describe("through the real agent loop (a scripted stand-in for Claude, no provid
     groups: RUN_GROUPS.map((g) => ({ title: g.title, rationale: g.rationale, legs: g.legs.map((l) => ({ holding_id: l.holdingId, change: l.change, amount: l.amount })), evidence: ["client.objectives"] })),
   };
   /** The tool results the stand-in received, by tool name. */
-  async function run() {
+  async function run(extra: Record<string, unknown> = {}) {
     const seen = new Map<string, unknown>();
     const names = new Map<string, string>();
     const read = (messages: unknown) => {
@@ -269,7 +353,7 @@ describe("through the real agent loop (a scripted stand-in for Claude, no provid
       m,
       scripted(m, [
         () => READ,
-        (prev) => (read(prev), { tools: [{ name: "propose_allocation", input: PROPOSE }] }),
+        (prev) => (read(prev), { tools: [{ name: "propose_allocation", input: { ...PROPOSE, ...extra } }] }),
         (prev) => (read(prev), { text: "Decision returned." }),
       ])
     );
@@ -285,6 +369,9 @@ describe("through the real agent loop (a scripted stand-in for Claude, no provid
     expect(result.follows_targets).toEqual({
       status: "aligned",
       tolerance_pts: 1,
+      all_classes_within_tolerance: true,
+      refused_groups: [],
+      not_aligned_because: [],
       classes: [
         { asset_class: "equity", target_pct: 60, result_pct: 59.8, diff_pts: -0.2, within_tolerance: true },
         { asset_class: "fixed_income", target_pct: 35, result_pct: 35.4, diff_pts: 0.4, within_tolerance: true },
@@ -313,5 +400,38 @@ describe("through the real agent loop (a scripted stand-in for Claude, no provid
     expect(scope.targets_note).toContain("the weights are your judgment");
     const result = seen.get("propose_allocation") as { follows_targets: Record<string, unknown> };
     expect(result.follows_targets).toEqual({ status: "no_valid_targets", reason: expect.stringContaining("total 90%") });
+  });
+
+  it("a decision Claude marks incomplete is reported as exploratory, never aligned, and the stored decision reads the same", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const { r, seen } = await run({ incomplete: { reason: "The IRA's beneficiary isn't recorded." } });
+    const ft = (seen.get("propose_allocation") as { follows_targets: Record<string, unknown> }).follows_targets;
+    expect(ft).toMatchObject({ status: "exploratory", all_classes_within_tolerance: true, not_aligned_because: ["exploratory"] });
+    // Claude's own words are never echoed back.
+    expect(JSON.stringify(ft)).not.toContain("beneficiary");
+    const legs = r.drafts.filter((d) => r.allocation.groups.some((g) => g.legIds.includes(d.id)));
+    const read = m.followsTargets(inputs(m), r.allocation, legs);
+    expect(read?.status === "checked" && read.aligned).toBe(false);
+    expect(read?.status === "checked" && read.exploratory).toContain("The IRA's beneficiary isn't recorded.");
+  });
+
+  it("one group Stratovell can't evaluate (a value the advisor hasn't confirmed) is reported as exploratory", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 }, () =>
+      m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === IRA_AGG ? { ...h, advisorVerification: "unverified" } : h)) as never })
+    );
+    const { r, seen } = await run();
+    expect(r.allocation.exploratory?.stratovell).toHaveLength(1);
+    const ft = (seen.get("propose_allocation") as { follows_targets: { status: string; not_aligned_because: string[] } }).follows_targets;
+    expect(ft.status).toBe("exploratory");
+    expect(ft.not_aligned_because).toContain("exploratory");
+  });
+
+  it("a refused group is named by number, and the decision isn't aligned though the rest is within the tolerance", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const across = { title: "Across accounts", rationale: "Sale in one account, purchase in the other.", legs: [{ holding_id: "h_okafor_aapl", change: "reduce", amount: 1_000 }, { holding_id: IRA_AGG, change: "increase", amount: 1_000 }], evidence: ["client.objectives"] };
+    const { seen } = await run({ groups: [...PROPOSE.groups, across] });
+    const ft = (seen.get("propose_allocation") as { follows_targets: Record<string, unknown> }).follows_targets;
+    expect(ft).toMatchObject({ status: "not_aligned", all_classes_within_tolerance: true, refused_groups: [3], not_aligned_because: ["refused_groups"] });
+    expect(JSON.stringify(ft)).not.toContain("Across accounts");
   });
 });
