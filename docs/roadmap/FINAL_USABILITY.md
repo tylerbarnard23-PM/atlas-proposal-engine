@@ -228,3 +228,11 @@ recommendation that can't be funded or sized refuses with its reason and approve
 revalidation at confirmation; a failing gate or an error mid-way leaves no approval and no version; earlier versions and a
 Keep current untouched), `tests/recommendations/simplePage.test.tsx` (no status select, no "math toggle", every type
 selectable, the client-facing control kept, one Approve version action).
+
+Addendum (Codex round 1; supersedes the Copilot row's "no tool change"): `propose_allocation`'s `follows_targets` adds the
+code `restricted_purchases` to `not_aligned_because` when the approval guard's own restriction check
+(`approvalRestriction`, run by `followsTargets` on each measured action) refuses a purchase now. Only the code is returned,
+with no restriction text echoed. It is derived when read and nothing is persisted. `TOOLS_VERSION` stays
+`claude-led-2026-12-16-targets`: Task 2 introduced it and it is still unreleased, and an additive result code in the same
+unreleased change keeps the version (precedent: COMPLETE_PROPOSALS.md, the approved-list field; RELEASE_READINESS.md,
+additive field).
