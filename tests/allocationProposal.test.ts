@@ -1,7 +1,7 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
-import { runScripted, scripted } from "./support/allocationFixture";
+import { runScripted, scripted, approveAndShow } from "./support/allocationFixture";
 import { answerRequiredDiscovery } from "./support/requiredDiscovery";
 
 // #119 — Prepare allocation proposal. Through the real store, route handler,
@@ -320,7 +320,7 @@ describe("#119 approval and evidence", () => {
     expect(added).toMatchObject({ ok: true });
     expect(store(m).recommendations.every((x) => !x.approvedByAdvisor && !x.includeInPdf)).toBe(true);
 
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     const v = store(m).approveVersion("Fictional approval: cash group only.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     const frozen = v.snapshot.inputs.recommendations.find((x) => x.id === strategy.id)!;
@@ -364,7 +364,7 @@ describe("#119 approval and evidence", () => {
     portfolio(m, "growth");
     const r = await prepare(m);
     expect(store(m).acceptAgentDrafts(r.drafts, r.context)).toMatchObject({ ok: true });
-    store(m).approveAllRecommendations();
+    approveAndShow(m);
     const v = store(m).approveVersion("Fictional approval of a hold.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     const html = m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(v.snapshot, { variant: "final", presentation: "issued", timeZone: "UTC" }) as never));
@@ -402,8 +402,8 @@ describe("#119 the advisor's screen", () => {
     portfolio(m, "cash_and_caution");
     const text = await render(m, await prepare(m));
     expect(text).toMatch(/Raise cash to 10% and lower equities to 60%/);
-    expect(text).toMatch(/Equity 70\.0% 60\.0% -10\.0 pp -\$50,000\.00/);
-    expect(text).toMatch(/Cash & Equivalents 5\.0% 10\.0% \+5\.0 pp \+\$25,000\.00/);
+    expect(text).toMatch(/Equity 70\.0% 60\.0% -10\.0 pp -\$50,000/);
+    expect(text).toMatch(/Cash & Equivalents 5\.0% 10\.0% \+5\.0 pp \+\$25,000/);
     expect(text).toMatch(/Proposed weights: the test provider's scripted example \(not a model\), not your desk targets and not a calculated result/);
     expect(text).toMatch(/Alternative considered: Raise cash only/);
     expect(text).toMatch(/The sale and the purchase form one funded group/);
@@ -417,7 +417,7 @@ describe("#119 the advisor's screen", () => {
     portfolio(m, "cash_and_caution", (s) => s.setDiscoveryAnswer("restrictedInvestments", { securities: ["Fictional Core Bond Fund"] }));
     const text = await render(m, await prepare(m));
     expect(text).toMatch(/Not available: Fictional Core Bond Fund is a restricted investment/);
-    expect(text).toMatch(/Fixed Income 25\.0% 30\.0% 25\.0% \+5\.0 pp \(\$25,000\.00\) No eligible candidate/);
+    expect(text).toMatch(/Fixed Income 25\.0% 30\.0% 25\.0% \+5\.0 pp \(\$25,000\) No eligible candidate/);
   });
 
   it("a question: no mix, nothing to add", async () => {

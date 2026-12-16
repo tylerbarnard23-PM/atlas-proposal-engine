@@ -48,7 +48,8 @@ export function AllocationProposal(props: {
   const a = result.allocation;
   const s = useAtlasStore();
   const ccy = a.reportingCurrency;
-  const money = (n: number | null) => (n == null ? "—" : formatCurrency(n, ccy));
+  // Whole units, as the recommendation titles in the list and the Approve version dialog show them.
+  const money = (n: number | null) => (n == null ? "—" : formatCurrency(n, ccy, { minimumFractionDigits: 0 }));
   const legsOf = (ids: Set<string>) => result.drafts.filter((d) => a.groups.some((g) => ids.has(g.id) && g.legIds.includes(d.id)));
   const strategy = result.drafts.find((d) => d.id === a.strategyDraftId) ?? null;
   const judgment =
@@ -116,10 +117,10 @@ export function AllocationProposal(props: {
   const targets = Object.keys(s.workingDraft.targets).length > 0;
   const canAdd = phase === "preview" && toAdd.length > 0 && selection.problems.length === 0;
   // Final usability task 3: the decision measured against the advisor's recorded targets (Task 2's engine, read now from
-  // the stored decision and the decision's feasible actions; nothing is stored).
+  // the stored decision; nothing is stored). Fix round 1: on the groups selected, which are what "Add to proposal" adds.
   const targetCheck = React.useMemo(
-    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(new Set(a.groups.map((g) => g.id))))),
-    [inputs, a, result.drafts] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(chosen))),
+    [inputs, a, result.drafts, chosen] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const adds =
     a.outcome === "maintain"
@@ -197,8 +198,9 @@ export function AllocationProposal(props: {
               {a.outcome === "propose" && a.groups.length > 0 && (
                 <ul className="mt-3 space-y-1.5 text-[14px] text-ink-800" data-testid="allocation-group-lines">
                   {a.groups.map((g) => (
-                    <li key={g.id} className={cn("tabular", g.problem && "text-negative-600")}>
+                    <li key={g.id} className={cn("tabular", g.problem && "text-negative-600", !g.problem && !chosen.has(g.id) && "text-ink-500")}>
                       {groupLine(g, money)}
+                      {!g.problem && !chosen.has(g.id) && " (not selected, so not added)"}
                     </li>
                   ))}
                 </ul>
@@ -379,7 +381,7 @@ export function AllocationProposal(props: {
                   Discard
                 </Button>
                 <p className="basis-full text-[12px] text-ink-600" data-testid="allocation-add-what">
-                  {adds} to &ldquo;{result.context.alternativeName}&rdquo;, unapproved. You approve it on the list below.
+                  {adds} to &ldquo;{result.context.alternativeName}&rdquo;, unapproved. Approve it on the Recommendations page.
                 </p>
               </div>
             )}
@@ -434,10 +436,10 @@ function TargetsSummary({ check, hold }: { check: FollowsTargetsResult; hold: bo
         <p className="mt-0.5 text-[14px] text-ink-800 tabular">
           {classes}: {mix}
         </p>
-        <p className="text-[12px] text-ink-600">Your target → the engines&apos; calculated mix{hold ? " (no trades)" : " after these trades"}, each class within {check.tolerancePts} point.</p>
+        <p className="text-[12px] text-ink-600">Your target → the engines&apos; calculated mix{hold ? " (no trades)" : " after the selected trades"}, each class within {check.tolerancePts} point{check.tolerancePts === 1 ? "" : "s"}.</p>
       </div>
     );
-  const heading = check.exploratory ? "Exploratory: not yet a complete proposal" : check.allClassesWithinTolerance ? "Within 1 point of your targets, but not ready" : "Doesn't reach your targets";
+  const heading = check.exploratory ? "Exploratory: not yet a complete proposal" : check.allClassesWithinTolerance ? `Within ${check.tolerancePts} point${check.tolerancePts === 1 ? "" : "s"} of your targets, but not ready` : "Doesn't reach your targets";
   const reasons = [
     ...(check.exploratory ? [check.exploratory] : []),
     ...check.pendingCandidates.map((n) => `${n} is a new candidate you still need to review.`),

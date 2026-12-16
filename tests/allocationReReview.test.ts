@@ -3,7 +3,7 @@ import * as React from "react";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ApprovedSnapshot, FxRate, Recommendation } from "@/domain/types";
-import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, runScripted, scripted, snapshotOf, store, textOf, type M, type Prepared } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, runScripted, scripted, snapshotOf, store, textOf, type M, type Prepared, approveAndShow } from "./support/allocationFixture";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -78,7 +78,7 @@ describe("finding 1: approved trades must be executable", () => {
     const s = store(m);
     expect(m.candidateProblems({ ...live(m), recommendations: s.recommendations, draft: s.workingDraft, candidates: [sale] })).toEqual([]);
     store(m).addDraftEdit(sale);
-    store(m).approveAllRecommendations([strategy.id, "rec_big_sale"]);
+    approveAndShow(m, [strategy.id, "rec_big_sale"]);
     // The exact approved actions, in saved order, through the shared evaluator.
     const approved = store(m).recommendations.filter((r) => r.approvedByAdvisor);
     expect(approved.map((r) => r.id)).toEqual([strategy.id, "rec_big_sale"]);
@@ -92,7 +92,7 @@ describe("finding 1: approved trades must be executable", () => {
     expect(res.status).toBe(422);
     expect(res.failing).toContain(EXECUTABLE);
     // The funded combination (the buy approved too, before the sale) passes.
-    store(m).approveAllRecommendations(["rec_pending_buy"]);
+    approveAndShow(m, ["rec_pending_buy"]);
     expect(m.executionProblems({ ...live(m), actions: store(m).recommendations.filter((r) => r.approvedByAdvisor) })).toEqual([]);
     expect(store(m).approveVersion("Funded combination.").ok).toBe(true);
   });
@@ -117,7 +117,7 @@ describe("finding 1: approved trades must be executable", () => {
     const s = store(m);
     expect(m.candidateProblems({ ...live(m), recommendations: s.recommendations, draft: s.workingDraft, candidates: [trim, exit] })).toEqual([]);
     store(m).addDraftEdit([trim, exit]);
-    store(m).approveAllRecommendations(["rec_trim", "rec_exit"]);
+    approveAndShow(m, ["rec_trim", "rec_exit"]);
     expect(m.executionProblems({ ...live(m), actions: store(m).recommendations.filter((r) => r.approvedByAdvisor) })).toEqual([]);
     expect(m.workspaceReadiness(store(m) as never, NOW).find((c) => c.label === EXECUTABLE)?.passed).toBe(true);
   });
@@ -292,7 +292,7 @@ describe("finding 4: material changes, measured on the facts the engines consume
     const r = await prepare(m);
     expect(r.allocation.outcome).toBe("maintain");
     store(m).acceptAgentDrafts(r.drafts, r.context);
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     const v1 = store(m).approveVersion("Fictional first version.");
     if (!v1.ok) throw new Error(v1.failing.join("; "));
     return { id: r.allocation.strategyDraftId!, v1: v1.snapshot };

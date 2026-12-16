@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ApprovedSnapshot, FxRate, Holding, Recommendation } from "@/domain/types";
 import { newRecommendation } from "@/engines/recommendationAmounts";
-import { ACC, BONDS, CASH, EQUITY, NOW, holding, load, portfolio, runScripted, scripted, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, holding, load, portfolio, runScripted, scripted, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -52,7 +52,7 @@ const action = (m: M, id: string, type: Recommendation["type"], size: Partial<Re
 const rebalance = (m: M, amount: number, extra: Partial<Recommendation> = {}, id = "rec_rebalance") => action(m, id, "rebalance", { actionAmount: amount, ...extra });
 const approve = (m: M, ...recs: Recommendation[]) => {
   for (const r of recs) store(m).addDraftEdit(r);
-  store(m).approveAllRecommendations(recs.map((r) => r.id));
+  approveAndShow(m, recs.map((r) => r.id));
 };
 const fx = (m: M) => ({ reportingCurrency: store(m).client.proposalOutputCurrency, rates: store(m).fxRates });
 const live = (m: M) => ({ holdings: m.normalizeHoldings(store(m).holdings, store(m).fxRates, fx(m).reportingCurrency), accounts: store(m).accounts, fx: fx(m) });

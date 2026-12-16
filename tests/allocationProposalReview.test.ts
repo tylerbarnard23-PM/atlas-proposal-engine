@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { Recommendation } from "@/domain/types";
-import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, inputs, legsOf, load, portfolio, prepare, runScripted, scripted, snapshotOf, store, textOf, type M, type Prepared } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, account, holding, inputs, legsOf, load, portfolio, prepare, runScripted, scripted, snapshotOf, store, textOf, type M, type Prepared, approveAndShow } from "./support/allocationFixture";
 
 // #119, the independent review of PR #120 at d004791: regressions for findings
 // 1–6 and the product decisions, through the real agent loop (a scripted
@@ -65,7 +65,7 @@ const cardHtml = async (m: M, r: Prepared) => {
 };
 const pdfText = (m: M, snapshot: import("@/domain/types").ApprovedSnapshot) =>
   textOf(m.renderToStaticMarkup(React.createElement(m.ProposalPdfTemplate, m.snapshotTemplateProps(snapshot, { variant: "final", presentation: "issued", timeZone: "UTC" }) as never)));
-const approveAll = (m: M) => store(m).approveAllRecommendations(store(m).recommendations.map((r) => r.id));
+const approveAll = (m: M) => approveAndShow(m, store(m).recommendations.map((r) => r.id));
 
 describe("finding 1: a decision only after the model received the brief and the scope; only a completed, valid decision is addable", () => {
   it("a decision made without reading the inputs is refused and leaves nothing to add", async () => {
@@ -338,7 +338,7 @@ describe("finding 5: the screen says what the advisor can do", () => {
     const r = await runScripted(m, decide(m, PROPOSE([], W(60, 25, 5, { real_estate: 10 }))));
     const text = await card(m, r);
     expect(text).toMatch(/What your selection produces/);
-    expect(text).toMatch(/Real Estate 0\.0% 10\.0% 0\.0% \+10\.0 pp \(\$50,000\.00\) No eligible candidate/);
+    expect(text).toMatch(/Real Estate 0\.0% 10\.0% 0\.0% \+10\.0 pp \(\$50,000\) No eligible candidate/);
     expect(text).toMatch(/Adds the strategy only \(no trades\)/);
   });
 
@@ -351,8 +351,8 @@ describe("finding 5: the screen says what the advisor can do", () => {
     expect(strategy.proposedWeights).toEqual(strategy.currentWeights);
     expect(strategy.currentWeights.find((w) => w.assetClass === "equity")!.pct).toBeCloseTo(70.0246, 4);
     const text = await card(m, r);
-    expect(text).toMatch(/Equity 70\.0% 70\.0% 0\.0 pp \$0\.00/);
-    expect(text).toMatch(/Fixed Income 25\.0% 25\.0% 0\.0 pp \$0\.00/);
+    expect(text).toMatch(/Equity 70\.0% 70\.0% 0\.0 pp \$0(?![\d.,])/);
+    expect(text).toMatch(/Fixed Income 25\.0% 25\.0% 0\.0 pp \$0(?![\d.,])/);
     expect(text).not.toMatch(/\$123/);
   });
 

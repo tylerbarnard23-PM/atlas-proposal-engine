@@ -5,7 +5,7 @@ import type { ApprovedSnapshot } from "@/domain/types";
 import { migrate, pgliteSql, schemaReady, type Sql } from "@/server/hosted/db";
 import { CONNECTOR_MIGRATIONS, HOSTED_MIGRATIONS, MIGRATIONS } from "@/server/hosted/migrations";
 import type { ConnectorDeps } from "@/server/connector/connector";
-import { BONDS, EQUITY, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
+import { BONDS, EQUITY, load, portfolio, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 import { shareRevisionIn } from "./support/shareRevision";
 
@@ -570,7 +570,7 @@ describe("the returned draft, end to end: review → explicit Add → approval �
     expect(store(m).recommendations.length).toBe(chosen.length);
     expect(holdingsOf(m)).toBe(original);
 
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     const v = store(m).approveVersion("Fictional approval of the mix returned from Claude.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     expect(store(m).snapshots.map((s: ApprovedSnapshot) => s.id)).toEqual([v.snapshot.id]);

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ApprovedSnapshot, FxRate, Recommendation } from "@/domain/types";
-import { ACC, BONDS, EQUITY, NOW, load, portfolio, prepare, runScripted, scripted, store, type M } from "./support/allocationFixture";
+import { ACC, BONDS, EQUITY, NOW, load, portfolio, prepare, runScripted, scripted, store, type M, approveAndShow } from "./support/allocationFixture";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("./support/fakeChromium")).chromiumPathModule);
@@ -85,7 +85,7 @@ describe("finding 1: an explicit amount is compared with the evaluator's own FX 
     const strategy = await strategyOnly(m);
     store(m).addDraftEdit(edit(m, "rec_pending_buy", "increase", 20_000));
     store(m).addDraftEdit(edit(m, "rec_big_sale", "reduce", 365_000));
-    store(m).approveAllRecommendations([strategy.id, "rec_big_sale"]);
+    approveAndShow(m, [strategy.id, "rec_big_sale"]);
     expect(failing(m)).toContain(EXECUTABLE);
     m.useAtlasStore.setState({ client: { ...store(m).client, proposalOutputCurrency: "EUR" }, fxRates: [EURUSD] });
     store(m).reviewAllocationStrategy(strategy.id, "Reviewed in EUR.");
@@ -115,7 +115,7 @@ describe("finding 1: an explicit amount is compared with the evaluator's own FX 
   it("the funded counterpart (the buy approved too) passes, issues from both paths, and leaves EUR 4,000", async () => {
     const m = await load();
     await eur(m);
-    store(m).approveAllRecommendations(["rec_pending_buy"]);
+    approveAndShow(m, ["rec_pending_buy"]);
     expect(failing(m)).toEqual([]);
     expect((await postWorkspace(m)).status).toBe(200);
     const v = approve(m);
@@ -159,7 +159,7 @@ describe("finding 2: the evaluator's per-action amounts and order", () => {
       buy_leg: { ...edit(source, "rec_link_buy", "increase", 30_000), linked },
     };
     for (const k of order) store(source).addDraftEdit(actions[k]);
-    store(source).approveAllRecommendations(order.map((k) => actions[k].id));
+    approveAndShow(source, order.map((k) => actions[k].id));
     const exported = source.exportBackup(store(source) as never, NOW, { disclosureIds: ids(source) });
     if (!exported.ok) throw new Error(exported.errors.join("; "));
     vi.resetModules();
@@ -249,7 +249,7 @@ describe("finding 3: approved allocation actions are rechecked against the facts
     const strategyId = r.allocation.strategyDraftId!;
     const legIds = r.drafts.filter((d) => d.id !== strategyId).map((d) => d.id);
     expect(legIds.length).toBe(legs.length);
-    store(m).approveAllRecommendations([strategyId, ...legIds]);
+    approveAndShow(m, [strategyId, ...legIds]);
     return { m, r, strategyId, legIds, v1: approve(m) };
   }
   const retain = (m: M, names = [EQUITY_NAME]) => {
@@ -334,7 +334,7 @@ describe("finding 3: approved allocation actions are rechecked against the facts
     store(m).duplicateDraft("Copy");
     const copies = store(m).recommendations.filter((r) => store(m).workingDraft.memberIds.includes(r.id));
     unapprove(m, [strategyId, ...legIds]);
-    store(m).approveAllRecommendations(copies.map((r) => r.id));
+    approveAndShow(m, copies.map((r) => r.id));
     retain(m);
     expect(failing(m)).toContain(ELIGIBLE);
   });
@@ -377,7 +377,7 @@ describe("finding 3: approved allocation actions are rechecked against the facts
     const m = await load();
     portfolio(m, "growth");
     store(m).addDraftEdit(edit(m, "rec_manual", "reduce", 50_000));
-    store(m).approveAllRecommendations(["rec_manual"]);
+    approveAndShow(m, ["rec_manual"]);
     retain(m);
     expect(failing(m)).toEqual([]);
     expect(m.workspaceReadiness(store(m) as never, NOW).some((c) => c.label === ELIGIBLE)).toBe(false);

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Recommendation } from "@/domain/types";
-import { ACC, BONDS, CASH, EQUITY, NOW, inputs, load, portfolio, prepare, snapshotOf, store, type M } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, NOW, inputs, load, portfolio, prepare, snapshotOf, store, type M, approveAndShow } from "./support/allocationFixture";
 import { fakeNet } from "./support/securityDataNet";
 
 // Codex review of 7a98738 on #166 (docs/roadmap/RELEASE_READINESS.md). P1: a category restriction recorded after a
@@ -71,7 +71,7 @@ describe("P1: a restricted category recorded after a purchase of a holding alrea
     portfolio(m, "cash_and_caution");
     const r = await prepare(m);
     expect(store(m).acceptAgentDrafts(r.drafts, r.context)).toMatchObject({ ok: true });
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     const v1 = store(m).approveVersion("Fictional first version.");
     if (!v1.ok) throw new Error(v1.failing.join("; "));
     const buy = store(m).recommendations.find((x) => x.relatedHoldingId === BONDS && x.approvedByAdvisor)!;
@@ -111,7 +111,7 @@ describe("P1: a restricted category recorded after a purchase of a holding alrea
     for (const x of decision) store(m).upsertRecommendation({ ...x, approvedByAdvisor: true, status: "approved", includeInPdf: true });
     const now = () => store(m).recommendations.filter((x) => ids.includes(x.id));
     expect(now().some((x) => x.approvedByAdvisor)).toBe(false);
-    expect(store(m).approveAllRecommendations(ids)).toBe(0);
+    expect(approveAndShow(m, ids)).toBe(0);
     expect(now().some((x) => x.approvedByAdvisor)).toBe(false);
     const { approvalRestriction } = await import("@/engines/allocationProposal");
     const s = store(m);
@@ -140,7 +140,7 @@ describe("P1: a restricted category recorded after a purchase of a holding alrea
     portfolio(m, "cash_and_caution");
     const r = await prepare(m);
     store(m).acceptAgentDrafts(r.drafts, r.context);
-    store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+    approveAndShow(m, store(m).recommendations.map((x) => x.id));
     // The bond fund's recorded type is "etf"; the advisor's classification records it as a mutual fund, and the client
     // restricts mutual funds afterwards.
     m.useAtlasStore.setState({
@@ -252,7 +252,7 @@ describe("P2: a reviewed candidate's classification is in the exposure", () => {
 
   it("the approved version's advisor record carries it", async () => {
     const { m, ids } = await reviewedCandidate();
-    expect(store(m).approveAllRecommendations(ids)).toBe(ids.length);
+    expect(approveAndShow(m, ids)).toBe(ids.length);
     const v = store(m).approveVersion("Fictional version with a reviewed candidate.");
     if (!v.ok) throw new Error(v.failing.join("; "));
     const { versionExposure } = await import("@/engines/versionExposure");

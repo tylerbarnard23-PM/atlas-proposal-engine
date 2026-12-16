@@ -130,3 +130,35 @@ describe("the plain summary on top", () => {
     expect(top).toMatch(/Exploratory/);
   });
 });
+
+describe("fix round 1: the summary measures what Add to proposal adds", () => {
+  it("a group left out of the selection (here: blocked by a restriction added after the decision) removes 'Follows your targets'", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const r = await decide();
+    expect(textOf(summary(await card(r)))).toMatch(/Follows your targets/);
+    // The client now restricts the bond fund both groups buy: neither group can be selected, so only the strategy is added.
+    store(m).setDiscoveryAnswer("restrictedInvestments", { securities: ["iShares Core U.S. Aggregate Bond ETF"] });
+    store(m).recordDiscoveryReview();
+    const html = await card(r);
+    expect(textOf(html)).toMatch(/Adds the strategy only \(no trades\)/);
+    const top = textOf(summary(html));
+    expect(top).not.toMatch(/Follows your targets/);
+    expect(top).toMatch(/Doesn't reach your targets/);
+  });
+
+  it("the not-ready heading uses the engine's tolerance, and the add line names where approval happens", async () => {
+    const src = (await import("node:fs")).readFileSync("src/components/copilot/AllocationProposal.tsx", "utf8");
+    expect(src).not.toMatch(/Within 1 point/);
+    expect(src).not.toMatch(/on the list below/);
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const html = await card(await decide());
+    expect(textOf(html)).toMatch(/unapproved\. Approve it on the Recommendations page\./);
+  });
+
+  it("amounts on the card in whole units, as in the recommendation list and the Approve version dialog", async () => {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const text = textOf(await card(await decide()));
+    expect(text).toMatch(/sell \$567,625 of Vanguard Total Stock Market ETF/);
+    expect(text).not.toMatch(/\$[\d,]+\.\d\d/);
+  });
+});

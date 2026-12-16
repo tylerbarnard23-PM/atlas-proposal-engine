@@ -9,7 +9,7 @@ import { approveVersionPlan } from "@/engines/bulkApproval";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { exampleKind } from "@/engines/recommendationOrigin";
 import { useFxNow } from "@/hooks/useFxNow";
-import type { Recommendation } from "@/domain/types";
+import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 
 // Final usability task 3: one "Approve version" action on Recommendations. The dialog previews what it would approve
 // (approveVersionPlan on the workspace as it is now) and lists every reason it can't; confirming calls the store, which
@@ -31,6 +31,20 @@ function planOrReason(plan: () => ReturnType<typeof approveVersionPlan>): Return
     return plan();
   } catch (e) {
     return { ok: false, reasons: [`The working proposal couldn't be checked: ${e instanceof Error ? e.message : String(e)}`] };
+  }
+}
+
+type Approve = (note?: string, shown?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
+
+/**
+ * Fix round 1: confirming passes the pending records the dialog showed (the store refuses if that set changed), and an
+ * error thrown on the way is shown as a reason in the dialog. The store writes nothing unless it returns ok.
+ */
+export function confirmApproval(approve: Approve, note: string, shown: string[]): ReturnType<Approve> {
+  try {
+    return approve(note, shown);
+  } catch (e) {
+    return { ok: false, reasons: [`The version couldn't be approved: ${(e instanceof Error ? e.message : String(e)).replace(/\.\s*$/, "")}. Nothing was approved.`] };
   }
 }
 
@@ -61,7 +75,7 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
     trigger.current?.focus();
   }
   function confirm() {
-    const r = approve(note);
+    const r = confirmApproval(approve, note, pending.map((x) => x.id));
     if (!r.ok) {
       setRefused(r.reasons);
       return;

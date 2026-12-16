@@ -259,3 +259,50 @@ describe("the store action: one transaction, revalidated when confirmed", () => 
     expect(store(m).recommendations.filter((r) => r.approvedByAdvisor)).toEqual([]);
   });
 });
+
+describe("fix round 1: approval never puts prose in the client proposal, and confirms what the advisor saw", () => {
+  it("approveAllRecommendations approves but leaves 'Show in client proposal' exactly as stored", async () => {
+    const { legs, strategy } = await addedToProposal();
+    show([strategy.id]);
+    expect(store(m).approveAllRecommendations([strategy.id, ...legs.map((l) => l.id)])).toBe(7);
+    for (const l of legs) expect(byId(l.id)).toMatchObject({ approvedByAdvisor: true, status: "approved", includeInPdf: false });
+    expect(byId(strategy.id)).toMatchObject({ approvedByAdvisor: true, includeInPdf: true });
+  });
+
+  it("the pending set changed after the dialog showed it: refused with a plain message, nothing written", async () => {
+    const { legs, strategy } = await addedToProposal();
+    show([strategy.id]);
+    const shown = [strategy.id, ...legs.map((l) => l.id)];
+    // Another tab adds a recommendation to the alternative before the advisor confirms.
+    store(m).upsertRecommendation({ ...m.newRecommendation("USD"), id: "rec_late_t3", title: "Review the IRA beneficiary (fictional)", type: "custom", rationale: "Fictional.", origin: { kind: "advisor" } });
+    store(m).setDraftMember("rec_late_t3", true);
+    const before = JSON.stringify(store(m));
+    const done = store(m).approveRecommendationsAndVersion("Fictional.", shown);
+    expect(done).toEqual({ ok: false, reasons: [expect.stringMatching(/^The list changed after you opened this\. Nothing was approved: review the updated list and approve again\.$/)] });
+    expect(JSON.stringify(store(m))).toBe(before);
+    // A record approved meanwhile on its row also changes the set.
+    m.useAtlasStore.setState(JSON.parse(before));
+    store(m).setDraftMember("rec_late_t3", false);
+    store(m).upsertRecommendation({ ...byId(legs[0].id), approvedByAdvisor: true, status: "approved" });
+    expect(store(m).approveRecommendationsAndVersion(undefined, shown).ok).toBe(false);
+    expect(store(m).snapshots).toEqual([]);
+    // The same set as shown (order aside) goes through.
+    const ok = store(m).approveRecommendationsAndVersion(undefined, shown.filter((id) => id !== legs[0].id).reverse());
+    if (!ok.ok) throw new Error(ok.reasons.join(" | "));
+    expect(ok.snapshot.version).toBe(1);
+  });
+
+  it("the dialog's confirm shows a thrown error as a reason (nothing written) instead of staying silent", async () => {
+    const { confirmApproval } = await import("@/components/recommendations/ApproveVersion");
+    const thrown = confirmApproval(() => {
+      throw new Error("Storage is full");
+    }, "", []);
+    expect(thrown).toEqual({ ok: false, reasons: ["The version couldn't be approved: Storage is full. Nothing was approved."] });
+    const refused = confirmApproval(() => ({ ok: false, reasons: ["Simulated gate"] }), "", []);
+    expect(refused).toEqual({ ok: false, reasons: ["Simulated gate"] });
+    const passed = { ok: true as const, approved: ["a"], snapshot: { version: 2 } as never };
+    const calls: unknown[] = [];
+    expect(confirmApproval((...a) => (calls.push(a), passed), "note", ["a"])).toBe(passed);
+    expect(calls).toEqual([["note", ["a"]]]);
+  });
+});

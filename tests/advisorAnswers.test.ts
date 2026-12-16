@@ -5,7 +5,7 @@ import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
 import type { ShareEngagement } from "@/copilot/connectorMask";
 import * as React from "react";
-import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, CASH, EQUITY, NOW, account, holding, load, portfolio, prepare, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 import { AAPL, CASH_ID, LIVE_QUESTION, MSFT, NVDA, OKAFOR_ACC, VTI, okafor } from "./support/okaforFixture";
 import { shareRevisionIn } from "./support/shareRevision";
 
@@ -446,7 +446,7 @@ describe("Codex's review of 54743d3", () => {
     async function approvedHold(m: M) {
       const r = await prepare(m);
       store(m).acceptAgentDrafts(r.drafts, r.context);
-      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      approveAndShow(m, store(m).recommendations.map((x) => x.id));
       const v1 = store(m).approveVersion("Fictional first version.");
       if (!v1.ok) throw new Error(v1.failing.join("; "));
       return { id: r.allocation.strategyDraftId!, v1: v1.snapshot };
@@ -532,7 +532,7 @@ describe("Codex's review of 54743d3", () => {
       portfolio(m, "growth", (s) => s.recordAccountTaxTreatment(ACC, "tax_exempt"));
       const r = await prepare(m);
       store(m).acceptAgentDrafts(r.drafts, r.context);
-      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      approveAndShow(m, store(m).recommendations.map((x) => x.id));
       const made = store(m).approveVersion("Fictional version.");
       if (!made.ok) throw new Error(made.failing.join("; "));
       const v = made.snapshot;
@@ -819,7 +819,7 @@ describe("Codex's re-review of 06b9e91", () => {
       m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === EQUITY ? { ...h, costBasis: 280_000.004 } : h)) });
       const r = await prepare(m);
       store(m).acceptAgentDrafts(r.drafts, r.context);
-      store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+      approveAndShow(m, store(m).recommendations.map((x) => x.id));
       const made = store(m).approveVersion("Fictional version from an imported cost basis.");
       if (!made.ok) throw new Error(made.failing.join("; "));
       const v1 = made.snapshot;
