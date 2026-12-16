@@ -2,7 +2,8 @@ import * as React from "react";
 import { useAtlasStore } from "@/store/useStore";
 import { Button } from "@/components/ui/Button";
 import { Label, Textarea } from "@/components/ui/Input";
-import { BEHAVIOUR_WORDS, answerValue, describeAnswer } from "@/engines/clientDiscovery";
+import { BEHAVIOUR_WORDS, CONCENTRATION_INTENT_LABEL, answerValue, describeAnswer } from "@/engines/clientDiscovery";
+import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { TAX_TREATMENT_LABEL, taxTreatmentStatus } from "@/engines/taxFacts";
 import { getCountryConfig } from "@/domain/countryConfigs";
 import { sectionHref } from "@/lib/legacyRoutes";
@@ -121,12 +122,10 @@ const VEHICLES: Choice<DiscoveryVehicle>[] = [
   { value: "mutual_funds", label: "Mutual funds" },
   { value: "bonds_to_maturity", label: "Bonds held to maturity" },
 ];
-const INTENT: Choice<DiscoveryConcentrations["positions"][number]["intent"]>[] = [
-  { value: "keep", label: "Keep" },
-  { value: "reduce_gradually", label: "Reduce gradually" },
-  { value: "reduce_now", label: "Reduce now" },
-  { value: "undecided", label: "Undecided" },
-];
+const INTENT: Choice<DiscoveryConcentrations["positions"][number]["intent"]>[] = (["keep", "reduce_gradually", "reduce_now", "undecided"] as const).map((value) => ({
+  value,
+  label: CONCENTRATION_INTENT_LABEL[value],
+}));
 const REASONS: Choice<DiscoveryConcentrations["positions"][number]["reasons"][number]>[] = [
   { value: "low_cost_basis", label: "Low cost basis" },
   { value: "employer_stock", label: "Employer stock" },
@@ -1000,9 +999,25 @@ export function TaxCircumstancesField({ client }: { client: ClientProfile }) {
 type Position = DiscoveryConcentrations["positions"][number];
 const keyOf = (k: string) => k.trim().toUpperCase();
 
+/**
+ * The flagged positions: the questionnaire's own facts, or, where there is no questionnaire around the field (Claude's
+ * question card, final usability task 1), the same evaluation of this workspace with its classification records.
+ */
+function useConcentratedPositions() {
+  const overview = useOverview();
+  const holdings = useAtlasStore((s) => s.holdings);
+  const fxRates = useAtlasStore((s) => s.fxRates);
+  const currency = useAtlasStore((s) => s.client.proposalOutputCurrency);
+  const classifications = useAtlasStore((s) => s.classifications);
+  return React.useMemo(
+    () => overview?.facts.concentratedPositions ?? discoveryFactsOf(holdings, fxRates, currency, classifications).concentratedPositions,
+    [overview, holdings, fxRates, currency, classifications]
+  );
+}
+
 export function ConcentrationsField({ client }: { client: ClientProfile }) {
   const { P, setAnswer } = useEditing();
-  const facts = useOverview()?.facts.concentratedPositions ?? [];
+  const facts = useConcentratedPositions();
   const v = answerValue(client, "concentrations");
   const positions = v?.positions ?? [];
   const find = (key: string) => positions.find((p) => keyOf(p.key) === keyOf(key));

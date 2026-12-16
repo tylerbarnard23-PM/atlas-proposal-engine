@@ -1,5 +1,5 @@
-import type { Account, ClientProfile, Holding } from "@/domain/types";
-import { describeAnswer, questionLabel } from "@/engines/clientDiscovery";
+import type { Account, ClientProfile, DiscoveryQuestionId, Holding } from "@/domain/types";
+import { answerValue, concentrationWords, describeAnswer, questionLabel } from "@/engines/clientDiscovery";
 import { TAX_TREATMENT_LABEL, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
 import { formatCurrencyCode } from "@/utils/formatting";
 import type { QuestionField } from "@/copilot/tools";
@@ -78,7 +78,7 @@ const NOT_RECORDED = "Not recorded";
 export function answerSummary(ws: { client: ClientProfile }, fields: QuestionField[], rows: { accounts: Account[]; holdings: Holding[] }): RecordedAnswer[] {
   const out: RecordedAnswer[] = [];
   for (const f of fields) {
-    if (briefField(f)) out.push({ field: f, label: questionLabel(f), value: describeAnswer(ws.client, f) ?? NOT_RECORDED });
+    if (briefField(f)) out.push({ field: f, label: questionLabel(f), value: briefWords(ws.client, f) ?? NOT_RECORDED });
     else if (f === "account_tax_treatment")
       for (const a of rows.accounts) {
         const t = taxTreatmentStatus(a);
@@ -91,6 +91,29 @@ export function answerSummary(ws: { client: ClientProfile }, fields: QuestionFie
       }
   }
   return out;
+}
+
+/** A brief answer in the card's words: a concentration position by position, any other as the brief describes it. */
+function briefWords(c: ClientProfile, f: DiscoveryQuestionId): string | null {
+  if (f !== "concentrations") return describeAnswer(c, f);
+  const v = answerValue(c, "concentrations");
+  return v ? concentrationWords(v) : null;
+}
+
+const norm = (s: string) => s.trim().toLowerCase();
+/**
+ * Final usability task 1: the retain picker's chips, one per investment name. A chip is on when the recorded list names
+ * the investment or its identifier, case-insensitively (the engines' rule for retained securities; a concentration's
+ * Keep records its ticker). `toggled` is the list after a press: every entry naming it removed, or its name added.
+ */
+export function retainChoices(holdings: Pick<Holding, "assetName" | "identifier">[], securities: string[] | null): { name: string; on: boolean; toggled: string[] }[] {
+  const list = securities ?? [];
+  return [...new Set(holdings.map((h) => h.assetName))].map((name) => {
+    const ids = holdings.filter((h) => h.assetName === name && h.identifier?.value).map((h) => h.identifier!.value);
+    const aliases = new Set([name, ...ids].map(norm).filter(Boolean));
+    const on = list.some((x) => aliases.has(norm(x)));
+    return { name, on, toggled: on ? list.filter((x) => !aliases.has(norm(x))) : [...list, name] };
+  });
 }
 
 /** Whether every field the question needs has an answer on record (Unknown counts where it is allowed). */

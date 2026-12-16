@@ -15,13 +15,14 @@ export function useNormalizedHoldings(): {
   const holdings = useAtlasStore((s) => s.holdings);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const client = useAtlasStore((s) => s.client);
+  const classifications = useAtlasStore((s) => s.classifications);
   const fx = useFxFreshness();
   const fxConfirmed = fx.confirmation.state === "valid";
   const now = useFxNow();
 
   return useMemo(() => {
     const normalized = normalizeHoldings(holdings, fxRates, client.proposalOutputCurrency);
-    const insights = generateInsights({ holdings: normalized, reportingCurrency: client.proposalOutputCurrency, fx: { now, confirmed: fxConfirmed } });
+    const insights = generateInsights({ holdings: normalized, reportingCurrency: client.proposalOutputCurrency, fx: { now, confirmed: fxConfirmed }, classifications });
     return { holdings: normalized, insights, reportingCurrency: client.proposalOutputCurrency };
-  }, [holdings, fxRates, client.proposalOutputCurrency, fxConfirmed, now]);
+  }, [holdings, fxRates, client.proposalOutputCurrency, fxConfirmed, now, classifications]);
 }

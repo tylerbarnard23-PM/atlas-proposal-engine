@@ -2,7 +2,8 @@ import type { Account, ApprovedListEntry, ClientProfile, DiscoveryQuestionId, Fx
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import type { CorrectableField, SecurityClassification } from "@/domain/classification";
 import { ALL_QUESTIONS, QUESTIONS, answerHash, questionStatus } from "@/engines/clientDiscovery";
-import { classificationFor, classificationKey } from "@/engines/securityClassification";
+import { recordForHolding } from "@/engines/securityClassification";
+import { isFundLike, type SharedFundFlag } from "@/engines/insightEngine";
 import { contentHash } from "@/engines/snapshotRecord";
 import { recordedCompleteness } from "@/engines/importCompleteness";
 import { TAX_TREATMENT_LABEL, costBasisAmount, costBasisStatus, taxTreatmentStatus } from "@/engines/taxFacts";
@@ -32,6 +33,8 @@ import { accountFact, holdingFact } from "./questionFacts";
 // Advisor UX phase 1: an account's reviewed tax treatment travels as its structured value and review date only (never
 // the registration, institution or name), and a holding's explicit unknown cost basis as its date. A value outside
 // the known set isn't shared.
+// Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): each holding carries a derived `fund` boolean (never the name
+// behind it), so the concentration rule reads the same on both sides.
 
 export const CONNECTOR_NEVER_SHARED = [
   "your private discovery notes",
@@ -314,9 +317,16 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
   // holding); once shared, by the holding's shared ID, which is how the server finds it again.
   const records = ws.classifications ?? [];
   const classifications = holdings.flatMap((h) => {
-    const c = classificationFor(records, classificationKey(h)) ?? classificationFor(records, `holding:${h.id}`);
+    const c = recordForHolding(records, h);
     return c ? [sharedClassification(c, `holding:${m("h", h.id)}`, named.has(h.id))] : [];
   });
+  // Final usability task 1: whether the holding is a fund, by the engine's own test on what the browser holds (its type,
+  // its record and its name), so the shared copy's concentration rule gives the browser's answer for "Holding N". A
+  // boolean only; the server, re-applying this to a share, keeps the flag it received (an older share has none).
+  const fundOf = (h: Holding): boolean => {
+    const received = (h as Holding & SharedFundFlag).fund;
+    return typeof received === "boolean" ? received : isFundLike(h, recordForHolding(records, h));
+  };
 
   // The brief: reviewed answers only; restrictions on file always.
   const c = ws.client;
@@ -386,6 +396,7 @@ export function connectorShare(ws: ConnectorSource, opts: { salt?: string; share
         id: m("h", h.id),
         accountId: m("acc", h.accountId),
         assetName: sharedName(h),
+        fund: fundOf(h),
         ...(sharedTicker(h) ? { identifier: pick(h.identifier!, ["type", "value"]) } : {}),
         // Only the kind, date and confidence of a value's source: never the statement, provider or note behind it.
         valuationSource: valuationSource(h.valuationSource),

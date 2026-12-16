@@ -98,6 +98,8 @@ const hashOf = (cite: string) => cite.slice(cite.indexOf("@") + 1);
  * R19/R22: a record's own fields, hashed without the share-scoped IDs and without anything the share assigns by place.
  * R25 (#162 round 3): a holding names its statement by the statement's own fields, never by its "doc_N" label or its
  * "Statement N" file name, which are both places.
+ * Final usability task 1: without the derived `fund` flag, which restates fields already hashed (the holding's own and
+ * its classification record's), so a citation made from a share before the flag stays current.
  */
 function ownRecords(inputs: ConnectorInputs) {
   const docBase = new Map(
@@ -111,7 +113,7 @@ function ownRecords(inputs: ConnectorInputs) {
     return { ...rest, name: ownName(a.name) };
   };
   const holdingOwn = (h: ConnectorInputs["holdings"][number]) => {
-    const { id: _hid, accountId: _a, ...own } = h;
+    const { id: _hid, accountId: _a, fund: _fund, ...own } = h as typeof h & { fund?: boolean };
     const t = h.sourceTrace;
     const trace = t?.sourceDocumentId ? { sourceTrace: { ...t, sourceDocumentId: docBase.get(t.sourceDocumentId) ?? null } } : {};
     return { ...own, ...trace, assetName: ownName(h.assetName) };
@@ -155,7 +157,7 @@ export function evidenceRegister(inputs: ConnectorInputs): EvidenceRegister {
       classification: record ? record.provenance.status : "none",
     });
   });
-  const facts = discoveryFactsOf(inputs.holdings, inputs.fxRates, inputs.client.proposalOutputCurrency || "USD");
+  const facts = discoveryFactsOf(inputs.holdings, inputs.fxRates, inputs.client.proposalOutputCurrency || "USD", classifications);
   return { inputs, refs, accounts, holdings, client: clientEvidence(inputs, refs, facts), facts };
 }
 

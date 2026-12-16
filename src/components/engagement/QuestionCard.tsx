@@ -21,7 +21,7 @@ import { useShareAction } from "@/components/connector/useShareAction";
 import { questionHref } from "@/components/copilot/proposalStep";
 import { CostBasisRow, TaxTreatmentRow } from "./FactRows";
 import { RECEIPT_EVENT, RECEIPTS_KEPT, matchReceipt, parseReceipt, receiptName, type ShareReceipt } from "@/components/connector/shareReceipts";
-import { allRecorded, answerEvidence, answerSummary, questionCardState, type QuestionCardState, type RecordedAnswer } from "./questionCardState";
+import { allRecorded, answerEvidence, answerSummary, questionCardState, retainChoices, type QuestionCardState, type RecordedAnswer } from "./questionCardState";
 import { carriesAll, payloadAnswers, payloadParts, type PayloadAnswer } from "./payloadAnswers";
 
 // Task 6 (prototype revision 3, QuestionCard and AnsweredCard): Claude's question on the proposal screen. The advisor
@@ -229,8 +229,12 @@ function RetainPicker() {
   const draft = useAtlasStore((s) => s.workingDraft);
   const answer = useAtlasStore((s) => s.answerReviewed);
   const ids = new Set(scopeAccountIds(accounts, draft));
-  const names = [...new Set(holdings.filter((h) => ids.has(h.accountId) && h.assetClass !== "cash" && h.assetClass !== "liability").map((h) => h.assetName))];
   const v = answerValue(client, "securitiesToRetain")?.securities ?? null;
+  // Final usability task 1: on for an entry naming the investment or its ticker (a concentration's Keep records the ticker).
+  const choices = retainChoices(
+    holdings.filter((h) => ids.has(h.accountId) && h.assetClass !== "cash" && h.assetClass !== "liability"),
+    v
+  );
   const chip = (on: boolean) => cn("rounded-full px-3 py-1.5 text-[13.5px] ring-1 ring-inset transition-colors", on ? "bg-navy-900 text-white ring-navy-900" : "bg-white text-ink-800 ring-ink-200 hover:ring-navy-400");
   return (
     <fieldset className="space-y-2" data-testid="retain-picker">
@@ -239,14 +243,11 @@ function RetainPicker() {
         <button type="button" aria-pressed={v?.length === 0} className={chip(v?.length === 0)} onClick={() => answer("securitiesToRetain", { securities: [] })} data-testid="retain-none">
           None: any position may be sold
         </button>
-        {names.map((n) => {
-          const on = !!v?.includes(n);
-          return (
-            <button key={n} type="button" aria-pressed={on} className={chip(on)} onClick={() => answer("securitiesToRetain", { securities: on ? v!.filter((x) => x !== n) : [...(v ?? []), n] })}>
-              {shortName(n)}
-            </button>
-          );
-        })}
+        {choices.map(({ name, on, toggled }) => (
+          <button key={name} type="button" aria-pressed={on} className={chip(on)} onClick={() => answer("securitiesToRetain", { securities: toggled })}>
+            {shortName(name)}
+          </button>
+        ))}
       </div>
     </fieldset>
   );
