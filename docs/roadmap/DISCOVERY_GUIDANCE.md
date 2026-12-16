@@ -78,6 +78,28 @@ Consumers checked: `client-objectives/page.tsx` (Client › Goals), `onboarding/
   (`viewAlreadyOpen` in `src/lib/nextStepTarget.ts`, only for the `discovery` view key; Accounts `?review=1` keeps its
   button). The bar now reads the address with `useSearchParams` inside its own Suspense boundary in `Workstation`.
 
+## Codex review of a2b2028: two P2 corrections (16 Dec)
+
+Reproduced in a real browser on the a2b2028 build (`codex-p2.cjs`, results in `docs/evidence/discovery-guidance-2026-12-15/p2-red/`) and in
+unit tests before any fix.
+
+1. **Reset controls were chosen as destinations.** For an answered but incomplete question (behaviour answered in part,
+   concentrations with one intent of three) the first group without a pressed button was the "Not discussed yet" group,
+   so the outstanding action and guided mode focused that reset control; Enter on it cleared the recorded answer. Fix:
+   choice buttons mark reset choices (`notChoice`, including "Not assessed yet") and the "None" shortcut that replaces a
+   list. Navigation picks, in order: the first missing single choice that is neither a reset nor a shortcut (a group
+   whose reset choice is unpressed belongs to an answered question and is skipped whole); then an empty field; then any
+   remaining choice except a reset. The selection rule is a pure function (`missingChoice`, `fallbackChoice`) tested
+   for each question shape.
+2. **Unassessed risk profile: rationale before level, and lost.** With "Not assessed yet" pressed the level group was
+   skipped and the empty rationale took focus; text typed there lived only in the editor's local state and was lost on
+   Save & next, navigation, a mode change or a reload. Fix: the level choice comes first (rule above), and the rationale
+   (and the reconciliation note) is locked until a level is chosen, with "Choose a level first. The rationale is saved
+   with it." Once a level exists, every keystroke is saved through the existing `setDiscoveryAnswer`, as before.
+
+No change to question definitions, requirements, the evaluator, risk methodology (the advisor still chooses the level
+and writes the rationale; nothing is defaulted), the store schema, sharing or approvals.
+
 ## Not changed
 
 Questionnaire definitions and required-answer policies; risk methodology; Claude evidence references and sharing

@@ -308,3 +308,34 @@ describe("the page's one primary action", () => {
     expect(page).not.toContain('data-testid="outstanding-otherConstraints"');
   });
 });
+
+// Codex review of a2b2028: navigation must know which buttons clear or replace an answer, and a risk rationale must
+// never be typed where it cannot be saved (a level comes first).
+describe("controls navigation must never choose for a missing answer", () => {
+  it("marks every reset choice and every None shortcut, and nothing else", async () => {
+    const m = await load();
+    withPortfolio(m);
+    store(m).setDiscoveryAnswer("behaviour", { declineResponse: "wait" });
+    const page = questionnaire(m);
+    const resets = [...page.matchAll(/<button[^>]*data-reset="true"[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(resets.length).toBeGreaterThan(10);
+    expect(new Set(resets)).toEqual(new Set(["Not discussed yet", "Not assessed yet"]));
+    const shortcuts = [...page.matchAll(/<button[^>]*data-shortcut="true"[^>]*>([^<]*)</g)].map((x) => x[1]);
+    expect(shortcuts.length).toBeGreaterThan(0);
+    expect(new Set(shortcuts)).toEqual(new Set(["None"]));
+    expect(page).not.toMatch(/<button[^>]*data-reset="true"[^>]*data-shortcut|data-shortcut="true"[^>]*data-reset="true"/);
+  });
+
+  it("an unassessed risk profile asks for the level first: the rationale is locked and says why", async () => {
+    const m = await load();
+    fresh(m);
+    const before = section(questionnaire(m), "riskAssessment");
+    expect(before).toMatch(/<textarea[^>]*id="dq-riskAssessment-rationale"[^>]*disabled=""/);
+    expect(before).toContain("Choose a level first. The rationale is saved with it.");
+    store(m).setDiscoveryAnswer("riskAssessment", { level: "moderate", rationale: "" });
+    const after = section(questionnaire(m), "riskAssessment");
+    expect(after).toMatch(/<textarea[^>]*id="dq-riskAssessment-rationale"/);
+    expect(after).not.toMatch(/<textarea[^>]*id="dq-riskAssessment-rationale"[^>]*disabled=""/);
+    expect(after).not.toContain("Choose a level first.");
+  });
+});

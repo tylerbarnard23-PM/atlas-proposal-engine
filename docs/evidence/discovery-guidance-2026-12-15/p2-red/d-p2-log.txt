@@ -1,0 +1,19 @@
+00:24:49 behaviour (partly answered): focused  {"question":"behaviour","tag":"BUTTON","id":null,"text":"Not discussed yet","pressed":"false","row":null}
+00:24:49 FAIL P2-1: behaviour: the action focuses the first missing answer, not the reset control  {"question":"behaviour","tag":"BUTTON","id":null,"text":"Not discussed yet","pressed":"false","row":null}
+00:24:49 behaviour after Enter on the focused control  ["Not discussed yet"]
+00:24:49 FAIL P2-1: behaviour: Enter on the focused control keeps the recorded answer  ["Not discussed yet"]
+00:24:50 concentrations (one intent of three): focused  {"question":"concentrations","tag":"BUTTON","id":null,"text":"Not discussed yet","pressed":"false","row":null}
+00:24:50 FAIL P2-1: concentrations: the action focuses the second position's intent, not the reset control  {"question":"concentrations","tag":"BUTTON","id":null,"text":"Not discussed yet","pressed":"false","row":null}
+00:24:51 concentration intents after Enter  [[],[],[]]
+00:24:51 FAIL P2-1: concentrations: Enter on the focused control keeps the first intent and records the second  [[],[],[]]
+00:24:52 riskAssessment (not assessed): focused  {"question":"riskAssessment","tag":"TEXTAREA","id":"dq-riskAssessment-rationale","text":"","pressed":null,"row":null}
+00:24:52 FAIL P2-2: risk: the action focuses the first level choice (Low), not the rationale or Not assessed yet  {"question":"riskAssessment","tag":"TEXTAREA","id":"dq-riskAssessment-rationale","text":"","pressed":null,"row":null}
+00:24:52 FAIL P2-2: risk: the rationale cannot be typed before a level is chosen (full view)  {"disabled":false}
+00:24:53 guided behaviour: focused  {"question":"behaviour","tag":"BUTTON","id":null,"text":"Sell most or all","pressed":"false","row":null}
+00:24:53 FAIL P2-1: guided behaviour: focus lands on the next missing answer, not the reset control  {"question":"behaviour","tag":"BUTTON","id":null,"text":"Sell most or all","pressed":"false","row":null}
+00:24:55 guided riskAssessment: focused  {"question":"riskAssessment","tag":"TEXTAREA","id":"dq-riskAssessment-rationale","text":"","pressed":null,"row":null}
+00:24:55 FAIL P2-2: guided risk: focus lands on Low  {"question":"riskAssessment","tag":"TEXTAREA","id":"dq-riskAssessment-rationale","text":"","pressed":null,"row":null}
+00:24:55 FAIL P2-2: guided risk: the rationale cannot be typed before a level is chosen  {"disabled":false}
+00:24:55 FAIL P2-2: guided risk: the advisor is told to choose the level first  4 required questions left · Risk What’s needed: Not discussed yet. Overall risk assessment Required Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level. What it rests on Willingness Moderate: Would accept a fall of 10 to 20% to pursue growth (synthetic). Capacity Moderate: 15-year horizon, no planned withdrawals (synthetic). Decline responses Not recorded N
+00:24:57 PASS P2-2: the rationale survives Save & next and a reload  Willingness and capacity both moderate; held through past falls; 15-year horizon (synthetic).
+00:24:59 PASS P2-2: the rationale survives leaving the page and switching to guided mode  Willingness and capacity both moderate; held through past falls; 15-year horizon (synthetic).
