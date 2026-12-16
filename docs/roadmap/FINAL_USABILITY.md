@@ -38,3 +38,23 @@ without the flag, verified and suggested classifications, the same security in t
 different securities, missing identifiers, stable references, citations unchanged, `get_client_evidence` through the
 real connector), `tests/copilot/questionFields.test.ts` (every permitted field opens an editor; concentrations on the
 card), `tests/profile/retainChips.test.ts` (chips for answers recorded as tickers).
+
+### Addendum: the share carries the browser's concentration facts (controller ruling, written before the code)
+
+Two differences remained after the `fund` flag. (1) The browser evaluates concentration household-wide, but the server
+recomputed it over the proposal's scope only, so an 8% position in an account outside the scope was required in the
+browser and unknown to Claude, and the percentages differed. (2) The own-home test reads the name, which a private
+share replaces with "Holding N", so the client's own home in a scoped account was a single-asset concentration on the
+server only. The fix sends the result instead of recomputing it.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **N/A for the rule.** No change to `concentratedPositions`; it runs once, in the browser, household-wide (every holding, with the engagement's classifications), exactly as Client › Goals and readiness run it. |
+| Copilot / connector contract | **Affected.** `connectorShare` adds `concentrationFacts`: for each flagged position its `pct` (of household investible assets, two decimals), its `kind` (`issuer` or `asset`), a `key` and a `label`. A position whose security is a holding in scope is keyed and labelled as the share already keys that holding's concentration answer (its ticker in a security-specific share where the advisor named it, else "Holding N"), and carries `holdingId`, the holding's share-scoped ID (`maskId`, stable for the share's salt). Any other position is `position:N` / "Position N", numbered as the shared concentration answer numbers it (the reviewed answer's own position, else after the answer's positions): no name or identifier. The server's schema accepts the list (at most 1,000 entries); when the server re-applies the allowlist it keeps only entries that are a "Position N" or name an in-scope holding by its shared key, re-labels them itself, and drops any other. When the list is absent (an upload from a browser before this change) the re-application computes it from the copy, which is today's recomputation. The `fund` flag stays for every other server-side use (`list_insights`, exposure). |
+| Readiness and evidence | **Affected, server side.** `get_client_evidence` (the evidence register: each question's requirement and the "no intent recorded for X" gaps) and `check_proposal_readiness` (`evaluateWorkspaceReadiness` gains an optional `discoveryFacts`, passed only from a shared copy) read the shared facts when present, so they list the browser's positions. A share stored before this change has no facts: both fall back to recomputing from the copy's holdings, as today. The browser, the final-PDF route and an approved version's readiness are unchanged. |
+| Privacy | **Unchanged in kind.** A position outside the scope becomes known to Claude as "Position N" with its percentage and kind; its name, identifier and account are not shared. Within the scope nothing is shared that the holding's own record doesn't already carry. |
+| Store, backups, transitions, money | **N/A.** No persisted shape; no amount changes; the percentages are the browser's own. |
+
+Tests (`tests/connector/concentrationParity.test.ts`): a scope that leaves out an account holding an 8%-plus position;
+a primary home in scope; an old share without the facts; both sharing modes; intents recorded in the browser for every
+flagged position leave no blocking concentration gap on the server (real connector).
