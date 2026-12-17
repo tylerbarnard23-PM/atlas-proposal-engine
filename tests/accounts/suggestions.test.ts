@@ -218,11 +218,11 @@ describe("confirming statement values at the end of import review", () => {
     expect(c.eligibleIds).toHaveLength(8);
     expect(c.ownCheck).toBe(0);
     // Before the import is saved there is nothing to confirm.
-    expect(store(m).confirmStatementValues(ws.sourceDocument.id)).toEqual([]);
+    expect(store(m).confirmStatementValues(ws.sourceDocument.id, c.eligibleIds)).toEqual([]);
     store(m).addImportedToEngagement(ws);
     const beforeReadiness = readiness();
     expect(beforeReadiness.find((x) => x.code === "unverified_holdings")?.passed).toBe(false);
-    const ids = store(m).confirmStatementValues(ws.sourceDocument.id);
+    const ids = store(m).confirmStatementValues(ws.sourceDocument.id, c.eligibleIds);
     expect(ids.sort()).toEqual([...c.eligibleIds].sort());
     const viaImport = store(m).holdings;
 
@@ -242,7 +242,8 @@ describe("confirming statement values at the end of import review", () => {
     expect(c.eligibleIds).toEqual([]);
     expect(c.ownCheck).toBe(ws.holdings.length);
     store(m).addImportedToEngagement(ws);
-    expect(store(m).confirmStatementValues(ws.sourceDocument.id)).toEqual([]);
+    // Even ids the review never showed as eligible are refused by the recount.
+    expect(store(m).confirmStatementValues(ws.sourceDocument.id, ws.holdings.map((h) => h.id))).toEqual([]);
     expect(store(m).holdings.every((h) => h.advisorVerification === "unverified")).toBe(true);
   });
 
@@ -296,12 +297,82 @@ describe("confirming statement values at the end of import review", () => {
     const ws = await statement(OKAFOR_IRA_LINES);
     const c = m.statementConfirmation(ws.holdings, ws.sourceDocument, fx());
     const off = html(React.createElement(m.StatementConfirmStep, { confirmation: c, total: ws.holdings.length, confirmed: false, onChange: () => {} }));
+    expect(off).not.toContain("<!-- -->");
     expect(off).toContain("Confirm statement values as of Nov 30, 2026");
     expect(off).toContain(`${c.eligibleIds.length} of ${ws.holdings.length}`);
     const on = html(React.createElement(m.StatementConfirmStep, { confirmation: c, total: ws.holdings.length, confirmed: true, onChange: () => {} }));
     expect(on).toContain("Undo");
     const none = html(React.createElement(m.StatementConfirmStep, { confirmation: { asOf: null, eligibleIds: [], ownCheck: 3 }, total: 3, confirmed: false, onChange: () => {} }));
     expect(none).not.toContain("Confirm statement values");
+    expect(none).toContain("None of these values can be confirmed yet. Values can be confirmed here only when they add up to the statement total and pass every check.");
     expect(none).toContain("Accounts &amp; Assets");
+  });
+});
+
+// Fix round 1: the confirmation covers exactly the values the review showed, matched to the saved holdings by their
+// source rows; a recount on saved state can only narrow it, and the advisor is told when it does.
+describe("confirming exactly the values shown", () => {
+  it("records only the shown values when the saved engagement would allow more (Load as new client)", async () => {
+    store(m).startNewClient();
+    // The engagement open during the review has no EUR/USD rate, so a EUR line isn't valued and isn't shown.
+    m.useAtlasStore.setState({ fxRates: [] });
+    const r = await m.parseStatementPdf(await m.readPdfInNode(textPdf(OKAFOR_IRA_LINES)), "fictional");
+    const convert = () => {
+      const ws = m.extractionToWorkspace(r, { fileName: "fictional-statement.pdf", reportingCurrency: "USD" });
+      // A fictional EUR line in the same statement (the statement total is in USD; the line is the same row in EUR).
+      return { ...ws, holdings: ws.holdings.map((h, i) => (i === 0 ? { ...h, currency: "EUR" } : h)) };
+    };
+    const preview = convert();
+    const shownIds = m.statementConfirmation(preview.holdings, preview.sourceDocument, fx()).eligibleIds;
+    expect(shownIds).toHaveLength(preview.holdings.length - 1);
+    const rows = m.shownStatementRows(preview.holdings, shownIds);
+    expect(rows).toHaveLength(shownIds.length);
+
+    // The load converts again (new ids) into a new engagement that now has the rate: the recount would allow all four.
+    const loaded = convert();
+    expect(loaded.holdings.map((h) => h.id)).not.toEqual(preview.holdings.map((h) => h.id));
+    store(m).loadImportedEngagement(loaded);
+    m.useAtlasStore.setState({ fxRates: [{ base: "EUR", quote: "USD", rate: 1.1, asOf: "2026-11-30", source: "Manual" }] });
+    expect(m.statementConfirmation(store(m).holdings, loaded.sourceDocument, fx()).eligibleIds).toHaveLength(loaded.holdings.length);
+
+    const matched = m.matchShownRows(loaded.holdings, rows);
+    expect(matched).toEqual(loaded.holdings.slice(1).map((h) => h.id));
+    const recorded = store(m).confirmStatementValues(loaded.sourceDocument.id, matched);
+    expect(recorded.sort()).toEqual([...matched].sort());
+    expect(store(m).holdings.find((h) => h.id === loaded.holdings[0].id)!.advisorVerification).toBe("unverified");
+    expect(m.statementConfirmedNotice(recorded.length, "2026-11-30", rows.length - recorded.length)).toBe("3 statement values confirmed as of Nov 30, 2026.");
+  });
+
+  it("a shown value that no longer passes on saved state isn't recorded, and the advisor is told", async () => {
+    store(m).startNewClient();
+    const ws = await statement(OKAFOR_IRA_LINES);
+    const shownIds = m.statementConfirmation(ws.holdings, ws.sourceDocument, fx()).eligibleIds;
+    const rows = m.shownStatementRows(ws.holdings, shownIds);
+    store(m).addImportedToEngagement(ws);
+    m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === ws.holdings[1].id ? { ...h, priceFreshness: "stale" as const } : h)) });
+    const recorded = store(m).confirmStatementValues(ws.sourceDocument.id, m.matchShownRows(ws.holdings, rows));
+    expect(recorded).toHaveLength(rows.length - 1);
+    expect(recorded).not.toContain(ws.holdings[1].id);
+    expect(m.statementConfirmedNotice(recorded.length, "2026-11-30", rows.length - recorded.length)).toBe(
+      "3 statement values confirmed as of Nov 30, 2026. 1 value you confirmed in review no longer passes every check, so it still needs its own check on Accounts & Assets."
+    );
+  });
+
+  it("a row that doesn't match what was shown is never matched", async () => {
+    store(m).startNewClient();
+    const ws = await statement(OKAFOR_IRA_LINES);
+    const rows = m.shownStatementRows(ws.holdings, ws.holdings.map((h) => h.id));
+    const changed = ws.holdings.map((h, i) => (i === 2 ? { ...h, nativeMarketValue: h.nativeMarketValue + 1 } : h));
+    expect(m.matchShownRows(changed, rows)).toEqual(ws.holdings.filter((_, i) => i !== 2).map((h) => h.id));
+    expect(m.matchShownRows(ws.holdings.slice(1), rows)).toEqual([]);
+  });
+
+  it("a financial plan's values are never eligible here", async () => {
+    store(m).startNewClient();
+    const { PLAN_PDF } = await import("../fixtures/financialPlanSample");
+    const r = m.parseStatementPdf(PLAN_PDF, "fictional-plan");
+    const ws = m.extractionToWorkspace(await r, { fileName: "fictional-plan.pdf", reportingCurrency: "USD" });
+    expect(ws.sourceDocument.extraction?.documentKind).toBe("financial_plan_lifeview");
+    expect(m.statementConfirmation(ws.holdings, ws.sourceDocument, fx()).eligibleIds).toEqual([]);
   });
 });
