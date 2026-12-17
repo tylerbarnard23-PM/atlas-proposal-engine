@@ -35,18 +35,16 @@ export function costBasisStatus(h: Pick<Holding, "costBasis" | "costBasisUnknown
 }
 
 /**
- * Final usability task 5: the tax treatment the recorded account type settles on its own, or null. A traditional IRA
- * and a 401(k) are tax-deferred, a Roth IRA tax-exempt, a brokerage account taxable. Every other type (joint, trust,
- * individual, pension, custodial, corporate, banking, insurance, alternatives, liabilities, custom) and anything that
- * isn't a known type gives none: the type alone doesn't say how the account is taxed. Only the structured type is read,
- * never a name. A suggestion is never a record: it is shown with Confirm, and Confirm records it with withTaxTreatment,
- * exactly as choosing it does.
+ * Final usability task 5: the tax treatment the recorded account type settles on its own, or null. Only a traditional
+ * IRA (tax-deferred) and a Roth IRA (tax-exempt) do. Every other type gives none (controller ruling): a brokerage account
+ * may be individual, joint, trust, entity or custodial, a 401(k) may hold Roth money, and the rest are ownership forms,
+ * banking, insurance, alternatives or liabilities; anything that isn't a known type gives none too. Only the structured
+ * type is read, never a name. A suggestion is never a record: it is shown with Confirm, and Confirm records it with
+ * withTaxTreatment, exactly as choosing it does.
  */
 const SUGGESTED_TAX_TREATMENT: Partial<Record<AccountType, AccountTaxTreatment>> = {
   ira_traditional: "tax_deferred",
-  "401k": "tax_deferred",
   ira_roth: "tax_exempt",
-  brokerage: "taxable",
 };
 export function suggestedTaxTreatment(type: AccountType | string | null | undefined): AccountTaxTreatment | null {
   return typeof type === "string" && Object.prototype.hasOwnProperty.call(SUGGESTED_TAX_TREATMENT, type) ? SUGGESTED_TAX_TREATMENT[type as AccountType]! : null;
