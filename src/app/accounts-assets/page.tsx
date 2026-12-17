@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { FxNotice } from "@/components/market-data/FxNotice";
 import { ImportNotice } from "@/components/import/ImportNotice";
+import { statementConfirmedNotice } from "@/engines/statementSuggestions";
 import Link from "next/link";
 import { Plus, FilePlus2, Wallet, CheckCircle2, ArrowRight } from "lucide-react";
 import { syncWithOtherTabs, useAtlasStore } from "@/store/useStore";
@@ -77,6 +78,8 @@ function Inner() {
   const [focusReview, setFocusReview] = React.useState(false);
   // Task 7: read from the address as it changes, so the next step's "Show me" (which adds ?review=1 in place) opens it.
   const onReviewParam = React.useCallback(() => setFocusReview(true), []);
+  // Final usability task 5, fix round 1: what the Import Center's import-review confirmation recorded, from the address.
+  const [confirmedNotice, setConfirmedNotice] = React.useState<string | null>(null);
   // The table renders a moment after mount, so scroll once it's there.
   React.useEffect(() => {
     if (focusReview && showReview) reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -91,7 +94,7 @@ function Inner() {
     <>
       {/* useSearchParams needs a Suspense boundary for the static build */}
       <React.Suspense fallback={null}>
-        <ReviewParam onReview={onReviewParam} />
+        <ReviewParam onReview={onReviewParam} onConfirmed={setConfirmedNotice} />
       </React.Suspense>
       <PageHeader
         eyebrow="Workspace"
@@ -142,6 +145,15 @@ function Inner() {
       ) : (
         <>
           <ValuationNotice summary={valuationSummary(holdings)} reportingCurrency={reportingCurrency} className="mb-4" />
+          {confirmedNotice && (
+            <div role="status" className="mb-4 flex flex-wrap items-start gap-x-3 gap-y-1 rounded-md bg-positive-50 px-4 py-2.5 text-[13px] text-ink-800 ring-1 ring-inset ring-positive-500/40" data-testid="statement-confirmed-notice">
+              <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0 text-positive-600" aria-hidden />
+              <span className="min-w-0 flex-1">{confirmedNotice}</span>
+              <button className="min-h-11 text-ink-500 hover:text-ink-800 sm:min-h-0" onClick={() => setConfirmedNotice(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
           <ImportNotice className="mb-4" />
           <FxNotice className="mb-4" />
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
@@ -828,11 +840,23 @@ function AddHoldingForm({
   );
 }
 
-/** Readiness links and the next step open the review queue with ?review=1, also when the address changes in place. */
-function ReviewParam({ onReview }: { onReview: () => void }) {
-  const review = useSearchParams()?.get("review");
+/**
+ * Readiness links and the next step open the review queue with ?review=1, also when the address changes in place. Fix
+ * round 1: after an Import Center load, the address also says what the import-review confirmation recorded.
+ */
+function ReviewParam({ onReview, onConfirmed }: { onReview: () => void; onConfirmed: (text: string | null) => void }) {
+  const params = useSearchParams();
+  const review = params?.get("review");
+  const confirmed = params?.get("confirmed");
+  const unconfirmed = params?.get("unconfirmed");
+  const asOf = params?.get("asOf");
   React.useEffect(() => {
     if (review === "1") onReview();
   }, [review, onReview]);
+  React.useEffect(() => {
+    const n = Number(confirmed);
+    const left = Number(unconfirmed ?? 0);
+    onConfirmed(confirmed != null && Number.isInteger(n) && n >= 0 && Number.isInteger(left) && left >= 0 ? statementConfirmedNotice(n, asOf && /^\d{4}-\d{2}-\d{2}$/.test(asOf) ? asOf : null, left) : null);
+  }, [confirmed, unconfirmed, asOf, onConfirmed]);
   return null;
 }

@@ -236,3 +236,93 @@ with no restriction text echoed. It is derived when read and nothing is persiste
 `claude-led-2026-12-16-targets`: Task 2 introduced it and it is still unreleased, and an additive result code in the same
 unreleased change keeps the version (precedent: COMPLETE_PROPOSALS.md, the approved-list field; RELEASE_READINESS.md,
 additive field).
+
+## Task 5: suggestions from the statement, confirmed by the advisor
+
+Owner finding R9: after the Okafor import every account showed tax treatment "Not recorded", even "IRA — Traditional";
+the desk's funding showed "No eligible cash chosen" on every account; and every statement value had to be confirmed
+again on Accounts & Assets after the import review. Owner corrections (binding): suggest a tax treatment only from an
+unambiguous recorded account type, never from a name; a cash suggestion is the account's own cash line, in that line's
+currency, under every funding rule; statement values that passed reconciliation and validation can be confirmed at the
+end of import review with the same record and gate as today's bulk confirm, and anything else keeps today's check.
+
+### What the code holds today (read before the change)
+
+- **Tax treatment.** `Account.taxTreatment` (`{ value, reviewedAt }`) is the advisor's reviewed record. It is written
+  only by `withTaxTreatment` through the store's `recordAccountTaxTreatment` (Accounts & Assets' select, Add account, the
+  question card). Every reader goes through `taxTreatmentStatus(a)`: `shareChecks`, `allocationBasis` (the basis
+  fingerprint), `actionTaxFacts`, the connector share (`connectorInputs`), the evidence register, `questionFacts`, the
+  question card and payload answers, `accountTypeAndTax` (the proposal's accounts table and PDF) and backups.
+- **Eligible cash.** `Account.funding` (`{ cashHoldingId, reserve, reserveCurrency }`) is written only by the store's
+  `setAccountFunding`, which refuses a line that isn't a cash line of that account or a reserve not stated in the line's
+  `cashBasisCurrency`. The desk's `FundingRow` writes it with the reserve the advisor typed (starting at 0). Readers:
+  `fundingProblem`, `reserveStatus`, `destinationProblem` and the unit drop rule (`proposalEngine`), the desk,
+  readiness (`complianceEngine`), `allocationProposal`, `strategyProposals`, `allocationBasis`, the connector share,
+  the evidence register, Recommendations' preview and the PDF.
+- **Statement values.** An imported holding arrives `advisorVerification: "unverified"`. Accounts & Assets'
+  `ValueReviewTable` confirms one row or, in bulk, the pending rows with no blocking flag, after a browser confirm,
+  through `setHoldingsVerification(ids, "advisor_approved")`. Readiness ("All holding values confirmed",
+  `holdingsNeedingReview`), `allocationProposal`'s funded-leg check, `valuationProvenance` and the PDF read the field.
+  Import completeness (`importCompleteness` on the source document) is a separate gate and isn't changed by confirming.
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (new pure functions, no new rule for any recorded value).** `src/engines/taxFacts.ts`: `suggestedTaxTreatment(type)` maps the recorded `AccountType` only: `ira_traditional` → tax-deferred, `ira_roth` → tax-exempt (the enum's "tax-free"); every other type → `null` (see the controller ruling below). `taxTreatmentSuggestion(account)` is `null` whenever the account already has a record (an answer, Unknown included, is never second-guessed) and never reads the account's name. `src/engines/statementSuggestions.ts`: `suggestedEligibleCash(account, holdings)` (normalized holdings) names the account's own cash line only when the account has no funding rule, isn't a liability account, has exactly one cash line, and that line is valued (`valuation.status === "valued"`, a positive amount, in its own `cashBasisCurrency`); otherwise `null`. `statementConfirmation(holdings, document, fx)` lists the values eligible for confirmation at import: the document's recorded completeness is `complete` (reconciled), it states a date, and each holding is unconfirmed, read from the statement (not entered by the advisor), dated the statement date, with no data-quality issue and none of the value check's flags (no FX rate, stale or placeholder price, no value, quantity × price mismatch, statement total mismatch, balance only, no date, class not stated). The flags move unchanged from `ValueReviewTable` into `src/engines/valueReview.ts` (`valueFlags`), read by both. No calculation, valuation, FX or funding rule changes. |
+| Desk and previews | **Unaffected until Confirm.** The desk's funding row shows "Use this account's cash (USD …)" with Confirm only where `suggestedEligibleCash` names a line; nothing is written until Confirm, and Confirm calls the same `setAccountFunding` the chooser calls, with the chooser's starting reserve of 0 in the line's currency (the store's own guard still decides). Previews read `account.funding` as before. |
+| Store paths | **Affected (one action, no field).** `confirmStatementValues(documentId)` re-reads the workspace, runs `statementConfirmation` on that document's holdings and calls the existing `setHoldingsVerification(ids, "advisor_approved")`: the same record and the same `updatedAt` stamp as the bulk confirm. The import review's "Confirm statement values as of <date>" only marks the choice on screen; the action runs after the import has been saved (Import Center load, onboarding's commit), so a refused or unsaved import confirms nothing. Tax Confirm calls `recordAccountTaxTreatment` with the suggested value; cash Confirm calls `setAccountFunding`. `STORE_VERSION` stays 13; no persisted field, default or migration. |
+| Readiness | **Unaffected until Confirm.** Readiness, the readiness hook, Deliver and the **final-PDF route** read only `taxTreatment`, `funding`, `advisorVerification` and `importCompleteness`. A suggestion is computed in the screen and passed nowhere else, so every check (tax facts in `shareChecks`, funding and reserves, "All holding values confirmed", "Imported documents fully accounted for") gives the same result with or without it; after Confirm it gives exactly the result of the manual choice. Values left out of the import-time confirmation keep the existing check on Accounts & Assets. |
+| Copilot | **Unaffected until Confirm.** The connector share, `questionFacts`, the evidence register and Stratovell AI's snapshot read the records, never a suggestion. A suggestion isn't shared, cited or hashed; Claude sees "not recorded" until the advisor confirms, then the same record a manual choice gives. No tool, schema or `TOOLS_VERSION` change. |
+| Backups | **N/A.** No persisted shape changes; suggestions aren't stored. |
+| Transitions | **N/A.** No reference is created except by the existing actions on Confirm. |
+| Alternatives | **N/A.** Funding and tax treatment are account records shared by every alternative, as today. |
+| Money semantics | **Unaffected.** The cash suggestion is shown in the line's own currency, from the valuation the funding rules already use; a line with no rate to the reporting currency, or no value, gets no suggestion. Nothing is converted or relabelled; the reserve is stated in the line's `cashBasisCurrency`, as the store requires. |
+| Privacy and authority | **Unchanged.** Every record is still the advisor's choice by an explicit Confirm; nothing is inferred from names; synthetic data only; no new service, key or provider. |
+
+Tests: `tests/engines/suggestedTaxTreatment.test.ts` (every `AccountType`, unknown values, an existing record or
+Unknown, the name never read), `tests/accounts/suggestions.test.ts` (readiness, share checks and the connector share
+unchanged by a suggestion; Confirm writes the same record as the manual choice; the cash suggestion's currency and every
+no-suggestion case; statement confirmation excludes mismatched, unverified, other-currency, entered, flagged and
+undated values and records the bulk confirm's record), plus server-rendered markup of the suggestion rows.
+
+### Addendum: controller ruling on the tax mapping (written before the code)
+
+The owner's correction (suggest only when the evidence supports it; an ambiguous type implies no treatment) overrides
+the plan's table, and agrees with the earlier ruling that "brokerage alone says nothing about tax". A suggestion is kept
+only where the type alone settles the treatment:
+
+| `AccountType` | Suggestion | Why |
+|---|---|---|
+| `ira_traditional` | Tax-deferred | A traditional IRA is tax-deferred by definition. |
+| `ira_roth` | Tax-exempt | A Roth IRA is tax-free by definition (the enum's value is `tax_exempt`). |
+| `brokerage` | none | May be individual, joint, trust, entity or custodial; the type doesn't settle how it is taxed. |
+| `401k` | none | May hold Roth money beside pre-tax money. |
+| `pension`, `trust`, `joint`, `individual`, `custodial`, `corporate`, `foundation`, `endowment` | none | Ownership or plan form, not a tax treatment. |
+| `bank_checking`, `bank_savings`, `insurance_policy_account`, `annuity_account` | none | Treatment depends on the owner or the contract. |
+| `crypto_wallet`, `real_estate_portfolio`, `private_equity_account`, `private_credit_account`, `hedge_fund_account`, `business_ownership`, `liability_account`, `custom` | none | Not a tax wrapper. |
+
+The enum has no Roth 401(k), 403(b), SEP or SIMPLE IRA type, so none is added; any value outside the enum gives none.
+Consumers are unchanged by this narrowing: fewer accounts show a suggestion, and Confirm still records exactly what
+choosing the value records.
+
+### Addendum: review fix round 1 (written before the code)
+
+- **The confirmation covers exactly what was shown.** The import review counts eligible values against the engagement
+  open when it is shown. "Load as new client" then starts a blank engagement with its own reporting currency and rates,
+  so a recount on saved state could differ. The review now keeps the rows it showed as eligible, identified by their
+  source rows: their position in the import's conversion and their name, amount, currency, date, page and statement
+  line. After the save, those rows are matched to the saved holdings (`matchShownRows`), and
+  `confirmStatementValues(documentId, shownIds)` records only the ones that are both shown and still eligible on saved
+  state (`statementConfirmation`). It never records a value that wasn't shown. If fewer are recorded than were shown,
+  the advisor is told how many still need their own check. Both the Import Center, on Accounts & Assets after the load,
+  and onboarding report the result in one sentence (`statementConfirmedNotice`). The Import Center passes the counts in
+  the address it already opens (`?review=1`); no state is persisted. Same record and gate as before.
+- **Statements only.** The step and the eligibility rule apply only to statement documents (a holdings table or
+  positioned report). A financial plan's balance-sheet lines are never confirmed here.
+- **"Stale" flag.** The value check's "Price out of date" flag reads `priceFreshness === "stale"`, which an import never
+  sets (imported values are `manual`). It is kept in the shared rule, as in the existing bulk confirm, so a value marked
+  stale later by a refresh is still excluded. Statement age itself isn't a flag here; readiness's valuation checks are
+  unchanged.

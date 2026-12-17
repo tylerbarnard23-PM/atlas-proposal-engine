@@ -32,6 +32,8 @@ import {
   type PositionEditKind,
 } from "@/engines/allocationDesk";
 import { previewRecommendation, type PreviewWarning } from "@/engines/recommendationPreview";
+import { eligibleCashFunding, suggestedEligibleCash, type EligibleCashSuggestion as CashSuggestion } from "@/engines/statementSuggestions";
+import { EligibleCashSuggestion } from "@/components/desk/EligibleCashSuggestion";
 import { ModelsAndSleeves } from "@/components/desk/ModelsAndSleeves";
 import { ApprovedList } from "@/components/desk/ApprovedList";
 import { CopilotPanel } from "@/components/copilot/CopilotPanel";
@@ -419,7 +421,17 @@ function Desk() {
               savedId && !cashLines.some((c) => c.id === savedId)
                 ? { id: savedId, label: savedHolding ? `${savedHolding.assetName}: no longer a cash line here` : `${savedId}: removed` }
                 : null;
-            return <FundingRow key={id} account={account} cashLines={cashLines} unresolvedSource={unresolvedSource} status={d.reserves.find((r) => r.accountId === id)} onSave={(f) => setFunding(id, f)} />;
+            return (
+              <FundingRow
+                key={id}
+                account={account}
+                cashLines={cashLines}
+                unresolvedSource={unresolvedSource}
+                status={d.reserves.find((r) => r.accountId === id)}
+                suggestion={suggestedEligibleCash(account, holdings)}
+                onSave={(f) => setFunding(id, f)}
+              />
+            );
           })}
           <p className="text-2xs text-ink-500 leading-relaxed">
             Only the chosen cash line funds new investments and replacements; cash-like fund slices and cash that can&apos;t be valued are never spent automatically. A purchase that would take eligible cash below its reserve is left out whole, here and in the final-PDF checks.
@@ -732,6 +744,7 @@ function FundingRow({
   cashLines,
   unresolvedSource,
   status,
+  suggestion,
   onSave,
 }: {
   account: Account;
@@ -739,6 +752,8 @@ function FundingRow({
   /** The saved eligible cash when it was removed or is no longer a cash line in this account. */
   unresolvedSource: { id: string; label: string } | null;
   status: ReserveStatus | undefined;
+  /** Final usability task 5: the account's own cash line, suggested until a rule is saved (nothing is saved until Confirm). */
+  suggestion: CashSuggestion | null;
   onSave: (funding: { cashHoldingId: string; reserve: number; reserveCurrency: AssetCurrency } | null) => void;
 }) {
   const saved = account.funding;
@@ -763,6 +778,7 @@ function FundingRow({
   return (
     <div className="space-y-1.5 border-b border-ink-100 pb-2 last:border-b-0">
       <div className="text-[13px] text-ink-900">{account.name}</div>
+      {!saved && suggestion && <EligibleCashSuggestion account={account} suggestion={suggestion} onConfirm={() => onSave(eligibleCashFunding(suggestion))} />}
       {saved && (
         <p className="text-2xs text-ink-500">
           Saved rule: {savedSourceLabel}; reserve {money(saved.reserve, saved.reserveCurrency ?? null)}.
