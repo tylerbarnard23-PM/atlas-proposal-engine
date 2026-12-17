@@ -12,6 +12,7 @@ import { Input, Label } from "@/components/ui/Input";
 import { ImportResult, pdfErrorMessage, readStatementPdf } from "@/components/import/PdfImport";
 import { HouseholdAccounts, householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { StatementCommit } from "@/components/onboarding/StatementCommit";
+import type { ShownStatementRow } from "@/engines/statementSuggestions";
 import type { ExtractionResult } from "@/domain/types";
 import type { ImportReview } from "@/engines/importCompleteness";
 
@@ -43,7 +44,8 @@ function Inner() {
   const [state, setState] = React.useState<State>({ step: "idle" });
   const [review, setReview] = React.useState<ImportReview>({});
   // Final usability task 5: "Confirm statement values" at the end of the review, recorded once the statement is saved.
-  const [confirmValues, setConfirmValues] = React.useState(false);
+  // Fix round 1: the rows shown as eligible when the advisor confirmed (null: not confirmed).
+  const [confirmValues, setConfirmValues] = React.useState<ShownStatementRow[] | null>(null);
   const [added, setAdded] = React.useState<string | null>(null);
   const seq = React.useRef(0);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -55,7 +57,7 @@ function Inner() {
     if (!file) return;
     setAdded(null);
     setReview({});
-    setConfirmValues(false);
+    setConfirmValues(null);
     setState({ step: "reading", fileName: file.name, page: 0, total: 0 });
     try {
       const result = await readStatementPdf(file, (page, total) => setState({ step: "reading", fileName: file.name, page, total }));
@@ -131,7 +133,7 @@ function Inner() {
                 review={review}
                 onReview={(next) => {
                   setReview(next);
-                  setConfirmValues(false);
+                  setConfirmValues(null);
                 }}
                 confirmValues={confirmValues}
                 onConfirmValues={setConfirmValues}

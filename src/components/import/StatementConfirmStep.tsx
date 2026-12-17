@@ -18,12 +18,15 @@ export function StatementConfirmStep({
   confirmation,
   total,
   confirmed,
+  shownCount,
   onChange,
 }: {
   confirmation: StatementConfirmation;
   /** The values this import brings in. */
   total: number;
   confirmed: boolean;
+  /** Once confirmed: how many values the advisor confirmed (the ones shown when they clicked). */
+  shownCount?: number;
   onChange: (confirmed: boolean) => void;
 }) {
   const n = confirmation.eligibleIds.length;
@@ -32,7 +35,7 @@ export function StatementConfirmStep({
     return (
       <p className="rounded-md bg-slatey-50 px-3 py-2.5 text-[12px] text-ink-700 ring-1 ring-inset ring-ink-200" data-testid="statement-confirm-none">
         {total > 0
-          ? "No values can be confirmed here: only values that add up to the statement's total and pass every check can. Confirm each one on Accounts & Assets after loading."
+          ? "None of these values can be confirmed yet. Values can be confirmed here only when they add up to the statement total and pass every check. Confirm each one on Accounts & Assets after loading."
           : "This statement brings in no values to confirm."}
       </p>
     );
@@ -40,10 +43,13 @@ export function StatementConfirmStep({
   const date = formatCalendarDate(confirmation.asOf);
   const others = rest > 0 ? ` The other ${values(rest)} keep their own check on Accounts & Assets.` : "";
   if (confirmed) {
+    const shown = shownCount ?? n;
+    const left = total - shown;
+    const rest = left > 0 ? ` The other ${values(left)} keep their own check on Accounts & Assets.` : "";
     return (
       <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-positive-50 px-3 py-2.5 text-[13px] ring-1 ring-inset ring-positive-500/40" data-testid="statement-confirm-step" data-confirmed="true">
         <CheckCircle2 className="h-4 w-4 shrink-0 text-positive-600" aria-hidden />
-        <span className="min-w-0 flex-1 text-ink-800">{`${values(n)} will be recorded as confirmed as of ${date} when you add this statement.${others}`}</span>
+        <span className="min-w-0 flex-1 text-ink-800">{`${values(shown)} will be recorded as confirmed as of ${date} when you add this statement.${rest}`}</span>
         <Button size="sm" variant="ghost" className="h-11 sm:h-8" onClick={() => onChange(false)}>
           Undo
         </Button>
