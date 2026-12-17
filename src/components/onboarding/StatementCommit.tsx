@@ -28,6 +28,7 @@ export function StatementCommit({
   result,
   file,
   review,
+  confirmValues = false,
   household,
   onCancel,
   onCommitted,
@@ -35,6 +36,8 @@ export function StatementCommit({
   result: ExtractionResult;
   file: File;
   review: ImportReview;
+  /** Final usability task 5: the advisor confirmed the eligible statement values at the end of the review. */
+  confirmValues?: boolean;
   household: string | null;
   onCancel: () => void;
   onCommitted: (summary: string) => void;
@@ -72,7 +75,12 @@ export function StatementCommit({
     setSaving(true);
     try {
       const r = await saveStatementImport(imported, decisions);
-      if (r.ok) return onCommitted(`${file.name}: ${names.join("; ")}, in ${household}. Saved in this browser.`);
+      if (r.ok) {
+        // Recorded only once the statement is saved, with the bulk confirm's own record (confirmStatementValues).
+        const confirmed = confirmValues ? useAtlasStore.getState().confirmStatementValues(imported.sourceDocument.id).length : 0;
+        const values = confirmed ? ` ${plural(confirmed, "statement value")} confirmed${imported.sourceDocument.statementDate ? ` as of ${formatCalendarDate(imported.sourceDocument.statementDate)}` : ""}.` : "";
+        return onCommitted(`${file.name}: ${names.join("; ")}, in ${household}. Saved in this browser.${values}`);
+      }
       // Another tab's save may have changed the household: the advisor chooses again against it.
       if (r.why === "refused" || r.why === "dropped") setChoices({});
       setError(r.error);

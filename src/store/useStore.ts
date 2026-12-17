@@ -50,6 +50,7 @@ import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, n
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
 import { allocationLegGroups, approvalRestriction, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
+import { statementConfirmation } from "@/engines/statementSuggestions";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
 import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
@@ -301,6 +302,12 @@ export interface AtlasActions {
   removeRecommendation: (id: string) => void;
   /** Sets the value-check state of several holdings at once (Confirm all, and its Undo). */
   setHoldingsVerification: (ids: string[], verification: Holding["advisorVerification"]) => void;
+  /**
+   * Final usability task 5: at the end of import review, the advisor confirms the saved document's statement values that
+   * reconciled and passed every check (statementConfirmation), with the bulk confirm's own record. Returns the ids
+   * confirmed; anything else is left for its own check.
+   */
+  confirmStatementValues: (documentId: string) => string[];
   /** Merges fields into one holding (used by the in-place "Data to complete" fixes). */
   patchHolding: (id: string, patch: Partial<Holding>) => boolean;
   /** Advisor UX phase 1: the advisor's reviewed tax treatment for an account (or Unknown), dated now. Never inferred. */
@@ -808,6 +815,14 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (!next) return false;
         set((s) => ({ holdings: s.holdings.map((x) => (x.id === holdingId ? next : x)) }));
         return true;
+      },
+      confirmStatementValues: (documentId) => {
+        const s = get();
+        const doc = s.sourceDocuments.find((d) => d.id === documentId);
+        if (!doc) return [];
+        const { eligibleIds } = statementConfirmation(s.holdings, doc, { rates: s.fxRates, reportingCurrency: s.client.proposalOutputCurrency });
+        if (eligibleIds.length) get().setHoldingsVerification(eligibleIds, "advisor_approved");
+        return eligibleIds;
       },
       setHoldingsVerification: (ids, verification) =>
         set((s) => {

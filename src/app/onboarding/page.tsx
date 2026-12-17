@@ -42,6 +42,8 @@ function Inner() {
   const accounts = useAtlasStore((s) => s.accounts);
   const [state, setState] = React.useState<State>({ step: "idle" });
   const [review, setReview] = React.useState<ImportReview>({});
+  // Final usability task 5: "Confirm statement values" at the end of the review, recorded once the statement is saved.
+  const [confirmValues, setConfirmValues] = React.useState(false);
   const [added, setAdded] = React.useState<string | null>(null);
   const seq = React.useRef(0);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -53,6 +55,7 @@ function Inner() {
     if (!file) return;
     setAdded(null);
     setReview({});
+    setConfirmValues(false);
     setState({ step: "reading", fileName: file.name, page: 0, total: 0 });
     try {
       const result = await readStatementPdf(file, (page, total) => setState({ step: "reading", fileName: file.name, page, total }));
@@ -126,13 +129,19 @@ function Inner() {
                 result={state.result}
                 fileName={state.file.name}
                 review={review}
-                onReview={setReview}
+                onReview={(next) => {
+                  setReview(next);
+                  setConfirmValues(false);
+                }}
+                confirmValues={confirmValues}
+                onConfirmValues={setConfirmValues}
                 actions={
                   <StatementCommit
                     key={state.seq}
                     result={state.result}
                     file={state.file}
                     review={review}
+                    confirmValues={confirmValues}
                     household={household}
                     onCancel={() => setState({ step: "idle" })}
                     onCommitted={(summary) => {

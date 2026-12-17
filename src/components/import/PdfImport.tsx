@@ -31,6 +31,8 @@ import {
   type ImportReview,
 } from "@/engines/importCompleteness";
 import { COST_BASIS_INPUT_HELP, hasCostBasisQuestion, parseCostBasisInput } from "@/engines/taxFacts";
+import { statementConfirmation } from "@/engines/statementSuggestions";
+import { StatementConfirmStep } from "./StatementConfirmStep";
 
 type State =
   | { step: "idle" }
@@ -58,12 +60,21 @@ export function PdfImport() {
   const [state, setState] = React.useState<State>({ step: "idle" });
   // The advisor's import review of the document on screen; a new file starts a new review.
   const [review, setReview] = React.useState<ImportReview>({});
+  // Final usability task 5: the advisor's "Confirm statement values" at the end of the review, recorded once the import
+  // is saved. Any change to the review asks for it again (what is eligible may have changed).
+  const [confirmValues, setConfirmValues] = React.useState(false);
+  const confirmStatementValues = useAtlasStore((s) => s.confirmStatementValues);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const onReview = (next: ImportReview) => {
+    setReview(next);
+    setConfirmValues(false);
+  };
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setState({ step: "reading", page: 0, total: 0, fileName: file.name });
     setReview({});
+    setConfirmValues(false);
     try {
       const result = await readStatementPdf(file, (page, total) => setState({ step: "reading", page, total, fileName: file.name }));
       setState({ step: "done", result, file });
@@ -89,6 +100,7 @@ export function PdfImport() {
       // A statement's positions replace the account's single imported balance.
       addImported(imported);
       if (target.replace && imported.holdings.length > 0) removeHolding(target.replace.id);
+      if (confirmValues) confirmStatementValues(imported.sourceDocument.id);
       router.push("/engagement/portfolio/accounts?review=1");
       return;
     }
@@ -104,6 +116,8 @@ export function PdfImport() {
     } else {
       addImported(imported);
     }
+    // Recorded only once the import is saved: a refused import has no document, so nothing is confirmed.
+    if (confirmValues) confirmStatementValues(imported.sourceDocument.id);
     router.push("/engagement/portfolio/accounts?review=1");
   }
 
@@ -140,7 +154,16 @@ export function PdfImport() {
         )}
 
         {state.step === "done" && (
-          <ImportResult result={state.result} fileName={state.file.name} onLoad={load} targetName={target.account?.name} review={review} onReview={setReview} />
+          <ImportResult
+            result={state.result}
+            fileName={state.file.name}
+            onLoad={load}
+            targetName={target.account?.name}
+            review={review}
+            onReview={onReview}
+            confirmValues={confirmValues}
+            onConfirmValues={setConfirmValues}
+          />
         )}
       </CardBody>
     </Card>
@@ -180,6 +203,8 @@ export function ImportResult({
   review = {},
   onReview,
   actions,
+  confirmValues = false,
+  onConfirmValues,
 }: {
   result: ExtractionResult;
   fileName: string;
@@ -189,6 +214,9 @@ export function ImportResult({
   onReview?: (next: ImportReview) => void;
   /** Statement-first onboarding: its own commit panel in place of the load buttons. */
   actions?: React.ReactNode;
+  /** Final usability task 5: whether the advisor chose to confirm the eligible statement values (recorded on save). */
+  confirmValues?: boolean;
+  onConfirmValues?: (on: boolean) => void;
 }) {
   const rows = result.accounts.flatMap((a) => a.holdings.map((h) => ({ a, h })));
   const isPlan = result.documentKind === "financial_plan_lifeview";
@@ -214,6 +242,17 @@ export function ImportResult({
     [{ id: PREVIEW_DOC, fileName, sourceType: "pdf_text", uploadedAt: "", extractionStatus: "extracted", importCompleteness: completeness } as SourceDocument],
     [{ sourceTrace: { sourceDocumentId: PREVIEW_DOC, sourceType: "pdf_text" } }]
   );
+
+  // Final usability task 5: the values this statement would bring in, as the load converts them, and which of them can
+  // be confirmed at the end of this review (the same rule the store applies when it records the confirmation).
+  const reportingCurrency = useAtlasStore((s) => s.client.proposalOutputCurrency) || "USD";
+  const fxRates = useAtlasStore((s) => s.fxRates);
+  const confirmation = React.useMemo(() => {
+    if (!onConfirmValues) return null;
+    const ws = extractionToWorkspace(result, { fileName, reportingCurrency, review });
+    return { total: ws.holdings.length, ...statementConfirmation(ws.holdings, ws.sourceDocument, { rates: fxRates, reportingCurrency }) };
+  }, [onConfirmValues, result, fileName, reportingCurrency, review, fxRates]);
+  const confirming = !!confirmation && confirmValues && confirmation.eligibleIds.length > 0;
 
   const set = (patch: (r: ImportReview) => ImportReview) => onReview?.(patch(review));
   const enter = (id: string, v: number) =>
@@ -431,10 +470,13 @@ export function ImportResult({
         unresolved={unresolved.map(({ h }) => `${h.assetName ?? h.symbol ?? "Unnamed row"}${h.sourceTrace.page ? ` (page ${h.sourceTrace.page})` : ""}`)}
         basisOpen={basisOpen.map(({ h }) => h.assetName ?? h.symbol ?? "Unnamed row")}
         toConfirm={imported.length}
+        confirming={confirming ? { n: confirmation!.eligibleIds.length, asOf: confirmation!.asOf! } : null}
         accounted={issues.length === 0 && rec?.status === "matched"}
         undated={undated}
         unclassified={unclassified}
       />
+
+      {confirmation && <StatementConfirmStep confirmation={confirmation} total={confirmation.total} confirmed={confirming} onChange={onConfirmValues!} />}
 
       {actions ?? (
         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -447,7 +489,7 @@ export function ImportResult({
             For a different client, start from your clients
           </a>
           <span className="text-2xs text-ink-500">
-            Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.
+            {confirming ? "The other values arrive as “not confirmed”; you’ll go straight to confirming them." : <>Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.</>}
           </span>
         </div>
       )}
@@ -677,10 +719,12 @@ function StillOpen({
   unresolved,
   basisOpen,
   toConfirm,
+  confirming,
   accounted,
   undated,
   unclassified,
 }: {
+  confirming: { n: number; asOf: string } | null;
   accounted: boolean;
   issues: string[];
   unresolved: string[];
@@ -724,8 +768,18 @@ function StillOpen({
           </li>
         )}
         <li data-testid="open-confirm">
-          {toConfirm} value{toConfirm === 1 ? "" : "s"} will arrive not confirmed. The final PDF needs every value confirmed (&ldquo;All holding
-          values confirmed&rdquo;): you&apos;ll confirm them on Accounts &amp; Assets after loading.
+          {confirming ? (
+            toConfirm - confirming.n > 0 ? (
+              `${confirming.n} of ${toConfirm} values will be recorded as confirmed as of ${formatCalendarDate(confirming.asOf)}; the other ${toConfirm - confirming.n} will arrive not confirmed. The final PDF needs every value confirmed (“All holding values confirmed”): you’ll confirm them on Accounts & Assets after loading.`
+            ) : (
+              `All ${toConfirm} values will be recorded as confirmed as of ${formatCalendarDate(confirming.asOf)}, which the final PDF needs (“All holding values confirmed”).`
+            )
+          ) : (
+            <>
+              {toConfirm} value{toConfirm === 1 ? "" : "s"} will arrive not confirmed. The final PDF needs every value confirmed (&ldquo;All holding
+              values confirmed&rdquo;): you&apos;ll confirm them on Accounts &amp; Assets after loading.
+            </>
+          )}
         </li>
       </ul>
       {accounted && (
