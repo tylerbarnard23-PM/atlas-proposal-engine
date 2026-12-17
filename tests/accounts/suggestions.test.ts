@@ -88,6 +88,11 @@ describe("a tax treatment suggestion is never a record until Confirm", () => {
 
   it("an ambiguous type shows no suggestion and stays Not recorded", () => {
     household();
+    // Controller ruling: the Okafor brokerage (type brokerage) gets no suggestion; it may be joint, trust or an entity.
+    const brokerage = html(React.createElement(m.AccountTaxTreatment, { account: account(OKAFOR_ACC) }));
+    expect(account(OKAFOR_ACC).type).toBe("brokerage");
+    expect(brokerage).not.toContain("Suggested");
+    expect(brokerage).toContain("Not recorded");
     m.useAtlasStore.setState({ accounts: store(m).accounts.map((a) => (a.id === IRA ? { ...a, type: "joint" as const, name: "Okafor Rollover IRA — Traditional" } : a)) });
     const markup = html(React.createElement(m.AccountTaxTreatment, { account: account(IRA) }));
     expect(markup).not.toContain("Suggested");

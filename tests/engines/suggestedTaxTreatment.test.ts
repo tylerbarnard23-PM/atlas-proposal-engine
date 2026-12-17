@@ -7,13 +7,17 @@ import { suggestedTaxTreatment, taxTreatmentSuggestion } from "@/engines/taxFact
 // type settles it on its own. Every other type, an unknown value and anything in the account's name gives no
 // suggestion, and an account the advisor already answered (Unknown included) gets none. Synthetic data only.
 
-/** The whole table, one row per AccountType the domain allows (src/domain/types.ts). */
+/**
+ * The whole table, one row per AccountType the domain allows (src/domain/types.ts). Controller ruling: only a type that
+ * settles the treatment on its own suggests one. A brokerage account may be individual, joint, trust, entity or
+ * custodial, and a 401(k) may hold Roth money, so neither does.
+ */
 const TABLE: Record<AccountType, AccountTaxTreatment | null> = {
   ira_traditional: "tax_deferred",
-  "401k": "tax_deferred",
   ira_roth: "tax_exempt",
-  brokerage: "taxable",
   // Ambiguous: the type alone doesn't say how the account is taxed.
+  brokerage: null,
+  "401k": null,
   pension: null,
   trust: null,
   joint: null,
@@ -57,14 +61,16 @@ describe("taxTreatmentSuggestion: an account's suggestion", () => {
   it("suggests from the type when nothing is recorded", () => {
     expect(taxTreatmentSuggestion(account("ira_traditional"))).toBe("tax_deferred");
     expect(taxTreatmentSuggestion(account("ira_roth"))).toBe("tax_exempt");
-    expect(taxTreatmentSuggestion(account("brokerage"))).toBe("taxable");
+    expect(taxTreatmentSuggestion(account("brokerage"))).toBeNull();
+    expect(taxTreatmentSuggestion(account("401k"))).toBeNull();
   });
 
   it("never reads the account's name", () => {
     expect(taxTreatmentSuggestion(account("custom", { name: "Daniel Okafor Rollover IRA — Traditional" }))).toBeNull();
     expect(taxTreatmentSuggestion(account("joint", { name: "Okafor Taxable Brokerage" }))).toBeNull();
     expect(taxTreatmentSuggestion(account("trust", { name: "Roth IRA", registration: "Roth IRA", notes: "Tax-exempt" }))).toBeNull();
-    expect(taxTreatmentSuggestion(account("brokerage", { name: "Roth IRA" }))).toBe("taxable");
+    expect(taxTreatmentSuggestion(account("brokerage", { name: "Taxable Brokerage" }))).toBeNull();
+    expect(taxTreatmentSuggestion(account("ira_traditional", { name: "Roth IRA" }))).toBe("tax_deferred");
   });
 
   it("gives none once the advisor has answered, Unknown included", () => {
