@@ -501,7 +501,11 @@ export function ImportResult({
             For a different client, start from your clients
           </a>
           <span className="text-2xs text-ink-500">
-            {confirming ? "The other values arrive as “not confirmed”; you’ll go straight to confirming them." : <>Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.</>}
+            {confirming && confirmValues!.length >= confirmation!.total
+              ? "The values you confirmed are recorded when you add this statement; you’ll go straight to the accounts."
+              : confirming
+              ? "The other values arrive as “not confirmed”; you’ll go straight to confirming them."
+              : <>Values arrive as &ldquo;not confirmed&rdquo;; you&apos;ll go straight to confirming them.</>}
           </span>
         </div>
       )}
