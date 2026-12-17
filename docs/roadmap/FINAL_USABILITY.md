@@ -307,3 +307,22 @@ only where the type alone settles the treatment:
 The enum has no Roth 401(k), 403(b), SEP or SIMPLE IRA type, so none is added; any value outside the enum gives none.
 Consumers are unchanged by this narrowing: fewer accounts show a suggestion, and Confirm still records exactly what
 choosing the value records.
+
+### Addendum: review fix round 1 (written before the code)
+
+- **The confirmation covers exactly what was shown.** The import review counts eligible values against the engagement
+  open when it is shown. "Load as new client" then starts a blank engagement with its own reporting currency and rates,
+  so a recount on saved state could differ. The review now keeps the rows it showed as eligible, identified by their
+  source rows: their position in the import's conversion and their name, amount, currency, date, page and statement
+  line. After the save, those rows are matched to the saved holdings (`matchShownRows`), and
+  `confirmStatementValues(documentId, shownIds)` records only the ones that are both shown and still eligible on saved
+  state (`statementConfirmation`). It never records a value that wasn't shown. If fewer are recorded than were shown,
+  the advisor is told how many still need their own check. Both the Import Center, on Accounts & Assets after the load,
+  and onboarding report the result in one sentence (`statementConfirmedNotice`). The Import Center passes the counts in
+  the address it already opens (`?review=1`); no state is persisted. Same record and gate as before.
+- **Statements only.** The step and the eligibility rule apply only to statement documents (a holdings table or
+  positioned report). A financial plan's balance-sheet lines are never confirmed here.
+- **"Stale" flag.** The value check's "Price out of date" flag reads `priceFreshness === "stale"`, which an import never
+  sets (imported values are `manual`). It is kept in the shared rule, as in the existing bulk confirm, so a value marked
+  stale later by a refresh is still excluded. Statement age itself isn't a flag here; readiness's valuation checks are
+  unchanged.
