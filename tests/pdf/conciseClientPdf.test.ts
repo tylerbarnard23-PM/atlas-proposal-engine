@@ -3,6 +3,7 @@ import * as React from "react";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { Account, ApprovedSnapshot, ClientProfile, FxRate, Holding, Recommendation } from "@/domain/types";
+import type { SecurityClassification } from "@/domain/classification";
 import { load as loadFixture, store, textOf, type M } from "../support/allocationFixture";
 import { AAPL, OKAFOR_ACC, okafor } from "../support/okaforFixture";
 
@@ -95,6 +96,22 @@ function concise(m: M) {
     })
   );
 }
+/**
+ * Controller rulings round, item 1: the same household with recorded evidence for every holding's currency and country,
+ * through the app's own paths: the advisor records each security (issuer country typed) and corrects its currency.
+ */
+async function evidenced(m: M) {
+  concise(m);
+  const { advisorRecord } = await import("@/components/exposure/classificationReview");
+  const { classificationKey } = await import("@/engines/securityClassification");
+  for (const h of store(m).holdings) {
+    const key = classificationKey(h);
+    const added = store(m).recordClassification(advisorRecord({ key, securityType: h.assetType ?? "etf", assetClass: h.assetClass, issuerCountry: "US", at: T }));
+    if (!added.ok) throw new Error(added.error);
+    const fixed = store(m).correctClassificationField(key, "currency", "USD", "Confirmed against the fictional statement.");
+    if (!fixed.ok) throw new Error(fixed.error);
+  }
+}
 const patch = (m: M, id: string, p: Partial<Holding>) => m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (h.id === id ? { ...h, ...p } : h)) });
 const withoutBasis = (m: M, id: string, unknown: boolean) =>
   m.useAtlasStore.setState({
@@ -178,27 +195,93 @@ const hold = (p: Partial<Holding> = {}): Holding =>
     ...p,
   }) as Holding;
 
-describe("crossBorderApplies: left out only when every currency and country is recorded and in the base", () => {
-  it("proven absent: every holding, account and the client in USD and the US", async () => {
+/** An evidence-grade record for a holding: the advisor typed the issuer country and corrected the currency. */
+const evidence = (h: Holding, p: Partial<SecurityClassification> = {}): SecurityClassification => ({
+  key: `holding:${h.id}`,
+  securityType: "etf",
+  assetClass: h.assetClass,
+  issuerCountry: "US",
+  currency: "USD",
+  provenance: { status: "advisor_entered", source: "advisor", reviewedBy: "advisor", reviewedAt: T },
+  corrections: [{ at: T, field: "currency", from: undefined, to: "USD", reason: "Confirmed against the fictional statement." }],
+  ...p,
+});
+const both = (hs: Holding[]) => hs.map((h) => evidence(h));
+
+describe("crossBorderApplies: left out only when every currency and country is shown to be stated and in the base", () => {
+  it("proven absent: every holding (cash included) has a record stating USD and the US, as do the accounts and the client", async () => {
     const m = await load();
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold(), hold({ id: "c", assetClass: "cash", costBasis: undefined })] })).toBe(false);
+    const hs = [hold(), hold({ id: "c", assetClass: "cash", costBasis: undefined })];
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: hs, classifications: both(hs) })).toBe(false);
+    // Matched by identifier as well as by holding.
+    const t = hold({ id: "t", identifier: { type: "ticker", value: "fict" } as never });
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [t], classifications: [evidence(t, { key: "ticker:FICT" })] })).toBe(false);
+    // A verified source's country counts as stated, as does an advisor correction of it.
+    const verified = evidence(hs[0], { provenance: { status: "verified", source: "sec_edgar", retrievedAt: T } });
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hs[0]], classifications: [verified] })).toBe(false);
   });
-  it("an unknown country, an unknown account country with none on the holding, or nothing to judge keeps it", async () => {
+
+  it("a holding in USD and the US with no record keeps it: its values may be the defaults", async () => {
     const m = await load();
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold({ country: undefined })] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct({ country: undefined })], holdings: [hold({ country: undefined })] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold({ currency: "" as never })] })).toBe(true);
+    const hs = [hold(), hold({ id: "c", assetClass: "cash", costBasis: undefined })];
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: hs })).toBe(true);
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: hs, classifications: [evidence(hs[0])] })).toBe(true);
   });
-  it("a non-base currency, country, account or client residence keeps it", async () => {
+
+  it("an imported holding whose country came from the default keeps it, even with its currency on the statement line", async () => {
     const m = await load();
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold({ currency: "EUR" })] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold({ country: "GB" })] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct({ baseCurrency: "CAD" })], holdings: [hold()] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct({ country: "CA" })], holdings: [hold()] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client({ taxResidency: "GB" }), accounts: [acct()], holdings: [hold()] })).toBe(true);
-    expect(m.crossBorderApplies({ client: client({ countryOfResidence: "CH" }), accounts: [acct()], holdings: [hold()] })).toBe(true);
+    const { parseCsvText } = await import("@/ingestion/parsers/parseCsv");
+    const { extractionToWorkspace } = await import("@/ingestion/documents/toWorkspace");
+    const csv = "Symbol,Description,Quantity,Price,Market Value,Currency\nFICT,FICTIONAL INDUSTRIES INC,10,200,2000,USD\n";
+    const w = extractionToWorkspace({ ok: true, accounts: parseCsvText(csv, "f").accounts, warnings: [], extractionMethod: "papaparse", extractionMs: 1 } as never, { fileName: "fictional.csv", reportingCurrency: "USD", country: "US", sourceType: "csv" });
+    const [h] = w.holdings;
+    expect([h.currency, h.country]).toEqual(["USD", "US"]);
+    expect(m.crossBorderApplies({ client: client(), accounts: w.accounts, holdings: w.holdings, classifications: [] })).toBe(true);
+    // A public-source lookup states the issuer's country but copies the holding's own currency: still not shown to be stated.
+    const lookedUp = evidence(h, { key: "ticker:FICT", provenance: { status: "verified", source: "sec_edgar", retrievedAt: T }, corrections: [] });
+    expect(m.crossBorderApplies({ client: client(), accounts: w.accounts, holdings: w.holdings, classifications: [lookedUp] })).toBe(true);
+    // The advisor confirms the currency too: now both are shown.
+    expect(m.crossBorderApplies({ client: client(), accounts: w.accounts, holdings: w.holdings, classifications: [{ ...lookedUp, corrections: evidence(h).corrections }] })).toBe(false);
+  });
+
+  it("a record that doesn't state the value keeps it: unknown status, Claude's, no country, no advisor currency, a malformed entry", async () => {
+    const m = await load();
+    const h = hold();
+    const keeps = (c: unknown[]) => expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [h], classifications: c as SecurityClassification[] })).toBe(true);
+    keeps([evidence(h, { provenance: { status: "unknown", source: "statement" }, corrections: [] })]);
+    keeps([evidence(h, { provenance: { status: "ai_suggested", source: "claude" } as never, corrections: [] })]);
+    keeps([evidence(h, { provenance: { status: "verified", source: "claude" } as never })]);
+    keeps([evidence(h, { issuerCountry: undefined })]);
+    keeps([evidence(h, { corrections: [] })]);
+    keeps([{ key: `holding:${h.id}` }, null, 7]);
+  });
+
+  it("an unknown country, nothing to judge, or a missing reporting country keeps it", async () => {
+    const m = await load();
+    const h = hold({ country: undefined });
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [h], classifications: both([h]) })).toBe(true);
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [], classifications: [] })).toBe(true);
+    const c = hold({ currency: "" as never });
+    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [c], classifications: both([c]) })).toBe(true);
+    expect(m.crossBorderApplies({ client: client({ reportingCountry: undefined as never }), accounts: [acct()], holdings: [hold()], classifications: both([hold()]) })).toBe(true);
+  });
+
+  it("a non-base currency, country, account, client residence or stated value keeps it", async () => {
+    const m = await load();
+    const keeps = (p: { client?: ClientProfile; accounts?: Account[]; holdings?: Holding[]; records?: SecurityClassification[] }) => {
+      const holdings = p.holdings ?? [hold()];
+      expect(m.crossBorderApplies({ client: p.client ?? client(), accounts: p.accounts ?? [acct()], holdings, classifications: p.records ?? both(holdings) })).toBe(true);
+    };
+    keeps({ holdings: [hold({ currency: "EUR" })] });
+    keeps({ holdings: [hold({ country: "GB" })] });
+    keeps({ accounts: [acct({ baseCurrency: "CAD" })] });
+    keeps({ accounts: [acct({ country: "CA" })] });
+    keeps({ client: client({ taxResidency: "GB" }) });
+    keeps({ client: client({ countryOfResidence: "CH" }) });
+    keeps({ records: [evidence(hold(), { issuerCountry: "IE" })] });
+    keeps({ records: [evidence(hold(), { currency: "EUR" })] });
     // A liability counts: a mortgage in another currency is cross-border.
-    expect(m.crossBorderApplies({ client: client(), accounts: [acct()], holdings: [hold(), hold({ id: "l", assetClass: "liability", isLiability: true, currency: "GBP", nativeMarketValue: -50_000 })] })).toBe(true);
+    keeps({ holdings: [hold(), hold({ id: "l", assetClass: "liability", isLiability: true, currency: "GBP", nativeMarketValue: -50_000 })] });
   });
 });
 
@@ -263,10 +346,10 @@ describe("taxLossHarvestApplies: left out only when every taxable lot has a reco
 // The documents.
 // ---------------------------------------------------------------------------------------------------------------------
 
-describe("the concise client PDF (Okafor-style: USD only, no manual values, no taxable losses)", () => {
+describe("the concise client PDF (Okafor-style: USD only and shown to be, no manual values, no taxable losses)", () => {
   it("freezes the marker, leaves out the three topics, and keeps every disclosure and caveat", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     const v = approve(m);
     expect((v.inputs as { clientSections?: string }).clientSections).toBe("applicable-v1");
     const html = markup(m, v, "issued");
@@ -290,12 +373,13 @@ describe("the concise client PDF (Okafor-style: USD only, no manual values, no t
     expect(t).toContain(TAX_CAVEAT);
     expect(t).toContain(MANUAL_ASSUMPTION);
     expect(t).toContain("The names, firm, holdings and figures in this document are fictional");
-    expect((html.match(/class="pdf-sample-notice"/g) ?? []).length).toBe(titles.length);
+    // One per section box (sections may share a box); in print the page's margin box carries it on every page.
+    expect((html.match(/class="pdf-sample-notice"/g) ?? []).length).toBe(boxes(html).length);
   });
 
   it("a disclosure the advisor included is never dropped: Cross-Border Considerations stays while the pages go", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     m.useAtlasStore.setState({ proposal: { ...store(m).proposal, disclosureIds: [...store(m).proposal.disclosureIds, "cross_border"] } });
     const v = approve(m);
     const html = markup(m, v, "issued");
@@ -307,7 +391,7 @@ describe("the concise client PDF (Okafor-style: USD only, no manual values, no t
 
   it("the meeting view and the final-PDF route show the same concise document; it reprints identically every time", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     const v = approve(m);
     const issued = markup(m, v, "issued");
     expect(markup(m, v, "issued")).toBe(issued);
@@ -325,9 +409,9 @@ describe("the concise client PDF (Okafor-style: USD only, no manual values, no t
 
   it("the route's workspace draft and the in-browser preview use the same rule", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     const s = store(m);
-    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposalSections, disclosures: s.disclosures.filter((d) => d.required), proposal: s.proposal, fxRates: s.fxRates };
+    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposalSections, disclosures: s.disclosures.filter((d) => d.required), proposal: s.proposal, fxRates: s.fxRates, classifications: s.classifications };
     const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
     const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=draft", { method: "POST", body: JSON.stringify({ state: json(state), timeZone: "UTC" }) }), { params: Promise.resolve({ id: "p1" }) });
     expect(res.status).toBe(200);
@@ -339,10 +423,84 @@ describe("the concise client PDF (Okafor-style: USD only, no manual values, no t
   });
 });
 
+describe("a default is not evidence: the same household without records keeps cross-border", () => {
+  it("in USD and the US by its holdings' own values, but nothing shows they were stated: both exposure pages and lines stay", async () => {
+    const m = await load();
+    concise(m);
+    expect(store(m).classifications).toEqual([]);
+    const html = markup(m, approve(m), "issued");
+    const t = textOf(html);
+    expect(pages(html)).toEqual(expect.arrayContaining(["Currency Exposure", "Country Exposure"]));
+    for (const line of CROSS_BORDER_LINES) expect(t, line).toContain(line);
+    expect(t).not.toContain("so currency and country exposure have no pages of their own");
+    // The other two topics are still judged on their own evidence.
+    expect(t).not.toContain(HARVEST_LINE);
+    expect(t).not.toContain("Manually Valued");
+  });
+
+  it("one holding without a record (the cash line) is enough to keep it", async () => {
+    const m = await load();
+    await evidenced(m);
+    store(m).removeClassification("holding:h_okafor_cash");
+    const html = markup(m, approve(m), "issued");
+    expect(pages(html)).toEqual(expect.arrayContaining(["Currency Exposure", "Country Exposure"]));
+  });
+});
+
+/** Each section box (`.pdf-page`) and the heading titles it holds, in order. */
+const boxes = (html: string) => html.split('<div class="pdf-page"').slice(1).map((b) => pages(b));
+
+describe("concise through layout: short sections share a box with the one before (marker versions only)", () => {
+  const APX_M = "Appendix — Valuation & Exchange-Rate Sources";
+  it("joins the named sections without dropping, reordering or renumbering any heading", async () => {
+    const m = await load();
+    concise(m);
+    const v = approve(m);
+    const html = markup(m, v, "issued");
+    const legacyHtml = markup(m, legacy(m, v), "issued");
+    // Every heading the legacy reprint has, once each and in the same order (cross-border is kept here, so nothing folds).
+    expect(pages(html)).toEqual(pages(legacyHtml));
+    expect(new Set(pages(html)).size).toBe(pages(html).length);
+    // Fewer boxes than headings: the joined ones share.
+    const b = boxes(html);
+    expect(b.length).toBeLessThan(pages(html).length);
+    expect(b).toContainEqual(["Proposed Portfolio", "Advisor Recommendations"]);
+    expect(b).toContainEqual(["Currency Exposure", "Country Exposure"]);
+    expect(b).toContainEqual(["Risk, Liquidity, Fees & Income", "Tax Considerations & Implementation"]);
+    expect(b.find((x) => x[0] === "Appendix — Accounts")).toEqual(expect.arrayContaining(["Appendix — Accounts", APX_M]));
+    // Sections not named stay in a box of their own.
+    for (const own of ["Your Proposal", "Executive Summary", "Client Profile", "Current Portfolio", "Data Sources & Quality", "Assumptions", "Disclosures"]) expect(b, own).toContainEqual([own]);
+    // Numbers stay consecutive across joined headings.
+    const numbered = [...html.matchAll(/class="pdf-headerline"><div class="left"><span class="pdf-eyebrow"[^>]*>(\d\d)<\/span>/g)].map((x) => Number(x[1]));
+    expect(numbered).toEqual(numbered.map((_, i) => i));
+    // A joined heading keeps the page from breaking right after it (a style only the concise document carries).
+    expect(html).toMatch(/\.pdf-joined > \.pdf-headerline\s*\{[^}]*break-after:\s*avoid/);
+    expect(legacyHtml).not.toContain("pdf-joined");
+    // Every box still has its footer; numbering of boxes stays consecutive.
+    const footers = [...html.matchAll(/<div class="pdf-footer"><span>[^<]*<\/span><span>Page (\d+)<\/span>/g)].map((x) => Number(x[1]));
+    expect(footers).toEqual(b.map((_, i) => i + 1));
+  });
+
+  it("the legacy reprint and the advisor record keep one section per box", async () => {
+    const m = await load();
+    concise(m);
+    const v = approve(m);
+    for (const html of [markup(m, legacy(m, v), "issued"), markup(m, v, "advisor_record")]) expect(boxes(html).every((x) => x.length === 1)).toBe(true);
+  });
+
+  it("with the exposure pages folded, Current Portfolio stays alone and Risk still takes Tax", async () => {
+    const m = await load();
+    await evidenced(m);
+    const b = boxes(markup(m, approve(m), "issued"));
+    expect(b).toContainEqual(["Current Portfolio"]);
+    expect(b).toContainEqual(["Risk, Liquidity, Fees & Income", "Tax Considerations & Implementation"]);
+  });
+});
+
 describe("a household that needs each topic keeps it", () => {
   it("a holding outside the base country keeps the exposure pages and both cross-border lines, and only those", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     patch(m, VXUS, { country: "GB" });
     const html = markup(m, approve(m), "issued");
     const t = textOf(html);
@@ -355,7 +513,7 @@ describe("a household that needs each topic keeps it", () => {
 
   it("a holding in another currency keeps the cross-border content", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     const EURUSD: FxRate = { base: "EUR", quote: "USD", rate: 1.1, asOf: "2026-12-15T00:00:00.000Z", source: "ECB" };
     m.useAtlasStore.setState({ fxRates: [EURUSD] });
     patch(m, VXUS, { currency: "EUR", nativeMarketValue: 150_000, costBasis: 90_000 });
@@ -366,7 +524,7 @@ describe("a household that needs each topic keeps it", () => {
 
   it("a manually valued holding keeps the manual-value row, stat and plan step", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     patch(m, NYGO, { valuationSource: { kind: "manual_valuation", asOf: "2026-11-30", confidence: "medium", note: "Advisor's manual estimate (fictional)" } });
     const t = textOf(markup(m, approve(m), "issued"));
     for (const line of MANUAL_LINES) expect(t, line).toContain(line);
@@ -375,7 +533,7 @@ describe("a household that needs each topic keeps it", () => {
 
   it("a lot at a loss in the taxable account keeps the harvesting line", async () => {
     const m = await load();
-    concise(m);
+    await evidenced(m);
     patch(m, NVDA, { costBasis: 900_000 });
     const t = textOf(markup(m, approve(m), "issued"));
     expect(t).toContain(HARVEST_LINE);
@@ -386,7 +544,7 @@ describe("a household that needs each topic keeps it", () => {
     for (const edit of [(m: M) => withoutBasis(m, MSFT, true), (m: M) => withoutBasis(m, MSFT, false), (m: M) => m.useAtlasStore.setState({ accounts: store(m).accounts.map((a) => ({ ...a, taxTreatment: undefined })) })]) {
       vi.resetModules();
       const m = await load();
-      concise(m);
+      await evidenced(m);
       edit(m);
       expect(textOf(markup(m, approve(m), "issued"))).toContain(HARVEST_LINE);
     }
