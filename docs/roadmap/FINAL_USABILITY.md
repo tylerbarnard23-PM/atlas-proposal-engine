@@ -394,3 +394,20 @@ Tests: `tests/engines/engagements.firmCarry.test.ts` (each creation path keeps e
 and none of the client's data; the sample firm never wins over the advisor's own; the sample's key is untouched),
 `tests/firm/returnLink.test.ts` (rejected forms, the binding, labels) and `tests/firm/firmLabels.test.ts` (server-rendered
 markup: every Firm input has a label or accessible name).
+
+### Addendum: review fix round 1
+
+- **Back lands on the same step.** `return` now keeps the screen's view keys, `RETURN_VIEW_KEYS` = `discovery` (the
+  guided questionnaire; nextStepTarget's `VIEW_KEYS`), `step`, `view`, `review` and `share`, and no other key (`e`,
+  `q`, `update`, notices, `return`, `for` are dropped where the link is made and again where it is read).
+  `safeReturnPath` still checks the whole value first, then resolves it on a placeholder origin (so `%2e%2e` segments
+  are normalised and must stay on that origin), refuses a path that resolves to the Firm page, and keeps only the view
+  keys. The binding rules are unchanged; `/clients` is returned without a query.
+- **One read for the source, the copy and the header.** `firmSource` now judges each engagement by the copy's own read
+  (`firmOfWorkspace`: versions 11 to 13, allow-listed), so a pre-v11 or unreadable workspace never outranks a readable
+  one. Order: the first with the advisor's own firm, else the first whose firm can be copied, else the old choice. The
+  clients home names the firm with the same read (`clientsFirmName`), so it names exactly what a new client gets.
+- `FIRM_ADVISOR_FIELDS` is checked against `keyof AdvisorProfile` (`satisfies`), and `carriedAdvisor` copies by iterating
+  it with one check per field. The clients home builds its Firm links with `withReturn`.
+
+No persisted field, store version, readiness rule or backup changes.
