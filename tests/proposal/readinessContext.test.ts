@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { ApprovedSnapshot, ComplianceCheck, Recommendation } from "@/domain/types";
+import type { ApprovedSnapshot, ComplianceCheck, Holding, Recommendation } from "@/domain/types";
 import type { ProposalFacts } from "@/engines/proposalStatus";
 
 // Final usability task 7: readiness messages that fit the step. Before any portfolio evidence (no accounts and no
@@ -72,13 +72,9 @@ const accountsOnly = (m: M): W => {
   s.accounts = [{ id: "acc_manual1", name: "Fictional brokerage", type: "brokerage", baseCurrency: "USD", country: "US", asOf: DAY, createdAt: `${DAY}T00:00:00.000Z`, updatedAt: `${DAY}T00:00:00.000Z` }];
   return s;
 };
-const manual = (m: M): W => {
-  const s = accountsOnly(m);
-  s.holdings = [
-    { id: "h_manual1", accountId: "acc_manual1", assetName: "Fictional Index Fund", identifier: { type: "ticker", value: "FICT" }, assetClass: "equity", country: "US", currency: "USD", quantity: 100, price: 50, nativeMarketValue: 5000, valuationDate: DAY, valuationSource: { kind: "advisor_entered", asOf: DAY, confidence: "high" }, quoteType: "advisor_entered", priceFreshness: "manual", advisorVerification: "advisor_reviewed", isLiability: false, dataQuality: [], createdAt: `${DAY}T00:00:00.000Z`, updatedAt: `${DAY}T00:00:00.000Z` } as never,
-  ];
-  return s;
-};
+/** A holding entered by hand, as Statements › Manual entry saves it. */
+const MANUAL_HOLDING: Holding = { id: "h_manual1", accountId: "acc_manual1", assetName: "Fictional Index Fund", identifier: { type: "ticker", value: "FICT" }, assetClass: "equity", country: "US", currency: "USD", quantity: 100, price: 50, nativeMarketValue: 5000, valuationDate: DAY, valuationSource: { kind: "advisor_entered", asOf: DAY, confidence: "high" }, quoteType: "advisor_entered", priceFreshness: "manual", advisorVerification: "advisor_reviewed", isLiability: false, dataQuality: [], createdAt: `${DAY}T00:00:00.000Z`, updatedAt: `${DAY}T00:00:00.000Z` };
+const manual = (m: M): W => ({ ...accountsOnly(m), holdings: [MANUAL_HOLDING] });
 const KEEP: Recommendation = { id: "rec_keep", title: "Keep current holdings", type: "hold", currency: "USD", rationale: "", priority: "medium", status: "approved", includeInPdf: true, approvedByAdvisor: true, createdAt: `${DAY}T00:00:00.000Z`, updatedAt: `${DAY}T00:00:00.000Z` } as Recommendation;
 const manualKeep = (m: M): W => ({ ...manual(m), recommendations: [KEEP] });
 const seeded = (m: M): W => ({ ...named(m), accounts: m.SEED_ACCOUNTS, holdings: m.SEED_HOLDINGS });
@@ -132,12 +128,19 @@ describe("no portfolio evidence yet: start by adding a statement", () => {
     expect(fs.readFileSync("src/app/onboarding/page.tsx", "utf8")).toMatch(/href="\/engagement\/portfolio\/accounts"[\s\S]{0,120}Enter holdings manually/);
   });
 
-  it("the next step starts statement-first only for a truly empty engagement", async () => {
+  it("the next step is unchanged: statement-first while there are no holdings, then the first item", async () => {
     const m = await load();
-    const empty = m.nextAction({ holdings: 0, accounts: 0, view: viewOf(m, m.blankWorkspace()), latest: null });
-    expect(empty).toEqual({ label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" });
-    // An older caller without the accounts count keeps today's behaviour.
-    expect(m.nextAction({ holdings: 0, view: viewOf(m, m.blankWorkspace()), latest: null }).href).toBe("/onboarding");
+    // Review fix round 1: the next step keeps its 1502d73 contract (no accounts count) and its 1502d73 result.
+    const BASE = { label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" };
+    expect(m.nextAction({ holdings: 0, view: viewOf(m, m.blankWorkspace()), latest: null })).toEqual(BASE);
+    // Accounts entered by hand, no holdings yet: the same step, to the page that keeps "Enter holdings manually".
+    expect(m.nextAction({ holdings: 0, view: viewOf(m, accountsOnly(m)), latest: null })).toEqual(BASE);
+    expect(fs.readFileSync("src/engines/nextAction.ts", "utf8")).not.toMatch(/interface NextActionInput \{[^}]*\baccounts\b/);
+    for (const caller of ["src/hooks/useNextAction.ts", "src/engines/engagementSummary.ts"]) expect(fs.readFileSync(caller, "utf8"), caller).not.toMatch(/nextAction\(\{[^}]*accounts/);
+    // A holding entered by hand: the first required item in stage order, as before.
+    const v = viewOf(m, manual(m));
+    const first = m.READINESS_STAGES.map((st) => v.byStage[st][0]).find(Boolean)!;
+    expect(m.nextAction({ holdings: 1, view: v, latest: null })).toEqual({ label: first.todo, href: first.href, stage: first.stage, button: first.action });
   });
 
   it("the clients home row says the same for a new engagement", async () => {
@@ -146,8 +149,11 @@ describe("no portfolio evidence yet: start by adding a statement", () => {
     const entry = { id: "eng_aaaaaaaaaaaaaaa1", key: "stratovell-engagement:eng_aaaaaaaaaaaaaaa1", clientId: "cli_x", label: null, createdAt: "2026-12-10T09:00:00.000Z", archivedAt: null, deletedAt: null };
     const row = summarizeEngagement(entry, JSON.stringify({ state: m.blankWorkspace(), version: m.STORE_VERSION }), { now: NOW });
     expect(row.pill).toEqual({ tone: "start", text: "Start by adding a statement" });
+    expect(row.next).toEqual({ label: "Upload the client's statements", href: "/onboarding?e=eng_aaaaaaaaaaaaaaa1" });
+    // Accounts entered by hand: the count in the pill, and the same statement-first Next as before.
     const typed = summarizeEngagement(entry, JSON.stringify({ state: accountsOnly(m), version: m.STORE_VERSION }), { now: NOW });
     expect(typed.pill?.text).toMatch(/^Final PDF: \d+ to resolve$/);
+    expect(typed.next).toEqual({ label: "Upload the client's statements", href: "/onboarding?e=eng_aaaaaaaaaaaaaaa1" });
   });
 });
 
@@ -155,16 +161,12 @@ describe("manual entry, without a statement, gets the normal guidance", () => {
   it.each([
     ["accounts only", accountsOnly],
     ["an account and a holding", manual],
-  ])("%s: the pill shows the count and the next step the first item in stage order", async (_what, make) => {
+  ])("%s: the pill shows the count, never Start by adding a statement", async (_what, make) => {
     const m = await load();
     const s = make(m);
     expect(s.sourceDocuments).toEqual([]);
     const v = viewOf(m, s);
     expect(m.readinessPillState(v, null, undefined, m.hasPortfolioEvidence({ accounts: s.accounts.length, holdings: s.holdings.length }))).toEqual({ tone: "warning", text: `Final PDF: ${v.count} to resolve` });
-    const a = m.nextAction({ holdings: s.holdings.length, accounts: s.accounts.length, view: v, latest: null });
-    expect(a.href).not.toBe("/onboarding");
-    const first = m.READINESS_STAGES.map((st) => v.byStage[st][0]).find(Boolean)!;
-    expect(a.label).toBe(first.todo);
   });
 
   it("in the browser: the pill opens Deliver's list and lists nothing itself", async () => {
@@ -236,9 +238,9 @@ describe("what is preserved", () => {
     const s = manual(m);
     const proposalOnly = only(m, s, ["approved_recs"]);
     const q = facts({ shared: true, questionOpen: true });
-    expect(m.nextAction({ holdings: 1, accounts: 1, view: proposalOnly, latest: null, proposal: q })).toEqual({ label: "Answer Claude's question", href: "/engagement/proposal#question-answers", stage: "proposal", button: "Answer the question" });
+    expect(m.nextAction({ holdings: 1, view: proposalOnly, latest: null, proposal: q })).toEqual({ label: "Answer Claude's question", href: "/engagement/proposal#question-answers", stage: "proposal", button: "Answer the question" });
     // Client and Portfolio items still come first, as before.
-    expect(m.nextAction({ holdings: 1, accounts: 1, view: only(m, s, ["client_profile", "approved_recs"]), latest: null, proposal: q }).label).toBe("Complete the client profile");
+    expect(m.nextAction({ holdings: 1, view: only(m, s, ["client_profile", "approved_recs"]), latest: null, proposal: q }).label).toBe("Complete the client profile");
     // Once ready, the pill names the question, as before.
     expect(m.readinessPillState(only(m, s, []), null, q, true)).toEqual({ tone: "warning", text: "Claude's question to answer" });
   });
@@ -249,7 +251,7 @@ describe("what is preserved", () => {
     const v = viewOf(m, s);
     expect(v.byStage.proposal.map((i) => i.code)).toContain("keep_current");
     expect(m.readinessPillState(v, null, undefined, true).text).toBe(`Final PDF: ${v.count} to resolve`);
-    expect(m.nextAction({ holdings: 1, accounts: 1, view: only(m, s, ["keep_current"]), latest: null }).label).toBe("Give the reason for keeping current holdings");
+    expect(m.nextAction({ holdings: 1, view: only(m, s, ["keep_current"]), latest: null }).label).toBe("Give the reason for keeping current holdings");
   });
 
   it("an engagement with an issued version reads as before", async () => {
@@ -257,10 +259,28 @@ describe("what is preserved", () => {
     const ready = only(m, manual(m), []);
     const issued = { id: "snap_v2", version: 2, current: true, finalIssued: true };
     expect(m.readinessPillState(ready, issued, facts({ approved: 3, latest: issued }), true)).toEqual({ tone: "positive", text: "Version 2 issued" });
-    expect(m.nextAction({ holdings: 1, accounts: 1, view: ready, latest: issued, proposal: facts({ approved: 3, latest: issued }) })).toEqual({ label: "Present version 2", href: "/meeting/snap_v2", stage: "deliver", button: "Present" });
+    expect(m.nextAction({ holdings: 1, view: ready, latest: issued, proposal: facts({ approved: 3, latest: issued }) })).toEqual({ label: "Present version 2", href: "/meeting/snap_v2", stage: "deliver", button: "Present" });
     const changed = { ...issued, current: false };
-    expect(m.nextAction({ holdings: 1, accounts: 1, view: ready, latest: changed }).label).toBe("Approve version 3");
+    expect(m.nextAction({ holdings: 1, view: ready, latest: changed }).label).toBe("Approve version 3");
     expect(m.readinessPillState(only(m, manual(m), ["approved_recs"]), changed, undefined, true)).toEqual({ tone: "warning", text: "Final PDF: 1 to resolve" });
+  });
+
+  it("an engagement with a version whose accounts and holdings were deleted keeps the count, never Start by adding a statement", async () => {
+    const m = await load();
+    const s = m.blankWorkspace();
+    const v = viewOf(m, s);
+    const approved = { id: "snap_v1", version: 1, current: false, finalIssued: false };
+    const issued = { ...approved, finalIssued: true };
+    for (const latest of [approved, issued]) expect(m.readinessPillState(v, latest, undefined, false)).toEqual({ tone: "warning", text: `Final PDF: ${v.count} to resolve` });
+    // In the browser: the pill and the one line, from a stored version (an archived fictional one).
+    const snapshot = JSON.parse(fs.readFileSync(path.join("tests", "fixtures", "allocation-aa1c1c2", "trade-only-eligible.version.json"), "utf8")) as ApprovedSnapshot;
+    m.useAtlasStore.setState({ ...s, snapshots: [snapshot], hasHydrated: true });
+    const pill = textOf(m.renderToStaticMarkup(React.createElement(m.pill.ReadinessPill)));
+    expect(pill).toBe(`Final PDF: ${v.count} to resolve`);
+    const line = m.renderToStaticMarkup(React.createElement(m.panel.ReadinessLine));
+    expect(textOf(line)).toContain(`${v.count} to resolve before the final PDF.`);
+    expect(line).toContain(`href="${LIST}"`);
+    expect(m.renderToStaticMarkup(React.createElement(m.panel.ReadinessLine, { quietBeforeEvidence: true }))).toContain('data-testid="readiness-line"');
   });
 
   it("Task 6's way back from the Firm page: Deliver's list, Still to resolve and the next step still carry it", async () => {
