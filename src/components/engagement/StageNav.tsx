@@ -163,7 +163,8 @@ export function NextStep() {
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="text-[12px] text-ink-500">Next step</div>
-          <div className="truncate font-serif text-[16px] text-ink-900 lg:text-[19px]" data-testid="next-label">
+          {/* Final usability task 7: the step's words wrap on a phone rather than being cut. */}
+          <div className="break-words font-serif text-[15px] leading-snug text-ink-900 sm:text-[16px] lg:text-[19px]" data-testid="next-label">
             {action.label}
           </div>
         </div>

@@ -28,9 +28,10 @@ export function Topbar() {
         <span className="hidden sm:block text-[15px] font-serif text-ink-900 leading-none">Stratovell</span>
       </Link>
       <span className="hidden sm:block h-5 w-px bg-ink-100" aria-hidden />
-      <div className="flex items-center gap-3 min-w-0 max-sm:shrink-0 max-sm:max-w-[55vw]">
+      <div className="flex items-center gap-3 min-w-0 max-sm:max-w-[55vw]">
         <div className="hidden md:block text-[13px] text-ink-500">Engagement</div>
-        {/* Task 9: on a phone the name keeps its width (up to 55% of the screen; it was cut to two letters); the pill gives way and truncates instead. */}
+        {/* Task 9: on a phone the name takes up to 55% of the screen (it was cut to two letters). Final usability task 7: the
+            readiness pill keeps its words (up to 9rem, on two lines), so a long name shortens beside it instead. */}
         {/* The launch review: names nothing until the saved workspace has loaded, so a failed load never shows the sample. */}
         {hydrated && (
           <>
@@ -39,7 +40,7 @@ export function Topbar() {
           </>
         )}
       </div>
-      <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-4 text-xs text-ink-500">
+      <div className="ml-auto flex min-w-0 max-sm:shrink-0 items-center gap-2 sm:gap-4 text-xs text-ink-500">
         {/* Rendered after the saved workspace loads, so it never flashes the seed state. */}
         {hydrated && <ReadinessPill />}
         {hydrated && (

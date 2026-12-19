@@ -15,6 +15,8 @@ export interface NextAction {
 
 export interface NextActionInput {
   holdings: number;
+  /** Final usability task 7: the accounts count. Absent (an older caller): counted as none, today's behaviour. */
+  accounts?: number;
   view: ReadinessView;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
@@ -23,6 +25,19 @@ export interface NextActionInput {
 }
 
 const PROPOSAL = "/engagement/proposal";
+
+/** Final usability task 7: the statement step, where a statement is uploaded or holdings are entered by hand. */
+export const STATEMENT_STEP = "/onboarding";
+/** The one full readiness list: Deliver › Approve & present. */
+export const READINESS_LIST = "/engagement/deliver/review#readiness";
+
+/**
+ * Final usability task 7: any portfolio evidence at all, an account or a holding, however it was entered. Never "a
+ * statement was imported": an advisor who enters accounts or holdings by hand gets the normal guidance.
+ */
+export function hasPortfolioEvidence(p: { accounts: number; holdings: number }): boolean {
+  return p.accounts > 0 || p.holdings > 0;
+}
 
 /**
  * Task 7: what the share asks of the advisor, before the Proposal stage's generic readiness items. Claude's open
@@ -39,8 +54,9 @@ function proposalStep(p: ProposalFacts): NextAction | null {
   return null;
 }
 
-export function nextAction({ holdings, view, latest, proposal }: NextActionInput): NextAction {
-  if (holdings === 0) return { label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" };
+export function nextAction({ holdings, accounts = 0, view, latest, proposal }: NextActionInput): NextAction {
+  // Task 7 (final usability): statement-first only before any evidence; accounts entered by hand go by the items.
+  if (!hasPortfolioEvidence({ accounts, holdings })) return { label: "Upload the client's statements", href: STATEMENT_STEP, stage: "portfolio", button: "Upload statements" };
   const before = READINESS_STAGES.filter((st) => st === "client" || st === "portfolio").map((st) => view.byStage[st][0]).find(Boolean);
   if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage, button: before.action ?? "Open it" };
   const fromShare = proposal ? proposalStep(proposal) : null;

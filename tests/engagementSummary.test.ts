@@ -32,7 +32,8 @@ describe("a row from a saved workspace", () => {
     const row = summarizeEngagement(entry(), saved(), { now: NOW });
     expect(row).toMatchObject({ condition: "ok", name: "New client (unnamed)", clientName: null, holdings: 0, accounts: 0, approvedVersions: 0, stage: "client" });
     expect(row.next).toEqual({ label: "Upload the client's statements", href: "/onboarding?e=eng_aaaaaaaaaaaaaaa1" });
-    expect(row.pill?.text).toMatch(/^Final PDF: \d+ to resolve$/);
+    // Final usability task 7: before any account or holding, the pill says where to start, with no count.
+    expect(row.pill).toEqual({ tone: "start", text: "Start by adding a statement" });
   });
 
   it("uses the household name, and the advisor's own label over it, keeping the client's name beside the label", () => {

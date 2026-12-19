@@ -13,10 +13,10 @@ import type { AdvisorProfile } from "@/domain/types";
 import { evaluateWorkspaceReadiness } from "./complianceEngine";
 import { normalizeHoldings } from "./normalizationEngine";
 import { briefFactsOf, READINESS_STAGES, readinessTasks, type ReadinessStage } from "./readinessTasks";
-import { latestVersionFacts, readinessPillState, stageMarkers } from "./deliverState";
+import { latestVersionFacts, readinessPillState, stageMarkers, type PillTone } from "./deliverState";
 import { proposalFactsOf, proposalStatus } from "./proposalStatus";
 import { snapshotStatus } from "./approvedSnapshot";
-import { nextAction } from "./nextAction";
+import { hasPortfolioEvidence, nextAction } from "./nextAction";
 import { withReturn } from "@/lib/returnLink";
 import { HOME } from "@/lib/legacyRoutes";
 
@@ -37,7 +37,7 @@ export interface EngagementRow {
   lastOpenedAt: string | null;
   condition: RowCondition;
   stage: RowStage | null;
-  pill: { tone: "warning" | "positive"; text: string } | null;
+  pill: { tone: PillTone; text: string } | null;
   /** The engagement's next action, opened in that engagement. */
   next: { label: string; href: string } | null;
   accounts: number;
@@ -146,11 +146,13 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
     });
     const status = proposalStatus(proposal);
     const done = stageMarkers({ view, holdings: state.holdings.length, status });
-    const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
+    const counts = { accounts: state.accounts.length, holdings: state.holdings.length };
+    const action = nextAction({ ...counts, view, latest, proposal });
     return {
       ...named,
       stage: READINESS_STAGES.find((st) => !done[st]) ?? "done",
-      pill: readinessPillState(view, latest, proposal),
+      // Final usability task 7: a new client's row says where to start, as its pill does.
+      pill: readinessPillState(view, latest, proposal, hasPortfolioEvidence(counts)),
       // Task 6: the firm-details step opens the Firm page with a way back to the clients home.
       next: { label: action.label, href: inEngagement(withReturn(action.href, HOME, entry.id), entry.id) },
     };

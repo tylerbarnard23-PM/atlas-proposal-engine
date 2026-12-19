@@ -5,7 +5,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useFxNow } from "@/hooks/useFxNow";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
-import { nextAction } from "@/engines/nextAction";
+import { hasPortfolioEvidence, nextAction } from "@/engines/nextAction";
 import { latestVersionFacts } from "@/engines/deliverState";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
@@ -38,13 +38,15 @@ export function useNextAction() {
       approvedNeedsReview: view.byStage.proposal.some((i) => RE_REVIEW.has(i.code)),
       latest,
     });
-    const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
+    const action = nextAction({ holdings: state.holdings.length, accounts: state.accounts.length, view, latest, proposal });
     return {
       // Task 6: the firm-details step opens the Firm page with a way back here.
       action: { ...action, href: firmReturn(action.href) },
       view,
       latest,
       holdings: state.holdings.length,
+      // Final usability task 7: any account or holding, however entered (the pill's "Start by adding a statement").
+      evidence: hasPortfolioEvidence({ accounts: state.accounts.length, holdings: state.holdings.length }),
       proposal,
       status: proposalStatus(proposal),
     };

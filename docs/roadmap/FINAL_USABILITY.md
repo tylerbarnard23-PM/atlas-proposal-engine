@@ -446,3 +446,16 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 | Alternatives | **N/A.** |
 | Money semantics | **N/A.** No amount, currency or date changes. |
 | Privacy and authority | **Unchanged.** No new service, key or provider; the advisor still approves and issues; approved versions reprint exactly as approved. |
+
+### As built (differences from the note above)
+
+- `readinessNudge` keeps no memory of the last nudge: the PDF tab's locked "Final PDF: approve a version first" is now a
+  link to `#readiness`, which the Deliver stage focuses and outlines when it opens (`StageSection`'s anchor focus); the
+  nudge still lights the stages that hold work. Only the module's comment changed.
+- The engagement overview's line stays quiet before any evidence, because its start card ("Start with the client's
+  statements", with "Enter holdings manually") already says where to start, on the same evidence rule.
+- `EngagementRow.pill` takes the same `PillTone` (`start`, `warning`, `positive`); the clients home shows `start` in its
+  plain text colour.
+- On a 390px phone the pill and the next-step text no longer cut their words (R10's first two items, owned by Task 8, for
+  these two texts only): the pill wraps to two lines within 9rem without its icon and the household name beside it gives
+  way; the next-step label wraps. Nothing else in the top bar or the bar changes.

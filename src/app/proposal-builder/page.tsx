@@ -12,7 +12,7 @@ import { Input, Label, Textarea } from "@/components/ui/Input";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { sectionLabel } from "@/engines/proposalEngine";
-import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { ReadinessLine } from "@/components/proposal/ReadinessPanel";
 import { ChevronRight } from "lucide-react";
 
 export default function ProposalBuilderPage() {
@@ -47,7 +47,7 @@ function Inner() {
         }
       />
 
-      <ReadinessPanel className="mb-5" />
+      <ReadinessLine className="mb-5" />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">

@@ -69,7 +69,7 @@ const named = (m: M): W => {
 };
 const accountsOnly = (m: M): W => {
   const s = named(m);
-  s.accounts = [{ id: "acc_manual1", name: "Fictional brokerage", type: "brokerage", baseCurrency: "USD", country: "US", asOf: DAY }];
+  s.accounts = [{ id: "acc_manual1", name: "Fictional brokerage", type: "brokerage", baseCurrency: "USD", country: "US", asOf: DAY, createdAt: `${DAY}T00:00:00.000Z`, updatedAt: `${DAY}T00:00:00.000Z` }];
   return s;
 };
 const manual = (m: M): W => {

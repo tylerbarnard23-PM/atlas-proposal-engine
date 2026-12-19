@@ -3,18 +3,59 @@
 import * as React from "react";
 import Link from "next/link";
 import { stageHref } from "@/lib/legacyRoutes";
-import { ArrowRight, CheckCircle2, ChevronRight, ListChecks } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronRight, FileUp, ListChecks } from "lucide-react";
+import { useAtlasStore } from "@/store/useStore";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { useFirmReturn } from "@/hooks/useFirmReturn";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { READINESS_STAGES, STAGE_LABEL, type ReadinessItem, type ReadinessView } from "@/engines/readinessTasks";
+import { hasPortfolioEvidence, READINESS_LIST, STATEMENT_STEP } from "@/engines/nextAction";
+import type { PillTone } from "@/engines/deliverState";
 import { cn } from "@/utils/cn";
 
 // Task 2 (docs/roadmap/UNIFIED_READINESS.md): the one readiness panel. The count is the failing readiness checks
 // (the same number as the top bar); items are grouped by the stage that resolves them, each with a direct link.
-// Optional improvements and information sit apart, collapsed, and never count.
+// Optional improvements and information sit apart, collapsed, and never count. Final usability task 7: the panel (the
+// full list) renders only on Deliver › Approve & present, at #readiness; other screens show `ReadinessLine`.
 
 export const countLine = (n: number) => `${n} to resolve before the final PDF`;
+
+/**
+ * Final usability task 7: the one line other screens show instead of the list (the PDF tab, Contents, the engagement
+ * overview). The same count from the same view, and a link to the one full list on Deliver › Approve & present; before
+ * any portfolio evidence, where to start instead of a count.
+ */
+export function readinessLine({ ready, count, evidence }: { ready: boolean; count: number; evidence: boolean }): { tone: PillTone; text: string; link: { href: string; label: string } } {
+  if (!evidence) return { tone: "start", text: "Start by adding a statement.", link: { href: STATEMENT_STEP, label: "Add a statement" } };
+  if (!ready) return { tone: "warning", text: `${countLine(count)}.`, link: { href: READINESS_LIST, label: "See the list on Approve & present" } };
+  return { tone: "positive", text: "Ready for the final PDF.", link: { href: "/engagement/deliver/review", label: "Approve & present" } };
+}
+
+const LINE = {
+  start: { Icon: FileUp, ring: "ring-navy-200", icon: "text-navy-600" },
+  warning: { Icon: ListChecks, ring: "ring-warning-500/40", icon: "text-warning-500" },
+  positive: { Icon: CheckCircle2, ring: "ring-positive-500/50", icon: "text-positive-500" },
+} as const;
+
+/** `quietBeforeEvidence`: the screen already shows where to start (the engagement overview's start card). */
+export function ReadinessLine({ className, quietBeforeEvidence = false }: { className?: string; quietBeforeEvidence?: boolean }) {
+  const { view } = useWorkspaceReadiness();
+  const accounts = useAtlasStore((s) => s.accounts.length);
+  const holdings = useAtlasStore((s) => s.holdings.length);
+  const evidence = hasPortfolioEvidence({ accounts, holdings });
+  if (!evidence && quietBeforeEvidence) return null;
+  const line = readinessLine({ ready: view.ready, count: view.count, evidence });
+  const { Icon, ring, icon } = LINE[line.tone];
+  return (
+    <p role="status" data-testid="readiness-line" data-count={view.count} className={cn("flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-paper px-4 py-3 text-[13.5px] text-ink-800 ring-1", ring, className)}>
+      <Icon className={cn("h-4 w-4 shrink-0", icon)} aria-hidden />
+      <span>{line.text}</span>
+      <Link href={line.link.href} className="inline-flex items-center gap-1 font-medium text-navy-700 underline underline-offset-2 hover:text-navy-900">
+        {line.link.label} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
+      </Link>
+    </p>
+  );
+}
 
 function Item({ item }: { item: ReadinessItem }) {
   const firmReturn = useFirmReturn();
@@ -95,12 +136,13 @@ export function ReadinessPanel({ className }: { className?: string }) {
   const nudged = useReadinessNudge();
   return (
     <section
+      id="readiness"
       role="status"
       aria-label="Readiness for the final PDF"
       data-testid="readiness-panel"
       data-count={view.count}
       className={cn(
-        "rounded-lg bg-paper ring-1 px-5 py-4 transition-shadow",
+        "scroll-mt-24 rounded-lg bg-paper ring-1 px-5 py-4 transition-shadow",
         view.ready ? "ring-positive-500/50" : "ring-warning-500/40",
         nudged && !view.ready && "ring-2 ring-warning-500 shadow-[0_0_0_6px_rgba(160,120,21,0.18)]",
         className
