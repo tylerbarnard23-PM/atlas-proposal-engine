@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ReadinessPill } from "./ReadinessPill";
 import { Settings2 } from "lucide-react";
 import { HOME } from "@/lib/legacyRoutes";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 
 export function Topbar() {
   const client = useAtlasStore((s) => s.client);
@@ -14,6 +15,8 @@ export function Topbar() {
   const accounts = useAtlasStore((s) => s.accounts);
   const holdings = useAtlasStore((s) => s.holdings);
   const hydrated = useAtlasStore((s) => s.hasHydrated);
+  // Task 6: the Firm page offers a way back to this screen.
+  const firm = useFirmReturn()("/firm-branding");
 
   return (
     <header className="sticky top-0 z-40 h-14 bg-paper/95 backdrop-blur-sm border-b border-ink-100 flex items-center px-4 lg:px-10 gap-3 lg:gap-4">
@@ -45,7 +48,7 @@ export function Topbar() {
             <span><span className="text-ink-700 font-medium tabular">{holdings.length}</span> holding{holdings.length === 1 ? "" : "s"}</span>
           </div>
         )}
-        <Link href="/firm-branding" className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-600 hover:bg-slatey-50 hover:text-ink-900" aria-label="Firm settings" title="Firm settings" data-testid="firm-link">
+        <Link href={firm} className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2 text-ink-600 hover:bg-slatey-50 hover:text-ink-900" aria-label="Firm settings" title="Firm settings" data-testid="firm-link">
           <Settings2 className="h-4 w-4" aria-hidden />
           <span className="hidden xl:inline text-[13px]">Firm</span>
         </Link>
@@ -57,7 +60,7 @@ export function Topbar() {
         )}
         {/* The firm's logo when it has one (white-label); initials otherwise. */}
         {!hydrated ? null : advisor.logoDataUrl ? (
-          <Link href="/firm-branding" title="Firm & Branding" className="hidden sm:flex h-8 max-w-24 shrink-0 items-center">
+          <Link href={firm} title="Firm & Branding" className="hidden sm:flex h-8 max-w-24 shrink-0 items-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={advisor.logoDataUrl} alt={`${advisor.firmName} logo`} className="max-h-8 max-w-24 object-contain" />
           </Link>

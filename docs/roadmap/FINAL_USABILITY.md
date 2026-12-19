@@ -326,3 +326,88 @@ choosing the value records.
   sets (imported values are `manual`). It is kept in the shared rule, as in the existing bulk confirm, so a value marked
   stale later by a refresh is still excluded. Statement age itself isn't a flag here; readiness's valuation checks are
   unchanged.
+
+## Task 6: firm and advisor details once, with a way back
+
+Owner finding R6: firm and advisor details block approval late; the Firm page's inputs have no associated labels and no
+way back to the proposal; the details are re-entered for each client. Owner corrections (binding): reuse the existing
+firm-copy mechanism (no second one); copy only advisor and firm-branding fields, by an explicit allow-list; the fictional
+sample never overwrites the advisor's firm and never receives it; early, reusable setup from the clients home; a visible,
+associated label on every Firm input; a "Back to" bar driven by `?return=`, a same-origin path bound to the engagement
+it came from; no persisted field and no store version change; approval gates unchanged.
+
+### What the code holds today (read before the change)
+
+Firm settings live in each workspace (MULTI_CLIENT_MANAGEMENT.md, decision D2): `advisor` (an `AdvisorProfile`: id,
+name, email, firm name, phone, logo, accent colour, licence numbers, jurisdictions) holds both the advisor of record
+and the firm branding. The mechanism that keeps them "in place when you start a new client" is:
+
+| Path that starts a client for real use | How it starts | Firm kept today? |
+|---|---|---|
+| Clients › Upload a statement / Enter manually | `newEngagementText(firmSourceText(...))`: a new engagement key | Yes: `advisor` and the reference library (`strategies`, `models`, `approvedList`) of the source engagement |
+| Clients › Restore a backup, as a new client | `ClientDialogs` builds `restoredState` with the source engagement's `advisor` | Yes: `advisor` (the backup's firm only if the advisor ticks it; the default when no engagement is left) |
+| Import Center › Load as new client | store `loadImportedEngagement`, in place | Yes: the same workspace's `advisor` and library |
+| Start your own engagement (`/sample/start-own`) | store `startNewClient`, in place, only when this tab's key held nothing at load | Yes, but there is nothing of the advisor's to keep: the tab is bound to an empty key only when no live engagement exists |
+| Try the fictional sample | its own key (`stratovell-sample-workspace`), never in the registry | Not a real-use engagement: nothing copied in or out |
+
+`firmSourceText` picks the engagement opened last in this browser, else the newest. Gaps: (1) every path copies the
+whole `advisor` object as saved, whatever keys it holds; (2) when the engagement opened last still carries the
+fictional sample firm (a first visit seeds it into the advisor's own key, adopted as engagement #1), a new client gets
+the sample firm even though the advisor set their own firm in another client; (3) the Firm page is reachable only from
+inside an engagement, and its readiness link (`advisor_profile` → `/firm-branding`) has no way back.
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (copy rule only; no calculation).** `src/engines/engagements.ts` gains the allow-list and the source choice, used by every path above: `FIRM_ADVISOR_FIELDS` = `id`, `name`, `email`, `firmName`, `phone`, `logoDataUrl`, `accentColor`, `licenseNumbers`, `jurisdictions`; `carriedAdvisor(value)` builds a fresh `AdvisorProfile` from those keys only (strings and string arrays only; a logo that fails `checkLogoDataUrl` and an accent that fails `isValidAccentColor` are dropped; no `id` → nothing is carried). `firmSource(reg, read, lastOpened)` keeps today's order (opened last, then newest) but prefers the first readable engagement in that order whose firm is the advisor's own (`isCustomFirm`), so the fictional sample firm never replaces the advisor's firm; with no such engagement it is exactly today's choice. The sample's key is never a candidate (it is not in the registry). Workspace-level keys copied stay exactly today's: `advisor` (now allow-listed) plus the advisor's reference library `strategies`, `models`, `approvedList` on the paths that copy it today (Clients create, Load as new client, Start your own); restore keeps the backup's own library, as today. Nothing else is copied: no `client`, `accounts`, `holdings`, `sourceDocuments`, `recommendations`, discovery answers or notes, `insights`, `workingDraft`, `alternatives`, `classifications`, `snapshots`, `pdfHistory`, `shareSettings`, `fxConfirmation` or proposal content. |
+| Desk and previews | **N/A.** No desk or preview input changes; a new engagement starts blank as today. |
+| Store paths | **Affected (no field).** `startNewClient` and `loadImportedEngagement` keep `carriedAdvisor(s.advisor)` instead of the object as saved: same values for any advisor written by the app. No new action, no persisted field, `STORE_VERSION` stays 13. |
+| Readiness | **Unchanged.** `advisor_profile` still requires an advisor name and firm name, in the browser and in the final-PDF route. The readiness link for it gains `?return=<path>&for=<binding>` in the screens that render it (the readiness pill, the Deliver panel, the Proposal screen's "Still to resolve", the next-step bar and the top bar's Firm links); the rule, its count and every gate are untouched. |
+| Copilot | **N/A.** Shares never carry the advisor or firm; no tool or schema change. |
+| Backups | **N/A.** Export, the strict schema, upgrades and restore are unchanged. Restore as a new client keeps today's choice (the source engagement's firm unless the advisor ticks the backup's) and passes that firm through `carriedAdvisor`; a replace restore keeps today's behaviour. |
+| Transitions | **N/A.** Nothing is deleted, redirected or re-approved. |
+| Alternatives | **N/A.** |
+| Money semantics | **N/A.** No amount, currency or date is copied or changed. |
+| Privacy and authority | **Unchanged, tightened.** Only the allow-listed advisor fields cross from one workspace to a new one. Approved versions and PDFs are unaffected: a snapshot keeps the advisor it was approved with inside the source engagement, a new engagement starts with `snapshots: []` and `pdfHistory: []`, and an existing engagement's workspace is never written by a carry. The sample's saved workspace and its frozen data are never read as a source and never written. |
+
+**Return contract (UI only, nothing persisted).** A link into the Firm page from an engagement screen carries
+`return` (the screen's path) and `for` (the tab's binding: the engagement ID, or `sample` / `legacy` for the sample and
+a browser with no engagements). `safeReturnPath(return, for, active)` (`src/lib/returnLink.ts`, pure) accepts only a
+same-origin relative path: it must start with a single `/`, contain no `//` at the start, no backslash, no whitespace or
+control character and only URL path and query characters (so no `javascript:` or absolute URL), and must not be the Firm
+page itself. A path inside an engagement is honoured only when `for` equals the binding of the tab showing the Firm page;
+otherwise (another client is open in this tab now, or the link was opened elsewhere) the bar offers "Back to clients"
+instead. `/clients` needs no binding. The Firm page reads the parameters on the client only.
+
+**Early setup.** The clients home gains "Firm details", opening the Firm page of the engagement new clients copy from
+(`firmSource`, through `?e=`) with `return=/clients`. With no engagement yet, "Set up your firm first" starts the first
+client's engagement through the existing New engagement path and opens its Firm page with a return to the statement
+upload, so the details entered there are the ones every later client copies.
+
+**Labels.** Every Firm input gets a visible `<label htmlFor>` tied to its `id` (firm name, advisor name, email, phone,
+accent hex), the colour picker and the hidden logo file input an accessible name.
+
+Tests: `tests/engines/engagements.firmCarry.test.ts` (each creation path keeps exactly the allow-listed advisor fields
+and none of the client's data; the sample firm never wins over the advisor's own; the sample's key is untouched),
+`tests/firm/returnLink.test.ts` (rejected forms, the binding, labels) and `tests/firm/firmLabels.test.ts` (server-rendered
+markup: every Firm input has a label or accessible name).
+
+### Addendum: review fix round 1
+
+- **Back lands on the same step.** `return` now keeps the screen's view keys, `RETURN_VIEW_KEYS` = `discovery` (the
+  guided questionnaire; nextStepTarget's `VIEW_KEYS`), `step`, `view`, `review` and `share`, and no other key (`e`,
+  `q`, `update`, notices, `return`, `for` are dropped where the link is made and again where it is read).
+  `safeReturnPath` still checks the whole value first, then resolves it on a placeholder origin (so `%2e%2e` segments
+  are normalised and must stay on that origin), refuses a path that resolves to the Firm page, and keeps only the view
+  keys. The binding rules are unchanged; `/clients` is returned without a query.
+- **One read for the source, the copy and the header.** `firmSource` now judges each engagement by the copy's own read
+  (`firmOfWorkspace`: versions 11 to 13, allow-listed), so a pre-v11 or unreadable workspace never outranks a readable
+  one. Order: the first with the advisor's own firm, else the first whose firm can be copied, else the old choice. The
+  clients home names the firm with the same read (`clientsFirmName`), so it names exactly what a new client gets.
+- `FIRM_ADVISOR_FIELDS` is checked against `keyof AdvisorProfile` (`satisfies`), and `carriedAdvisor` copies by iterating
+  it with one check per field. The clients home builds its Firm links with `withReturn`.
+
+No persisted field, store version, readiness rule or backup changes.

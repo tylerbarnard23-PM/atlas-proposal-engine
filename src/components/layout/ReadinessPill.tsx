@@ -5,6 +5,7 @@ import Link from "next/link";
 import { stageHref } from "@/lib/legacyRoutes";
 import { CheckCircle2, ChevronDown, CircleAlert } from "lucide-react";
 import { useNextAction } from "@/hooks/useNextAction";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 import { useStepTarget } from "@/components/engagement/StageNav";
 import { readinessPillState } from "@/engines/deliverState";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
@@ -17,6 +18,7 @@ import { cn } from "@/utils/cn";
 export function ReadinessPill() {
   const { view, latest, proposal, action } = useNextAction();
   const pill = readinessPillState(view, latest, proposal);
+  const firmReturn = useFirmReturn();
   const [open, setOpen] = React.useState(false);
   const ref = React.useRef<HTMLDivElement>(null);
 
@@ -72,7 +74,7 @@ export function ReadinessPill() {
               <ul>
                 {view.byStage[s].map((i) => (
                   <li key={i.code}>
-                    <Link href={stageHref(i.href)} onClick={() => setOpen(false)} className="block rounded-md px-2 py-1.5 text-[13px] text-navy-700 hover:bg-slatey-50">
+                    <Link href={firmReturn(stageHref(i.href))} onClick={() => setOpen(false)} className="block rounded-md px-2 py-1.5 text-[13px] text-navy-700 hover:bg-slatey-50">
                       {i.todo}
                     </Link>
                   </li>

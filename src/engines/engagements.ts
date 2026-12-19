@@ -10,6 +10,8 @@
 // tab still showing the deleted client can't write it back (section 4.7).
 
 import { SAMPLE_WORKSPACE_KEY, inSample, type StorageLike } from "./sampleSession";
+import type { AdvisorProfile } from "@/domain/types";
+import { checkLogoDataUrl, isCustomFirm, isValidAccentColor } from "@/domain/branding";
 
 export const REGISTRY_KEY = "stratovell-engagements";
 /** The Web Lock every registry change runs under. */
@@ -379,6 +381,63 @@ export function replaceEngagementWorkspace(deps: RegistryDeps, id: string, opts:
       return { ok: true as const };
     })
   );
+}
+
+/**
+ * Final usability task 6: the advisor and firm-branding fields a new engagement keeps from the one it is started after
+ * (D2: firm settings stay in each workspace). An allow-list: nothing else of the advisor object, and nothing of the
+ * client, is ever carried.
+ */
+export const FIRM_ADVISOR_FIELDS = ["id", "name", "email", "firmName", "phone", "logoDataUrl", "accentColor", "licenseNumbers", "jurisdictions"] as const satisfies readonly (keyof AdvisorProfile)[];
+type FirmField = (typeof FIRM_ADVISOR_FIELDS)[number];
+
+const isText = (x: unknown): x is string => typeof x === "string";
+const isTextList = (x: unknown): x is string[] => Array.isArray(x) && x.every((i) => typeof i === "string");
+/** Each allow-listed field's check: the same checks the PDF route applies to a logo and an accent. */
+const FIELD_OK: Record<FirmField, (x: unknown) => boolean> = {
+  id: isText,
+  name: isText,
+  email: isText,
+  firmName: isText,
+  phone: isText,
+  logoDataUrl: (x) => checkLogoDataUrl(x).ok,
+  accentColor: isValidAccentColor,
+  licenseNumbers: isTextList,
+  jurisdictions: isTextList,
+};
+
+/** A fresh advisor built from the allow-listed fields only; null when there is no advisor (no ID) to carry. */
+export function carriedAdvisor(value: unknown): AdvisorProfile | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const v = value as Record<string, unknown>;
+  if (typeof v.id !== "string" || !v.id) return null;
+  // The required text fields start empty; a field that fails its check is left out (never copied unchecked).
+  const out: Record<string, unknown> = { name: "", email: "", firmName: "" };
+  for (const k of FIRM_ADVISOR_FIELDS) if (FIELD_OK[k](v[k])) out[k] = Array.isArray(v[k]) ? [...(v[k] as string[])] : v[k];
+  return out as unknown as AdvisorProfile;
+}
+
+/**
+ * The engagement a new client copies its firm from. Today's order: the one opened last in this browser, then the
+ * newest. Task 6: the first in that order whose firm is the advisor's own wins, so the fictional sample firm (seeded
+ * into the advisor's key on a first visit) never replaces it; else the first whose firm can be copied; else today's
+ * choice. `firmOf` is the copy's own read (version-gated, allow-listed: firmOfWorkspace), so an engagement whose firm
+ * wouldn't be copied is never chosen for it. The sample's own key is never in the registry, so it is never a source.
+ */
+export function firmSource(reg: Registry, firmOf: (key: string) => AdvisorProfile | null, lastOpened: string | null): EngagementEntry | null {
+  const live = liveEntries(reg);
+  const last = live.find((e) => e.id === lastOpened);
+  const order = last ? [last, ...live.filter((e) => e !== last)] : live;
+  const firms = order.map((e) => {
+    try {
+      return firmOf(e.key);
+    } catch {
+      return null;
+    }
+  });
+  const own = firms.findIndex((a) => !!a && isCustomFirm(a));
+  const readable = firms.findIndex((a) => !!a);
+  return order[own >= 0 ? own : readable >= 0 ? readable : 0] ?? null;
 }
 
 /** When each engagement was last opened in this browser (the client list's "Last opened"); informational only. */
