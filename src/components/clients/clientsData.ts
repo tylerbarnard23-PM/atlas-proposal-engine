@@ -61,7 +61,7 @@ export function firmSourceEntry(storage: Storage, reg: Registry): EngagementEntr
   } catch {
     last = null;
   }
-  return firmSource(reg, (k) => storage.getItem(k), last);
+  return firmSource(reg, (k) => firmOfWorkspace(storage.getItem(k)), last);
 }
 
 /** The workspace text a new engagement copies its firm settings from (firmSourceEntry). */
@@ -78,6 +78,11 @@ export function firmSourceText(storage: Storage, reg: Registry): string | null {
 /** Task 6: the allow-listed advisor and firm fields a new client (created or restored) keeps; null: none to keep. */
 export function newClientAdvisor(storage: Storage, reg: Registry): AdvisorProfile | null {
   return firmOfWorkspace(firmSourceText(storage, reg));
+}
+
+/** Fix round 1: the firm the clients home names, read exactly as a new client would copy it (null: none). */
+export function clientsFirmName(storage: Storage, reg: Registry): string | null {
+  return newClientAdvisor(storage, reg)?.firmName.trim() || null;
 }
 
 /** Shares Claude can still read (not expired), excluding the fictional sample's. */

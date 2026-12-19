@@ -9,10 +9,11 @@ import { inSample, leaveSample, openSample, SAMPLE_HOME } from "@/engines/sample
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { listShares, useConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
-import { activeShares, browserStorage, firmSourceEntry, firmSourceText, loadList, registryDeps, sharesForClient, storageUsedBytes, type ListLoad } from "./clientsData";
+import { activeShares, browserStorage, clientsFirmName, firmSourceEntry, firmSourceText, loadList, registryDeps, sharesForClient, storageUsedBytes, type ListLoad } from "./clientsData";
 import { DeleteDialog, RenameDialog, RestoreDialog, downloadRowBackup } from "./ClientDialogs";
 import { cn } from "@/utils/cn";
 import { HOME as HOME_PATH } from "@/lib/legacyRoutes";
+import { FIRM_PAGE, withReturn } from "@/lib/returnLink";
 import { downloadSavedData, hasUnreadableWorkspace } from "@/store/workspaceLoad";
 
 // The application home (docs/roadmap/MULTI_CLIENT_MANAGEMENT.md section 6): every engagement saved in this browser, one
@@ -101,11 +102,8 @@ export function ClientsHome() {
   const firmName = React.useMemo(() => {
     const storage = browserStorage();
     if (!storage || !load?.ok) return null;
-    try {
-      return (JSON.parse(firmSourceText(storage, load.registry) ?? "null") as { state?: { advisor?: { firmName?: string } } } | null)?.state?.advisor?.firmName || null;
-    } catch {
-      return null;
-    }
+    // Fix round 1: the firm a new client would actually get (the same version-gated read as the copy).
+    return clientsFirmName(storage, load.registry);
   }, [load]);
   /**
    * Final usability task 6: the firm details every new client copies, edited on the Firm page of the engagement they are
@@ -114,7 +112,7 @@ export function ClientsHome() {
   const firmHref = React.useMemo(() => {
     const storage = browserStorage();
     const entry = storage && load?.ok ? firmSourceEntry(storage, load.registry) : null;
-    return entry ? inEngagement(`/firm-branding?return=${encodeURIComponent(HOME_PATH)}`, entry.id) : null;
+    return entry ? inEngagement(withReturn(FIRM_PAGE, HOME_PATH, entry.id), entry.id) : null;
   }, [load]);
 
   /** A full page load bound to the engagement (leaving the sample first, so the binding isn't the sample's). */
@@ -138,7 +136,7 @@ export function ClientsHome() {
     if (!r.ok) return setNotice({ text: r.error, tone: "problem" });
     // Task 6: "Set up your firm first" opens the new engagement's Firm page, then continues to its statement upload.
     const id = r.entry.id;
-    go(next === "firm" ? inEngagement(`/firm-branding?return=${encodeURIComponent("/onboarding")}&for=${encodeURIComponent(id)}`, id) : inEngagement(next, id));
+    go(next === "firm" ? inEngagement(withReturn(FIRM_PAGE, "/onboarding", id), id) : inEngagement(next, id));
   }
 
   async function archive(row: EngagementRow, archived: boolean) {

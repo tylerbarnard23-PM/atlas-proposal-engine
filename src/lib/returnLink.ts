@@ -19,24 +19,57 @@ const SAME_ORIGIN_PATH = /^\/(?![/\\])[\w\-/?=&%.+~:,]*$/;
 const pathOf = (href: string) => href.split(/[?#]/)[0];
 
 /**
- * Where the bar may return: the path when it is a same-origin path made in the engagement this tab shows (`boundTo`
- * equals `active`), or the clients home (which belongs to no engagement); null otherwise, including the Firm page itself.
+ * Fix round 1: the query keys a return keeps, so Back lands on the same step. They choose a view of a page, never act:
+ * `discovery` (the guided questionnaire; nextStepTarget's VIEW_KEYS), `step` and `view` (the Proposal screen's step and
+ * Portfolio checks), `review` (Accounts' value review) and `share` (the review card of this engagement's share; the
+ * binding below keeps it to the engagement it came from). Everything else (`e`, `q`, `update`, notices, `return`, `for`)
+ * is dropped.
+ */
+export const RETURN_VIEW_KEYS = ["discovery", "step", "view", "review", "share"] as const;
+
+const keptQuery = (search: string) => {
+  const kept = new URLSearchParams();
+  for (const [k, v] of new URLSearchParams(search)) if ((RETURN_VIEW_KEYS as readonly string[]).includes(k)) kept.append(k, v);
+  const q = kept.toString();
+  return q ? `?${q}` : "";
+};
+
+/** The return value for this screen: its path and only its view keys. */
+export function returnHere(pathname: string, search: string): string {
+  return `${pathname}${keptQuery(search)}`;
+}
+
+// Resolved against a placeholder origin only to normalise the path ("%2e%2e" segments) and confirm it stays on it.
+const PLACEHOLDER = "http://same-origin.invalid";
+
+/**
+ * Where the bar may return: the path (resolved, with only its view keys) when it is a same-origin path made in the
+ * engagement this tab shows (`boundTo` equals `active`), or the clients home (which belongs to no engagement); null
+ * otherwise, including the Firm page itself. The whole value is checked before anything is kept.
  */
 export function safeReturnPath(param: string | null | undefined, boundTo: string | null | undefined, active: string): string | null {
   if (typeof param !== "string" || !SAME_ORIGIN_PATH.test(param)) return null;
-  const path = pathOf(param);
+  let url: URL;
+  try {
+    url = new URL(param, PLACEHOLDER);
+  } catch {
+    return null;
+  }
+  if (url.origin !== PLACEHOLDER || !url.pathname.startsWith("/") || url.pathname.startsWith("//")) return null;
+  const path = url.pathname;
   if (path === FIRM_PAGE) return null;
-  if (path === HOME) return param;
-  return boundTo && boundTo === active ? param : null;
+  if (path === HOME) return HOME;
+  return boundTo && boundTo === active ? `${path}${keptQuery(url.search)}` : null;
 }
 
 /** A link into the Firm page made on `here`, in the tab bound to `binding`; any other link is returned unchanged. */
 export function withReturn(href: string, here: string, binding: string): string {
-  if (pathOf(href) !== FIRM_PAGE || !safeReturnPath(here, binding, binding)) return href;
+  const back = pathOf(href) === FIRM_PAGE ? safeReturnPath(here, binding, binding) : null;
+  if (!back) return href;
   const hash = href.indexOf("#");
   const base = hash < 0 ? href : href.slice(0, hash);
   const frag = hash < 0 ? "" : href.slice(hash);
-  return `${base}${base.includes("?") ? "&" : "?"}return=${encodeURIComponent(here)}&for=${encodeURIComponent(binding)}${frag}`;
+  return `${base}${base.includes("?") ? "&" : "?"}return=${encodeURIComponent(back)}&for=${encodeURIComponent(binding)}${frag}`;
 }
 
 /** The bar's link and words for a safe return path. */
