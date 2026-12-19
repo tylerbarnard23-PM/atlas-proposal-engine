@@ -19,6 +19,7 @@ import { useNextAction } from "@/hooks/useNextAction";
 import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
 import { sectionHref, stageHref } from "@/lib/legacyRoutes";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 import RecommendationsPage from "@/app/recommendations/page";
 import { NEW_RECOMMENDATION_EVENT } from "@/components/recommendations/EmptyRecommendations";
 import type { Insight } from "@/domain/types";
@@ -197,6 +198,7 @@ function Inner() {
   const share = useProposalShare();
   const mode = useCopilotMode();
   const { proposal, status, view } = useNextAction();
+  const firmReturn = useFirmReturn();
   const strip = proposalStrip(proposal);
   const connector = share?.connector ?? null;
   const hosted = mode?.mode === "hosted" || !!connector?.available;
@@ -353,7 +355,7 @@ function Inner() {
                 <ul className="mt-1.5 space-y-1" data-testid="proposal-unresolved">
                   {items.map((i) => (
                     <li key={i.code} className="text-[13px] text-ink-700">
-                      <Link href={stageHref(i.href)} className="text-navy-700 hover:underline">
+                      <Link href={firmReturn(stageHref(i.href))} className="text-navy-700 hover:underline">
                         {i.todo}
                       </Link>
                     </li>

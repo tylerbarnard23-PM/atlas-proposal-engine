@@ -1,8 +1,9 @@
 // The client list's browser access (docs/roadmap/MULTI_CLIENT_MANAGEMENT.md section 6). Everything here reads and writes
 // browser storage directly, through the registry engine; nothing loads the workspace store, which would save a workspace.
 
-import { ensureAdopted, LAST_ENGAGEMENT_KEY, liveEntries, readOpened, readRegistry, type LockManagerLike, type Registry, type RegistryDeps } from "@/engines/engagements";
-import { summarizeEngagement, type EngagementRow } from "@/engines/engagementSummary";
+import { ensureAdopted, firmSource, LAST_ENGAGEMENT_KEY, liveEntries, readOpened, readRegistry, type EngagementEntry, type LockManagerLike, type Registry, type RegistryDeps } from "@/engines/engagements";
+import { firmOfWorkspace, summarizeEngagement, type EngagementRow } from "@/engines/engagementSummary";
+import type { AdvisorProfile } from "@/domain/types";
 import { shareNamesClient } from "@/engines/engagementShares";
 import type { ShareView } from "@/server/connector/connector";
 
@@ -49,22 +50,34 @@ export function loadList(storage: Storage, now: Date): ListLoad {
   return { ok: true, registry: read.registry, rows: rows.filter((r) => r.condition !== "deleted") };
 }
 
-/** The workspace text a new engagement copies its firm settings from: the one opened last, else the newest. */
-export function firmSourceText(storage: Storage, reg: Registry): string | null {
-  const live = liveEntries(reg);
+/**
+ * The engagement a new client copies its firm settings from (firmSource): the one opened last, else the newest, the
+ * first in that order with the advisor's own firm winning over the fictional sample firm (task 6).
+ */
+export function firmSourceEntry(storage: Storage, reg: Registry): EngagementEntry | null {
   let last: string | null = null;
   try {
     last = storage.getItem(LAST_ENGAGEMENT_KEY);
   } catch {
     last = null;
   }
-  const entry = live.find((e) => e.id === last) ?? live[0];
+  return firmSource(reg, (k) => storage.getItem(k), last);
+}
+
+/** The workspace text a new engagement copies its firm settings from (firmSourceEntry). */
+export function firmSourceText(storage: Storage, reg: Registry): string | null {
+  const entry = firmSourceEntry(storage, reg);
   if (!entry) return null;
   try {
     return storage.getItem(entry.key);
   } catch {
     return null;
   }
+}
+
+/** Task 6: the allow-listed advisor and firm fields a new client (created or restored) keeps; null: none to keep. */
+export function newClientAdvisor(storage: Storage, reg: Registry): AdvisorProfile | null {
+  return firmOfWorkspace(firmSourceText(storage, reg));
 }
 
 /** Shares Claude can still read (not expired), excluding the fictional sample's. */

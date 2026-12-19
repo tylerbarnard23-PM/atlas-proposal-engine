@@ -2,15 +2,14 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ImageUp, RotateCcw, Trash2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
+import { ENGAGEMENT_BINDING } from "@/store/binding";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
-import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
-import { Input, Label } from "@/components/ui/Input";
+import { FirmReturnBar, FirmSettingsView } from "@/components/firm/FirmSettings";
 import { DEFAULT_ACCENT, isCustomFirm, isValidAccentColor } from "@/domain/branding";
+import { bindingToken } from "@/lib/returnLink";
 import { processLogoFile } from "@/utils/logoImage";
 import type { AdvisorProfile } from "@/domain/types";
 
@@ -22,6 +21,16 @@ export default function FirmBrandingPage() {
   );
 }
 
+/** Final usability task 6: `?return=` and `?for=`, read on the client only (the bar checks them before use). */
+function returnParams(): { returnParam: string | null; forParam: string | null } {
+  try {
+    const q = new URLSearchParams(window.location.search);
+    return { returnParam: q.get("return"), forParam: q.get("for") };
+  } catch {
+    return { returnParam: null, forParam: null };
+  }
+}
+
 function Inner() {
   const advisor = useAtlasStore((s) => s.advisor);
   const client = useAtlasStore((s) => s.client);
@@ -29,7 +38,7 @@ function Inner() {
   const [logoError, setLogoError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [hexDraft, setHexDraft] = React.useState(advisor.accentColor ?? DEFAULT_ACCENT);
-  const fileRef = React.useRef<HTMLInputElement>(null);
+  const [ret] = React.useState(returnParams);
   const custom = isCustomFirm(advisor);
 
   async function onLogo(file: File | undefined) {
@@ -42,7 +51,6 @@ function Inner() {
       setLogoError((e as Error).message);
     } finally {
       setBusy(false);
-      if (fileRef.current) fileRef.current.value = "";
     }
   }
 
@@ -53,119 +61,31 @@ function Inner() {
 
   return (
     <>
+      <FirmReturnBar returnParam={ret.returnParam} forParam={ret.forParam} active={bindingToken(ENGAGEMENT_BINDING)} />
       <PageHeader
         eyebrow="Workspace · White-label"
         title="Firm & Branding"
-        description="Your firm, not Stratovell, is what clients see. These details brand every proposal and stay in place when you start a new client."
+        description="Your firm, not Stratovell, is what clients see. These details brand every proposal and are kept for every new client you start."
         actions={
-          <Badge tone={custom ? "positive" : "gold"}>{custom ? "Using your firm" : "Using the sample firm"}</Badge>
+          <Badge tone={custom ? "positive" : "gold"}>{custom ? "Using your firm" : advisor.firmName.trim() ? "Using the sample firm" : "Firm not set yet"}</Badge>
         }
       />
 
       <div className="grid grid-cols-1 xl:grid-cols-[1fr_420px] gap-5">
-        <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle>Firm & advisor of record</CardTitle>
-              <CardSubtitle>Shown on the proposal cover, page footers and the client profile section.</CardSubtitle>
-            </CardHeader>
-            <CardBody className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <Field label="Firm name" className="sm:col-span-2">
-                <Input value={advisor.firmName} onChange={(e) => setAdvisor({ firmName: e.target.value })} />
-              </Field>
-              <Field label="Advisor name">
-                <Input value={advisor.name} onChange={(e) => setAdvisor({ name: e.target.value })} />
-              </Field>
-              <Field label="Email">
-                <Input type="email" value={advisor.email} onChange={(e) => setAdvisor({ email: e.target.value })} />
-              </Field>
-              <Field label="Phone">
-                <Input value={advisor.phone ?? ""} onChange={(e) => setAdvisor({ phone: e.target.value })} />
-              </Field>
-              <p className="sm:col-span-2 text-2xs text-ink-500 leading-relaxed">
-                Disclosures refer to the adviser as <code className="bg-slatey-100 rounded px-1">[Firm]</code>. Once you replace the sample firm
-                name, proposals use your firm name there instead.
-              </p>
-              <p className="sm:col-span-2 text-2xs text-ink-500 leading-relaxed border-t border-ink-100 pt-3">
-                The advisor of record remains responsible for the suitability and implementation of every recommendation in a
-                proposal. Stratovell does not autonomously provide financial, tax, legal, or investment advice.
-              </p>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Logo</CardTitle>
-              <CardSubtitle>PNG, JPEG or WebP. It&apos;s redrawn as a clean PNG (max 512 px, 200 KB) and stays in this browser.</CardSubtitle>
-            </CardHeader>
-            <CardBody className="space-y-3">
-              <div className="flex flex-wrap items-center gap-4">
-                <div className="h-20 w-40 rounded-md ring-1 ring-ink-200 bg-paper flex items-center justify-center overflow-hidden">
-                  {advisor.logoDataUrl ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={advisor.logoDataUrl} alt={`${advisor.firmName} logo`} className="max-h-16 max-w-36 object-contain" />
-                  ) : (
-                    <span className="text-2xs text-ink-400">No logo</span>
-                  )}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    ref={fileRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    className="hidden"
-                    onChange={(e) => onLogo(e.target.files?.[0])}
-                  />
-                  <Button onClick={() => fileRef.current?.click()} loading={busy} iconLeft={<ImageUp className="h-4 w-4" />}>
-                    {advisor.logoDataUrl ? "Replace logo" : "Upload logo"}
-                  </Button>
-                  {advisor.logoDataUrl && (
-                    <Button variant="ghost" onClick={() => setAdvisor({ logoDataUrl: undefined })} iconLeft={<Trash2 className="h-4 w-4" />}>
-                      Remove
-                    </Button>
-                  )}
-                </div>
-              </div>
-              {logoError && (
-                <p role="alert" className="text-[13px] text-negative-600">{logoError}</p>
-              )}
-              <p className="text-2xs text-ink-500 leading-relaxed">
-                Logos are never fetched from a web address: the PDF is rendered on a server, and having it load arbitrary links
-                is a security risk. SVG files aren&apos;t accepted because they can contain scripts.
-              </p>
-            </CardBody>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Accent color</CardTitle>
-              <CardSubtitle>Used for section labels and highlights in the proposal.</CardSubtitle>
-            </CardHeader>
-            <CardBody className="flex flex-wrap items-end gap-3">
-              <input
-                type="color"
-                aria-label="Accent color"
-                value={isValidAccentColor(hexDraft) ? hexDraft : DEFAULT_ACCENT}
-                onChange={(e) => setAccent(e.target.value)}
-                className="h-9 w-14 rounded-md border border-ink-200 bg-paper p-1 cursor-pointer"
-              />
-              <Field label="Hex">
-                <Input value={hexDraft} onChange={(e) => setAccent(e.target.value.trim())} className="w-32 font-mono" maxLength={7} />
-              </Field>
-              <Button
-                variant="ghost"
-                iconLeft={<RotateCcw className="h-4 w-4" />}
-                onClick={() => {
-                  setHexDraft(DEFAULT_ACCENT);
-                  setAdvisor({ accentColor: undefined });
-                }}
-              >
-                Default
-              </Button>
-              {!isValidAccentColor(hexDraft) && <span className="text-[12px] text-negative-600">Use a six-digit hex color, e.g. #1F3F6E.</span>}
-            </CardBody>
-          </Card>
-        </div>
+        <FirmSettingsView
+          advisor={advisor}
+          hexDraft={hexDraft}
+          busy={busy}
+          logoError={logoError}
+          onChange={setAdvisor}
+          onAccent={setAccent}
+          onDefaultAccent={() => {
+            setHexDraft(DEFAULT_ACCENT);
+            setAdvisor({ accentColor: undefined });
+          }}
+          onLogo={(f) => void onLogo(f)}
+          onRemoveLogo={() => setAdvisor({ logoDataUrl: undefined })}
+        />
 
         <div className="space-y-3 xl:sticky xl:top-20 self-start">
           <div className="text-2xs uppercase tracking-widest text-ink-500">What your clients see</div>
@@ -223,15 +143,6 @@ function CoverPreview({ advisor, household }: { advisor: AdvisorProfile; househo
           <span className="text-[8px] uppercase tracking-[0.14em] text-ink-500">{household}</span>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Field({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {
-  return (
-    <div className={className}>
-      <Label>{label}</Label>
-      {children}
     </div>
   );
 }

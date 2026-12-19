@@ -2,16 +2,17 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { FileUp, MoreHorizontal, PenLine, Search, Upload } from "lucide-react";
+import { Building2, FileUp, MoreHorizontal, PenLine, Search, Upload } from "lucide-react";
 import { createEngagement, renameEngagement, setArchived, type Registry } from "@/engines/engagements";
 import { filterRows, inEngagement, newEngagementText, type EngagementRow, type RowFilter, type RowStage } from "@/engines/engagementSummary";
 import { inSample, leaveSample, openSample, SAMPLE_HOME } from "@/engines/sampleSession";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { listShares, useConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
-import { activeShares, browserStorage, firmSourceText, loadList, registryDeps, sharesForClient, storageUsedBytes, type ListLoad } from "./clientsData";
+import { activeShares, browserStorage, firmSourceEntry, firmSourceText, loadList, registryDeps, sharesForClient, storageUsedBytes, type ListLoad } from "./clientsData";
 import { DeleteDialog, RenameDialog, RestoreDialog, downloadRowBackup } from "./ClientDialogs";
 import { cn } from "@/utils/cn";
+import { HOME as HOME_PATH } from "@/lib/legacyRoutes";
 import { downloadSavedData, hasUnreadableWorkspace } from "@/store/workspaceLoad";
 
 // The application home (docs/roadmap/MULTI_CLIENT_MANAGEMENT.md section 6): every engagement saved in this browser, one
@@ -106,6 +107,15 @@ export function ClientsHome() {
       return null;
     }
   }, [load]);
+  /**
+   * Final usability task 6: the firm details every new client copies, edited on the Firm page of the engagement they are
+   * copied from (firmSourceEntry), with a way back here.
+   */
+  const firmHref = React.useMemo(() => {
+    const storage = browserStorage();
+    const entry = storage && load?.ok ? firmSourceEntry(storage, load.registry) : null;
+    return entry ? inEngagement(`/firm-branding?return=${encodeURIComponent(HOME_PATH)}`, entry.id) : null;
+  }, [load]);
 
   /** A full page load bound to the engagement (leaving the sample first, so the binding isn't the sample's). */
   function go(href: string) {
@@ -117,7 +127,7 @@ export function ClientsHome() {
     window.location.assign(href);
   }
 
-  async function create(next: "/onboarding" | "/engagement/portfolio/accounts") {
+  async function create(next: "/onboarding" | "/engagement/portfolio/accounts" | "firm") {
     const storage = browserStorage();
     if (!storage || !load?.ok || busy) return;
     setBusy(true);
@@ -126,7 +136,9 @@ export function ClientsHome() {
     const r = await createEngagement(registryDeps(storage), { workspaceText: made.text, clientId: made.clientId });
     setBusy(false);
     if (!r.ok) return setNotice({ text: r.error, tone: "problem" });
-    go(inEngagement(next, r.entry.id));
+    // Task 6: "Set up your firm first" opens the new engagement's Firm page, then continues to its statement upload.
+    const id = r.entry.id;
+    go(next === "firm" ? inEngagement(`/firm-branding?return=${encodeURIComponent("/onboarding")}&for=${encodeURIComponent(id)}`, id) : inEngagement(next, id));
   }
 
   async function archive(row: EngagementRow, archived: boolean) {
@@ -174,7 +186,21 @@ export function ClientsHome() {
           </span>
           <span className="text-[15px] font-serif text-ink-900 leading-none">Stratovell</span>
         </Link>
-        {firmName && <span className="ml-auto truncate text-[13px] text-ink-500" data-testid="clients-firm">{firmName}</span>}
+        {firmHref ? (
+          <button
+            type="button"
+            onClick={() => go(firmHref)}
+            className="ml-auto inline-flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 text-[13px] text-ink-600 hover:bg-slatey-50 hover:text-ink-900 sm:min-h-9 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
+            title="Firm and advisor details, kept for every new client"
+            data-testid="clients-firm-link"
+          >
+            <Building2 className="h-4 w-4 shrink-0" aria-hidden />
+            {firmName && <span className="hidden truncate text-ink-500 sm:inline" data-testid="clients-firm">{firmName}</span>}
+            <span className="shrink-0 font-medium text-navy-700">Firm details</span>
+          </button>
+        ) : (
+          firmName && <span className="ml-auto truncate text-[13px] text-ink-500" data-testid="clients-firm">{firmName}</span>
+        )}
       </header>
 
       <main className="mx-auto w-full max-w-[1180px] px-4 py-8 lg:px-10 lg:py-10" data-testid="clients-page">
@@ -263,6 +289,12 @@ export function ClientsHome() {
                 Try the fictional sample
               </button>
             </div>
+            <p className="mt-5 text-[13px] leading-relaxed text-ink-600" data-testid="clients-firm-first">
+              Your firm and advisor details are entered once and kept for every new client.{" "}
+              <button type="button" className="font-medium text-navy-700 underline underline-offset-2" onClick={() => void create("firm")} disabled={busy || !load?.ok} data-testid="clients-firm-setup">
+                Set up your firm first
+              </button>
+            </p>
           </section>
         ) : load ? (
           <>

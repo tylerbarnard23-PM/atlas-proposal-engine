@@ -63,7 +63,7 @@ import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engine
 import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
-import { engagementForClient, readRegistry } from "@/engines/engagements";
+import { carriedAdvisor, engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import type { ShareSettings } from "@/copilot/connectorInputs";
 import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
@@ -972,8 +972,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       startNewClient: () =>
         set((s) => {
           const fresh = blankForThisEngagement(s);
-          // The strategy/model library is the advisor's reference data, kept like the firm.
-          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
+          // Task 6: the allow-listed advisor and firm fields only. The strategy/model library is the advisor's reference
+          // data, kept like the firm.
+          const advisor = carriedAdvisor(s.advisor) ?? fresh.advisor;
+          return { ...fresh, advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: advisor.id } };
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
@@ -982,9 +984,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           if (attributionProblem(imported)) return {};
           const fresh = blankForThisEngagement(s);
           const name = imported.clientName?.trim() || "Imported client";
+          const advisor = carriedAdvisor(s.advisor) ?? fresh.advisor;
           return {
             ...fresh,
-            advisor: s.advisor,
+            advisor,
             strategies: s.strategies,
             models: s.models,
             approvedList: s.approvedList,
@@ -992,7 +995,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             accounts: imported.accounts,
             holdings: imported.holdings,
             sourceDocuments: [imported.sourceDocument],
-            proposal: { ...fresh.proposal, advisorId: s.advisor.id, title: `${name} — Wealth Proposal` },
+            proposal: { ...fresh.proposal, advisorId: advisor.id, title: `${name} — Wealth Proposal` },
           };
         }),
       addImportedToEngagement: (imported) =>

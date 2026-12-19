@@ -5,6 +5,7 @@ import Link from "next/link";
 import { stageHref } from "@/lib/legacyRoutes";
 import { ArrowRight, CheckCircle2, ChevronRight, ListChecks } from "lucide-react";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 import { useReadinessNudge } from "@/components/proposal/readinessNudge";
 import { READINESS_STAGES, STAGE_LABEL, type ReadinessItem, type ReadinessView } from "@/engines/readinessTasks";
 import { cn } from "@/utils/cn";
@@ -16,6 +17,7 @@ import { cn } from "@/utils/cn";
 export const countLine = (n: number) => `${n} to resolve before the final PDF`;
 
 function Item({ item }: { item: ReadinessItem }) {
+  const firmReturn = useFirmReturn();
   return (
     <li className="flex items-start gap-3 py-2 border-b border-ink-100 last:border-b-0" data-kind={item.kind} data-code={item.code}>
       <div className="flex-1 min-w-0">
@@ -44,7 +46,7 @@ function Item({ item }: { item: ReadinessItem }) {
         )}
       </div>
       <Link
-        href={stageHref(item.href)}
+        href={firmReturn(stageHref(item.href))}
         className="shrink-0 inline-flex items-center gap-1 rounded-md bg-paper ring-1 ring-ink-200 px-2.5 h-7 text-[12px] font-medium text-navy-700 hover:ring-navy-300"
         aria-label={`${item.kind === "required" ? "Fix" : "Open"} in ${item.place}: ${item.todo}`}
       >
