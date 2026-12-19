@@ -566,3 +566,15 @@ version reprints byte-identical to the code before this change; a new version re
 is byte-identical to the code before this change apart from the version fingerprint; the marker's fingerprint, schema,
 backup and status; the final-PDF route issues the same document and keeps its refusals). Existing golden tests that
 build a historical version by removing markers also remove this one (an intended update).
+
+### As built (differences from the note above)
+
+- When the two exposure pages are folded, the pages after them keep consecutive numbers (Risk becomes 07 rather than
+  09); a version without the marker, and the advisor record, keep today's numbers.
+- `src/engines/proposalStory.ts` needed no change: Your Proposal reads no section, and the advisor record's sentence
+  about what the client PDF contains stays true of the concise set.
+- Page counts (fictional households, Chromium print, recorded rather than asserted): the Okafor-style household goes from
+  19 to 17 pages; with a second, tax-deferred account, 20 to 18. A household that needs every topic keeps its 19. The
+  advisor record is unchanged (11 and 12 pages). The owner's 23-page run had two accounts and six trades; within the
+  binding rule the two exposure pages are the only whole pages the three topics account for, so 12 pages is out of
+  reach without leaving out sections the owner didn't name.

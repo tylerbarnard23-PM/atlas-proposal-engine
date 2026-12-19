@@ -279,6 +279,9 @@ describe("the concise client PDF (Okafor-style: USD only, no manual values, no t
     expect(t).toContain(COUNTRY_NOTE);
     expect(t).toContain(CURRENCY_NOTE);
     expect(t).toContain("Every holding is recorded in USD with country US, so currency and country exposure have no pages of their own.");
+    // The pages after them keep consecutive numbers.
+    const numbered = [...html.matchAll(/class="pdf-headerline"><div class="left"><span class="pdf-eyebrow"[^>]*>(\d\d)<\/span>/g)].map((x) => Number(x[1]));
+    expect(numbered).toEqual(numbered.map((_, i) => i));
     for (const line of [...CROSS_BORDER_LINES, HARVEST_LINE, ...MANUAL_LINES]) expect(t, line).not.toContain(line);
     expect(t).not.toMatch(/harvest/i);
     // Every required disclosure, the tax caveat, the assumptions and the sample notices stay.
