@@ -42,7 +42,9 @@ export function ReadinessLine({ className, quietBeforeEvidence = false }: { clas
   const { view } = useWorkspaceReadiness();
   const accounts = useAtlasStore((s) => s.accounts.length);
   const holdings = useAtlasStore((s) => s.holdings.length);
-  const evidence = hasPortfolioEvidence({ accounts, holdings });
+  // Review fix round 1: an approved version counts as evidence, as it does for the pill (the count, never "start").
+  const versions = useAtlasStore((s) => s.snapshots.length);
+  const evidence = hasPortfolioEvidence({ accounts, holdings }) || versions > 0;
   if (!evidence && quietBeforeEvidence) return null;
   const line = readinessLine({ ready: view.ready, count: view.count, evidence });
   const { Icon, ring, icon } = LINE[line.tone];

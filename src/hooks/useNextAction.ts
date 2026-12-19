@@ -38,7 +38,7 @@ export function useNextAction() {
       approvedNeedsReview: view.byStage.proposal.some((i) => RE_REVIEW.has(i.code)),
       latest,
     });
-    const action = nextAction({ holdings: state.holdings.length, accounts: state.accounts.length, view, latest, proposal });
+    const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
     return {
       // Task 6: the firm-details step opens the Firm page with a way back here.
       action: { ...action, href: firmReturn(action.href) },

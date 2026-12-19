@@ -147,7 +147,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
     const status = proposalStatus(proposal);
     const done = stageMarkers({ view, holdings: state.holdings.length, status });
     const counts = { accounts: state.accounts.length, holdings: state.holdings.length };
-    const action = nextAction({ ...counts, view, latest, proposal });
+    const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
     return {
       ...named,
       stage: READINESS_STAGES.find((st) => !done[st]) ?? "done",

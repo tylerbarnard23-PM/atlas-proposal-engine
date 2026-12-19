@@ -34,13 +34,14 @@ export function workInHand(p: ProposalFacts): string | null {
 export type PillTone = "start" | "warning" | "positive";
 
 /**
- * The top bar's pill: before any portfolio evidence (final usability task 7: no accounts and no holdings), where to
- * start, with no count; then the readiness count while work is left; then (review of #150) the working proposal's own
+ * The top bar's pill: before any portfolio evidence (final usability task 7: no accounts and no holdings) and no approved
+ * version, where to start, with no count; then the readiness count while work is left; then (review of #150) the working proposal's own
  * work, prefixed with an issued version that still matches so the two stay distinct; then the version step the next
  * action names. It is never green while the status is a work state. `evidence` defaults to true (today's text).
  */
 export function readinessPillState(view: Pick<ReadinessView, "ready" | "count">, latest: LatestVersion | null, proposal?: ProposalFacts, evidence = true): { tone: PillTone; text: string } {
-  if (!evidence) return { tone: "start", text: "Start by adding a statement" };
+  // Review fix round 1: an engagement with a version (its accounts and holdings since deleted) keeps the count.
+  if (!evidence && !latest) return { tone: "start", text: "Start by adding a statement" };
   if (!view.ready) return { tone: "warning", text: `Final PDF: ${view.count} to resolve` };
   const work = proposal && !proposal.approvedStale ? workInHand(proposal) : null;
   if (work) return { tone: "warning", text: latest?.current && latest.finalIssued ? `Version ${latest.version} issued · ${work}` : work };
