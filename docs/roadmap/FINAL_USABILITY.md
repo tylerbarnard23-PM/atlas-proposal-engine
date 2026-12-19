@@ -411,3 +411,67 @@ markup: every Firm input has a label or accessible name).
   it with one check per field. The clients home builds its Firm links with `withReturn`.
 
 No persisted field, store version, readiness rule or backup changes.
+
+## Task 7: readiness messages that fit the step
+
+Owner finding R7: the readiness pill reads "Final PDF: 5 to resolve" before any statement, and the same list appears
+three times (the pill's menu, Deliver and the PDF tab). Owner corrections (binding): make the guidance contextual;
+preserve manual-entry workflows, existing engagements, Keep current, historical versions and Claude questions; no
+change to the readiness or issuance gates (same blockers, same final-PDF route refusals). Controller ruling: "no
+statement yet" means no portfolio evidence at all, that is no accounts and no holdings, never "no statement document",
+so an advisor who entered accounts or holdings by hand gets the normal guidance.
+
+### What the code holds today (read before the change)
+
+| Surface | Reads | Shows |
+|---|---|---|
+| Top bar pill (`ReadinessPill`) | `useNextAction` → `readinessPillState(view, latest, proposal)` | "Final PDF: N to resolve" whenever a check fails, with a menu listing every item by stage (Task 6 return links on its Firm items) |
+| Clients home row | `summarizeEngagement` → the same `readinessPillState` | The same text |
+| Next-step bar | `nextAction({ holdings, view, latest, proposal })` | "Upload the client's statements" while there are no holdings, even when accounts were entered by hand |
+| Deliver › Approve & present, Deliver › PDF, Deliver › Contents, the engagement overview (`/dashboard`) | `ReadinessPanel` | The full list, four times (Approve & present only while not ready) |
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (presentation order only; no calculation).** `src/engines/nextAction.ts` gains `hasPortfolioEvidence({ accounts, holdings })` (true when either is non-zero) and an optional `accounts` count on `NextActionInput`. The statement-first action ("Upload the client's statements", `/onboarding`) now needs no accounts and no holdings; an engagement with accounts entered by hand and no holdings yet gets the first readiness item in stage order, as every other engagement does. A caller that omits `accounts` gets today's behaviour exactly. Every later step keeps its order and precedence: Client and Portfolio items, then the share's work (a pending Claude question first), then the remaining items, recommendations waiting for approval, and the version steps. |
+| Desk and previews | **N/A.** No desk or preview input or result changes. |
+| Store paths | **N/A.** No store action, no persisted field; `STORE_VERSION` stays 13. |
+| Readiness | **Unchanged gates; presentation affected.** `complianceEngine`, `readinessTasks` (its blocker set, items, count and links), `bulkApproval`, `approveVersion`, `finalIssuanceBlockers` and the final-PDF route are not edited. `readinessPillState` (`src/engines/deliverState.ts`) takes an optional `evidence` flag (default true, today's text): with no evidence it returns tone `start` and "Start by adding a statement", with no count; the pill and the clients home both pass it. The pill no longer opens a menu: while checks fail it opens the one full list, on Deliver › Approve & present (`/engagement/deliver/review#readiness`, a new anchor on the existing panel); before any evidence it opens the statement step (`/onboarding`, which keeps "Enter holdings manually"). The full `ReadinessPanel` renders only on Approve & present; the PDF tab, Contents and the engagement overview show one line (`ReadinessLine`: the same count from the same view, and a link to that list). `readinessNudge` keeps the time of the last nudge in memory, so a nudge sent just before moving to the list still lights it when it opens. Pinned by `tests/proposal/readinessContext.test.ts`: the same fixtures (empty, manual entry, manual entry with a Keep current, the seeded sample) give the same failing checks, labels and details, and the final-PDF route the same refusals, as at 1502d73; an archived version still refuses or issues as before. |
+| Copilot | **N/A.** The share and the Copilot snapshot carry no pill text, next action or readiness view; nothing in `src/copilot/` changes. A pending Claude question keeps its place in the next action. |
+| Backups | **N/A.** Nothing persisted changes. |
+| Transitions | **N/A.** No route or address is removed: the readiness items' own links are unchanged and still carry Task 6's return to the Firm page from Deliver's list, the Proposal screen's "Still to resolve" and the next-step bar. Nothing links to the pill's menu or into the removed panels (checked by search). |
+| Alternatives | **N/A.** |
+| Money semantics | **N/A.** No amount, currency or date changes. |
+| Privacy and authority | **Unchanged.** No new service, key or provider; the advisor still approves and issues; approved versions reprint exactly as approved. |
+
+### As built (differences from the note above)
+
+- `readinessNudge` keeps no memory of the last nudge: the PDF tab's locked "Final PDF: approve a version first" is now a
+  link to `#readiness`, which the Deliver stage focuses and outlines when it opens (`StageSection`'s anchor focus); the
+  nudge still lights the stages that hold work. Only the module's comment changed.
+- The engagement overview's line stays quiet before any evidence, because its start card ("Start with the client's
+  statements", with "Enter holdings manually") already says where to start, on the same evidence rule.
+- `EngagementRow.pill` takes the same `PillTone` (`start`, `warning`, `positive`); the clients home shows `start` in its
+  plain text colour.
+- On a 390px phone the pill and the next-step text no longer cut their words (R10's first two items, owned by Task 8, for
+  these two texts only): the pill wraps to two lines within 9rem without its icon and the household name beside it gives
+  way; the next-step label wraps. Nothing else in the top bar or the bar changes.
+
+### Addendum: review fix round 1 (controller ruling, written before the code)
+
+- **The next step is restored exactly.** The evidence rule (any account or holding) decides only the pill's and the
+  line's "Start by adding a statement" wording. `nextAction` goes back to its 1502d73 contract: `NextActionInput` has no
+  `accounts`, and while there are no holdings the next step is "Upload the client's statements" (`/onboarding`, which
+  keeps "Enter holdings manually"), in the top bar's next-step bar and the clients home's Next column alike. An
+  engagement with accounts entered by hand and no holdings therefore keeps that step, as before; the contract row
+  "Engine and ordering" above no longer applies.
+- **A version keeps the count.** When the engagement has an approved version (issued or not), the pill and the line
+  never say "Start by adding a statement", even if its accounts and holdings were later deleted: they show the count,
+  as before this task. `readinessPillState` starts only with no evidence and no latest version; `ReadinessLine` counts
+  an approved version as evidence.
+- `docs/roadmap/UNIFIED_READINESS.md` no longer describes the pill's menu.
+
+No persisted field, store version, readiness rule, gate or Copilot field changes.

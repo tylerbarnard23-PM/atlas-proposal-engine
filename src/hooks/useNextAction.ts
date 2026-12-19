@@ -5,7 +5,7 @@ import { useAtlasStore } from "@/store/useStore";
 import { useFxNow } from "@/hooks/useFxNow";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
-import { nextAction } from "@/engines/nextAction";
+import { hasPortfolioEvidence, nextAction } from "@/engines/nextAction";
 import { latestVersionFacts } from "@/engines/deliverState";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
@@ -45,6 +45,8 @@ export function useNextAction() {
       view,
       latest,
       holdings: state.holdings.length,
+      // Final usability task 7: any account or holding, however entered (the pill's "Start by adding a statement").
+      evidence: hasPortfolioEvidence({ accounts: state.accounts.length, holdings: state.holdings.length }),
       proposal,
       status: proposalStatus(proposal),
     };

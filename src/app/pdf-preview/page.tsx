@@ -11,8 +11,9 @@ import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { forReadiness } from "@/engines/importCompleteness";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
-import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { ReadinessLine } from "@/components/proposal/ReadinessPanel";
 import { nudgeReadiness } from "@/components/proposal/readinessNudge";
+import { READINESS_LIST } from "@/engines/nextAction";
 import { cn } from "@/utils/cn";
 import Link from "next/link";
 import { ArrowRight, Lock } from "lucide-react";
@@ -50,7 +51,7 @@ function Inner() {
   const { holdings } = useNormalizedHoldings();
 
   // Task 2: the one readiness reading (the same hook as the top bar and the side menu).
-  const { ready, view } = useWorkspaceReadiness();
+  const { ready } = useWorkspaceReadiness();
 
   const [busy, setBusy] = React.useState<null | "draft">(null);
 
@@ -108,7 +109,8 @@ function Inner() {
         description="Preview the live workspace and generate a watermarked draft PDF. Final client-ready PDFs are issued from an approved version on Review & present, so the document can't drift from what was approved."
       />
 
-      <ReadinessPanel className="mb-5" />
+      {/* Final usability task 7: one line here; the full list is on Deliver › Approve & present. */}
+      <ReadinessLine className="mb-5" />
 
       <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-5">
         <Card>
@@ -141,33 +143,23 @@ function Inner() {
               <Button onClick={generateDraft} loading={busy === "draft"} variant="secondary">
                 Generate draft PDF
               </Button>
-              {/* Not disabled when locked: clicking it shows what's left (scrolls to
-                  the steps and lights up the pages in the sidebar) instead of doing nothing. */}
+              {/* Not disabled when locked: it opens what's left, the one list on Approve & present, and lights up the
+                  stages that hold it, instead of doing nothing. Final usability task 7: the list is no longer on this tab. */}
               {ready ? (
                 toReview
               ) : (
-                <Button
-                  onClick={() => {
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                    nudgeReadiness();
-                  }}
-                  aria-disabled
-                  iconLeft={<Lock className="h-4 w-4" />}
-                  className="bg-slatey-300 text-ink-700 hover:bg-slatey-300"
+                <Link
+                  href={READINESS_LIST}
+                  onClick={() => nudgeReadiness()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-md bg-slatey-300 text-ink-700 px-4 h-9 text-[13px] font-medium"
                 >
-                  Final PDF: approve a version first
-                </Button>
+                  <Lock className="h-4 w-4" aria-hidden /> Final PDF: approve a version first
+                </Link>
               )}
               {ready ? (
                 <p className="text-2xs text-ink-500">All readiness checks pass. The final PDF is issued from an approved version, on Approve &amp; present.</p>
               ) : (
-                <div className="rounded-md bg-warning-50 ring-1 ring-inset ring-warning-500/30 px-3 py-2.5 text-[12px] text-ink-800">
-                  <div className="flex items-center gap-1.5 font-semibold text-warning-600">
-                    <Lock className="h-3.5 w-3.5" />
-                    Final PDF locked: {view.count} to resolve
-                  </div>
-                  <p className="mt-1 text-ink-600">Each item above links to where it&apos;s fixed. A watermarked draft is available at any time.</p>
-                </div>
+                <p className="text-2xs text-ink-500">The final PDF is issued from an approved version, on Approve &amp; present. A watermarked draft is available at any time.</p>
               )}
             </CardBody>
           </Card>

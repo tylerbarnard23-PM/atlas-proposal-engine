@@ -20,7 +20,7 @@ import { coverageLabel, formatTotal, valuationSummary } from "@/engines/valuatio
 import { ValuationNotice, ValuedOnlyTag } from "@/components/valuation/ValuationNotice";
 import { dataQualityScore } from "@/engines/dataQualityEngine";
 import { BASIS_LABEL, describeValueDates, provenanceCounts, valueDateSummary, type ValueBasis } from "@/engines/valuationProvenance";
-import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { ReadinessLine } from "@/components/proposal/ReadinessPanel";
 import { useNextAction } from "@/hooks/useNextAction";
 import { summarizeAllocation } from "@/engines/insightEngine";
 import Link from "next/link";
@@ -80,7 +80,8 @@ function DashboardInner() {
       />
 
       <EngagementStart />
-      <ReadinessPanel className="mb-6" />
+      {/* Final usability task 7: one line; the start card above already says where to start before any evidence. */}
+      <ReadinessLine className="mb-6" quietBeforeEvidence />
       <ValuationNotice summary={nw} reportingCurrency={reportingCurrency} className="mb-6" />
       <ImportNotice className="mb-6" />
       <FxNotice className="mb-6" />
