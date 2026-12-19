@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useAtlasStore } from "@/store/useStore";
 import { ENGAGEMENT_BINDING } from "@/store/binding";
 import { ClientOnly } from "@/components/layout/ClientOnly";
@@ -16,19 +17,11 @@ import type { AdvisorProfile } from "@/domain/types";
 export default function FirmBrandingPage() {
   return (
     <ClientOnly>
-      <Inner />
+      <React.Suspense fallback={null}>
+        <Inner />
+      </React.Suspense>
     </ClientOnly>
   );
-}
-
-/** Final usability task 6: `?return=` and `?for=`, read on the client only (the bar checks them before use). */
-function returnParams(): { returnParam: string | null; forParam: string | null } {
-  try {
-    const q = new URLSearchParams(window.location.search);
-    return { returnParam: q.get("return"), forParam: q.get("for") };
-  } catch {
-    return { returnParam: null, forParam: null };
-  }
 }
 
 function Inner() {
@@ -38,7 +31,10 @@ function Inner() {
   const [logoError, setLogoError] = React.useState<string | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [hexDraft, setHexDraft] = React.useState(advisor.accentColor ?? DEFAULT_ACCENT);
-  const [ret] = React.useState(returnParams);
+  // Final usability task 6: `?return=` and `?for=` (the bar checks them before use). Read from the router, so a link
+  // followed inside the app shows its own values.
+  const params = useSearchParams();
+  const ret = { returnParam: params?.get("return") ?? null, forParam: params?.get("for") ?? null };
   const custom = isCustomFirm(advisor);
 
   async function onLogo(file: File | undefined) {

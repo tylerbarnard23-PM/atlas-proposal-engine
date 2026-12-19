@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { ArrowLeft, ImageUp, RotateCcw, Trash2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ImageUp, RotateCcw, Trash2 } from "lucide-react";
 import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, Label } from "@/components/ui/Input";
@@ -175,14 +175,16 @@ export function FirmReturnBar({ returnParam, forParam, active }: { returnParam: 
   // A well-formed path made in another engagement (this tab switched client since): say why it doesn't go back there.
   const moved = !safe && !!forParam && !!safeReturnPath(returnParam, forParam, forParam);
   return (
-    <nav aria-label="Return" className="mb-4" data-testid="firm-return">
+    <nav aria-label="Return to your work" className="mb-4" data-testid="firm-return">
       <Link
         href={target.href}
         className="inline-flex min-h-11 sm:min-h-9 items-center gap-2 rounded-md bg-navy-50 px-3.5 text-[14px] font-medium text-navy-800 ring-1 ring-navy-200 hover:bg-navy-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400"
         data-testid="firm-return-link"
       >
-        <ArrowLeft className="h-4 w-4" aria-hidden />
+        {/* Onboarding's firm-first step continues forward to the statement upload; every other return goes back. */}
+        {target.label.startsWith("Continue") ? null : <ArrowLeft className="h-4 w-4" aria-hidden />}
         {target.label}
+        {target.label.startsWith("Continue") ? <ArrowRight className="h-4 w-4" aria-hidden /> : null}
       </Link>
       {moved && (
         <p className="mt-1.5 text-[12.5px] text-ink-500" data-testid="firm-return-moved">
