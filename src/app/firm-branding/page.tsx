@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useAtlasStore } from "@/store/useStore";
-import { ENGAGEMENT_BINDING } from "@/store/binding";
+import { ENGAGEMENT_BINDING, SAMPLE_MODE } from "@/store/binding";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
@@ -61,7 +61,11 @@ function Inner() {
       <PageHeader
         eyebrow="Workspace · White-label"
         title="Firm & Branding"
-        description="Your firm, not Stratovell, is what clients see. These details brand every proposal and are kept for every new client you start."
+        description={
+          SAMPLE_MODE
+            ? "The fictional sample's own firm. Changes here stay in the sample and never reach your clients."
+            : "Your firm, not Stratovell, is what clients see. These details brand every proposal and are kept for every new client you start."
+        }
         actions={
           <Badge tone={custom ? "positive" : "gold"}>{custom ? "Using your firm" : advisor.firmName.trim() ? "Using the sample firm" : "Firm not set yet"}</Badge>
         }
