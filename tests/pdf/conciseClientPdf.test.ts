@@ -254,6 +254,7 @@ describe("crossBorderApplies: left out only when every currency and country is s
     keeps([evidence(h, { issuerCountry: undefined })]);
     keeps([evidence(h, { corrections: [] })]);
     keeps([{ key: `holding:${h.id}` }, null, 7]);
+    keeps([{ ...evidence(h), corrections: [null, ...evidence(h).corrections] }]);
   });
 
   it("an unknown country, nothing to judge, or a missing reporting country keeps it", async () => {
@@ -474,7 +475,7 @@ describe("concise through layout: short sections share a box with the one before
     const numbered = [...html.matchAll(/class="pdf-headerline"><div class="left"><span class="pdf-eyebrow"[^>]*>(\d\d)<\/span>/g)].map((x) => Number(x[1]));
     expect(numbered).toEqual(numbered.map((_, i) => i));
     // A joined heading keeps the page from breaking right after it (a style only the concise document carries).
-    expect(html).toMatch(/\.pdf-joined > \.pdf-headerline\s*\{[^}]*break-after:\s*avoid/);
+    expect(html).toMatch(/\.pdf-joined \.pdf-headerline\s*\{[^}]*break-after:\s*avoid/);
     expect(legacyHtml).not.toContain("pdf-joined");
     // Every box still has its footer; numbering of boxes stays consecutive.
     const footers = [...html.matchAll(/<div class="pdf-footer"><span>[^<]*<\/span><span>Page (\d+)<\/span>/g)].map((x) => Number(x[1]));

@@ -1,5 +1,6 @@
 import type { Account, AccountTaxTreatment, AccountTaxTreatmentAnswer, AccountType, Holding } from "@/domain/types";
 import { accountTypeName } from "@/domain/accountTaxonomy";
+import { resolveValuation } from "./valuationEngine";
 
 // Advisor UX phase 1: the two tax facts an allocation question most often turns on, as the advisor records them. An
 // account's tax treatment is a reviewed, structured record, never inferred from its type ("brokerage" alone says nothing
@@ -32,6 +33,28 @@ export function costBasisStatus(h: Pick<Holding, "costBasis" | "costBasisUnknown
   if (h.costBasis != null && Number.isFinite(h.costBasis)) return { status: "recorded", amount: costBasisAmount(h.costBasis), currency: h.currency, recordedAt: null };
   if (h.costBasisUnknown) return { status: "unknown", amount: null, currency: h.currency, recordedAt: h.costBasisUnknown.recordedAt };
   return { status: "not_recorded", amount: null, currency: h.currency, recordedAt: null };
+}
+
+export type GainLossUnknown = "basis_not_recorded" | "basis_unknown" | "value_in_other_currency" | "value_not_finite" | "recorded_figure_disagrees";
+export type GainLoss = { status: "known"; amount: number; currency: string } | { status: "unknown"; reason: GainLossUnknown };
+
+/**
+ * Final usability task 8a (controller ruling 4): a holding's one unrealised gain or loss figure. The value used (the
+ * resolver's) less the recorded cost basis (`costBasisStatus`, in cents), in the holding's own currency, to the cent.
+ * Unknown when the basis isn't recorded or is Unknown, when the value used is in another currency or isn't a number, or
+ * when a figure recorded on the holding says loss where this says none (or the reverse). No reader compares a value
+ * with a basis itself.
+ */
+export function unrealizedGainLoss(h: Holding): GainLoss {
+  const basis = costBasisStatus(h);
+  if (basis.status !== "recorded" || basis.amount == null) return { status: "unknown", reason: basis.status === "unknown" ? "basis_unknown" : "basis_not_recorded" };
+  const value = resolveValuation(h);
+  if (value.currency !== basis.currency) return { status: "unknown", reason: "value_in_other_currency" };
+  if (!Number.isFinite(value.amount)) return { status: "unknown", reason: "value_not_finite" };
+  const amount = costBasisCents(value.amount - basis.amount) / 100 || 0;
+  const recorded = h.unrealizedGainLoss;
+  if (typeof recorded === "number" && Number.isFinite(recorded) && recorded < 0 !== amount < 0) return { status: "unknown", reason: "recorded_figure_disagrees" };
+  return { status: "known", amount, currency: basis.currency };
 }
 
 /**

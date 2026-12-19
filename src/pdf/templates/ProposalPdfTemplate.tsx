@@ -30,7 +30,7 @@ import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type Expos
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
-import { EVERY_TOPIC, clientTopics } from "@/engines/pdfDocuments";
+import { EVERY_TOPIC, JOINED_SECTION_CSS, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
 import { PDF_BASE_CSS } from "../styles/pdfStyles";
@@ -531,10 +531,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // Final usability task 8: which of the three topics this client PDF prints. Only a version approved with the marker, or a
   // workspace draft, leaves one out, and only when recorded evidence shows it doesn't apply; the advisor record and an
   // older version print every one.
-  const topics = !isRecord && props.clientSections ? clientTopics({ client, accounts, holdings, proposedHoldings, approved: proposedRecs }) : EVERY_TOPIC;
+  // Controller ruling 1: a holding's currency and country count only as a record states them (a version's frozen records).
+  const topics = !isRecord && props.clientSections ? clientTopics({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }) : EVERY_TOPIC;
   // Every holding in the base currency and country: the exposure pages would each show one 100% slice. Their notes move to
   // Current Portfolio word for word, so they are left out only when that page is printed.
-  const exposureFolded = !topics.crossBorder && enabled("current_portfolio");
+  const exposureFolded = exposureFolds(topics, enabled("current_portfolio"));
   // The pages after them keep consecutive numbers when they are folded.
   const foldedPages = exposureFolded ? [enabled("currency_exposure"), enabled("country_exposure")].filter(Boolean).length : 0;
   const laterEyebrow = (n: number) => String(n - foldedPages).padStart(2, "0");
@@ -626,7 +627,20 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     </div>
   );
 
-  function PageWrap({ title, children, eyebrow }: { title: string; children: React.ReactNode; eyebrow?: string }) {
+  const headerline = (title: string, eyebrow?: string) => (
+    <div className="pdf-headerline">
+      <div className="left">
+        {eyebrow && <span className="pdf-eyebrow" style={{ marginRight: 12 }}>{eyebrow}</span>}
+        {title}
+      </div>
+      <div className="right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {logo && <img src={logo} alt="" style={{ maxHeight: "12pt", maxWidth: "0.9in", objectFit: "contain" }} />}
+        {isRecord ? `Advisor record · internal · ${client.householdName ?? client.fullName}` : client.householdName ?? client.fullName}
+      </div>
+    </div>
+  );
+  type Joined = { key: string; title: string; eyebrow?: string; children: React.ReactNode };
+  function PageWrap({ title, children, eyebrow, joined }: { title: string; children: React.ReactNode; eyebrow?: string; joined?: Joined[] }) {
     pageIdx += 1;
     const num = pageIdx - 1;
     return (
@@ -634,17 +648,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         {/* Every page carries a watermark: DRAFT for working copies, SAMPLE for
             "final" output, since this demo never produces a real deliverable. */}
         <div className="pdf-watermark">{isDraft ? "DRAFT" : "SAMPLE"}</div>
-        <div className="pdf-headerline">
-          <div className="left">
-            {eyebrow && <span className="pdf-eyebrow" style={{ marginRight: 12 }}>{eyebrow}</span>}
-            {title}
-          </div>
-          <div className="right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {logo && <img src={logo} alt="" style={{ maxHeight: "12pt", maxWidth: "0.9in", objectFit: "contain" }} />}
-            {isRecord ? `Advisor record · internal · ${client.householdName ?? client.fullName}` : client.householdName ?? client.fullName}
-          </div>
-        </div>
+        {headerline(title, eyebrow)}
         <div style={{ position: "relative", zIndex: 1 }}>{children}</div>
+        {/* Controller ruling 2: a short section that shares this box, with its own heading line and number. */}
+        {joined?.map((j) => (
+          <div className="pdf-joined" data-section={j.key} key={j.key}>
+            {headerline(j.title, j.eyebrow)}
+            <div style={{ position: "relative", zIndex: 1 }}>{j.children}</div>
+          </div>
+        ))}
         <div className="pdf-sample-notice">{PDF_SAMPLE_NOTICE}</div>
         <div className="pdf-footer">
           <span>{advisor.firmName} · Prepared {today}{snap ? ` · Approved version ${snap.version}` : ""}</span>
@@ -2213,13 +2225,35 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
   }
 
+  // Controller ruling 2: a concise client document lets the named short sections share the box before them instead of
+  // starting a page of their own. Order, headings and numbers are unchanged; a version without the marker and the
+  // advisor record keep one section per box.
+  const joinLayout = !isRecord && !!props.clientSections;
+  const laidOut = joinLayout ? joinSections(pages) : pages;
   return (
     <div className="pdf-document">
       {/* Accent is a validated #RRGGBB, so interpolating it into CSS is safe. */}
       {accent && <style>{`:root{--gold-500:${accent};--gold-300:${accentTint(accent)}}`}</style>}
-      {pages}
+      {joinLayout && <style>{JOINED_SECTION_CSS}</style>}
+      {laidOut}
     </div>
   );
+
+  function joinSections(list: React.ReactNode[]): React.ReactNode[] {
+    const out: React.ReactNode[] = [];
+    let previous: string | null = null;
+    for (const node of list) {
+      const el = React.isValidElement(node) && node.type === PageWrap ? (node as React.ReactElement<React.ComponentProps<typeof PageWrap>>) : null;
+      const key = el ? String(el.key) : null;
+      const host = out[out.length - 1];
+      if (el && key && previous && joinsPrevious(key, previous) && React.isValidElement(host) && host.type === PageWrap) {
+        const h = host as React.ReactElement<React.ComponentProps<typeof PageWrap>>;
+        out[out.length - 1] = React.cloneElement(h, { joined: [...(h.props.joined ?? []), { key, title: el.props.title, eyebrow: el.props.eyebrow, children: el.props.children }] });
+      } else out.push(node);
+      previous = key;
+    }
+    return out;
+  }
 }
 
 // Wraps rendered body markup into a complete print-ready HTML document.

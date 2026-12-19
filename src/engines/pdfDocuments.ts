@@ -1,5 +1,8 @@
-import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, Recommendation, ValuationSource } from "@/domain/types";
-import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "./taxFacts";
+import type { SecurityClassification } from "@/domain/classification";
+import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, ProposalSection, Recommendation, ValuationSource } from "@/domain/types";
+import { fieldBasis } from "./exposureEngine";
+import { recordForHolding } from "./securityClassification";
+import { hasCostBasisQuestion, taxTreatmentStatus, unrealizedGainLoss } from "./taxFacts";
 import { resolveValuation } from "./valuationEngine";
 
 // Task 7b: the one reader of the PDF history. A new entry records which document it is (the server confirms it); an
@@ -74,59 +77,177 @@ export interface ClientTopics {
 export const EVERY_TOPIC: ClientTopics = { crossBorder: true, manualValues: true, taxLossHarvest: true };
 
 /**
- * Cross-border: false only when the client's tax residency and residence are the reporting country, every account is in
- * the reporting currency (and, where its country is recorded, the reporting country), and every holding passed (current
- * and proposed, cash and liabilities included) records the reporting currency and the reporting country.
+ * What the records show about one topic: "absent" (shown not to apply: it may be left out), "present" (shown to apply)
+ * or "unknown" (nothing shows either way: it is kept). The reason is the one line Deliver › Contents prints.
  */
-export function crossBorderApplies(input: { client: Pick<ClientProfile, "reportingCountry" | "taxResidency" | "countryOfResidence" | "proposalOutputCurrency">; accounts: Account[]; holdings: Holding[] }): boolean {
+export interface TopicFinding {
+  evidence: "absent" | "present" | "unknown";
+  applies: boolean;
+  reason: string;
+}
+export type ClientTopicFindings = Record<keyof ClientTopics, TopicFinding>;
+
+const found = (evidence: TopicFinding["evidence"], reason: string): TopicFinding => ({ evidence, applies: evidence !== "absent", reason });
+/** The first present finding, else the first unknown one, else absent: a known reason outranks an unknown elsewhere. */
+function strongest(findings: TopicFinding[], absent: string): TopicFinding {
+  return findings.find((f) => f.evidence === "present") ?? findings.find((f) => f.evidence === "unknown") ?? found("absent", absent);
+}
+
+/** Records the client PDF may read: shape-checked as the final-PDF route checks them for readiness; anything else is none. */
+function usableRecords(list: unknown): SecurityClassification[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (c): c is SecurityClassification =>
+      !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object" && Array.isArray((c as SecurityClassification).corrections) && (c as SecurityClassification).corrections.every((k) => !!k && typeof k === "object")
+  );
+}
+
+/**
+ * Controller ruling 1: a holding's currency and country as a source stated them, never as the import or a form filled
+ * them in. The country is the record's issuer country under the exposure engine's own basis rule (verified, entered or
+ * corrected by the advisor). The currency counts only when the advisor corrected it: a public-source record copies the
+ * holding's own currency, and an advisor-entered record carries none. A record with Claude as its source counts for nothing.
+ */
+function statedOnRecord(r: SecurityClassification | undefined): { currency?: string; country?: string } {
+  if (!r || r.provenance.source === "claude" || r.provenance.status === "ai_suggested") return {};
+  return {
+    ...(fieldBasis(r, "issuerCountry") && r.issuerCountry ? { country: r.issuerCountry } : {}),
+    ...(r.currency && r.corrections.some((k) => k?.field === "currency") ? { currency: r.currency } : {}),
+  };
+}
+
+/**
+ * Cross-border: absent only when the client's tax residency and residence are the reporting country, every account is in
+ * the reporting currency (and, where its country is recorded, the reporting country), and every holding passed (current
+ * and proposed, cash and liabilities included) is in the reporting currency and country and has a record stating both.
+ */
+export function crossBorderFinding(input: { client: Pick<ClientProfile, "reportingCountry" | "taxResidency" | "countryOfResidence" | "proposalOutputCurrency">; accounts: Account[]; holdings: Holding[]; classifications?: readonly unknown[] }): TopicFinding {
   const { client } = input;
   const country = client.reportingCountry;
   const currency = client.proposalOutputCurrency;
-  if (!country || !currency) return true;
-  if (client.taxResidency !== country || client.countryOfResidence !== country) return true;
-  if (input.accounts.some((a) => a.baseCurrency !== currency || (a.country != null && a.country !== country))) return true;
-  return input.holdings.length === 0 || input.holdings.some((h) => h.currency !== currency || h.country !== country);
+  if (!country || !currency) return found("unknown", "Kept: the reporting country or currency isn't recorded");
+  const outside = `${currency} or ${country}`;
+  const records = usableRecords(input.classifications);
+  const checks: TopicFinding[] = [];
+  if ((client.taxResidency && client.taxResidency !== country) || (client.countryOfResidence && client.countryOfResidence !== country)) checks.push(found("present", `Kept: the client's residence or tax residency is outside ${country}`));
+  else if (!client.taxResidency || !client.countryOfResidence) checks.push(found("unknown", "Kept: the client's residence or tax residency isn't recorded"));
+  if (input.accounts.some((a) => a.baseCurrency !== currency || (a.country != null && a.country !== country))) checks.push(found("present", `Kept: an account is outside ${outside}`));
+  if (input.holdings.length === 0) checks.push(found("unknown", "Kept: no holdings are recorded"));
+  for (const h of input.holdings) {
+    const stated = statedOnRecord(recordForHolding(records, h));
+    if ((h.currency && h.currency !== currency) || (h.country && h.country !== country) || (stated.currency && stated.currency !== currency) || (stated.country && stated.country !== country)) {
+      checks.push(found("present", `Kept: some holdings are outside ${outside}`));
+    } else if (h.currency !== currency || h.country !== country || stated.currency !== currency || stated.country !== country) {
+      checks.push(found("unknown", "Kept: some holdings' currency or country isn't confirmed by the statement or the advisor"));
+    }
+  }
+  return strongest(checks, `Not included: no holdings outside ${currency} and ${country} (each confirmed)`);
+}
+export function crossBorderApplies(input: Parameters<typeof crossBorderFinding>[0]): boolean {
+  return crossBorderFinding(input).applies;
 }
 
 // The value sources the app records that are neither a manual valuation nor unknown (a mock or placeholder is unknown).
 const KNOWN_SOURCES = new Set<ValuationSource["kind"]>(["statement", "advisor_entered", "advisor_override", "market_data"]);
 
-/** Manually valued holdings: false only when no holding's value, used or recorded, is a manual valuation or of unknown source. */
+/** Manually valued holdings: absent only when no holding's value, used or recorded, is a manual valuation or of unknown source. */
+export function manualValuesFinding(holdings: Holding[]): TopicFinding {
+  if (holdings.length === 0) return found("unknown", "Kept: no holdings are recorded");
+  const kinds = holdings.flatMap((h) => [resolveValuation(h).source.kind, h.valuationSource.kind]);
+  if (kinds.includes("manual_valuation")) return found("present", "Kept: some values are manual valuations");
+  if (kinds.some((k) => !KNOWN_SOURCES.has(k))) return found("unknown", "Kept: some values have no recorded source");
+  return found("absent", "Not included: every value has a recorded source and none is a manual valuation");
+}
 export function manualValuesApply(holdings: Holding[]): boolean {
-  return holdings.length === 0 || holdings.some((h) => !KNOWN_SOURCES.has(resolveValuation(h).source.kind) || !KNOWN_SOURCES.has(h.valuationSource.kind));
+  return manualValuesFinding(holdings).applies;
 }
 
-const LOSS_EPSILON = 0.005; // half a cent, the evaluator's own tolerance
-
 /**
- * Tax-loss harvesting: false only when no approved action is a harvest and every lot with a cost-basis question sits in an
- * account whose tax treatment is recorded; in a taxable account, its cost basis is recorded, its value used is in its own
- * currency and not below that basis, and any recorded unrealized gain or loss isn't negative.
+ * Tax-loss harvesting: absent only when no approved action is a harvest and every lot with a cost-basis question sits in an
+ * account whose tax treatment is recorded and, in a taxable account, has a known unrealised gain or loss
+ * (`unrealizedGainLoss`, the one figure) that isn't a loss.
  */
-export function taxLossHarvestApplies(input: { accounts: Account[]; holdings: Holding[]; approved: Recommendation[] }): boolean {
-  if (input.approved.some((r) => r.type === "tax_loss_harvest")) return true;
+export function taxLossHarvestFinding(input: { accounts: Account[]; holdings: Holding[]; approved: Recommendation[] }): TopicFinding {
+  if (input.approved.some((r) => r.type === "tax_loss_harvest")) return found("present", "Kept: an approved action is a tax-loss harvest");
+  const checks: TopicFinding[] = [];
   for (const h of input.holdings) {
     if (!hasCostBasisQuestion(h)) continue;
     const account = input.accounts.find((a) => a.id === h.accountId);
-    if (!account) return true;
-    const treatment = taxTreatmentStatus(account);
-    if (treatment.status !== "recorded") return true;
+    const treatment = account ? taxTreatmentStatus(account) : null;
+    if (!treatment || treatment.status !== "recorded") {
+      checks.push(found("unknown", "Kept: some accounts' tax treatment isn't recorded"));
+      continue;
+    }
     if (treatment.value !== "taxable") continue;
-    const basis = costBasisStatus(h);
-    if (basis.status !== "recorded" || basis.amount == null) return true;
-    if (h.unrealizedGainLoss != null && h.unrealizedGainLoss < 0) return true;
-    const value = resolveValuation(h);
-    if (value.currency !== h.currency || !Number.isFinite(value.amount)) return true;
-    if (value.amount < basis.amount - LOSS_EPSILON) return true;
+    const figure = unrealizedGainLoss(h);
+    if (figure.status !== "known") checks.push(found("unknown", "Kept: some taxable holdings' gain or loss isn't known"));
+    else if (figure.amount < 0) checks.push(found("present", "Kept: a holding in a taxable account is below its cost basis"));
   }
-  return false;
+  return strongest(checks, "Not included: no taxable holding is below its cost basis and no action harvests a loss");
+}
+export function taxLossHarvestApplies(input: { accounts: Account[]; holdings: Holding[]; approved: Recommendation[] }): boolean {
+  return taxLossHarvestFinding(input).applies;
 }
 
-/** The three topics for one client document: its current holdings, the evaluator's proposed holdings and the approved set. */
-export function clientTopics(input: { client: ClientProfile; accounts: Account[]; holdings: Holding[]; proposedHoldings: Holding[]; approved: Recommendation[] }): ClientTopics {
+/** The three findings for one client document: its current holdings, the evaluator's proposed holdings, the approved set and the records. */
+export function clientTopicFindings(input: { client: ClientProfile; accounts: Account[]; holdings: Holding[]; proposedHoldings: Holding[]; approved: Recommendation[]; classifications?: readonly unknown[] }): ClientTopicFindings {
   return {
-    crossBorder: crossBorderApplies({ client: input.client, accounts: input.accounts, holdings: [...input.holdings, ...input.proposedHoldings] }),
-    manualValues: manualValuesApply(input.holdings),
-    taxLossHarvest: taxLossHarvestApplies({ accounts: input.accounts, holdings: input.holdings, approved: input.approved }),
+    crossBorder: crossBorderFinding({ client: input.client, accounts: input.accounts, holdings: [...input.holdings, ...input.proposedHoldings], classifications: input.classifications }),
+    manualValues: manualValuesFinding(input.holdings),
+    taxLossHarvest: taxLossHarvestFinding({ accounts: input.accounts, holdings: input.holdings, approved: input.approved }),
   };
 }
+export function clientTopics(input: Parameters<typeof clientTopicFindings>[0]): ClientTopics {
+  const f = clientTopicFindings(input);
+  return { crossBorder: f.crossBorder.applies, manualValues: f.manualValues.applies, taxLossHarvest: f.taxLossHarvest.applies };
+}
+
+/** The two exposure sections: left out when cross-border doesn't apply and Current Portfolio is printed to carry their notes. */
+export const EXPOSURE_SECTIONS = ["currency_exposure", "country_exposure"] as const;
+export const exposureFolds = (topics: Pick<ClientTopics, "crossBorder">, currentPortfolioPrinted: boolean) => !topics.crossBorder && currentPortfolioPrinted;
+
+const TOPIC_LABELS: Record<keyof ClientTopics, string> = {
+  crossBorder: "Cross-border tax and reporting lines",
+  manualValues: "Manually valued holdings lines",
+  taxLossHarvest: "Tax-loss harvesting line",
+};
+
+/**
+ * Controller ruling 3: what a version approved now prints, for Deliver › Contents. Each section in the advisor's order:
+ * a section turned off isn't included (no reason); an exposure section says whether the concise rule leaves it out, and
+ * why; every other section is included. Then the three line-level topics, each with its reason.
+ */
+export function contentsInclusion(
+  sections: Pick<ProposalSection, "key" | "enabled">[],
+  findings: ClientTopicFindings
+): { sections: { key: string; included: boolean; reason: string | null }[]; topics: { key: keyof ClientTopics; label: string; included: boolean; reason: string }[] } {
+  const on = (key: string) => sections.find((s) => s.key === key)?.enabled !== false;
+  const folds = exposureFolds({ crossBorder: findings.crossBorder.applies }, on("current_portfolio"));
+  return {
+    sections: sections.map((s) => {
+      if (!s.enabled) return { key: s.key, included: false, reason: null };
+      if (!(EXPOSURE_SECTIONS as readonly string[]).includes(s.key)) return { key: s.key, included: true, reason: null };
+      if (folds) return { key: s.key, included: false, reason: `${findings.crossBorder.reason}; its note prints on Current Portfolio` };
+      if (!findings.crossBorder.applies) return { key: s.key, included: true, reason: "Kept: Current Portfolio, where its note would print, isn't included" };
+      return { key: s.key, included: true, reason: findings.crossBorder.reason };
+    }),
+    topics: (Object.keys(TOPIC_LABELS) as (keyof ClientTopics)[]).map((key) => ({ key, label: TOPIC_LABELS[key], included: findings[key].applies, reason: findings[key].reason })),
+  };
+}
+
+/**
+ * Controller ruling 2: the short sections of a concise client document that continue in the box of the section printed
+ * just before them (by the template's section keys), instead of starting a page of their own. Only adjacent sections
+ * join, so the order never changes.
+ */
+const JOINS: Record<string, readonly string[]> = {
+  sleeves: ["proposed"],
+  recs: ["proposed", "sleeves"],
+  country: ["ccy"],
+  tax: ["risk"],
+  apx_m: ["apx_a"],
+  apx_c: ["apx_a", "apx_m"],
+};
+export const joinsPrevious = (key: string, previous: string): boolean => JOINS[key]?.includes(previous) ?? false;
+/** Printed only in a concise document: a joined section starts after a gap, and the page never breaks right after its heading. */
+export const JOINED_SECTION_CSS = ".pdf-joined{margin-top:24pt}.pdf-joined .pdf-headerline{break-after:avoid;page-break-after:avoid}";

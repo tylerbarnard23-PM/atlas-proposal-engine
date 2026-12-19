@@ -90,7 +90,10 @@ describe("contentsInclusion: the sections", () => {
     expect(row(r, "country_exposure")).toEqual({ key: "country_exposure", included: false, reason: null });
     expect(row(r, "fee_analysis")).toEqual({ key: "fee_analysis", included: false, reason: null });
     expect(r.sections.map((s) => s.key)).toEqual(off.map((s) => s.key));
-    expect(r.sections.filter((s) => !["country_exposure", "fee_analysis", "currency_exposure"].includes(s.key)).every((s) => s.included && s.reason === null)).toBe(true);
+    // The compliance appendix is off by default: not included, no reason. Every other enabled section is included.
+    expect(row(r, "appendix_compliance")).toEqual({ key: "appendix_compliance", included: false, reason: null });
+    const on = off.filter((s) => s.enabled && s.key !== "currency_exposure").map((s) => s.key);
+    expect(r.sections.filter((s) => on.includes(s.key)).every((s) => s.included && s.reason === null)).toBe(true);
   });
 });
 
