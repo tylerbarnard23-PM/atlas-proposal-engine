@@ -459,3 +459,19 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 - On a 390px phone the pill and the next-step text no longer cut their words (R10's first two items, owned by Task 8, for
   these two texts only): the pill wraps to two lines within 9rem without its icon and the household name beside it gives
   way; the next-step label wraps. Nothing else in the top bar or the bar changes.
+
+### Addendum: review fix round 1 (controller ruling, written before the code)
+
+- **The next step is restored exactly.** The evidence rule (any account or holding) decides only the pill's and the
+  line's "Start by adding a statement" wording. `nextAction` goes back to its 1502d73 contract: `NextActionInput` has no
+  `accounts`, and while there are no holdings the next step is "Upload the client's statements" (`/onboarding`, which
+  keeps "Enter holdings manually"), in the top bar's next-step bar and the clients home's Next column alike. An
+  engagement with accounts entered by hand and no holdings therefore keeps that step, as before; the contract row
+  "Engine and ordering" above no longer applies.
+- **A version keeps the count.** When the engagement has an approved version (issued or not), the pill and the line
+  never say "Start by adding a statement", even if its accounts and holdings were later deleted: they show the count,
+  as before this task. `readinessPillState` starts only with no evidence and no latest version; `ReadinessLine` counts
+  an approved version as evidence.
+- `docs/roadmap/UNIFIED_READINESS.md` no longer describes the pill's menu.
+
+No persisted field, store version, readiness rule, gate or Copilot field changes.
