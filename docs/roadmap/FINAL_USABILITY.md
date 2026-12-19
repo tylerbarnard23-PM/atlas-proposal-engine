@@ -475,3 +475,94 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 - `docs/roadmap/UNIFIED_READINESS.md` no longer describes the pill's menu.
 
 No persisted field, store version, readiness rule, gate or Copilot field changes.
+
+## Task 8, part A: a concise client proposal
+
+Owner finding R8: the client PDF of a USD-only household runs to about 23 pages, much of it about things that don't
+apply to the household (cross-border tax, manually valued holdings, a tax-loss harvesting calendar). Owner corrections
+(binding): a more concise, relevant client PDF that keeps every necessary disclosure and leaves the Advisor record
+complete; never treat missing evidence as proof that something doesn't apply (a section is left out only when recorded
+evidence shows it doesn't apply; unknowns keep it); approved versions reprint exactly as approved, so the rule applies
+only to versions approved after this change. Part B (phone fixes, one Claude entry point, the Harrow sample, the
+backup filename) is a separate slice.
+
+### What the code holds today (read before the change)
+
+Every client-PDF section is one page (`pdf-page`); a section the advisor turned off in Contents is not printed. The
+three topics the owner named are not pages of their own: they are lines inside other sections.
+
+| Topic | Where it is printed in the client PDF | Advisor record |
+|---|---|---|
+| Cross-border | Currency Exposure page (07) and Country Exposure page (08), whose notes say how each is computed and, on Country Exposure, "Cross-border tax, reporting, and succession considerations may apply"; Proposed Portfolio's "Confirm cross-border tax and reporting implications for non-US holdings"; the Tax page's caveat ("... and cross-border tax considerations for non-US holdings") and its plan step "Cross-border items reviewed with the household's tax counsel prior to execution"; the "Cross-Border Considerations" disclosure when the advisor includes it | Not printed |
+| Manually valued holdings | Risk page row "Manually valued holdings: N"; Data Sources stat "Manually Valued: N"; the Tax page's plan step "Manually valued holdings are refreshed in coordination with sponsors and counsel"; the Assumptions line "Manually valued or sponsor-reported values are advisor estimates ..." | Data Sources and Assumptions pages are shared with the client PDF |
+| Tax-loss harvesting | Proposed Portfolio's "Where applicable, sequence taxable events to align with the household's tax-loss harvesting calendar" | Not printed |
+
+How a version reprints: an approved version freezes its inputs, including optional layout markers that say which
+rendering it was approved under (`deliveryLayout`, `holdingCurrencyLabels`, `recordLayout`, all literal strings,
+covered by the fingerprint, kept by backups). `snapshotTemplateProps` passes a marker to the template only when the
+version holds it, so a version without it reprints as it was approved. The final-PDF route renders a version only through
+`snapshotTemplateProps`, and a workspace draft (the route's `state` path and the in-browser preview at `/proposal-pdf`)
+passes the current constants. No existing marker can carry this change: every version approved since PR 7 holds all
+three, and those must keep their full section set.
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+**The marker.** One optional, additive literal in a version's inputs: `clientSections?: "applicable-v1"`
+(`src/domain/clientSections.ts`, `CLIENT_SECTIONS`). `buildSnapshot` writes it on every version approved from this
+change on; absence means the full section set (every version approved before it). It is covered by the fingerprint (a
+version can't be switched between layouts without failing its integrity check), an unknown value is refused by
+`checkSnapshot`, and backups keep it. Nothing reads it except the client PDF's section choice; `snapshotStatus` only
+leaves it out of the comparison for a version that doesn't hold it, as it does for the other markers. No
+`STORE_VERSION` change and no migration.
+
+**The rule** (`src/engines/pdfDocuments.ts`, pure, over the shared engines' outputs; `true` means the topic applies and
+is printed):
+- `crossBorderApplies`: false only when the client's tax residency and country of residence are the reporting country,
+  every account's currency is the reporting currency and its country, where recorded, the reporting country, and every
+  current and proposed holding (liabilities and cash included) has a recorded currency equal to the reporting currency
+  and a recorded country equal to the reporting country. Any unknown or any other value keeps it.
+- `manualValuesApply`: false only when no holding's value is a manual valuation and every holding's value source is a
+  known kind (statement, advisor-entered, advisor override or recorded market data), both for the value used
+  (`resolveValuation`) and the holding's own source. A mock or placeholder source counts as unknown.
+- `taxLossHarvestApplies`: false only when no approved action is a tax-loss harvest and, for every holding with a cost
+  basis question (`hasCostBasisQuestion`), its account's tax treatment is recorded (`taxTreatmentStatus`) and, when that
+  is taxable, its cost basis is recorded (`costBasisStatus`), its value used is in its own currency and not below the
+  cost basis, and any recorded unrealized gain or loss isn't negative. An account whose tax treatment is not recorded
+  or Unknown, or a missing or Unknown cost basis, keeps it.
+
+**What a concise client PDF leaves out** (only with the marker, only in the client document, only when the rule says
+the topic doesn't apply):
+- Cross-border: the Currency Exposure and Country Exposure pages, when Current Portfolio is printed: their two notes
+  move there word for word, with one line saying every holding is in the reporting currency and country. Proposed
+  Portfolio's cross-border line and the Tax page's cross-border plan step.
+- Manually valued: the Risk page's "Manually valued holdings" row, the Data Sources "Manually Valued" stat and the Tax
+  page's plan step about refreshing manual values.
+- Tax-loss harvesting: Proposed Portfolio's harvesting-calendar line.
+
+**What always stays.** Every disclosure the version froze (its Disclosures page, the required ones and any the advisor
+included, among them "Cross-Border Considerations"), the cover's sample disclaimer and every page's sample notice, the
+Tax page's caveat paragraph word for word (cross-border mention included), the Assumptions page word for word (the
+manual-values line included) and the two exposure notes (moved, not dropped). The Advisor record is not changed at all:
+the rule is never applied to it.
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (presentation only; no calculation).** New pure predicates in `pdfDocuments.ts` over `resolveValuation`, `valueProvenance`'s source kinds, `taxTreatmentStatus`, `costBasisStatus` and the evaluator's proposed holdings the template already computes. The loss test compares the value used with the recorded cost basis, in the holding's own currency; a value in another currency keeps the topic. No figure changes. |
+| Desk and previews | **Affected (the client document only).** The in-browser preview (`/proposal-pdf`) passes `CLIENT_SECTIONS` with the other current markers, so it shows what a version approved now will print. The template applies the rule only when the prop is present and the document is the client's. |
+| Store paths | **Affected (one optional field written on approval).** `buildSnapshot`'s capture adds `clientSections`; no action, no store field, `STORE_VERSION` stays 13. |
+| Readiness | **Unchanged.** No readiness check, approval, issuance or final-PDF route refusal changes; the route renders a version only through `snapshotTemplateProps`, as before. |
+| Copilot | **N/A.** The share and the Copilot snapshot carry no approved version's inputs or PDF sections; nothing in `src/copilot/` changes. |
+| Backups | **Affected (additive).** The v13 version schema gains `clientSections: z.literal(CLIENT_SECTIONS).optional()`; export and restore round-trip it byte-identical. A version without it restores as before; older envelopes (v6 to v12) are unchanged. |
+| Transitions | **N/A.** No holding, account or reference changes. |
+| Alternatives | **N/A.** |
+| Money semantics | **N/A.** No amount, currency, rate or date changes; the rule only reads recorded currencies, countries, value sources and cost bases. |
+| Privacy and authority | **Unchanged.** No new service, key or provider. Approved versions reprint exactly as approved: a version without the marker prints its full section set, and one with it prints the same concise set every time. |
+
+Tests: `tests/pdf/conciseClientPdf.test.ts` (each predicate's proven-absent and unknown cases; the concise Okafor-style
+PDF without the three topics and with every disclosure heading; a household that needs each topic keeps it; a legacy
+version reprints byte-identical to the code before this change; a new version reprints identically; the Advisor record
+is byte-identical to the code before this change apart from the version fingerprint; the marker's fingerprint, schema,
+backup and status; the final-PDF route issues the same document and keeps its refusals). Existing golden tests that
+build a historical version by removing markers also remove this one (an intended update).
