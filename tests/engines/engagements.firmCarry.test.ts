@@ -7,7 +7,7 @@ import { SEED_ADVISOR } from "@/data/seedClient";
 import { carriedAdvisor, createEngagement, FIRM_ADVISOR_FIELDS, firmSource, keyForEngagement, LAST_ENGAGEMENT_KEY, REGISTRY_KEY, type Registry } from "@/engines/engagements";
 import { firmOfWorkspace, newEngagementText } from "@/engines/engagementSummary";
 import { SAMPLE_FLAG_KEY, SAMPLE_WORKSPACE_KEY } from "@/engines/sampleSession";
-import { newClientAdvisor } from "@/components/clients/clientsData";
+import { clientsFirmName, firmSourceText, newClientAdvisor } from "@/components/clients/clientsData";
 import { blankWorkspace, STORE_VERSION } from "@/store/blankWorkspace";
 import { restoredState, createBackup } from "@/engines/workspaceBackup";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
@@ -85,6 +85,9 @@ function memory(seed: Record<string, string> = {}) {
 const entry = (id: string, createdAt: string) => ({ id, key: keyForEngagement(id), clientId: `cli_${id.slice(-4)}`, label: null, createdAt, archivedAt: null, deletedAt: null });
 const registry = (...entries: ReturnType<typeof entry>[]): Registry => ({ format: "stratovell-engagements", version: 1, entries });
 
+/** Fix round 1: the source is judged by the same version-gated read the copy uses. */
+const gated = (read: (key: string) => string | null) => (key: string) => firmOfWorkspace(read(key));
+
 const A = "eng_aaaaaaaaaaaaaaa1";
 const B = "eng_bbbbbbbbbbbbbbb2";
 
@@ -140,31 +143,31 @@ describe("which engagement a new client copies its firm from", () => {
   it("keeps today's order (opened last, then newest) when it carries the advisor's own firm", () => {
     const reg = registry(entry(A, "2026-12-10T00:00:00Z"), entry(B, "2026-12-12T00:00:00Z"));
     const read = (k: string) => (k === keyForEngagement(A) ? custom : k === keyForEngagement(B) ? text({ ...okafor(), advisor: { ...ADVISOR, firmName: "Second Firm" } }) : null);
-    expect(firmSource(reg, read, A)?.id).toBe(A);
-    expect(firmSource(reg, read, null)?.id).toBe(B);
+    expect(firmSource(reg, gated(read), A)?.id).toBe(A);
+    expect(firmSource(reg, gated(read), null)?.id).toBe(B);
   });
 
   it("never lets the fictional sample firm replace the advisor's own", () => {
     // Engagement B (opened last) still carries the seeded sample firm; Okafor (A) carries the advisor's own.
     const reg = registry(entry(A, "2026-12-10T00:00:00Z"), entry(B, "2026-12-12T00:00:00Z"));
     const read = (k: string) => (k === keyForEngagement(A) ? custom : k === keyForEngagement(B) ? sampleFirm : null);
-    expect(firmSource(reg, read, B)?.id).toBe(A);
-    const made = JSON.parse(newEngagementText(read(firmSource(reg, read, B)!.key), NOW).text).state as State;
+    expect(firmSource(reg, gated(read), B)?.id).toBe(A);
+    const made = JSON.parse(newEngagementText(read(firmSource(reg, gated(read), B)!.key), NOW).text).state as State;
     expect(made.advisor.firmName).toBe("Example Wealth Partners");
   });
 
   it("falls back to today's choice when no engagement carries the advisor's own firm", () => {
     const reg = registry(entry(A, "2026-12-10T00:00:00Z"), entry(B, "2026-12-12T00:00:00Z"));
     const read = (k: string) => (k === keyForEngagement(A) || k === keyForEngagement(B) ? sampleFirm : null);
-    expect(firmSource(reg, read, A)?.id).toBe(A);
-    expect(firmSource(reg, read, null)?.id).toBe(B);
+    expect(firmSource(reg, gated(read), A)?.id).toBe(A);
+    expect(firmSource(reg, gated(read), null)?.id).toBe(B);
   });
 
   it("skips deleted engagements", () => {
     const reg = registry({ ...entry(A, "2026-12-10T00:00:00Z"), deletedAt: "2026-12-11T00:00:00Z" } as never, entry(B, "2026-12-12T00:00:00Z"));
     const read = (k: string) => (k === keyForEngagement(A) ? custom : k === keyForEngagement(B) ? sampleFirm : null);
-    expect(firmSource(reg, read, A)?.id).toBe(B);
-    expect(firmSource(registry(), read, null)).toBeNull();
+    expect(firmSource(reg, gated(read), A)?.id).toBe(B);
+    expect(firmSource(registry(), gated(read), null)).toBeNull();
   });
 });
 
@@ -184,7 +187,7 @@ describe("the fictional sample", () => {
     const reg = JSON.parse(mem.getItem(REGISTRY_KEY)!) as Registry;
     const advisor = newClientAdvisor(mem as unknown as Storage, reg);
     expect(advisor?.firmName).toBe("Example Wealth Partners");
-    const made = newEngagementText(mem.getItem(firmSource(reg, (k) => mem.getItem(k), A)!.key), NOW);
+    const made = newEngagementText(mem.getItem(firmSource(reg, gated((k) => mem.getItem(k)), A)!.key), NOW);
     const r = await createEngagement({ storage: mem, locks: null, now: () => NOW, newId: () => B }, { workspaceText: made.text, clientId: made.clientId });
     expect(r.ok).toBe(true);
     expect(mem.getItem(SAMPLE_WORKSPACE_KEY)).toBe(sampleBefore);
@@ -231,5 +234,55 @@ describe("in-place paths: Load as new client, Start your own", () => {
     expect(loaded.client.fullName).toBe("Imported (fictional)");
     expect(loaded.recommendations).toEqual([]);
     expect(loaded.snapshots).toEqual([]);
+  });
+});
+
+describe("fix round 1: the source, the copy and the clients header read the same, version-gated firm", () => {
+  const C = "eng_ccccccccccccccc3";
+  const sampleFirm = (() => {
+    const s = blankWorkspace();
+    s.advisor = SEED_ADVISOR;
+    return text(s);
+  })();
+  const custom = (v: number) => text(okafor(), v);
+  const setup = (seed: Record<string, string>, last: string) => {
+    const reg = registry(entry(A, "2026-12-10T00:00:00Z"), entry(B, "2026-12-12T00:00:00Z"), entry(C, "2026-12-13T00:00:00Z"));
+    const mem = memory({ [REGISTRY_KEY]: JSON.stringify(reg), [LAST_ENGAGEMENT_KEY]: last, ...seed });
+    return { reg, mem, storage: mem as unknown as Storage };
+  };
+  /** What a new client made from the clients home would hold, through the real paths. */
+  const newClientFirm = (storage: Storage, reg: Registry) => (JSON.parse(newEngagementText(firmSourceText(storage, reg), NOW).text).state as State).advisor;
+
+  it("a pre-v11 engagement with a custom firm never wins over a readable one opened last", () => {
+    const { reg, mem, storage } = setup({ [keyForEngagement(A)]: custom(10), [keyForEngagement(B)]: sampleFirm }, B);
+    expect(firmSource(reg, gated((k) => mem.getItem(k)), B)?.id).toBe(B);
+    expect(newClientFirm(storage, reg).firmName).toBe(SAMPLE_FIRM_NAME);
+    expect(clientsFirmName(storage, reg)).toBe(SAMPLE_FIRM_NAME);
+  });
+
+  it("an unreadable engagement never wins; with the one opened last unreadable, the next readable one is used", () => {
+    const { reg, mem, storage } = setup({ [keyForEngagement(A)]: sampleFirm, [keyForEngagement(B)]: "{oops", [keyForEngagement(C)]: custom(9) }, B);
+    expect(firmSource(reg, gated((k) => mem.getItem(k)), B)?.id).toBe(A);
+    expect(newClientFirm(storage, reg).firmName).toBe(SAMPLE_FIRM_NAME);
+    expect(clientsFirmName(storage, reg)).toBe(SAMPLE_FIRM_NAME);
+  });
+
+  it("the header names exactly the firm a new client gets, and nothing when none would be carried", () => {
+    const ok = setup({ [keyForEngagement(A)]: custom(STORE_VERSION), [keyForEngagement(B)]: sampleFirm }, B);
+    expect(clientsFirmName(ok.storage, ok.reg)).toBe("Example Wealth Partners");
+    expect(newClientFirm(ok.storage, ok.reg).firmName).toBe("Example Wealth Partners");
+    const none = setup({ [keyForEngagement(A)]: custom(10), [keyForEngagement(B)]: "{oops" }, B);
+    expect(newClientFirm(none.storage, none.reg).firmName).toBe("");
+    expect(clientsFirmName(none.storage, none.reg)).toBeNull();
+  });
+});
+
+describe("fix round 1: the allow-list is the advisor type's own keys, and the copy iterates it", () => {
+  it("copies every allow-listed field and only those", () => {
+    const every = Object.fromEntries(FIRM_ADVISOR_FIELDS.map((k) => [k, (ADVISOR as unknown as Record<string, unknown>)[k]]));
+    expect(carriedAdvisor(every)).toEqual(ADVISOR);
+    expect(Object.keys(carriedAdvisor({ ...ADVISOR, extra: 1 })!).sort()).toEqual([...FIRM_ADVISOR_FIELDS].sort());
+    // Arrays are copied, never shared with the source workspace.
+    expect(carriedAdvisor(ADVISOR)!.licenseNumbers).not.toBe(ADVISOR.licenseNumbers);
   });
 });

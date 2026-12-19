@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { bindingToken, returnTarget, safeReturnPath, withReturn } from "@/lib/returnLink";
+import { bindingToken, returnHere, RETURN_VIEW_KEYS, returnTarget, safeReturnPath, withReturn } from "@/lib/returnLink";
 import { READINESS_TABLE } from "@/engines/readinessTasks";
 import { FirmReturnBar } from "@/components/firm/FirmSettings";
 
@@ -100,5 +100,50 @@ describe("the Back to bar", () => {
     expect(hostile).not.toContain("evil");
     expect(hostile).toContain('href="/clients"');
     expect(renderToStaticMarkup(React.createElement(FirmReturnBar, { returnParam: null, forParam: null, active: ENG }))).toBe("");
+  });
+});
+
+describe("fix round 1: the return keeps the step", () => {
+  it("carries the view keys the app defines, and only those", () => {
+    expect([...RETURN_VIEW_KEYS].sort()).toEqual(["discovery", "review", "share", "step", "view"]);
+    expect(returnHere("/engagement/proposal", "?step=review")).toBe("/engagement/proposal?step=review");
+    expect(returnHere("/engagement/proposal", "?e=eng_bbbbbbbbbbbbbbb2&q=hello&step=review&return=%2Fx&for=y&update=1")).toBe("/engagement/proposal?step=review");
+    expect(returnHere("/engagement/client/goals", "?discovery=guided&q=risk")).toBe("/engagement/client/goals?discovery=guided");
+    expect(returnHere("/dashboard", "")).toBe("/dashboard");
+  });
+
+  it("a return made on /engagement/proposal?step=review comes back to that exact path and query", () => {
+    const href = withReturn("/firm-branding", returnHere("/engagement/proposal", "?step=review"), ENG);
+    const u = new URL(href, "http://x.localhost");
+    expect(u.searchParams.get("return")).toBe("/engagement/proposal?step=review");
+    const back = safeReturnPath(u.searchParams.get("return"), u.searchParams.get("for"), ENG);
+    expect(back).toBe("/engagement/proposal?step=review");
+    expect(returnTarget(back!).href).toBe("/engagement/proposal?step=review");
+  });
+
+  it("never carries e= or any key outside the view keys, even when the return value names them", () => {
+    expect(safeReturnPath("/engagement/proposal?step=review&e=eng_bbbbbbbbbbbbbbb2", ENG, ENG)).toBe("/engagement/proposal?step=review");
+    expect(safeReturnPath("/engagement/proposal?q=hello&update=1", ENG, ENG)).toBe("/engagement/proposal");
+    expect(safeReturnPath("/clients?e=eng_bbbbbbbbbbbbbbb2", null, ENG)).toBe("/clients");
+  });
+});
+
+describe("fix round 1: encoded forms stay in this app", () => {
+  const ORIGIN = "http://x.localhost";
+  for (const raw of ["/%2F%2Fevil", "/%2f%2fevil.example/x", "/%5Cevil", "/%5C%5Cevil.example", "/clients/%2e%2e/engagement/x", "/engagement/%2e%2e/%2e%2e/x"]) {
+    it(`${raw}: a same-origin path when bound, /clients when unbound`, () => {
+      const bound = safeReturnPath(raw, ENG, ENG);
+      expect(bound).not.toBeNull();
+      expect(bound!.startsWith("/") && !bound!.startsWith("//")).toBe(true);
+      expect(new URL(bound!, ORIGIN).origin).toBe(ORIGIN);
+      expect(safeReturnPath(raw, null, ENG)).toBeNull();
+      const bar = renderToStaticMarkup(React.createElement(FirmReturnBar, { returnParam: raw, forParam: null, active: ENG }));
+      expect(bar).toContain('href="/clients"');
+      expect(bar).not.toContain("evil");
+    });
+  }
+
+  it("an encoded path that resolves to the Firm page itself is refused", () => {
+    expect(safeReturnPath("/engagement/%2e%2e/firm-branding", ENG, ENG)).toBeNull();
   });
 });
