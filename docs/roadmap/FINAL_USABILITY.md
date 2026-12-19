@@ -578,3 +578,79 @@ build a historical version by removing markers also remove this one (an intended
   advisor record is unchanged (11 and 12 pages). The owner's 23-page run had two accounts and six trades; within the
   binding rule the two exposure pages are the only whole pages the three topics account for, so 12 pages is out of
   reach without leaving out sections the owner didn't name.
+
+### Addendum: controller rulings round (written before the code)
+
+Four rulings on the first round. None changes a readiness check, an approval, issuance or a final-PDF route refusal;
+`STORE_VERSION` stays 13, no store field, persisted field or migration is added, and a version without the marker still
+reprints byte-identical to `bb8310b`.
+
+**1. A default is not evidence (cross-border).** The import writes `country: opts.country` (the client's reporting
+country) on every holding and `currency: eh.currency ?? opts.reportingCurrency`, and the manual-entry forms prefill both
+from the account or the client. A holding's own `currency` and `country` therefore never show where the value came from.
+What the code already records, checked before this change:
+
+- `ExtractedHolding` has no country field, so no statement line ever states one; the holding's `sourceTrace` points at
+  the document and page, not at an extracted line, and a version's frozen documents have their extraction stripped
+  (`forReadiness`), so a version could never show a line's currency anyway.
+- A `MISSING_CURRENCY` warning marks a defaulted currency, but its absence proves nothing: the advisor-entered-value path
+  replaces the warnings, and a holding entered by hand or seeded has none.
+- A security classification record is the only stored trace. Its `issuerCountry` is stated by a source: the record is
+  verified (SEC EDGAR or the recorded fixture), advisor-entered (the advisor typed it), or the field was corrected by
+  the advisor (a correction, including an accepted suggestion). This is the exposure engine's own basis rule
+  (`fieldBasis`), now exported and shared. Its `currency` is different: the lookup copies the holding's own currency
+  into a verified record and `advisorRecord` writes none, so only an advisor correction of `currency` states it.
+
+The rule: cross-border is left out only when the client's residence and tax residency are the reporting country, every
+account is in the reporting currency and (where recorded) country, and every holding passed (current and proposed, cash
+and liabilities included) is in the reporting currency and country **and** has a classification record whose
+`issuerCountry` is stated under `fieldBasis` and whose `currency` is set by an advisor correction, both equal to the
+reporting country and currency. A record with Claude as its source counts for nothing. Anything else is unknown and the
+section is kept. The template reads the version's frozen classifications (every marker version has them, since the
+marker is written with `recordLayout`), the route's workspace state (shape-checked as the readiness gate does) and, in
+the preview, the store's. **In practice cross-border is kept for every imported client today, and for every client
+entered by hand:** the app offers no currency correction in its review panel, and cash and liability lines have no
+record. It can be left out only for a household whose every holding carries such a record (a restored backup, or a
+future currency review).
+
+**2. Concise through layout (marker versions only).** Every remaining section keeps its content and its page in the
+client PDF. A short section may now share a section box with the one before it instead of forcing a page break:
+Manager and Strategy Sleeves and Advisor Recommendations continue after Proposed Portfolio; Country Exposure after
+Currency Exposure; Tax Considerations after Risk; the Market Data Sources appendix and the Compliance Checklist appendix
+after the Accounts appendix. Joined sections keep their own heading line (eyebrow, title, household) with a page break
+avoided right after it, so their numbering and titles are unchanged; the box's footer and page number are the box's, as
+for any multi-page section today. Order is never changed (Tax with Assumptions isn't adjacent, so it isn't joined). The
+join is applied only when the document is the client's and carries `clientSections`; no stylesheet changes, so a legacy
+reprint's markup and printable HTML are byte-identical. Page counts are recorded in the evidence, not asserted.
+
+**3. Contents shows what a concise version prints.** A pure `contentsInclusion(sections, findings)` in
+`pdfDocuments.ts` says, for each section and for the three line-level topics, whether a version approved now prints it,
+with a one-line reason ("Not included: …" or "Kept: …"). Deliver › Contents shows it under each section's label and
+lists the three topics, from the same findings the template uses (`clientTopicFindings`), over the store's holdings,
+accounts, classifications and the evaluator's proposed holdings (`applyRecommendationsToProposed`). A section the advisor
+turned off shows as not included with no reason.
+
+**4. One gain-or-loss figure.** The client PDF's tax section prints no gain or loss figure (it says it calculates none),
+and nothing else in `src/` computes one. A pure `unrealizedGainLoss(h)` in `taxFacts.ts` is the one figure: the value
+used (`resolveValuation`) less the recorded cost basis, in the holding's own currency, rounded to cents; unknown when
+the basis isn't recorded or is Unknown, when the value is in another currency or not finite, or when a figure recorded
+on the holding disagrees with it in sign. The harvest predicate reads only this figure. No figure is added to the PDF
+(that would be a content change).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **Affected (presentation only).** `pdfDocuments.ts` gains the three findings and `contentsInclusion`; `taxFacts.ts` gains `unrealizedGainLoss`; `exposureEngine.ts` exports `fieldBasis` unchanged. No figure changes. |
+| Desk and previews | **Affected.** The preview page passes the store's classifications; Deliver › Contents shows the inclusion lines. |
+| Store paths | **N/A.** Nothing new is written. |
+| Readiness | **Unchanged.** |
+| Copilot | **N/A.** |
+| Backups | **N/A.** No schema change beyond the first round's marker. |
+| Transitions, Alternatives | **N/A.** |
+| Money semantics | **Unchanged.** The gain figure is read only by the predicate; no amount, rate or date changes. |
+| Privacy and authority | **Unchanged.** No new data source, service, key or paid call. |
+
+Tests: `tests/pdf/conciseClientPdf.test.ts` (an imported holding whose country came from the default keeps
+cross-border; a record that is unverified, Claude's, without an advisor currency correction, or stating another value
+keeps it; evidence-grade records let it go; the concise document has fewer section boxes than headings, every heading
+once, consecutive numbers; the legacy golden is unchanged), `tests/pdf/contentsInclusion.test.ts` and
+`tests/taxFacts.unrealizedGainLoss.test.ts`.
