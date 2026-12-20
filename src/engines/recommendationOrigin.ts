@@ -51,6 +51,21 @@ export const ALLOCATION_TASK_PREFIX = "allocation-task-";
  */
 export const draftedInAllocationTask = (r: Pick<Recommendation, "origin">) => !!r.origin?.promptVersion?.includes(`+${ALLOCATION_TASK_PREFIX}`);
 
+/** Final usability task 2: the date of the first allocation task that told Claude to follow the advisor's valid recorded targets. */
+export const TARGETS_INSTRUCTION_DATE = "2026-12-16";
+
+/**
+ * Final review F1: whether a decision was made under that instruction or a later one, read from the prompt version
+ * recorded when it was made: a hosted run's `provider.promptVersion` (agent.ts, set as the run answers), or a connector
+ * draft's, sealed with the draft when Claude decided (`connectorResult` runs only then, never when a draft is read).
+ * Before it, Claude was told its weights were its own judgment, separate from the targets, so such a decision isn't
+ * measured against them. No version, or one naming no allocation task, counts as earlier: missing evidence is never proof.
+ */
+export function decidedUnderTargetsInstruction(promptVersion: string | null | undefined): boolean {
+  const m = promptVersion ? new RegExp(`\\+${ALLOCATION_TASK_PREFIX}(\\d{4}-\\d{2}-\\d{2})(?![\\d])`).exec(promptVersion) : null;
+  return !!m && m[1] >= TARGETS_INSTRUCTION_DATE;
+}
+
 /** #123: what marks a prompt version as returned through Use in Claude (the connector). */
 export const USE_IN_CLAUDE_MARK = "+connector-";
 

@@ -13,6 +13,7 @@ import { citableFactViews, citationStatus, citedFact, citedSource, subjectName, 
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
 import { referenceWarning } from "@/copilot/shareReferences";
+import { decidedUnderTargetsInstruction } from "@/engines/recommendationOrigin";
 import type { AllocationRunView } from "@/copilot/tools";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
@@ -115,13 +116,16 @@ export function AllocationProposal(props: {
   const toAdd = [...(strategy ? [strategy.id] : []), ...legsOf(chosen).map((d) => d.id)];
   const { phase, added } = previewPhase(result.drafts.filter((d) => toAdd.includes(d.id) || existing.has(d.id)), existing, stale, addedHere);
   const targets = Object.keys(s.workingDraft.targets).length > 0;
+  // Final review F1: only a decision made under the instruction to follow the targets is measured against them, by the
+  // prompt version recorded when it was made. An earlier one (or one with no version) keeps the neutral wording main showed.
+  const measured = decidedUnderTargetsInstruction(result.provider?.promptVersion);
   const canAdd = phase === "preview" && toAdd.length > 0 && selection.problems.length === 0;
   // Final usability task 3: the decision measured against the advisor's recorded targets (Task 2's engine, read now from
   // the stored decision; nothing is stored). Fix round 1: on the groups selected, which are what "Add to proposal" adds.
   const targetCheck = React.useMemo(
     // Codex round 1: with the approval guard's restriction check read now, so a purchase restricted since cannot pass.
-    () => (a.outcome === "ask" ? null : followsTargets(inputs, a, legsOf(chosen), { classifications: s.classifications })),
-    [inputs, a, result.drafts, chosen, s.classifications] // eslint-disable-line react-hooks/exhaustive-deps
+    () => (a.outcome === "ask" || !measured ? null : followsTargets(inputs, a, legsOf(chosen), { classifications: s.classifications })),
+    [inputs, a, result.drafts, chosen, s.classifications, measured] // eslint-disable-line react-hooks/exhaustive-deps
   );
   const adds =
     a.outcome === "maintain"
@@ -196,6 +200,11 @@ export function AllocationProposal(props: {
                 {a.headline}
               </h3>
               {targetCheck && <TargetsSummary check={targetCheck} hold={a.outcome === "maintain"} />}
+              {!measured && (
+                <p className="mt-2 text-[13px] text-ink-700" data-testid="allocation-weights-judgment">
+                  Proposed weights: {judgment}; {targets ? "your desk targets are separate and unchanged" : "no advisor-set target"}.
+                </p>
+              )}
               {a.outcome === "propose" && a.groups.length > 0 && (
                 <ul className="mt-3 space-y-1.5 text-[14px] text-ink-800" data-testid="allocation-group-lines">
                   {a.groups.map((g) => (
@@ -225,7 +234,7 @@ export function AllocationProposal(props: {
               <div className="space-y-4 border-t border-ink-100 px-3 pb-3 pt-3">
                 <p className="text-[13px] text-ink-600" data-testid="allocation-inputs">
                   <span className="font-medium text-ink-800">Reviewed inputs:</span> {money(a.scopeTotal)} in &ldquo;{result.context.alternativeName}&rdquo;&apos;s scope · client brief{" "}
-                  {a.briefReady ? "material answers reviewed" : "not ready"} · {targets ? "your desk targets are compared above and never changed" : "no advisor-set target"}
+                  {a.briefReady ? "material answers reviewed" : "not ready"} · {!targets ? "no advisor-set target" : measured ? "your desk targets are compared above and never changed" : "your desk targets are separate and unchanged"}
                   {a.scopeAccounts.length > 0 && <> · accounts: {a.scopeAccounts.join(", ")}</>}.
                 </p>
                 {a.unknowns.length > 0 && (
