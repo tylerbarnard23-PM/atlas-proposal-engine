@@ -745,3 +745,22 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
   not saved one.
 - The sample's statements used by the extraction eval and the demo script (`scripts/testPdf.mjs`) carry the Harrow
   names; their figures are unchanged. Historical evidence and earlier run reports keep the names they recorded.
+
+## Final review fixes (release branch)
+
+Contract notes for the whole-branch review fixes on `claude/usability-release`:
+
+- **Earlier Claude drafts:** the targets verdict ("Reaches your targets" or "Doesn't reach your targets", and the
+  missing client-basis lines) shows only for a decision whose recorded `provider.promptVersion` names an allocation
+  task dated 2026-12-16 or later. Any other decision, including one with no version, shows main's neutral wording.
+  No stored, shared or Copilot-visible field is added. The Copilot-visible text changes only for those earlier
+  decisions, and it changes back to main's wording.
+- **Classification records at the server boundary:** the final-PDF route, the Copilot request parser and the
+  connector's share upload now all filter classification records through the one `usableRecords` predicate
+  (`securityClassification.ts`). It requires a key, a provenance and a corrections array. A record that fails it
+  is ignored, as other unusable records already were, instead of causing a server error.
+  - This narrows what the share upload accepts. It drops only records that could never be evaluated. No valid
+    share changes, and no field is added or renamed.
+- **Harvesting topic:** with no holdings recorded, the `applicable-v1` harvesting predicate returns unknown, so the
+  topic is kept. No version was approved under `applicable-v1` before this change, and the v1 goldens are
+  unchanged.
