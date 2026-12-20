@@ -676,3 +676,43 @@ once, consecutive numbers; the legacy golden is unchanged), `tests/pdf/contentsI
   own. Two golden hashes pin v1: one with cross-border kept, one folded.
 
 Readiness, approval, issuance, the final-PDF route's refusals, the store and backups are unchanged.
+
+## Task 8, part B: phone and accessibility fixes, one Claude entry point, the Harrow sample, the backup filename
+
+Owner findings R10 and R11: on a phone the readiness pill and the next-step text are cut off; the landing page offers
+two Claude paths, one about API keys; the allocation desk has its own "Stratovell AI" button; the built-in sample is
+labelled "Okafor household" on the clients home, although its people are the Blackwells, so it is easily confused with
+the fictional Okafor household of the real-Claude run. Owner corrections (binding): consolidate redundant Claude entry
+points without breaking deep links (old URLs and anchors keep working or redirect); adopt "Harrow household" as the
+clearly fictional sample; never put client or household names in backup filenames (`stratovell-backup-<date>.json`).
+Controller ruling: the Harrow rename changes display text only; the sample's keys and record IDs stay as they are, so a
+saved sample still opens; the fictional Okafor household used elsewhere (statement fixtures, acceptance scripts) is
+untouched.
+
+### What the code holds today (read before the change)
+
+| Surface | Today |
+|---|---|
+| Landing, "Work with Claude" (`#claude`) | Two cards side by side where hosted analysis is offered: "In Stratovell, with your Claude Console API key" and "Use in Claude, with your Claude plan" (only the second without hosted analysis). Neither has a button. |
+| Allocation desk (`/engagement/proposal/allocation`, old `/allocation-desk`) | A "Stratovell AI" button in the header opens `CopilotPanel` beside the desk. Nothing links to the panel itself: no query, anchor or route opens it. `?focus=id1,id2` (from "Show it on the allocation desk" on the Proposal screen) highlights and focuses actions; `?draft=` passes through. |
+| Old Claude addresses | `/copilot`, `/use-in-claude`, `/use-in-claude/share` and `/engagement/proposal/claude` redirect to the Proposal screen with their query (`src/lib/legacyRoutes.ts`). `/#claude` is linked from the Proposal screen. |
+| Sample | `SEED_CLIENT` (`cli_blackwell`, "Jonathan & Helena Blackwell", household "Blackwell Family Office"), its accounts, one business holding and one prewritten recommendation carry the Blackwell name; the sample brief keys that holding's concentration by its name. The clients home's sample row says "Okafor household". |
+| Backup filename | `atlas-workspace-backup-<local date>.json` (no client name). Restore reads the file's text only; the name is shown, never parsed. |
+| Phone top bar | One 56px row: wordmark, household name (cut with an ellipsis, about 118px at 390px and about 50px at 320px), the pill (up to 9rem), Firm (32px target). |
+
+### Contract impact note (written before the first code change)
+
+Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
+
+| Area | Impact |
+|---|---|
+| Engine and ordering | **N/A.** No calculation changes. The sample's figures, dates, currencies and IDs are unchanged; only names change, and the one name the brief uses as a key (the business holding's) changes with the holding, so the brief still matches its facts. Pinned by `tests/valuationFx.test.ts` (the sample's baseline, read through the rename) and `tests/engines/sampleSession.test.ts`. |
+| Desk and previews | **Presentation only.** The desk loses its "Stratovell AI" button and side panel; its evaluation, scope, targets, alternatives and `?focus=`/`?draft=` behaviour are unchanged. Claude is reached from the Proposal screen, the one entry point. `CopilotPanel` stays as a component (tested), unused by the desk. |
+| Store paths | **N/A.** No store action or persisted field; `STORE_VERSION` stays 13, no migration. The seed's display text changes; a saved sample keeps what it saved (its old names) and opens as before, because the sample's keys (`stratovell-sample-workspace`, `stratovell-sample-session`) and its record IDs (`cli_blackwell`, `hh_blackwell`, every account, holding and recommendation ID) are unchanged. |
+| Readiness | **Unchanged.** No gate, check, count or link changes; the pill and the next-step bar change layout only (they wrap on a phone; the pill moves to its own row under the top bar's first row on screens narrower than 640px). |
+| Copilot | **Display text only.** The share and the Copilot snapshot carry no client or household name, and no account or security name in a private share, so nothing Claude sees by default changes; in a share that includes names, the sample's account and business-holding names read "Harrow" instead of "Blackwell". Demo mode's scripted answers name no household. No tool, schema or `TOOLS_VERSION` change. |
+| Backups | **Filename only.** A new export is named `stratovell-backup-<local date>.json` (same date format, still no client or household name). The format value `atlas-workspace-backup`, the schema and every supported version are unchanged; restore never reads the filename, so a file named `atlas-workspace-backup-<date>.json`, or renamed by the advisor, restores exactly as before. |
+| Transitions | **No address removed.** Every old URL and anchor keeps working: `/copilot` (with `?share=`, `?view=`, `?q=`), `/use-in-claude`, `/use-in-claude/share`, `/engagement/proposal/claude` (redirects, unchanged), `/allocation-desk` and `/engagement/proposal/allocation` with `?focus=` and `?draft=` (same screen), `/#claude` and `/#how-it-works` (same anchors). The landing's API-key description keeps its `claude-in-site` card, shown under "Other ways to connect" exactly where it was shown before (hosted analysis available). |
+| Alternatives | **N/A.** |
+| Money semantics | **N/A.** |
+| Privacy and authority | **Unchanged.** Fictional names only (no real person's name, not "Okafor"); no new service, key, provider or model; the connector flow, sharing and Stop sharing are unchanged. |
