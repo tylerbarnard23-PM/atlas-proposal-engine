@@ -133,6 +133,17 @@ describe("contentsInclusion: the three topics printed inside sections", () => {
     const mixed = findings({ holdings: [hold({ id: "x", costBasis: undefined }), hold({ costBasis: 150_000 })] });
     expect(topic(contentsInclusion(sections(), mixed), "taxLossHarvest").reason).toBe("Kept: a holding in a taxable account is below its cost basis");
   });
+
+  it("final review F3: no holdings recorded is unknown, so harvesting is kept (as cross-border and manual values are)", () => {
+    const none = findings({ holdings: [], records: [] });
+    expect(none.taxLossHarvest).toEqual({ evidence: "unknown", applies: true, reason: "Kept: no holdings are recorded" });
+    expect(topic(contentsInclusion(sections(), none), "taxLossHarvest")).toMatchObject({ included: true, reason: "Kept: no holdings are recorded" });
+    // The three topics agree on it.
+    expect([none.crossBorder.evidence, none.manualValues.evidence, none.taxLossHarvest.evidence]).toEqual(["unknown", "unknown", "unknown"]);
+    // An approved harvest still reads as present, holdings or none.
+    const harvest = findings({ holdings: [], records: [], approved: [{ id: "r", type: "tax_loss_harvest", approvedByAdvisor: true } as Recommendation] });
+    expect(harvest.taxLossHarvest).toMatchObject({ evidence: "present", reason: "Kept: an approved action is a tax-loss harvest" });
+  });
 });
 
 describe("Deliver › Contents shows it", () => {
