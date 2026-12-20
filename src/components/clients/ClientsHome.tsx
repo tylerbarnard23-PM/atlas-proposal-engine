@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Building2, FileUp, MoreHorizontal, PenLine, Search, Upload } from "lucide-react";
 import { createEngagement, renameEngagement, setArchived, type Registry } from "@/engines/engagements";
 import { filterRows, inEngagement, newEngagementText, type EngagementRow, type RowFilter, type RowStage } from "@/engines/engagementSummary";
-import { inSample, leaveSample, openSample, SAMPLE_HOME, SAMPLE_LABEL } from "@/engines/sampleSession";
+import { inSample, leaveSample, openSample, SAMPLE_HOME, SAMPLE_NAME, savedSampleName } from "@/engines/sampleSession";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { listShares, useConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
@@ -29,9 +29,22 @@ const STAGE_OPTIONS: { id: RowStage | "any"; label: string }[] = [
 type Dialog = { kind: "rename" | "delete"; row: EngagementRow } | { kind: "restore"; file: File } | null;
 type SharesState = { shares: ShareView[] | null; failed: boolean; checking: boolean };
 
-/** The sample row's text: the fictional Harrow household, kept apart from the advisor's clients (task 8b). */
-export function SampleRowLabel() {
-  return <span className="min-w-0 flex-1">{SAMPLE_LABEL}, kept apart from your clients</span>;
+/**
+ * The sample row's text (task 8b): the fictional Harrow household, kept apart from the advisor's clients. Review fix
+ * round 1: a sample this browser saved is named by its own saved household (one saved before the Harrow rename keeps its
+ * old names), so the row never promises a household the sample won't open on. "Fictional" once, in the chip; on a phone
+ * the label takes the row's full width, with the button under it.
+ */
+export function SampleRowLabel({ savedName = null }: { savedName?: string | null }) {
+  return (
+    <span className="min-w-0 flex-1 max-sm:basis-full" data-testid="clients-sample-label">
+      <span className="mr-2 inline-block rounded-full bg-gold-50 px-2 py-0.5 text-[12px] font-medium text-gold-700 ring-1 ring-inset ring-gold-200" data-testid="clients-sample-chip">
+        Fictional
+      </span>
+      <span className="font-medium text-ink-800">{savedName ?? SAMPLE_NAME}</span>
+      {savedName ? ": your saved sample, kept apart from your clients" : ": the sample, kept apart from your clients"}
+    </span>
+  );
 }
 
 export function ClientsHome() {
@@ -43,6 +56,7 @@ export function ClientsHome() {
   const [notice, setNotice] = React.useState<{ text: string; tone: "info" | "problem"; undo?: () => void } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [sampleTab, setSampleTab] = React.useState(false);
+  const [sampleName, setSampleName] = React.useState<string | null>(null);
   const [used, setUsed] = React.useState(0);
   /** The launch review: a saved workspace this browser holds but the app can't open is named here, never hidden. */
   const [unreadable, setUnreadable] = React.useState<{ problem: string | null } | null>(null);
@@ -57,6 +71,7 @@ export function ClientsHome() {
     if (!storage) return setLoad({ ok: false, error: "This browser isn't letting Stratovell use its storage (a private window or blocked site data), so no clients can be saved or listed here." });
     setLoad(loadList(storage, at));
     setSampleTab(inSample(storage));
+    setSampleName(savedSampleName(storage));
     setUsed(storageUsedBytes(storage));
     setUnreadable((u) => (hasUnreadableWorkspace(storage) ? u ?? { problem: null } : null));
   }, []);
@@ -416,8 +431,7 @@ export function ClientsHome() {
         ) : null}
 
         <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-ink-200 px-4 py-3.5 text-[13px] text-ink-600" data-testid="clients-sample">
-          <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[12px] font-medium text-gold-700 ring-1 ring-inset ring-gold-200">Fictional</span>
-          <SampleRowLabel />
+          <SampleRowLabel savedName={sampleName} />
           <button type="button" onClick={trySample} className={cn(SECONDARY, "h-8 px-3 text-[13px] max-sm:h-11")} data-testid="clients-open-sample">
             {sampleTab ? "Continue the sample" : "Open the sample"}
           </button>

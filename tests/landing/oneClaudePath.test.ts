@@ -65,7 +65,7 @@ describe("the landing page has one Claude path", () => {
   it("while Use in Claude is not available (or not yet known): no Claude call to action beside the Not available yet badge", async () => {
     expect(count(await view(false, false), LEAD)).toBe(0);
     expect(count(await view(true, false), LEAD)).toBe(0);
-    expect(await view(false, false)).not.toContain('data-testid="claude-primary"');
+    expect(await view(false, false)).not.toContain('data-testid="claude-lead"');
     // The public page as served: the connector's status is known only after load, so no call to action is promised.
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { default: Landing } = await import("@/app/page");

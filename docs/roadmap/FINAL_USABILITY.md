@@ -719,17 +719,29 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 
 ### As built (differences from the note above)
 
-- **The one Claude call to action** is "Choose a client to use in Claude", under the Use in Claude card, and opens the
-  client list (`/clients`): Claude works on a client chosen in Stratovell, and a new visitor there gets a statement,
-  manual entry or the sample, never an engagement screen that would start on the seeded workspace. It is styled as a
-  secondary button, so the hero's "Upload client statements" stays the page's one primary action. "Other ways to
-  connect" is a collapsed disclosure under it.
+- **The one Claude call to action** is "Choose a client to prepare with Claude" (`data-claude-cta="lead"`), under the
+  Use in Claude card, and opens the client list (`/clients`): Claude works on a client chosen in Stratovell, and a new
+  visitor there gets a statement, manual entry or the sample, never an engagement screen that would start on the seeded
+  workspace. It is styled as a secondary button, so the hero's "Upload client statements" stays the page's one primary
+  action. Review fix round 1: it is shown only while Use in Claude is available, on the badge's own condition
+  (`connectorOn`), so it never sits beside "Not available yet"; while the status is being checked, and on a site without
+  the connector, the card and its badge stand alone. "Other ways to connect" is a collapsed disclosure under it, on its
+  own condition as before.
 - **Touch targets.** On screens under 640px the shared `Button` primitive's `sm` and `md` sizes are 44px tall, as are the
   top bar's Home and Firm, the pill, the next-step button, the landing header's links and the clients home's search,
   filters, stage menu, row menu and sample button. Larger screens are unchanged.
 - **Focus.** A base `:focus-visible` outline (2px, navy) for links, buttons, form controls, `summary` and focusable
   elements, in `globals.css`; components with their own focus ring keep it. The landing header's links use gold on navy.
-- **Phone top bar.** The tab-sync warning stays sticky from 640px up and scrolls with the page on a phone, because the
-  phone top bar is now two rows tall. At 320px the landing's example goals no longer push the page sideways.
+- **Phone top bar.** Review fix round 1: the tab-sync alerts (a refused change, a newer version, a deleted engagement)
+  stay in view under the top bar at every width. The top bar publishes its measured height as `--topbar-h` (it is two
+  rows, or more when the name wraps, on a phone) and the alert sticks at that offset (3.5rem until measured); a routine
+  update still scrolls with the page. At 320px the landing's example goals no longer push the page sideways.
+- **A sample saved before the rename** (review fix round 1). The clients home's sample row names the saved sample by its
+  own saved household (`savedSampleName`, the same untrusting reader as the advisor's workspace, on the sample's key,
+  read only), so a browser that ran the sample before this change sees its Blackwell-era name there, matching what the
+  sample opens on; a browser with no saved sample sees "Harrow household". "Fictional" appears once, in the row's chip.
+  Nothing is migrated or rewritten. The app has no action that resets the saved sample (Restore sample data and Reset
+  everything were removed with multiple-client management), so a fresh Harrow sample needs a browser profile that has
+  not saved one.
 - The sample's statements used by the extraction eval and the demo script (`scripts/testPdf.mjs`) carry the Harrow
   names; their figures are unchanged. Historical evidence and earlier run reports keep the names they recorded.

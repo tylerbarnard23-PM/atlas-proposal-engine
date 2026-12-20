@@ -17,11 +17,27 @@ export function Topbar() {
   const hydrated = useAtlasStore((s) => s.hasHydrated);
   // Task 6: the Firm page offers a way back to this screen.
   const firm = useFirmReturn()("/firm-branding");
+  // Review fix round 1: the bar's height varies on a phone (two rows, more when the name wraps), so it is published as
+  // --topbar-h for what sticks under it (the tab-sync alert), and kept current as the bar resizes.
+  const bar = React.useRef<HTMLElement>(null);
+  React.useEffect(() => {
+    const el = bar.current;
+    const root = document.documentElement;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const publish = () => root.style.setProperty("--topbar-h", `${el.getBoundingClientRect().height}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--topbar-h");
+    };
+  }, []);
 
   return (
     // Final usability task 8b: on a phone (under 640px) the bar has two rows: the wordmark, the household name (wrapping,
     // never cut) and Firm, then the readiness pill on a row of its own, also wrapping. 44px targets on a phone.
-    <header className="sticky top-0 z-40 min-h-14 bg-paper/95 backdrop-blur-sm border-b border-ink-100 flex items-center px-4 lg:px-10 gap-3 lg:gap-4 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-1.5">
+    <header ref={bar} className="sticky top-0 z-40 min-h-14 bg-paper/95 backdrop-blur-sm border-b border-ink-100 flex items-center px-4 lg:px-10 gap-3 lg:gap-4 max-sm:flex-wrap max-sm:gap-x-2 max-sm:gap-y-1 max-sm:py-1.5">
       {/* Task 3: Home (the engagement dashboard) sits behind the wordmark, outside the four stages. */}
       <Link href={HOME} className="flex shrink-0 items-center justify-center gap-2.5 rounded-md max-sm:min-h-11 max-sm:min-w-11" aria-label="Home" data-testid="home-link">
         <span className="h-8 w-8 rounded-md bg-navy-900 text-gold-300 flex items-center justify-center font-serif text-base shadow-card" aria-hidden>
