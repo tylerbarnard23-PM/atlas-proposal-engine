@@ -26,6 +26,11 @@ const ORIGIN = "https://stratovell.test";
 const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback";
 const RING = `k1:${Buffer.alloc(32, 5).toString("base64")}`;
 const T0 = new Date("2026-12-04T15:00:00Z");
+// What must never reach a share: the fictional client's names, custodian, account number and security names.
+// The account number is checked as the number itself, not as any four digits inside a masked id.
+const ACCOUNT_NUMBER = /(?<![0-9a-f])4417(?![0-9a-f])/;
+const NAMED_IN_ACCOUNTS = new RegExp(`taxTreatment|Okafor|Harborview|${ACCOUNT_NUMBER.source}`);
+const NAMED = new RegExp(`Okafor|Harborview|${ACCOUNT_NUMBER.source}|Apple|NVIDIA`);
 const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/stratovell", STRATOVELL_CREDENTIAL_KEYS: RING };
 
 let db: PGlite;
@@ -112,7 +117,7 @@ describe("the owner's live question on the Okafor engagement, answered where it 
     // Nothing is inferred from "brokerage": before the advisor answers, Claude reads the tax treatment as not recorded.
     const before = await json(s.token, "get_scope_overview");
     expect(before.scope_accounts).toEqual([expect.objectContaining({ name: "Account 1", tax_treatment: "not_recorded" })]);
-    expect(JSON.stringify(s.shared.inputs.accounts)).not.toMatch(/taxTreatment|Okafor|Harborview|4417/);
+    expect(JSON.stringify(s.shared.inputs.accounts)).not.toMatch(NAMED_IN_ACCOUNTS);
 
     await ask(s.token);
     const r = await returned(m, s);
@@ -167,7 +172,7 @@ describe("the owner's live question on the Okafor engagement, answered where it 
     ]);
     expect(update.inputs.accounts[0]).toMatchObject({ name: "Account 1", type: "brokerage", taxTreatment: { value: "taxable", reviewedAt: T0.toISOString() } });
     expect(Object.keys((update.inputs.accounts[0] as { taxTreatment: object }).taxTreatment).sort()).toEqual(["reviewedAt", "value"]);
-    expect(JSON.stringify(update.inputs)).not.toMatch(/Okafor|Harborview|4417|Apple|NVIDIA/);
+    expect(JSON.stringify(update.inputs)).not.toMatch(NAMED);
     const sent = await owner({ action: "update", owner_key: s.key, grant_id: s.grantId, ...update.body, base_revision: 1, idempotency_key: newKey() });
     expect(sent.status, sent.body.error).toBe(200);
 
@@ -1280,5 +1285,14 @@ describe("Codex's re-review of 17ea818", () => {
       expect(r.allocation.question!.about!.unresolved).toBeUndefined();
       expect(r.allocation.question!.about!.holdingIds).toEqual([AAPL]);
     });
+  });
+});
+
+describe("the privacy check on what is shared", () => {
+  it("finds the account number as written, but not four digits inside a salted masked id", () => {
+    // Masked ids are salted hashes, so a random salt can put these digits inside one (CI on main, 20 Dec).
+    for (const id of ["h_8d4e754542914417", "h_80ab12f4417f389a", "client_44171a2b3c4d5e6f"]) expect(JSON.stringify({ id })).not.toMatch(NAMED);
+    for (const leak of ["•••• 4417", "XXXX-4417", "Account 4417", "4417"]) expect(JSON.stringify({ leak })).toMatch(NAMED);
+    expect(JSON.stringify({ name: "Okafor Joint Brokerage" })).toMatch(NAMED);
   });
 });
