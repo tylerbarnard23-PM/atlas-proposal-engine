@@ -162,3 +162,94 @@ describe("fix round 1: the summary measures what Add to proposal adds", () => {
     expect(text).not.toMatch(/\$[\d,]+\.\d\d/);
   });
 });
+
+describe("final review F1: a decision made before Claude was told to follow the targets isn't re-labelled", () => {
+  // Before the Task 2 instruction (allocation-task-2026-12-16), Claude was told its weights were its own judgment,
+  // separate from the advisor's targets. Such a decision keeps the neutral line main showed and gets no target verdict.
+  // The version read is the one recorded when the decision was made: a hosted run's provider.promptVersion, and a
+  // connector draft's, sealed with the draft when Claude decided (connectorResult runs only then).
+  const DEPART = { proposed_weights: [{ asset_class: "equity", pct: 55 }, { asset_class: "fixed_income", pct: 40 }, { asset_class: "cash", pct: 5 }], groups: [PROPOSE.groups[0]] };
+  /** The decision as stored, with no client basis, under the given recorded provider (undefined: none recorded). */
+  async function departure(provider: Prepared["provider"] | "keep") {
+    household({ equity: 60, fixed_income: 35, cash: 5 });
+    const r = await decide(DEPART);
+    const out = { ...r, allocation: { ...r.allocation, clientBasis: [], citations: r.allocation.citations && { ...r.allocation.citations, basis: [] } } } as Prepared;
+    if (provider !== "keep") {
+      if (provider === undefined) delete (out as { provider?: unknown }).provider;
+      else out.provider = provider;
+    }
+    return out;
+  }
+  const provider = (name: "anthropic" | "connector" | "test_client", promptVersion?: string): NonNullable<Prepared["provider"]> => ({
+    name,
+    requestedModel: "not reported",
+    actualModels: [],
+    fallbackUsed: false,
+    ...(promptVersion !== undefined ? { promptVersion } : {}),
+    toolsVersion: "claude-led-2026-12-15",
+  }) as never;
+  const VERDICT = /Doesn't reach your targets|Follows your targets|gave no client[ _]basis|Within \d+ points? of your targets/;
+  const NEUTRAL = /Proposed weights: Claude's judgment; your desk targets are separate and unchanged\./;
+
+  it("today's hosted decision keeps the verdict (the run records the current prompt version)", async () => {
+    const r = await departure("keep");
+    expect(r.provider?.promptVersion).toMatch(/\+allocation-task-2026-12-16$/);
+    const html = await card(r);
+    const top = textOf(summary(html));
+    expect(top).toMatch(/Doesn't reach your targets/);
+    expect(top).toMatch(/gave no client_basis to explain it/);
+    expect(top).toMatch(/Claude's weights differ from your targets and it gave no client basis to explain why/);
+    expect(top).not.toMatch(NEUTRAL);
+    expect(textOf(html)).toMatch(/your desk targets are compared above and never changed/);
+  });
+
+  it("a 2026-12-15 hosted draft shows the neutral line and no target verdict", async () => {
+    const html = await card(await departure(provider("anthropic", "claude-led-2026-11-21+allocation-task-2026-12-15")));
+    const text = textOf(html);
+    expect(text).not.toMatch(VERDICT);
+    expect(html).not.toContain('data-testid="allocation-targets"');
+    expect(textOf(summary(html))).toMatch(NEUTRAL);
+    // The inputs line behind Show working reads as it did on main.
+    expect(text).toMatch(/your desk targets are separate and unchanged/);
+    expect(text).not.toMatch(/compared above/);
+  });
+
+  it("a 2026-12-15 connector draft sealed in a share shows the neutral line; a current one keeps the verdict", async () => {
+    const { CONNECTOR_PROMPT_VERSION } = await import("@/server/connector/session");
+    const old = textOf(await card(await departure(provider("connector", "claude-led-2026-11-21+allocation-task-2026-12-15+connector-2026-12-12"))));
+    expect(old).not.toMatch(VERDICT);
+    expect(old).toMatch(/Proposed weights: the judgment returned via connector \(model unverified\); your desk targets are separate and unchanged\./);
+    vi.resetModules();
+    m = await load();
+    const now = textOf(summary(await card(await departure(provider("connector", CONNECTOR_PROMPT_VERSION)))));
+    expect(now).toMatch(/Doesn't reach your targets/);
+    expect(now).toMatch(/gave no client_basis/);
+  });
+
+  it("a draft with no recorded version, or one naming no allocation task, is treated as earlier: neutral, no verdict", async () => {
+    for (const p of [undefined, provider("anthropic"), provider("anthropic", "claude-led-2026-11-21"), provider("anthropic", "")]) {
+      vi.resetModules();
+      m = await load();
+      const html = await card(await departure(p));
+      expect(textOf(html)).not.toMatch(VERDICT);
+      expect(textOf(summary(html))).toMatch(/your desk targets are separate and unchanged\./);
+    }
+  });
+
+  it("the rule: the recorded allocation task's date on or after 2026-12-16; anything else is earlier", async () => {
+    const { decidedUnderTargetsInstruction } = await import("@/engines/recommendationOrigin");
+    const { PROMPT_VERSION, ALLOCATION_TASK_VERSION } = await import("@/copilot/agent");
+    const { CONNECTOR_PROMPT_VERSION } = await import("@/server/connector/session");
+    expect(decidedUnderTargetsInstruction(`${PROMPT_VERSION}+${ALLOCATION_TASK_VERSION}`)).toBe(true);
+    expect(decidedUnderTargetsInstruction(CONNECTOR_PROMPT_VERSION)).toBe(true);
+    expect(decidedUnderTargetsInstruction("claude-led-2026-11-21+allocation-task-2027-01-05")).toBe(true);
+    expect(decidedUnderTargetsInstruction("claude-led-2026-11-21+allocation-task-2026-12-15")).toBe(false);
+    expect(decidedUnderTargetsInstruction("claude-led-2026-11-21+allocation-task-2026-12-15+connector-2026-12-12")).toBe(false);
+    expect(decidedUnderTargetsInstruction("claude-led-2026-11-21+allocation-task-2026-11-30")).toBe(false);
+    expect(decidedUnderTargetsInstruction("claude-led-2026-11-21")).toBe(false);
+    expect(decidedUnderTargetsInstruction("allocation-task-2026-12-16")).toBe(false);
+    expect(decidedUnderTargetsInstruction("")).toBe(false);
+    expect(decidedUnderTargetsInstruction(undefined)).toBe(false);
+    expect(decidedUnderTargetsInstruction(null)).toBe(false);
+  });
+});
