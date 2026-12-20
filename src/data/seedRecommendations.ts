@@ -58,7 +58,7 @@ export const SEED_RECOMMENDATIONS: Recommendation[] = [
   },
   {
     id: "rec_business_valuation",
-    title: "Commission independent valuation of Blackwell Biotech Advisors LLC",
+    title: "Commission independent valuation of Harrow Biotech Advisors LLC",
     type: "review_private_valuation",
     relatedHoldingId: "h_business",
     currency: "USD",

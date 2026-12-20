@@ -13,10 +13,10 @@ import { READINESS_LIST, STATEMENT_STEP } from "@/engines/nextAction";
 // portfolio evidence it says where to start, with no count, and opens the statement step (where holdings can also be
 // entered by hand); while checks fail it opens the one full list, on Deliver › Approve & present, and lists nothing itself.
 
-// On a phone the pill keeps its words (final usability task 7): up to 9rem wide, wrapping to a second line rather than
-// cutting the text, with the icon left out; the household name beside it gives way instead.
-const PILL = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 min-h-7 py-1 text-left text-[12px] leading-[1.15] font-semibold max-sm:shrink-0 max-sm:max-w-[9rem]";
-const ICON = "h-3.5 w-3.5 shrink-0 max-sm:hidden";
+// On a phone the pill keeps its words (final usability tasks 7 and 8b): it has the top bar's second row to itself, so it
+// wraps within the screen's width rather than cutting the text, and it is a 44px touch target.
+const PILL = "inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-full px-3 min-h-7 py-1 text-left text-[12px] leading-[1.15] font-semibold break-words max-sm:min-h-11 max-sm:px-3.5 max-sm:text-[13px]";
+const ICON = "h-3.5 w-3.5 shrink-0";
 
 export function ReadinessPill() {
   const { view, latest, proposal, action, evidence } = useNextAction();

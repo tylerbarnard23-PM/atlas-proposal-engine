@@ -21,6 +21,12 @@ export const SAMPLE_WORKSPACE_KEY = "stratovell-sample-workspace";
 export const SAMPLE_FLAG_KEY = "stratovell-sample-session";
 /** Where an earlier preview build parked the advisor's workspace (read only to offer it back). */
 export const LEGACY_PARKED_KEY = "stratovell-parked-workspace";
+/**
+ * Final usability task 8b: how the built-in sample is named where it is listed. The fictional Harrow household, kept
+ * distinct from the fictional Okafor household used in statement fixtures and the real-Claude run. Display text only:
+ * the keys above and the sample's record IDs (cli_blackwell and the rest) are unchanged, so a saved sample still opens.
+ */
+export const SAMPLE_LABEL = "Harrow household (fictional sample)";
 /** Where Try with a sample opens: Stratovell AI, with the fictional household ready for a proposal. */
 export const SAMPLE_HOME = "/engagement/proposal";
 

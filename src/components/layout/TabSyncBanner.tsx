@@ -27,7 +27,7 @@ export function TabSyncBanner() {
       role={alert ? "alert" : "status"}
       className={
         alert
-          ? "sticky top-14 z-30 border-b border-warning-500/40 bg-warning-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
+          ? "sm:sticky sm:top-14 z-30 border-b border-warning-500/40 bg-warning-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
           : "border-b border-navy-100 bg-navy-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
       }
       data-testid="tab-sync-notice"

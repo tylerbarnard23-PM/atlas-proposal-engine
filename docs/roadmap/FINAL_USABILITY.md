@@ -716,3 +716,20 @@ Per [CONTRACT_IMPACT_CHECKLIST.md](../CONTRACT_IMPACT_CHECKLIST.md).
 | Alternatives | **N/A.** |
 | Money semantics | **N/A.** |
 | Privacy and authority | **Unchanged.** Fictional names only (no real person's name, not "Okafor"); no new service, key, provider or model; the connector flow, sharing and Stop sharing are unchanged. |
+
+### As built (differences from the note above)
+
+- **The one Claude call to action** is "Choose a client to use in Claude", under the Use in Claude card, and opens the
+  client list (`/clients`): Claude works on a client chosen in Stratovell, and a new visitor there gets a statement,
+  manual entry or the sample, never an engagement screen that would start on the seeded workspace. It is styled as a
+  secondary button, so the hero's "Upload client statements" stays the page's one primary action. "Other ways to
+  connect" is a collapsed disclosure under it.
+- **Touch targets.** On screens under 640px the shared `Button` primitive's `sm` and `md` sizes are 44px tall, as are the
+  top bar's Home and Firm, the pill, the next-step button, the landing header's links and the clients home's search,
+  filters, stage menu, row menu and sample button. Larger screens are unchanged.
+- **Focus.** A base `:focus-visible` outline (2px, navy) for links, buttons, form controls, `summary` and focusable
+  elements, in `globals.css`; components with their own focus ring keep it. The landing header's links use gold on navy.
+- **Phone top bar.** The tab-sync warning stays sticky from 640px up and scrolls with the page on a phone, because the
+  phone top bar is now two rows tall. At 320px the landing's example goals no longer push the page sideways.
+- The sample's statements used by the extraction eval and the demo script (`scripts/testPdf.mjs`) carry the Harrow
+  names; their figures are unchanged. Historical evidence and earlier run reports keep the names they recorded.

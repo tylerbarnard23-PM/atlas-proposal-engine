@@ -1,5 +1,5 @@
 export const SAMPLE_ALT_INVESTMENT = `Cambridge Growth Partners IV, L.P.
-Investor: Blackwell Family Trust
+Investor: Harrow Family Trust
 Capital Account Statement — Q1 2026
 
 Capital Commitment        $3,000,000

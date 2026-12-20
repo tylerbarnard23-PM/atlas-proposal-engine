@@ -1118,8 +1118,12 @@ export async function readBackupFile(file: Pick<File, "size" | "name" | "text">,
   return parseBackup(text, opts);
 }
 
-/** A generic name: no client identity, the viewer's local date. */
-export const backupFileName = (now: Date = new Date()) => `atlas-workspace-backup-${localCalendarDay(now)}.json`;
+/**
+ * A generic name: no client or household identity, the viewer's local date. Final usability task 8b: the display name
+ * (earlier exports were atlas-workspace-backup-<date>.json). Restore reads a file's text only, never its name, so a file
+ * under the old name, or one the advisor renamed, restores the same; the format value (BACKUP_FORMAT) is unchanged.
+ */
+export const backupFileName = (now: Date = new Date()) => `stratovell-backup-${localCalendarDay(now)}.json`;
 
 // ---------------------------------------------------------------------------
 // Restore: validate everything first

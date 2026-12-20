@@ -172,7 +172,7 @@ export function NextStep() {
           type="button"
           onClick={go}
           data-testid="next-go"
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
+          className="inline-flex h-10 max-sm:h-11 shrink-0 items-center gap-1.5 rounded-md bg-navy-900 px-4 text-[14px] font-medium text-white hover:bg-navy-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2"
         >
           {action.button} <ArrowRight className="h-4 w-4" aria-hidden />
         </button>}

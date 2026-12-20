@@ -103,6 +103,15 @@
     border-color: #e5e7eb; /* Tailwind v3 gray-200, the v3 default */
   }
 
+  /*
+    Final usability task 8b: every control shows where keyboard focus is. Components that draw their own focus ring
+    (focus-visible:ring-*, focus-visible:outline-*) override this in the utilities layer.
+  */
+  :where(a, button, input, select, textarea, summary, [tabindex], [role="button"]):focus-visible {
+    outline: 2px solid var(--color-navy-500);
+    outline-offset: 2px;
+  }
+
   /* Tailwind v4 dropped the pointer cursor on buttons; keep v3 behavior. */
   button:not(:disabled),
   [role="button"]:not(:disabled) {
