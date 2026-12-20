@@ -65,6 +65,16 @@ export function documentLabel(j: PdfGenerationJob): { text: string; tone: "posit
 // FROZEN WITH `applicable-v1`. A version approved with that marker reprints by these rules, the joins below and the
 // concise print styles (pdfStyles.ts, conciseClientPrintCss), so any change to what they print needs a new marker value
 // (`applicable-v2`) and this code kept for v1. tests/pdf/conciseClientPdf.test.ts pins v1 with golden hashes.
+// Final review F4: the v1 predicates below also call live engines that are NOT frozen with them:
+//   - taxFacts.ts: taxTreatmentStatus, unrealizedGainLoss (which calls resolveValuation), hasCostBasisQuestion;
+//   - valuationEngine.ts: resolveValuation;
+//   - securityClassification.ts: recordForHolding (and through it classificationFor, classificationKey and
+//     normalClassificationKey, the one key rule) and usableRecords (the record shape check, shared with the final-PDF
+//     route, the Copilot request and the connector's share upload);
+//   - and their callers' inputs: the proposed holdings come from the shared evaluator (applyRecommendationsToProposed,
+//     in the PDF template and on Deliver › Contents), and the holdings from normalizeHoldings.
+// Only the issuer-country basis is a frozen copy (v1IssuerCountryStated). A behaviour change to any of these changes how
+// a v1 version reprints, so it needs `applicable-v2` (this code kept for v1) or a frozen copy of the old rule here.
 // Final usability task 8 (docs/roadmap/FINAL_USABILITY.md): which topics a concise client PDF prints. Each predicate
 // reads only what is recorded, through the shared engines, and returns true (the topic applies and is printed) unless
 // recorded evidence shows it doesn't: an unknown always keeps it. The advisor record never uses them.
