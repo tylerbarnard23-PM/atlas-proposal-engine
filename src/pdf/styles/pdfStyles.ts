@@ -11,7 +11,7 @@ export const PDF_NOTICE_BAND_IN = 0.6;
 /** Top page margin, so a section that continues onto another page doesn't start at the paper's edge. */
 export const PDF_TOP_MARGIN_IN = 0.35;
 
-const cssString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ")}"`;
+export const cssString = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, " ")}"`;
 
 /**
  * Printed output only (the PDF route and the browser's print of the meeting
@@ -187,3 +187,24 @@ export const PDF_BASE_CSS = `
   .pdf-summary-box { background: #FAFBFD; border-left: 3pt solid var(--gold-500); padding: 12pt; margin-bottom: 14pt; font-size: 9.5pt; color: var(--ink-800); break-inside: avoid; page-break-inside: avoid; }
   .pdf-source-tag { font-size: 7.5pt; color: var(--ink-500); }
 ${PDF_PRINT_PAGE_CSS}`;
+
+/**
+ * Final usability task 8a: the print styles only a concise client document (`clientSections`) carries, in its own
+ * <style> element, so the base stylesheet and every older reprint are unchanged. Frozen with `applicable-v1`: a change
+ * here changes how approved v1 versions reprint, so it needs a new marker value.
+ *
+ * - A short section joined into the box before it starts after a gap, and the page never breaks right after its heading.
+ * - Sections share boxes, so a footer positioned in the box would print once per box, mid-page, numbered by box (review
+ *   of the rulings round). In print the box footer is hidden and the page's own margin boxes carry the same text on every
+ *   physical page: firm, preparation date and version at the bottom left, the physical page number at the bottom right,
+ *   beside the sample notice (which keeps its centre box). The cover keeps none of them.
+ */
+export function conciseClientPrintCss(footerText: string): string {
+  const font = `font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, "Helvetica Neue", Arial, sans-serif; font-size: 7pt; line-height: 1.35; color: #566077; vertical-align: middle;`;
+  return [
+    ".pdf-joined{margin-top:24pt}.pdf-joined .pdf-headerline{break-after:avoid;page-break-after:avoid}",
+    "@media print { .pdf-page .pdf-footer { display: none; } }",
+    `@page{@bottom-left{content:${cssString(footerText)}; width: 1.85in; padding-left: 0.55in; text-align: left; ${font}}@bottom-center{padding: 0 0.12in;}@bottom-right{content:"Page " counter(page); width: 1.85in; padding-right: 0.55in; text-align: right; ${font}}}`,
+    "@page cover { @bottom-left { content: none; } @bottom-right { content: none; } }",
+  ].join("\n");
+}

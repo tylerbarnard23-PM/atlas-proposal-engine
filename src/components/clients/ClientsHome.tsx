@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Building2, FileUp, MoreHorizontal, PenLine, Search, Upload } from "lucide-react";
 import { createEngagement, renameEngagement, setArchived, type Registry } from "@/engines/engagements";
 import { filterRows, inEngagement, newEngagementText, type EngagementRow, type RowFilter, type RowStage } from "@/engines/engagementSummary";
-import { inSample, leaveSample, openSample, SAMPLE_HOME } from "@/engines/sampleSession";
+import { inSample, leaveSample, openSample, SAMPLE_HOME, SAMPLE_NAME, savedSampleName } from "@/engines/sampleSession";
 import { READINESS_STAGES, STAGE_LABEL } from "@/engines/readinessTasks";
 import { listShares, useConnectorStatus } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
@@ -29,6 +29,24 @@ const STAGE_OPTIONS: { id: RowStage | "any"; label: string }[] = [
 type Dialog = { kind: "rename" | "delete"; row: EngagementRow } | { kind: "restore"; file: File } | null;
 type SharesState = { shares: ShareView[] | null; failed: boolean; checking: boolean };
 
+/**
+ * The sample row's text (task 8b): the fictional Harrow household, kept apart from the advisor's clients. Review fix
+ * round 1: a sample this browser saved is named by its own saved household (one saved before the Harrow rename keeps its
+ * old names), so the row never promises a household the sample won't open on. "Fictional" once, in the chip; on a phone
+ * the label takes the row's full width, with the button under it.
+ */
+export function SampleRowLabel({ savedName = null }: { savedName?: string | null }) {
+  return (
+    <span className="min-w-0 flex-1 max-sm:basis-full" data-testid="clients-sample-label">
+      <span className="mr-2 inline-block rounded-full bg-gold-50 px-2 py-0.5 text-[12px] font-medium text-gold-700 ring-1 ring-inset ring-gold-200" data-testid="clients-sample-chip">
+        Fictional
+      </span>
+      <span className="font-medium text-ink-800">{savedName ?? SAMPLE_NAME}</span>
+      {savedName ? ": your saved sample, kept apart from your clients" : ": the sample, kept apart from your clients"}
+    </span>
+  );
+}
+
 export function ClientsHome() {
   const [load, setLoad] = React.useState<ListLoad | null>(null);
   const [now, setNow] = React.useState(() => new Date());
@@ -38,6 +56,7 @@ export function ClientsHome() {
   const [notice, setNotice] = React.useState<{ text: string; tone: "info" | "problem"; undo?: () => void } | null>(null);
   const [busy, setBusy] = React.useState(false);
   const [sampleTab, setSampleTab] = React.useState(false);
+  const [sampleName, setSampleName] = React.useState<string | null>(null);
   const [used, setUsed] = React.useState(0);
   /** The launch review: a saved workspace this browser holds but the app can't open is named here, never hidden. */
   const [unreadable, setUnreadable] = React.useState<{ problem: string | null } | null>(null);
@@ -52,6 +71,7 @@ export function ClientsHome() {
     if (!storage) return setLoad({ ok: false, error: "This browser isn't letting Stratovell use its storage (a private window or blocked site data), so no clients can be saved or listed here." });
     setLoad(loadList(storage, at));
     setSampleTab(inSample(storage));
+    setSampleName(savedSampleName(storage));
     setUsed(storageUsedBytes(storage));
     setUnreadable((u) => (hasUnreadableWorkspace(storage) ? u ?? { problem: null } : null));
   }, []);
@@ -297,7 +317,7 @@ export function ClientsHome() {
         ) : load ? (
           <>
             <div className="mt-7 flex flex-wrap items-center gap-2.5">
-              <label className="flex h-10 min-w-0 flex-[1_1_320px] items-center gap-2 rounded-md bg-paper px-3 ring-1 ring-ink-200 focus-within:ring-2 focus-within:ring-navy-300">
+              <label className="flex h-10 max-sm:h-11 min-w-0 flex-[1_1_320px] items-center gap-2 rounded-md bg-paper px-3 ring-1 ring-ink-200 focus-within:ring-2 focus-within:ring-navy-300">
                 <Search className="h-4 w-4 shrink-0 text-ink-400" aria-hidden />
                 <span className="sr-only">Search clients</span>
                 <input
@@ -316,7 +336,7 @@ export function ClientsHome() {
                     type="button"
                     aria-pressed={filter.show === v}
                     onClick={() => setFilter((f) => ({ ...f, show: v }))}
-                    className={cn("h-10 px-3.5 text-[13px] font-medium border-r border-ink-100 last:border-r-0", filter.show === v ? "bg-navy-50 text-navy-700" : "text-ink-500 hover:text-ink-800")}
+                    className={cn("h-10 max-sm:h-11 px-3.5 text-[13px] font-medium border-r border-ink-100 last:border-r-0", filter.show === v ? "bg-navy-50 text-navy-700" : "text-ink-500 hover:text-ink-800")}
                     data-testid={`clients-show-${v}`}
                   >
                     {v === "active" ? "Active" : v === "archived" ? `Archived${archivedCount ? ` (${archivedCount})` : ""}` : "All"}
@@ -330,7 +350,7 @@ export function ClientsHome() {
                 id="clients-stage"
                 value={filter.stage}
                 onChange={(e) => setFilter((f) => ({ ...f, stage: e.target.value as RowFilter["stage"] }))}
-                className="h-10 rounded-md bg-paper px-3 text-[13px] text-ink-700 ring-1 ring-ink-200"
+                className="h-10 max-sm:h-11 rounded-md bg-paper px-3 text-[13px] text-ink-700 ring-1 ring-ink-200"
                 data-testid="clients-stage"
               >
                 {STAGE_OPTIONS.map((o) => (
@@ -339,7 +359,7 @@ export function ClientsHome() {
                   </option>
                 ))}
               </select>
-              <label className={cn("inline-flex h-10 items-center gap-2 rounded-md bg-paper px-3 text-[13px] ring-1 ring-ink-200", filter.sharedOnly ? "text-navy-700" : "text-ink-700")}>
+              <label className={cn("inline-flex h-10 max-sm:h-11 items-center gap-2 rounded-md bg-paper px-3 text-[13px] ring-1 ring-ink-200", filter.sharedOnly ? "text-navy-700" : "text-ink-700")}>
                 <input type="checkbox" checked={filter.sharedOnly} onChange={(e) => setFilter((f) => ({ ...f, sharedOnly: e.target.checked }))} className="accent-navy-700" data-testid="clients-shared-only" />
                 Shared with Claude
               </label>
@@ -411,9 +431,8 @@ export function ClientsHome() {
         ) : null}
 
         <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-ink-200 px-4 py-3.5 text-[13px] text-ink-600" data-testid="clients-sample">
-          <span className="rounded-full bg-gold-50 px-2 py-0.5 text-[12px] font-medium text-gold-700 ring-1 ring-inset ring-gold-200">Fictional</span>
-          <span className="min-w-0 flex-1">Okafor household, a sample engagement kept apart from your clients</span>
-          <button type="button" onClick={trySample} className={cn(SECONDARY, "h-8 px-3 text-[13px]")} data-testid="clients-open-sample">
+          <SampleRowLabel savedName={sampleName} />
+          <button type="button" onClick={trySample} className={cn(SECONDARY, "h-8 px-3 text-[13px] max-sm:h-11")} data-testid="clients-open-sample">
             {sampleTab ? "Continue the sample" : "Open the sample"}
           </button>
         </div>
@@ -459,9 +478,9 @@ export function ClientsHome() {
 }
 
 const PRIMARY =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-navy-700 px-4 text-[14px] font-semibold text-white shadow-card hover:bg-navy-800 disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 focus-visible:ring-offset-1";
+  "inline-flex h-10 max-sm:h-11 items-center justify-center gap-2 rounded-md bg-navy-700 px-4 text-[14px] font-semibold text-white shadow-card hover:bg-navy-800 disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 focus-visible:ring-offset-1";
 const SECONDARY =
-  "inline-flex h-10 items-center justify-center gap-2 rounded-md bg-paper px-3.5 text-[14px] font-medium text-ink-800 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50 disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300";
+  "inline-flex h-10 max-sm:h-11 items-center justify-center gap-2 rounded-md bg-paper px-3.5 text-[14px] font-medium text-ink-800 ring-1 ring-inset ring-ink-200 hover:bg-slatey-50 disabled:opacity-60 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300";
 
 function when(iso: string | null, now: Date): string | null {
   if (!iso) return null;
@@ -544,10 +563,10 @@ function RowStatus({ row, shared }: { row: EngagementRow; shared: boolean }) {
 
 function RowMenu(props: { row: EngagementRow; open: boolean; onToggle: () => void; onOpen: (href: string) => void; onRename: () => void; onArchive: () => void; onDelete: () => void; onBackup: () => void }) {
   const { row, open } = props;
-  const item = "block w-full rounded-md px-2.5 py-2 text-left text-[13.5px] text-ink-800 hover:bg-slatey-50 focus-visible:bg-slatey-50 focus-visible:outline-hidden";
+  const item = "block w-full rounded-md px-2.5 py-2 max-sm:min-h-11 text-left text-[13.5px] text-ink-800 hover:bg-slatey-50 focus-visible:bg-slatey-50 focus-visible:outline-hidden";
   return (
     <div className="relative inline-block" data-row-menu>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${row.name}`} onClick={props.onToggle} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-500 hover:bg-slatey-100 hover:text-ink-900" data-testid="client-menu">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={`Actions for ${row.name}`} onClick={props.onToggle} className="inline-flex h-8 w-8 items-center justify-center rounded-md text-ink-500 hover:bg-slatey-100 hover:text-ink-900 max-sm:h-11 max-sm:w-11" data-testid="client-menu">
         <MoreHorizontal className="h-4 w-4" aria-hidden />
       </button>
       {open && (

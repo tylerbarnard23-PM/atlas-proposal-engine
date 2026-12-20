@@ -23,15 +23,17 @@ import { ACCOUNT_TYPE_LABELS, type AccountWording } from "@/domain/accountTaxono
 import type { DeliveryLayout } from "@/domain/deliveryLayout";
 import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
+import type { ClientSections } from "@/domain/clientSections";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
 import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
+import { EVERY_TOPIC, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
-import { PDF_BASE_CSS } from "../styles/pdfStyles";
+import { PDF_BASE_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
@@ -237,6 +239,13 @@ export interface ProposalPdfTemplateProps {
   classifications?: SecurityClassification[];
   /** A version's frozen import completeness records (forReadiness), listed in the advisor record. Not persisted here. */
   sourceDocuments?: SourceDocument[];
+  /**
+   * Final usability task 8 (FINAL_USABILITY.md): present on a new version and a workspace draft, the client PDF leaves out
+   * cross-border, manual-value and tax-loss harvesting content that recorded evidence shows doesn't apply (clientTopics;
+   * an unknown keeps it), and keeps every disclosure; absent (a version approved before it), it reprints every section as
+   * approved. The advisor record never reads it.
+   */
+  clientSections?: ClientSections;
 }
 
 /**
@@ -519,6 +528,32 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     strategies,
   });
 
+  // Final usability task 8: which of the three topics this client PDF prints. Only a version approved with the marker, or a
+  // workspace draft, leaves one out, and only when recorded evidence shows it doesn't apply; the advisor record and an
+  // older version print every one.
+  // Controller ruling 1: a holding's currency and country count only as a record states them (a version's frozen records).
+  const topics = !isRecord && props.clientSections ? clientTopics({ client, accounts, holdings, proposedHoldings, approved: proposedRecs, classifications: props.classifications ?? [] }) : EVERY_TOPIC;
+  // Every holding in the base currency and country: the exposure pages would each show one 100% slice. Their notes move to
+  // Current Portfolio word for word, so they are left out only when that page is printed.
+  const exposureFolded = exposureFolds(topics, enabled("current_portfolio"));
+  // The pages after them keep consecutive numbers when they are folded.
+  const foldedPages = exposureFolded ? [enabled("currency_exposure"), enabled("country_exposure")].filter(Boolean).length : 0;
+  const laterEyebrow = (n: number) => String(n - foldedPages).padStart(2, "0");
+  // The two exposure pages' notes, printed on their pages or, folded, on Current Portfolio. Each page states the scope;
+  // folded together, the scope sentence is printed once, after the last note (fix round 1).
+  const currencyNote = (scope: string) => (
+    <>
+      Currency exposure is computed from native-denominated holdings,{" "}
+      {fxSources
+        ? `converted to ${reportingCurrency} using ${fxSources}.`
+        : noConversion
+        ? `all already in ${reportingCurrency}, so no currency conversion was needed.`
+        : `but no usable exchange rate is stored to convert them to ${reportingCurrency}.`}{" "}
+      Hedging positions, if any, are presented separately in the appendix.{scope}
+    </>
+  );
+  const countryNote = (scope: string) => <>Country exposure reflects each holding&apos;s primary country of issuance, not the underlying revenue or operational footprint. Cross-border tax, reporting, and succession considerations may apply.{scope}</>;
+
   // Align legend ordering with the current allocation so colors stay stable
   // across the Current → Proposed pair (a label keeps the same color even if
   // its rank changes between the two pies).
@@ -593,7 +628,20 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     </div>
   );
 
-  function PageWrap({ title, children, eyebrow }: { title: string; children: React.ReactNode; eyebrow?: string }) {
+  const headerline = (title: string, eyebrow?: string) => (
+    <div className="pdf-headerline">
+      <div className="left">
+        {eyebrow && <span className="pdf-eyebrow" style={{ marginRight: 12 }}>{eyebrow}</span>}
+        {title}
+      </div>
+      <div className="right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        {logo && <img src={logo} alt="" style={{ maxHeight: "12pt", maxWidth: "0.9in", objectFit: "contain" }} />}
+        {isRecord ? `Advisor record · internal · ${client.householdName ?? client.fullName}` : client.householdName ?? client.fullName}
+      </div>
+    </div>
+  );
+  type Joined = { key: string; title: string; eyebrow?: string; children: React.ReactNode };
+  function PageWrap({ title, children, eyebrow, joined }: { title: string; children: React.ReactNode; eyebrow?: string; joined?: Joined[] }) {
     pageIdx += 1;
     const num = pageIdx - 1;
     return (
@@ -601,17 +649,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         {/* Every page carries a watermark: DRAFT for working copies, SAMPLE for
             "final" output, since this demo never produces a real deliverable. */}
         <div className="pdf-watermark">{isDraft ? "DRAFT" : "SAMPLE"}</div>
-        <div className="pdf-headerline">
-          <div className="left">
-            {eyebrow && <span className="pdf-eyebrow" style={{ marginRight: 12 }}>{eyebrow}</span>}
-            {title}
-          </div>
-          <div className="right" style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            {logo && <img src={logo} alt="" style={{ maxHeight: "12pt", maxWidth: "0.9in", objectFit: "contain" }} />}
-            {isRecord ? `Advisor record · internal · ${client.householdName ?? client.fullName}` : client.householdName ?? client.fullName}
-          </div>
-        </div>
+        {headerline(title, eyebrow)}
         <div style={{ position: "relative", zIndex: 1 }}>{children}</div>
+        {/* Controller ruling 2: a short section that shares this box, with its own heading line and number. */}
+        {joined?.map((j) => (
+          <div className="pdf-joined" data-section={j.key} key={j.key}>
+            {headerline(j.title, j.eyebrow)}
+            <div style={{ position: "relative", zIndex: 1 }}>{j.children}</div>
+          </div>
+        ))}
         <div className="pdf-sample-notice">{PDF_SAMPLE_NOTICE}</div>
         <div className="pdf-footer">
           <span>{advisor.firmName} · Prepared {today}{snap ? ` · Approved version ${snap.version}` : ""}</span>
@@ -1378,6 +1424,15 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             <AllocationList rows={allocCountry} currency={reportingCurrency} />
           </div>
         </div>
+        {exposureFolded && (enabled("currency_exposure") || enabled("country_exposure")) && (
+          <div data-section="exposure-notes">
+            <p className="pdf-text" style={{ marginTop: 14 }}>
+              Every holding is recorded in {reportingCurrency} with country {client.reportingCountry}, so currency and country exposure have no pages of their own.
+            </p>
+            {enabled("currency_exposure") && <p className="pdf-text">{currencyNote(enabled("country_exposure") ? "" : scopeNote)}</p>}
+            {enabled("country_exposure") && <p className="pdf-text">{countryNote(scopeNote)}</p>}
+          </div>
+        )}
       </PageWrap>
     );
   }
@@ -1409,8 +1464,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <h3 style={{ fontFamily: "Georgia, serif", fontSize: "13pt", margin: "22pt 0 6pt" }}>Implementation considerations</h3>
         <ul style={{ paddingLeft: 18, fontSize: "10pt", lineHeight: 1.6 }}>
           <li>Coordinate trade execution with custodian-specific fee, tax-lot, and settlement constraints.</li>
-          <li>Where applicable, sequence taxable events to align with the household's tax-loss harvesting calendar.</li>
-          <li>Confirm cross-border tax and reporting implications for non-US holdings.</li>
+          {topics.taxLossHarvest && <li>Where applicable, sequence taxable events to align with the household's tax-loss harvesting calendar.</li>}
+          {topics.crossBorder && <li>Confirm cross-border tax and reporting implications for non-US holdings.</li>}
         </ul>
       </PageWrap>
     );
@@ -1765,7 +1820,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- CURRENCY EXPOSURE ----------
-  if (!isRecord && (enabled("currency_exposure"))) {
+  if (!isRecord && enabled("currency_exposure") && !exposureFolded) {
     pages.push(
       <PageWrap key="ccy" title="Currency Exposure" eyebrow="07">
         <div className="pdf-grid-2 pdf-avoid-break" style={{ alignItems: "center" }}>
@@ -1780,20 +1835,14 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <AllocationList rows={allocCurrency} currency={reportingCurrency} />
         </div>
         <p className="pdf-text" style={{ marginTop: 14 }}>
-          Currency exposure is computed from native-denominated holdings,{" "}
-          {fxSources
-            ? `converted to ${reportingCurrency} using ${fxSources}.`
-            : noConversion
-            ? `all already in ${reportingCurrency}, so no currency conversion was needed.`
-            : `but no usable exchange rate is stored to convert them to ${reportingCurrency}.`}{" "}
-          Hedging positions, if any, are presented separately in the appendix.{scopeNote}
+          {currencyNote(scopeNote)}
         </p>
       </PageWrap>
     );
   }
 
   // ---------- COUNTRY EXPOSURE ----------
-  if (!isRecord && (enabled("country_exposure"))) {
+  if (!isRecord && enabled("country_exposure") && !exposureFolded) {
     pages.push(
       <PageWrap key="country" title="Country Exposure" eyebrow="08">
         <div className="pdf-grid-2 pdf-avoid-break" style={{ alignItems: "center" }}>
@@ -1808,7 +1857,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <AllocationList rows={allocCountry} currency={reportingCurrency} />
         </div>
         <p className="pdf-text" style={{ marginTop: 14 }}>
-          Country exposure reflects each holding's primary country of issuance, not the underlying revenue or operational footprint. Cross-border tax, reporting, and succession considerations may apply.{scopeNote}
+          {countryNote(scopeNote)}
         </p>
       </PageWrap>
     );
@@ -1826,7 +1875,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const pctText = (v: number) => formatPercent(v, 2);
     const moneyText = (v: number) => formatCurrency(v, reportingCurrency, { compact: true });
     pages.push(
-      <PageWrap key="risk" title="Risk, Liquidity, Fees & Income" eyebrow="09">
+      <PageWrap key="risk" title="Risk, Liquidity, Fees & Income" eyebrow={laterEyebrow(9)}>
         <div className="pdf-grid-2">
           <div>
             <div className="pdf-eyebrow">Liquidity Profile{scopeTag}{valuedOnly}</div>
@@ -1847,8 +1896,12 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               <dd>{describeCoverage(costProposed.income, moneyText)}</dd>
               <dt>Concentration risk count{scopeTag}</dt>
               <dd>{nw.complete ? valuedInvestible.filter((h) => reportingValue(h)! / Math.max(1, totalInvestible) > 0.08).length : "Not assessed (valuation incomplete)"}</dd>
-              <dt>Manually valued holdings</dt>
-              <dd>{manualCount}</dd>
+              {topics.manualValues && (
+                <>
+                  <dt>Manually valued holdings</dt>
+                  <dd>{manualCount}</dd>
+                </>
+              )}
             </dl>
           </div>
         </div>
@@ -1862,7 +1915,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- TAX & IMPLEMENTATION ----------
   if (!isRecord && (enabled("tax_considerations") || enabled("implementation"))) {
     pages.push(
-      <PageWrap key="tax" title="Tax Considerations & Implementation" eyebrow="10">
+      <PageWrap key="tax" title="Tax Considerations & Implementation" eyebrow={laterEyebrow(10)}>
         <h3 style={{ fontFamily: "Georgia, serif", fontSize: "13pt", margin: "0 0 6pt" }}>Tax considerations</h3>
         <p className="pdf-text">
           No tax analysis is included in this proposal: it calculates no realized gains, tax costs or after-tax results. The advisor will coordinate implementation with the client's CPA and tax counsel. Items with potential tax impact include realization of capital gains in taxable accounts, asset location reviews between taxable and tax-advantaged accounts, and cross-border tax considerations for non-US holdings.
@@ -1871,8 +1924,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <ol style={{ paddingLeft: 18, fontSize: "10pt", lineHeight: 1.6 }}>
           <li>Advisor confirms engagement scope and obtains written client consent for each in-scope action.</li>
           <li>Trade tickets are placed by the advisor through the client's existing custodian relationships.</li>
-          <li>Manually valued holdings are refreshed in coordination with sponsors and counsel.</li>
-          <li>Cross-border items reviewed with the household's tax counsel prior to execution.</li>
+          {topics.manualValues && <li>Manually valued holdings are refreshed in coordination with sponsors and counsel.</li>}
+          {topics.crossBorder && <li>Cross-border items reviewed with the household&apos;s tax counsel prior to execution.</li>}
           <li>Post-implementation reconciliation: 30, 60, 90 days; annual proposal refresh thereafter.</li>
         </ol>
       </PageWrap>
@@ -1882,10 +1935,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- DATA SOURCES & QUALITY ----------
   if (enabled("data_sources")) {
     pages.push(
-      <PageWrap key="data" title="Data Sources & Quality" eyebrow="11">
-        <div className="pdf-grid-3" style={{ marginBottom: 14 }}>
+      <PageWrap key="data" title="Data Sources & Quality" eyebrow={laterEyebrow(11)}>
+        <div className={topics.manualValues ? "pdf-grid-3" : "pdf-grid-2"} style={{ marginBottom: 14 }}>
           <Stat label="Data Quality Score" value={`${dq}`} hint="Portfolio aggregate" />
-          <Stat label="Manually Valued" value={String(manualCount)} hint="Of total holdings" />
+          {topics.manualValues && <Stat label="Manually Valued" value={String(manualCount)} hint="Of total holdings" />}
           <Stat label="Mock / Fallback" value={String(mockCount)} hint="Should be replaced before delivery" />
         </div>
         <table className="pdf-table">
@@ -1923,7 +1976,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- VALUATION SOURCES & DATES (key market_data_sources) ----------
   if (enabled("market_data_sources")) {
     pages.push(
-      <PageWrap key="md" title={titleOf("market_data_sources")} eyebrow="12">
+      <PageWrap key="md" title={titleOf("market_data_sources")} eyebrow={laterEyebrow(12)}>
         <p className="pdf-text">
           Each value is the one used in this proposal: an advisor-approved value where one was locked, otherwise an advisor override, otherwise the holding&apos;s statement, advisor-entered or manual value. Stratovell does not reprice securities from market data. A value carried over from an earlier market-data record is shown with the provider and date recorded at the time. Privately held, illiquid, or alternative investments are valued using advisor-entered or sponsor-reported figures.
         </p>
@@ -1959,7 +2012,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- ASSUMPTIONS ----------
   if (enabled("assumptions")) {
     pages.push(
-      <PageWrap key="assumptions" title="Assumptions" eyebrow="13">
+      <PageWrap key="assumptions" title="Assumptions" eyebrow={laterEyebrow(13)}>
         <ul style={{ paddingLeft: 18, fontSize: "10pt", lineHeight: 1.7 }}>
           <li>
             Reporting currency: <strong>{reportingCurrency}</strong>.{" "}
@@ -1982,7 +2035,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // ---------- DISCLOSURES ----------
   if (!isRecord && (enabled("disclosures"))) {
     pages.push(
-      <PageWrap key="disclosures" title="Disclosures" eyebrow="14">
+      <PageWrap key="disclosures" title="Disclosures" eyebrow={laterEyebrow(14)}>
         {/* A version's disclosures are frozen with their text; the live preview shows the library's current text. */}
         {(snap ? disclosures : disclosures.map(currentDisclosure)).map((d) => (
           <div className="pdf-disclosure" key={d.id}>
@@ -2173,13 +2226,35 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     );
   }
 
+  // Controller ruling 2: a concise client document lets the named short sections share the box before them instead of
+  // starting a page of their own. Order, headings and numbers are unchanged; a version without the marker and the
+  // advisor record keep one section per box.
+  const joinLayout = !isRecord && !!props.clientSections;
+  const laidOut = joinLayout ? joinSections(pages) : pages;
   return (
     <div className="pdf-document">
       {/* Accent is a validated #RRGGBB, so interpolating it into CSS is safe. */}
       {accent && <style>{`:root{--gold-500:${accent};--gold-300:${accentTint(accent)}}`}</style>}
-      {pages}
+      {joinLayout && <style>{conciseClientPrintCss(`${advisor.firmName} · Prepared ${today}${snap ? ` · Approved version ${snap.version}` : ""}`)}</style>}
+      {laidOut}
     </div>
   );
+
+  function joinSections(list: React.ReactNode[]): React.ReactNode[] {
+    const out: React.ReactNode[] = [];
+    let previous: string | null = null;
+    for (const node of list) {
+      const el = React.isValidElement(node) && node.type === PageWrap ? (node as React.ReactElement<React.ComponentProps<typeof PageWrap>>) : null;
+      const key = el ? String(el.key) : null;
+      const host = out[out.length - 1];
+      if (el && key && previous && joinsPrevious(key, previous) && React.isValidElement(host) && host.type === PageWrap) {
+        const h = host as React.ReactElement<React.ComponentProps<typeof PageWrap>>;
+        out[out.length - 1] = React.cloneElement(h, { joined: [...(h.props.joined ?? []), { key, title: el.props.title, eyebrow: el.props.eyebrow, children: el.props.children }] });
+      } else out.push(node);
+      previous = key;
+    }
+    return out;
+  }
 }
 
 // Wraps rendered body markup into a complete print-ready HTML document.

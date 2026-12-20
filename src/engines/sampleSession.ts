@@ -21,6 +21,13 @@ export const SAMPLE_WORKSPACE_KEY = "stratovell-sample-workspace";
 export const SAMPLE_FLAG_KEY = "stratovell-sample-session";
 /** Where an earlier preview build parked the advisor's workspace (read only to offer it back). */
 export const LEGACY_PARKED_KEY = "stratovell-parked-workspace";
+/**
+ * Final usability task 8b: the built-in sample's household, the fictional Harrow household, kept distinct from the
+ * fictional Okafor household used in statement fixtures and the real-Claude run. Display text only: the keys above and
+ * the sample's record IDs (cli_blackwell and the rest) are unchanged, so a saved sample still opens. Where it is listed,
+ * a sample saved before the rename is named by its own saved household instead (savedSampleName).
+ */
+export const SAMPLE_NAME = "Harrow household";
 /** Where Try with a sample opens: Stratovell AI, with the fictional household ready for a proposal. */
 export const SAMPLE_HOME = "/engagement/proposal";
 
@@ -70,6 +77,19 @@ export function workspaceSummary(storage: StorageLike): WorkspaceSummary {
   const own = storage.getItem(WORKSPACE_KEY);
   const parked = storage.getItem(LEGACY_PARKED_KEY);
   return { saved: own != null, clientName: clientNameOf(own), inSample: inSample(storage), legacyParked: parked == null ? null : { clientName: clientNameOf(parked) } };
+}
+
+/**
+ * Review fix round 1: what this browser's saved sample is called (null when none is saved or it can't be read), read
+ * from the sample's own key with the same untrusting reader as the advisor's workspace. Read only: a sample saved before
+ * the Harrow rename keeps its names, and the clients home names it by them rather than promising Harrow.
+ */
+export function savedSampleName(storage: StorageLike): string | null {
+  try {
+    return clientNameOf(storage.getItem(SAMPLE_WORKSPACE_KEY));
+  } catch {
+    return null;
+  }
 }
 
 export type SampleResult = { ok: true; continued?: boolean } | { ok: false; code: string; error: string };

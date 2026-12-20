@@ -700,7 +700,7 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     void a.startOwnEngagement().then((r) => (result = r));
     await flushed();
     expect(result).toBe("waiting"); // the page doesn't navigate yet
-    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(saved().state.client.fullName).toBe("Rowan & Elise Harrow");
     locks.grantAll();
     await flushed();
     expect(result).toEqual({ ok: true });
@@ -753,11 +753,11 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     expect(r).toEqual({ ok: false, why: "failed", error: "Fictional quota exceeded" });
     expect(ls.getItem(STORAGE_KEY)).toBe(before);
     // With Web Locks too, a later save can't write the blank client over the saved engagement.
-    expect(a.useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Rowan & Elise Harrow");
     a.useAtlasStore.getState().setClient({ preferredName: "A later edit" });
     locks.grantAll();
     await new Promise((res) => setTimeout(res, 0));
-    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(saved().state.client.fullName).toBe("Rowan & Elise Harrow");
   });
 
   // Codex's review of 5f31828: without Web Locks the save runs inside startNewClient, and a refused write throws there.
@@ -765,7 +765,7 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     const a = await tab(); // no navigator.locks: each write runs at once
     expect((win as unknown as { navigator?: { locks?: unknown } }).navigator?.locks).toBeUndefined();
     const before = ls.getItem(STORAGE_KEY);
-    expect(saved().state.client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(saved().state.client.fullName).toBe("Rowan & Elise Harrow");
     const marks: { saves: unknown[] }[] = [];
     const mark = a.tabSync.mark.bind(a.tabSync);
     const spy = vi.spyOn(a.tabSync, "mark").mockImplementation(() => {
@@ -788,7 +788,7 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     expect(r).toEqual({ ok: false, why: "failed", error: "Fictional quota exceeded" });
     expect(ls.getItem(STORAGE_KEY)).toBe(before);
     // The tab shows the saved engagement again, not the blank client it couldn't save.
-    expect(a.useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect(a.useAtlasStore.getState().client.fullName).toBe("Rowan & Elise Harrow");
     expect(a.tabSync.adoptions()).toBe(0);
     // The tracker is released: a later save isn't collected for the finished action.
     expect(marks).toHaveLength(1);
@@ -796,7 +796,7 @@ describe("one coordinated write per workspace (the review of 0a074fe)", () => {
     a.useAtlasStore.getState().setClient({ preferredName: "A later edit" });
     expect(marks[0].saves.length).toBe(collected);
     // A reload shows the saved engagement, not the blank client.
-    expect((await tab()).useAtlasStore.getState().client.fullName).toBe("Jonathan & Helena Blackwell");
+    expect((await tab()).useAtlasStore.getState().client.fullName).toBe("Rowan & Elise Harrow");
   });
 
   it("Start your own engagement releases its tracker on success and after a refused save too", async () => {

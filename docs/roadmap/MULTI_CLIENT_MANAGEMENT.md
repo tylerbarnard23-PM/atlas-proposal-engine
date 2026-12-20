@@ -208,7 +208,7 @@ The application home is `/clients`. **Decision D1 for the owner:** `/` stays the
 │  Margaret Lin              Portfolio   Statements to check      9 Dec       ›│
 │  New client (unnamed)      Client      Not started              9 Dec       ›│
 │                                                                              │
-│  Fictional sample · Okafor household (sample)                  Open sample › │
+│  Fictional sample · Harrow household (sample)                  Open sample › │
 └──────────────────────────────────────────────────────────────────────────────┘
 Row menu (⋯): Rename · Download a backup · Archive · Delete…
 Phone: rows become two-line cards (name + status; stage + time), with search and

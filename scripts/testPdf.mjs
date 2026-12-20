@@ -20,8 +20,8 @@ const sections = [
 
 const client = {
   id: "cli_blackwell",
-  fullName: "Jonathan & Helena Blackwell",
-  householdName: "Blackwell Family Office",
+  fullName: "Rowan & Elise Harrow",
+  householdName: "Harrow household",
   countryOfResidence: "US",
   taxResidency: "US",
   reportingCountry: "US",
@@ -72,7 +72,7 @@ const proposal = {
   id: proposalId,
   clientId: client.id,
   advisorId: advisor.id,
-  title: "Blackwell Family Office — 2026 Wealth Proposal",
+  title: "Harrow household — 2026 Wealth Proposal",
   outputCurrency: "USD",
   outputCountry: "US",
   createdAt: today,

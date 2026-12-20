@@ -7,6 +7,7 @@ import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
 import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
@@ -42,6 +43,8 @@ function Inner() {
   const recs = useAtlasStore((s) => s.recommendations);
   const workingDraft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
+  // Final usability task 8a: the records the concise rule reads for each holding's currency and country.
+  const classifications = useAtlasStore((s) => s.classifications);
   // D2a: the pin of the alternative whose approved actions the document shows.
   const modelPin = React.useMemo(() => reviewedAlternative({ recommendations: recs, workingDraft, alternatives }).model ?? null, [recs, workingDraft, alternatives]);
   const now = useFxNow();
@@ -68,6 +71,8 @@ function Inner() {
       deliveryLayout={DELIVERY_LAYOUT}
       holdingCurrencyLabels={HOLDING_CURRENCY_LABELS}
       recordLayout={RECORD_LAYOUT}
+      clientSections={CLIENT_SECTIONS}
+      classifications={classifications}
       now={now.toISOString()}
       variant={variant}
     />

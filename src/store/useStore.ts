@@ -461,7 +461,7 @@ function initialProposal(): Proposal {
     id: "prop_blackwell_2026q2",
     clientId: SEED_CLIENT.id,
     advisorId: SEED_ADVISOR.id,
-    title: "Blackwell Family Office — 2026 Wealth Proposal",
+    title: "Harrow household — 2026 Wealth Proposal",
     createdAt: now,
     updatedAt: now,
     approvalStatus: "draft",

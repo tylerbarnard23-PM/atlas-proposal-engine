@@ -49,6 +49,7 @@ const STEPS = [
 ];
 
 const card = "rounded-lg bg-paper ring-1 ring-ink-100 shadow-card";
+const NAV_LINK = "inline-flex items-center rounded-sm hover:text-white max-sm:min-h-11 max-sm:px-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gold-300";
 
 export default function LandingPage() {
   return (
@@ -60,8 +61,9 @@ export default function LandingPage() {
             <span className="font-serif text-lg">Stratovell</span>
           </div>
           <nav aria-label="Site" className="flex items-center gap-5 text-[14px] text-white/80">
-            <a href="#how-it-works" className="hover:text-white">How it works</a>
-            <a href="#claude" className="hover:text-white">Claude</a>
+            {/* Final usability task 8b: 44px targets on a phone, and a focus ring that shows on the navy header. */}
+            <a href="#how-it-works" className={NAV_LINK}>How it works</a>
+            <a href="#claude" className={NAV_LINK}>Claude</a>
           </nav>
         </div>
         <section className="mx-auto max-w-6xl px-4 sm:px-6 pt-10 pb-16 grid gap-10 lg:grid-cols-[1.15fr_1fr] items-start">
@@ -126,7 +128,7 @@ export default function LandingPage() {
           <div className="grid gap-4 md:grid-cols-2">
             <div className={`${card} p-5`}>
               <h3 className="font-semibold text-[15px] mb-2">The fictional client&apos;s goals</h3>
-              <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1.5 text-[14px]">
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-[14px]">
                 {EXAMPLE.goals.map(([k, v]) => (
                   <React.Fragment key={k}>
                     <dt className="text-ink-500">{k}</dt>
@@ -164,7 +166,7 @@ export default function LandingPage() {
               card={card}
               connectorCard={
               <article className={`${card} p-6 space-y-3`} data-testid="claude-connector">
-                <div className="flex items-center gap-2 text-navy-700">
+                <div className="flex flex-wrap items-center gap-2 text-navy-700">
                   <MessageSquare className="h-5 w-5" aria-hidden />
                   <h3 className="font-semibold text-[16px] text-ink-900">Use in Claude, with your Claude plan</h3>
                   <ConnectorBadge />

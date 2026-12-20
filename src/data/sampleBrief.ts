@@ -32,7 +32,7 @@ export function sampleClient(now: string): ClientProfile {
     "concentrations",
     {
       positions: [
-        { key: "Blackwell Biotech Advisors LLC — 60% Equity", label: "Blackwell Biotech Advisors LLC — 60% Equity", intent: "undecided", reasons: ["attachment", "other"], constraints: "Family business; any sale follows the succession plan." },
+        { key: "Harrow Biotech Advisors LLC — 60% Equity", label: "Harrow Biotech Advisors LLC — 60% Equity", intent: "undecided", reasons: ["attachment", "other"], constraints: "Family business; any sale follows the succession plan." },
         { key: "CGP-IV-019", label: "Cambridge Growth Partners IV — LP Interest", intent: "undecided", reasons: ["lock_up"], constraints: "Capital calls through 2029; no secondary sale planned." },
       ],
     },

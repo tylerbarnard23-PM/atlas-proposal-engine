@@ -5,6 +5,7 @@ import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
+import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -857,9 +858,14 @@ function schemas(strict: boolean) {
     for (const message of classificationProblems(c as SecurityClassification)) ctx.addIssue({ code: "custom", message });
   });
   // PR 4: a version approved from then on freezes the classifications its exposure reads (same strict record schema).
-  // PR 7: and the documents' evidence layout marker.
+  // PR 7: and the documents' evidence layout marker. Final usability task 8: and the client PDF's section choice marker.
   const snapshotV13 = snapshotV12.extend({
-    inputs: snapshotV12.shape.inputs.extend({ classifications: z.array(classification).optional(), recommendations: z.array(recommendationV13), recordLayout: z.literal(RECORD_LAYOUT).optional() }),
+    inputs: snapshotV12.shape.inputs.extend({
+      classifications: z.array(classification).optional(),
+      recommendations: z.array(recommendationV13),
+      recordLayout: z.literal(RECORD_LAYOUT).optional(),
+      clientSections: z.literal(CLIENT_SECTIONS).optional(),
+    }),
   });
   // PR 6c-3 (v13 only, unreleased, optional): the advisor's approved list, with the review rules of a candidate.
   const approvedSecurity = obj({
@@ -1112,8 +1118,12 @@ export async function readBackupFile(file: Pick<File, "size" | "name" | "text">,
   return parseBackup(text, opts);
 }
 
-/** A generic name: no client identity, the viewer's local date. */
-export const backupFileName = (now: Date = new Date()) => `atlas-workspace-backup-${localCalendarDay(now)}.json`;
+/**
+ * A generic name: no client or household identity, the viewer's local date. Final usability task 8b: the display name
+ * (earlier exports were atlas-workspace-backup-<date>.json). Restore reads a file's text only, never its name, so a file
+ * under the old name, or one the advisor renamed, restores the same; the format value (BACKUP_FORMAT) is unchanged.
+ */
+export const backupFileName = (now: Date = new Date()) => `stratovell-backup-${localCalendarDay(now)}.json`;
 
 // ---------------------------------------------------------------------------
 // Restore: validate everything first

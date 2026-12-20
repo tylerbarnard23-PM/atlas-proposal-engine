@@ -174,12 +174,12 @@ describe("finding 2: only the reviewed brief is shared; unknowns are explicit; r
     expect(ws.client.id).toBe("cli_blackwell");
     const b = await build(fresh);
     const text = JSON.stringify({ inputs: b.inputs, engagement: b.body.engagement });
-    for (const never of ["cli_blackwell", "acc_ira_jonathan", "Blackwell Biotech Advisors LLC", ...ws.accounts.map((a) => a.id), ...ws.holdings.map((h) => h.id), ...ws.accounts.map((a) => a.name).filter((n) => n.length > 3)])
+    for (const never of ["cli_blackwell", "acc_ira_jonathan", "Harrow Biotech Advisors LLC", ...ws.accounts.map((a) => a.id), ...ws.holdings.map((h) => h.id), ...ws.accounts.map((a) => a.name).filter((n) => n.length > 3)])
       expect(text, never).not.toContain(never);
     const s = await share(fresh);
     const overview = await call(s.token, "get_portfolio_overview");
     const scope = await call(s.token, "get_scope_overview");
-    for (const never of ["cli_blackwell", "acc_ira_jonathan", "Blackwell Biotech Advisors LLC"]) expect(overview.text + scope.text, never).not.toContain(never);
+    for (const never of ["cli_blackwell", "acc_ira_jonathan", "Harrow Biotech Advisors LLC"]) expect(overview.text + scope.text, never).not.toContain(never);
   });
 
   it("the returned actions apply to the right positions, named again in Stratovell", async () => {
