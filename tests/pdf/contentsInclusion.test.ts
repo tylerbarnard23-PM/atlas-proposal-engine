@@ -69,7 +69,7 @@ describe("contentsInclusion: the sections", () => {
     expect(row(contentsInclusion(sections(), findings()), "currency_exposure")).toEqual({
       key: "currency_exposure",
       included: true,
-      reason: "Kept: some holdings' currency or country isn't confirmed by the statement or the advisor",
+      reason: "Kept: some holdings' currency or country isn't confirmed on a security record",
     });
     const gb = [hold({ country: "GB" })];
     expect(row(contentsInclusion(sections(), findings({ holdings: gb, records: "all" })), "country_exposure").reason).toBe("Kept: some holdings are outside USD or US");
@@ -103,7 +103,17 @@ describe("contentsInclusion: the three topics printed inside sections", () => {
     expect(topic(concise, "crossBorder")).toMatchObject({ included: false, reason: "Not included: no holdings outside USD and US (each confirmed)" });
     expect(topic(concise, "manualValues")).toMatchObject({ included: false, reason: "Not included: every value has a recorded source and none is a manual valuation" });
     expect(topic(concise, "taxLossHarvest")).toMatchObject({ included: false, reason: "Not included: no taxable holding is below its cost basis and no action harvests a loss" });
-    expect(concise.topics.map((t) => t.label)).toEqual(["Cross-border tax and reporting lines", "Manually valued holdings lines", "Tax-loss harvesting line"]);
+    // Fix round 1: each names exactly what is left out, and says what still prints.
+    expect(concise.topics.map((t) => t.label)).toEqual([
+      "Cross-border review steps in Proposed Portfolio and the implementation plan",
+      "The manually valued count (Risk and Data Sources pages) and the refresh step in the implementation plan",
+      "The tax-loss harvesting line in Proposed Portfolio",
+    ]);
+    expect(concise.topics.map((t) => t.stillPrints)).toEqual([
+      "The country exposure note, the Tax caveat and any Cross-Border Considerations disclosure still print.",
+      "The Assumptions line on manually valued holdings still prints.",
+      "The Tax caveat still prints.",
+    ]);
   });
 
   it("manual values: a manual valuation, or a value with no recorded source", () => {
@@ -132,6 +142,8 @@ describe("Deliver › Contents shows it", () => {
     expect(src).toMatch(/clientTopicFindings\(/);
     expect(src).toMatch(/applyRecommendationsToProposed\(/);
     expect(src).toMatch(/s\.classifications/);
+    // Fix round 1: a left-out topic says what still prints.
+    expect(src).toMatch(/\.stillPrints/);
     // And the in-browser preview reads the store's records too.
     expect(readFileSync("src/app/proposal-pdf/[id]/page.tsx", "utf8")).toMatch(/classifications=\{classifications\}/);
   });

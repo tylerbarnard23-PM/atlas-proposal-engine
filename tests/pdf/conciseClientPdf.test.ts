@@ -477,9 +477,15 @@ describe("concise through layout: short sections share a box with the one before
     // A joined heading keeps the page from breaking right after it (a style only the concise document carries).
     expect(html).toMatch(/\.pdf-joined \.pdf-headerline\s*\{[^}]*break-after:\s*avoid/);
     expect(legacyHtml).not.toContain("pdf-joined");
-    // Every box still has its footer; numbering of boxes stays consecutive.
-    const footers = [...html.matchAll(/<div class="pdf-footer"><span>[^<]*<\/span><span>Page (\d+)<\/span>/g)].map((x) => Number(x[1]));
-    expect(footers).toEqual(b.map((_, i) => i + 1));
+    // Fix round 1: in print the box footer is hidden and the page's margin boxes carry the same footer on every physical
+    // page (firm · prepared · version at the left, the physical page number at the right), never on the cover. The real
+    // print is checked page by page in conciseClientFooters.test.ts.
+    const footerText = `${store(m).advisor.firmName} · Prepared December 16, 2026 · Approved version ${v.version}`;
+    expect(html).toMatch(/@media print\s*\{\s*\.pdf-page \.pdf-footer\s*\{\s*display:\s*none/);
+    expect(html).toContain(`@bottom-left{content:${JSON.stringify(footerText)}`);
+    expect(html).toContain('@bottom-right{content:"Page " counter(page)');
+    expect(html).toMatch(/@page cover\s*\{\s*@bottom-left\s*\{\s*content:\s*none;?\s*\}\s*@bottom-right\s*\{\s*content:\s*none/);
+    expect(legacyHtml).not.toContain("@bottom-left");
   });
 
   it("the legacy reprint and the advisor record keep one section per box", async () => {
@@ -495,6 +501,83 @@ describe("concise through layout: short sections share a box with the one before
     const b = boxes(markup(m, approve(m), "issued"));
     expect(b).toContainEqual(["Current Portfolio"]);
     expect(b).toContainEqual(["Risk, Liquidity, Fees & Income", "Tax Considerations & Implementation"]);
+  });
+});
+
+/** What Deliver › Contents shows for the store as it is: the page's own computation. */
+async function contents(m: L) {
+  const s = store(m);
+  const holdings = m.normalizeHoldings(s.holdings, s.fxRates, "USD");
+  const approved = s.recommendations.filter((r) => r.approvedByAdvisor);
+  const { applyRecommendationsToProposed } = await import("@/engines/proposalEngine");
+  const proposedHoldings = applyRecommendationsToProposed(holdings, approved, s.accounts, { reportingCurrency: "USD", rates: s.fxRates, now: NOW }).holdings;
+  return m.contentsInclusion(s.proposalSections, m.clientTopicFindings({ client: s.client, accounts: s.accounts, holdings, proposedHoldings, approved, classifications: s.classifications }));
+}
+
+describe("fix round 1: Contents names exactly what a concise version leaves out, and what still prints", () => {
+  it("every line a Not included row names is absent from the concise PDF and present in the full one; every caveat it keeps prints", async () => {
+    const m = await load();
+    await evidenced(m);
+    m.useAtlasStore.setState({ proposal: { ...store(m).proposal, disclosureIds: [...store(m).proposal.disclosureIds, "cross_border"] } });
+    const inc = await contents(m);
+    const v = approve(m);
+    const html = markup(m, v, "issued");
+    const full = textOf(markup(m, legacy(m, v), "issued"));
+    const t = textOf(html);
+    expect(inc.topics.every((x) => !x.included)).toBe(true);
+    for (const topic of inc.topics) {
+      expect(topic.omits.length, topic.key).toBeGreaterThan(0);
+      for (const line of topic.omits) {
+        expect(t, `${topic.key} omits: ${line}`).not.toContain(line);
+        expect(full, `${topic.key} omits (full version prints it): ${line}`).toContain(line);
+      }
+      for (const line of topic.keeps) expect(t, `${topic.key} keeps: ${line}`).toContain(line);
+      expect(topic.stillPrints, topic.key).toMatch(/still print/);
+    }
+    expect(disclosureHeadings(html)).toContain("Cross-Border Considerations");
+    const { sectionLabel } = await import("@/engines/proposalEngine");
+    const folded = inc.sections.filter((x) => !x.included && x.reason);
+    expect(folded.map((x) => x.key)).toEqual(["currency_exposure", "country_exposure"]);
+    for (const r of folded) expect(pages(html), r.key).not.toContain(sectionLabel(store(m).proposalSections.find((x) => x.key === r.key)!));
+  });
+
+  it("a kept topic's lines all print", async () => {
+    const m = await load();
+    concise(m);
+    patch(m, NYGO, { valuationSource: { kind: "manual_valuation", asOf: "2026-11-30", confidence: "medium", note: "Fictional manual estimate" } });
+    patch(m, NVDA, { costBasis: 900_000 });
+    const inc = await contents(m);
+    const t = textOf(markup(m, approve(m), "issued"));
+    expect(inc.topics.every((x) => x.included)).toBe(true);
+    for (const topic of inc.topics) for (const line of [...topic.omits, ...topic.keeps]) expect(t, `${topic.key}: ${line}`).toContain(line);
+  });
+});
+
+describe("fix round 1: the folded exposure notes state the investment scope once", () => {
+  it("one scope sentence on Current Portfolio for a scoped household", async () => {
+    const m = await load();
+    await evidenced(m);
+    const html = markup(m, approve(m), "issued");
+    const notes = html.match(/<div data-section="exposure-notes">([\s\S]*?)<\/div>/)?.[1] ?? "";
+    expect(notes).toContain("Currency exposure is computed");
+    expect(notes.split("Figures cover the investment scope only").length - 1).toBe(1);
+  });
+});
+
+describe("applicable-v1 is frozen: its concise client PDF reprints exactly as approved", () => {
+  // Recorded after fix round 1, for the same seeded steps. A change to the v1 rules (clientTopicFindings and its frozen
+  // issuer-country basis), the joins or the concise print styles changes these: such a change needs `applicable-v2`.
+  const V1_KEPT_SHA = "f279f511e963d84d3fcb9e840856c1b44880c3c835959e455ad34bd2c57f4d30";
+  const V1_FOLDED_SHA = "caad3453d5769e40da51e2a9fbe90d384fa9e2383d4399971e1156baa810eb35";
+  it("cross-border kept (no records) and folded (advisor records), byte for byte", async () => {
+    const m = await load();
+    concise(m);
+    const kept = sha(markup(m, approve(m), "issued"));
+    vi.resetModules();
+    const n = await load();
+    await evidenced(n);
+    const folded = sha(markup(n, approve(n), "issued"));
+    expect({ kept, folded }).toEqual({ kept: V1_KEPT_SHA, folded: V1_FOLDED_SHA });
   });
 });
 
