@@ -654,3 +654,25 @@ cross-border; a record that is unverified, Claude's, without an advisor currency
 keeps it; evidence-grade records let it go; the concise document has fewer section boxes than headings, every heading
 once, consecutive numbers; the legacy golden is unchanged), `tests/pdf/contentsInclusion.test.ts` and
 `tests/taxFacts.unrealizedGainLoss.test.ts`.
+
+### Addendum: review fix round 1
+
+`applicable-v1` has not been released, so the marker value is unchanged; from this round it is frozen (below).
+
+- **Footers.** A concise document's sections share boxes, so the box's positioned footer printed once per box, mid-page,
+  numbered by box. In a concise document the box footer is now hidden in print, and the page's own margin boxes carry
+  the same text on every physical page: firm, preparation date and version at the bottom left, `"Page " counter(page)`
+  at the bottom right, beside the sample notice in its centre box. The cover shows none of them. The styles are in
+  `conciseClientPrintCss` (pdfStyles.ts), printed in the document's own `<style>`; `PDF_BASE_CSS` is unchanged, so
+  older reprints and the advisor record are byte-identical.
+- **Contents.** Each line-level topic names exactly what a concise version leaves out (the cross-border review steps,
+  the manually valued count and refresh step, the harvesting line) and says what still prints (the country exposure
+  note, the Tax caveat, the Assumptions line, any Cross-Border Considerations disclosure). The unknown wording is now
+  "isn't confirmed on a security record".
+- **Scope sentence.** Folded onto Current Portfolio, the two exposure notes print the investment-scope sentence once.
+- **v1 is frozen.** The topic rules, the joins and the concise print styles are what an `applicable-v1` version
+  reprints with; a change to any of them needs `applicable-v2`. The issuer-country basis is a frozen copy in
+  `pdfDocuments.ts`, so the exposure engine's `fieldBasis` (unexported again, unchanged from bb8310b) can evolve on its
+  own. Two golden hashes pin v1: one with cross-border kept, one folded.
+
+Readiness, approval, issuance, the final-PDF route's refusals, the store and backups are unchanged.

@@ -118,8 +118,8 @@ interface Line {
   record: SecurityClassification | undefined;
 }
 
-/** A field's basis on a record: corrected by the advisor, else the record's status; null when no source states it (shared with the client PDF's cross-border rule). */
-export function fieldBasis(c: SecurityClassification | undefined, field: "industry" | "issuerCountry"): ExposureBasis | null {
+/** A field's basis on a record: corrected by the advisor, else the record's status; null when no source states it. */
+function fieldBasis(c: SecurityClassification | undefined, field: "industry" | "issuerCountry"): ExposureBasis | null {
   if (!c || c[field] === undefined) return null;
   if (c.corrections.some((k) => k.field === field)) return "advisor_entered";
   if (c.provenance.status === "verified") return "verified";
