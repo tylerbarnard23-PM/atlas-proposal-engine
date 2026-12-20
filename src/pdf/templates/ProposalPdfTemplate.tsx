@@ -30,10 +30,10 @@ import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type Expos
 import { holdingAmountLabels } from "@/engines/holdingCurrencyLabels";
 import { accountTypeAndTax, costBasisStatus, taxTreatmentStatus, TAX_TREATMENT_LABEL } from "@/engines/taxFacts";
 import { fromTo, proposalStory } from "@/engines/proposalStory";
-import { EVERY_TOPIC, JOINED_SECTION_CSS, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
+import { EVERY_TOPIC, clientTopics, exposureFolds, joinsPrevious } from "@/engines/pdfDocuments";
 import { originLabel } from "@/engines/recommendationOrigin";
 import { describeImportIssue, importIssues } from "@/engines/importCompleteness";
-import { PDF_BASE_CSS } from "../styles/pdfStyles";
+import { PDF_BASE_CSS, conciseClientPrintCss } from "../styles/pdfStyles";
 import { formatCalendarDate, formatCurrency, formatCurrencyCode, formatDateTime, formatPercent, formatTimestampDate } from "@/utils/formatting";
 import { applyRecommendationsToProposed, applyWithActionRecord, cashShortfallsOf, reserveStatus, sectionLabel, type EvaluatorOptions } from "@/engines/proposalEngine";
 import { accountBasis, exposureView, feeCoverage, findRevision, label as strategyLabel, minimumStatus, sleevePlan, sleeveRefs } from "@/engines/strategyProposals";
@@ -539,8 +539,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // The pages after them keep consecutive numbers when they are folded.
   const foldedPages = exposureFolded ? [enabled("currency_exposure"), enabled("country_exposure")].filter(Boolean).length : 0;
   const laterEyebrow = (n: number) => String(n - foldedPages).padStart(2, "0");
-  // The two exposure pages' notes, printed on their pages or, folded, on Current Portfolio.
-  const currencyNote = (
+  // The two exposure pages' notes, printed on their pages or, folded, on Current Portfolio. Each page states the scope;
+  // folded together, the scope sentence is printed once, after the last note (fix round 1).
+  const currencyNote = (scope: string) => (
     <>
       Currency exposure is computed from native-denominated holdings,{" "}
       {fxSources
@@ -548,10 +549,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         : noConversion
         ? `all already in ${reportingCurrency}, so no currency conversion was needed.`
         : `but no usable exchange rate is stored to convert them to ${reportingCurrency}.`}{" "}
-      Hedging positions, if any, are presented separately in the appendix.{scopeNote}
+      Hedging positions, if any, are presented separately in the appendix.{scope}
     </>
   );
-  const countryNote = <>Country exposure reflects each holding&apos;s primary country of issuance, not the underlying revenue or operational footprint. Cross-border tax, reporting, and succession considerations may apply.{scopeNote}</>;
+  const countryNote = (scope: string) => <>Country exposure reflects each holding&apos;s primary country of issuance, not the underlying revenue or operational footprint. Cross-border tax, reporting, and succession considerations may apply.{scope}</>;
 
   // Align legend ordering with the current allocation so colors stay stable
   // across the Current → Proposed pair (a label keeps the same color even if
@@ -1428,8 +1429,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
             <p className="pdf-text" style={{ marginTop: 14 }}>
               Every holding is recorded in {reportingCurrency} with country {client.reportingCountry}, so currency and country exposure have no pages of their own.
             </p>
-            {enabled("currency_exposure") && <p className="pdf-text">{currencyNote}</p>}
-            {enabled("country_exposure") && <p className="pdf-text">{countryNote}</p>}
+            {enabled("currency_exposure") && <p className="pdf-text">{currencyNote(enabled("country_exposure") ? "" : scopeNote)}</p>}
+            {enabled("country_exposure") && <p className="pdf-text">{countryNote(scopeNote)}</p>}
           </div>
         )}
       </PageWrap>
@@ -1834,7 +1835,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <AllocationList rows={allocCurrency} currency={reportingCurrency} />
         </div>
         <p className="pdf-text" style={{ marginTop: 14 }}>
-          {currencyNote}
+          {currencyNote(scopeNote)}
         </p>
       </PageWrap>
     );
@@ -1856,7 +1857,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <AllocationList rows={allocCountry} currency={reportingCurrency} />
         </div>
         <p className="pdf-text" style={{ marginTop: 14 }}>
-          {countryNote}
+          {countryNote(scopeNote)}
         </p>
       </PageWrap>
     );
@@ -2234,7 +2235,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     <div className="pdf-document">
       {/* Accent is a validated #RRGGBB, so interpolating it into CSS is safe. */}
       {accent && <style>{`:root{--gold-500:${accent};--gold-300:${accentTint(accent)}}`}</style>}
-      {joinLayout && <style>{JOINED_SECTION_CSS}</style>}
+      {joinLayout && <style>{conciseClientPrintCss(`${advisor.firmName} · Prepared ${today}${snap ? ` · Approved version ${snap.version}` : ""}`)}</style>}
       {laidOut}
     </div>
   );

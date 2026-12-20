@@ -1,6 +1,5 @@
 import type { SecurityClassification } from "@/domain/classification";
 import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, ProposalSection, Recommendation, ValuationSource } from "@/domain/types";
-import { fieldBasis } from "./exposureEngine";
 import { recordForHolding } from "./securityClassification";
 import { hasCostBasisQuestion, taxTreatmentStatus, unrealizedGainLoss } from "./taxFacts";
 import { resolveValuation } from "./valuationEngine";
@@ -63,6 +62,9 @@ export function documentLabel(j: PdfGenerationJob): { text: string; tone: "posit
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
+// FROZEN WITH `applicable-v1`. A version approved with that marker reprints by these rules, the joins below and the
+// concise print styles (pdfStyles.ts, conciseClientPrintCss), so any change to what they print needs a new marker value
+// (`applicable-v2`) and this code kept for v1. tests/pdf/conciseClientPdf.test.ts pins v1 with golden hashes.
 // Final usability task 8 (docs/roadmap/FINAL_USABILITY.md): which topics a concise client PDF prints. Each predicate
 // reads only what is recorded, through the shared engines, and returns true (the topic applies and is printed) unless
 // recorded evidence shows it doesn't: an unknown always keeps it. The advisor record never uses them.
@@ -104,14 +106,26 @@ function usableRecords(list: unknown): SecurityClassification[] {
 
 /**
  * Controller ruling 1: a holding's currency and country as a source stated them, never as the import or a form filled
- * them in. The country is the record's issuer country under the exposure engine's own basis rule (verified, entered or
- * corrected by the advisor). The currency counts only when the advisor corrected it: a public-source record copies the
+ * them in. The country is the record's issuer country under the exposure engine's basis rule, frozen above (verified,
+ * entered or corrected by the advisor). The currency counts only when the advisor corrected it: a public-source record copies the
  * holding's own currency, and an advisor-entered record carries none. A record with Claude as its source counts for nothing.
  */
+/**
+ * The issuer country's basis on a record, frozen for `applicable-v1`: a copy of the exposure engine's rule (fieldBasis
+ * in exposureEngine.ts) as it stood when v1 was approved, kept here so a later change to how exposure judges a basis
+ * can't change how a v1 version reprints. True when the advisor corrected the field, or the record is verified or
+ * advisor-entered; never when no source states the field.
+ */
+function v1IssuerCountryStated(c: SecurityClassification): boolean {
+  if (c.issuerCountry === undefined) return false;
+  if (c.corrections.some((k) => k.field === "issuerCountry")) return true;
+  return c.provenance.status === "verified" || c.provenance.status === "advisor_entered";
+}
+
 function statedOnRecord(r: SecurityClassification | undefined): { currency?: string; country?: string } {
   if (!r || r.provenance.source === "claude" || r.provenance.status === "ai_suggested") return {};
   return {
-    ...(fieldBasis(r, "issuerCountry") && r.issuerCountry ? { country: r.issuerCountry } : {}),
+    ...(v1IssuerCountryStated(r) && r.issuerCountry ? { country: r.issuerCountry } : {}),
     ...(r.currency && r.corrections.some((k) => k?.field === "currency") ? { currency: r.currency } : {}),
   };
 }
@@ -138,7 +152,7 @@ export function crossBorderFinding(input: { client: Pick<ClientProfile, "reporti
     if ((h.currency && h.currency !== currency) || (h.country && h.country !== country) || (stated.currency && stated.currency !== currency) || (stated.country && stated.country !== country)) {
       checks.push(found("present", `Kept: some holdings are outside ${outside}`));
     } else if (h.currency !== currency || h.country !== country || stated.currency !== currency || stated.country !== country) {
-      checks.push(found("unknown", "Kept: some holdings' currency or country isn't confirmed by the statement or the advisor"));
+      checks.push(found("unknown", "Kept: some holdings' currency or country isn't confirmed on a security record"));
     }
   }
   return strongest(checks, `Not included: no holdings outside ${currency} and ${country} (each confirmed)`);
@@ -206,10 +220,30 @@ export function clientTopics(input: Parameters<typeof clientTopicFindings>[0]): 
 export const EXPOSURE_SECTIONS = ["currency_exposure", "country_exposure"] as const;
 export const exposureFolds = (topics: Pick<ClientTopics, "crossBorder">, currentPortfolioPrinted: boolean) => !topics.crossBorder && currentPortfolioPrinted;
 
-const TOPIC_LABELS: Record<keyof ClientTopics, string> = {
-  crossBorder: "Cross-border tax and reporting lines",
-  manualValues: "Manually valued holdings lines",
-  taxLossHarvest: "Tax-loss harvesting line",
+/**
+ * Fix round 1 (review finding 2): what each topic leaves out of a concise client PDF, named exactly, and what still prints.
+ * `omits` are the printed lines left out and `keeps` the caveats that stay, word for word as the template prints them;
+ * the test checks both against the rendered document.
+ */
+const TOPIC_TEXT: Record<keyof ClientTopics, { label: string; stillPrints: string; omits: string[]; keeps: string[] }> = {
+  crossBorder: {
+    label: "Cross-border review steps in Proposed Portfolio and the implementation plan",
+    stillPrints: "The country exposure note, the Tax caveat and any Cross-Border Considerations disclosure still print.",
+    omits: ["Confirm cross-border tax and reporting implications for non-US holdings.", "Cross-border items reviewed with the household's tax counsel prior to execution."],
+    keeps: ["Cross-border tax, reporting, and succession considerations may apply.", "cross-border tax considerations for non-US holdings"],
+  },
+  manualValues: {
+    label: "The manually valued count (Risk and Data Sources pages) and the refresh step in the implementation plan",
+    stillPrints: "The Assumptions line on manually valued holdings still prints.",
+    omits: ["Manually valued holdings are refreshed in coordination with sponsors and counsel.", "Manually valued holdings", "Manually Valued"],
+    keeps: ["Manually valued or sponsor-reported values are advisor estimates and may not represent realizable values."],
+  },
+  taxLossHarvest: {
+    label: "The tax-loss harvesting line in Proposed Portfolio",
+    stillPrints: "The Tax caveat still prints.",
+    omits: ["Where applicable, sequence taxable events to align with the household's tax-loss harvesting calendar."],
+    keeps: ["No tax analysis is included in this proposal: it calculates no realized gains, tax costs or after-tax results."],
+  },
 };
 
 /**
@@ -220,7 +254,10 @@ const TOPIC_LABELS: Record<keyof ClientTopics, string> = {
 export function contentsInclusion(
   sections: Pick<ProposalSection, "key" | "enabled">[],
   findings: ClientTopicFindings
-): { sections: { key: string; included: boolean; reason: string | null }[]; topics: { key: keyof ClientTopics; label: string; included: boolean; reason: string }[] } {
+): {
+  sections: { key: string; included: boolean; reason: string | null }[];
+  topics: { key: keyof ClientTopics; label: string; included: boolean; reason: string; stillPrints: string; omits: string[]; keeps: string[] }[];
+} {
   const on = (key: string) => sections.find((s) => s.key === key)?.enabled !== false;
   const folds = exposureFolds({ crossBorder: findings.crossBorder.applies }, on("current_portfolio"));
   return {
@@ -231,11 +268,12 @@ export function contentsInclusion(
       if (!findings.crossBorder.applies) return { key: s.key, included: true, reason: "Kept: Current Portfolio, where its note would print, isn't included" };
       return { key: s.key, included: true, reason: findings.crossBorder.reason };
     }),
-    topics: (Object.keys(TOPIC_LABELS) as (keyof ClientTopics)[]).map((key) => ({ key, label: TOPIC_LABELS[key], included: findings[key].applies, reason: findings[key].reason })),
+    topics: (Object.keys(TOPIC_TEXT) as (keyof ClientTopics)[]).map((key) => ({ key, ...TOPIC_TEXT[key], omits: [...TOPIC_TEXT[key].omits], keeps: [...TOPIC_TEXT[key].keeps], included: findings[key].applies, reason: findings[key].reason })),
   };
 }
 
 /**
+ * Frozen with `applicable-v1` (see the note above the topic rules): a change needs `applicable-v2`.
  * Controller ruling 2: the short sections of a concise client document that continue in the box of the section printed
  * just before them (by the template's section keys), instead of starting a page of their own. Only adjacent sections
  * join, so the order never changes.
@@ -249,5 +287,3 @@ const JOINS: Record<string, readonly string[]> = {
   apx_c: ["apx_a", "apx_m"],
 };
 export const joinsPrevious = (key: string, previous: string): boolean => JOINS[key]?.includes(previous) ?? false;
-/** Printed only in a concise document: a joined section starts after a gap, and the page never breaks right after its heading. */
-export const JOINED_SECTION_CSS = ".pdf-joined{margin-top:24pt}.pdf-joined .pdf-headerline{break-after:avoid;page-break-after:avoid}";

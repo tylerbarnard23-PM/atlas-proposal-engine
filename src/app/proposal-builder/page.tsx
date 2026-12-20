@@ -92,12 +92,13 @@ function Inner() {
               </ul>
               <div className="px-5 py-3 border-t border-ink-100">
                 <div className="text-[13px] text-ink-900 font-medium">Lines inside sections</div>
-                <div className="text-2xs text-ink-500 mt-0.5">What a version approved now prints. A topic is left out only when the records show it doesn&apos;t apply.</div>
+                <div className="text-2xs text-ink-500 mt-0.5">What a version approved now prints. A topic is left out only when the records show it doesn&apos;t apply; its caveats and disclosures still print.</div>
                 <ul className="mt-2 space-y-1">
                   {inclusion.topics.map((t) => (
                     <li key={t.key} className="text-[12px]" data-topic={t.key}>
                       <span className="text-ink-900">{t.label}</span>
-                      <span className="text-ink-500">: {t.reason}</span>
+                      <span className="text-ink-500">: {t.reason}.</span>
+                      {!t.included && <span className="text-ink-500"> {t.stillPrints}</span>}
                     </li>
                   ))}
                 </ul>
