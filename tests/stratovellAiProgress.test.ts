@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { approveAndShow } from "./support/allocationFixture";
 import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
 // Codex's review of 8136cd5 (#125), findings 2 and 3, through the real store: the main action on Stratovell AI reads only
@@ -64,7 +65,7 @@ function approvedConnectorWork(m: M) {
   });
   const recs = m.sleevePurchases({ plan, accountId: ACC, ids: { group: "grp_story", rec: (sid) => `rec_story_${sid}` }, now: NOW.toISOString() });
   store(m).addDraftEdit(recs.map((r) => ({ ...r, origin: { kind: "connector" as const } })));
-  store(m).approveAllRecommendations(store(m).workingDraft.memberIds);
+  approveAndShow(m, store(m).workingDraft.memberIds);
   store(m).recordSleeveReview(store(m).recommendations.find((r) => r.destination?.id === C)!.id, "No published minimum; reviewed with the sponsor's terms (synthetic).");
   completeRequiredDiscovery(() => store(m));
   const v = store(m).approveVersion("Version 1 (synthetic).");
@@ -104,7 +105,7 @@ describe("Stratovell AI's next step through the real store", () => {
     store(m).upsertRecommendation({ ...changed, approvedByAdvisor: false, status: "draft", includeInPdf: false });
     expect(step(m)).toBe("approve");
     at("2026-12-02T12:15:00Z");
-    store(m).approveAllRecommendations([changed.id]);
+    approveAndShow(m, [changed.id]);
     expect(step(m)).toBe("issue");
     // Reprinting version 1 afterwards (the newest PDF) still leaves it to issue: Stop sharing isn't offered yet.
     at("2026-12-02T12:20:00Z");
@@ -145,7 +146,7 @@ describe("Stratovell AI's next step through the real store", () => {
 
     // On B, approving its actions leaves them to issue: A's version 1 PDF is a different alternative's.
     store(m).setActiveDraft(b.id);
-    store(m).approveAllRecommendations(b.memberIds);
+    approveAndShow(m, b.memberIds);
     expect(facts(m)).toMatchObject({ pendingApproval: 0, toIssue: true, issued: false });
     expect(step(m)).toBe("issue");
   });

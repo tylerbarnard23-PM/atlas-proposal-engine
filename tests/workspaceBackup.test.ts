@@ -196,8 +196,8 @@ describe("export", () => {
   it("uses a generic filename without client identity", async () => {
     const m = await load();
     const name = m.backupFileName(new Date(2026, 9, 22, 9, 0)); // local date
-    expect(name).toBe("atlas-workspace-backup-2026-10-22.json");
-    expect(name).not.toMatch(/blackwell/i);
+    expect(name).toBe("stratovell-backup-2026-10-22.json");
+    expect(name).not.toMatch(/harrow|blackwell/i);
   });
 });
 
@@ -411,7 +411,7 @@ describe("preview", () => {
     if (!parsed.ok) throw new Error(parsed.errors.join("; "));
     const p = m.backupPreview(parsed.backup, m.useAtlasStore.getState(), new Date(NOW.getTime() + 8 * 86_400_000));
     expect(p.incoming).toMatchObject({
-      clientName: "Jonathan & Helena Blackwell",
+      clientName: "Rowan & Elise Harrow",
       reportingCurrency: "USD",
       exportedAt: NOW.toISOString(),
       accounts: parsed.backup.engagement.accounts.length,

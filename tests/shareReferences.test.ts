@@ -5,7 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import type { ApprovedSnapshot } from "@/domain/types";
 import { migrate, pgliteSql, type Sql } from "@/server/hosted/db";
 import type { ConnectorDeps } from "@/server/connector/connector";
-import { ACC, BONDS, CASH, EQUITY, holding, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
+import { ACC, BONDS, CASH, EQUITY, holding, load, portfolio, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 import { actionShareReferences, referenceMap, referenceWarning, translateReferences, unresolvedReferences } from "@/copilot/shareReferences";
 import { shareRevisionIn } from "./support/shareRevision";
@@ -269,7 +269,7 @@ describe("both phrases, end to end: share → Claude's draft → advisor review 
     expect(store(m).acceptAgentDrafts(chosen, result.context)).toMatchObject({ ok: true });
     expect(store(m).recommendations.every((r) => !r.approvedByAdvisor)).toBe(true);
     expect(store(m).recommendations.flatMap((r) => actionShareReferences(r))).toEqual([]);
-    store(m).approveAllRecommendations(store(m).recommendations.map((r) => r.id));
+    approveAndShow(m, store(m).recommendations.map((r) => r.id));
     const v1 = store(m).approveVersion("Fictional approval of the returned mix.");
     if (!v1.ok) throw new Error(v1.failing.join("; "));
     const frozen = JSON.stringify(v1.snapshot);

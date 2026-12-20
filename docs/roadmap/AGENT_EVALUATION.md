@@ -444,7 +444,7 @@ The gate is `src/copilot/liveGate.ts`, behind `src/app/api/copilot/route.ts` and
 - **Contents:** counters, timestamps, per-run summaries and the two hashes only. No prompts, answers, payloads, keys, tokens or cookies.
 - **Answers:** stay on the page for human review.
 
-**What the tester sees** (on the Stratovell AI page, formerly Copilot, and in the desk panel)
+**What the tester sees** (in the Proposal stage's Claude workspace, `/engagement/proposal`, formerly the Stratovell AI and Copilot pages; since final usability task 8b the allocation desk has no panel of its own)
 - The mode, including when the fake provider is in use.
 - The session's state, runs and HTTP requests left, model attempts so far, estimated USD left, an expiry countdown and a **Stop live session** control.
 - The last run's requests, attempts and priced and kept USD.

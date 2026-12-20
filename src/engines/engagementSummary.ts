@@ -8,14 +8,17 @@
 
 import type { AtlasState } from "@/store/useStore";
 import { blankWorkspace, STORE_READS_AS_IS_SINCE, STORE_VERSION } from "@/store/blankWorkspace";
-import { DELETED_MARKER_VERSION, isDeletedMarker, type EngagementEntry } from "./engagements";
+import { carriedAdvisor, DELETED_MARKER_VERSION, isDeletedMarker, type EngagementEntry } from "./engagements";
+import type { AdvisorProfile } from "@/domain/types";
 import { evaluateWorkspaceReadiness } from "./complianceEngine";
 import { normalizeHoldings } from "./normalizationEngine";
 import { briefFactsOf, READINESS_STAGES, readinessTasks, type ReadinessStage } from "./readinessTasks";
-import { latestVersionFacts, readinessPillState, stageMarkers } from "./deliverState";
+import { latestVersionFacts, readinessPillState, stageMarkers, type PillTone } from "./deliverState";
 import { proposalFactsOf, proposalStatus } from "./proposalStatus";
 import { snapshotStatus } from "./approvedSnapshot";
-import { nextAction } from "./nextAction";
+import { hasPortfolioEvidence, nextAction } from "./nextAction";
+import { withReturn } from "@/lib/returnLink";
+import { HOME } from "@/lib/legacyRoutes";
 
 export type RowCondition = "ok" | "missing" | "deleted" | "unreadable" | "older" | "newer";
 /** The first stage with work left; "done" once the proposal is delivered. */
@@ -34,7 +37,7 @@ export interface EngagementRow {
   lastOpenedAt: string | null;
   condition: RowCondition;
   stage: RowStage | null;
-  pill: { tone: "warning" | "positive"; text: string } | null;
+  pill: { tone: PillTone; text: string } | null;
   /** The engagement's next action, opened in that engagement. */
   next: { label: string; href: string } | null;
   accounts: number;
@@ -129,7 +132,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
       now: opts.now,
       classifications: state.classifications,
     });
-    const view = readinessTasks(checks, briefFactsOf(state.client, holdings));
+    const view = readinessTasks(checks, briefFactsOf(state.client, holdings, state.classifications));
     const latest = latestVersionFacts(state.snapshots ?? [], state.pdfHistory ?? [], (v) => snapshotStatus(v, state, opts.now).kind === "matches");
     const proposal = proposalFactsOf({
       share: null,
@@ -143,12 +146,15 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
     });
     const status = proposalStatus(proposal);
     const done = stageMarkers({ view, holdings: state.holdings.length, status });
+    const counts = { accounts: state.accounts.length, holdings: state.holdings.length };
     const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
     return {
       ...named,
       stage: READINESS_STAGES.find((st) => !done[st]) ?? "done",
-      pill: readinessPillState(view, latest, proposal),
-      next: { label: action.label, href: inEngagement(action.href, entry.id) },
+      // Final usability task 7: a new client's row says where to start, as its pill does.
+      pill: readinessPillState(view, latest, proposal, hasPortfolioEvidence(counts)),
+      // Task 6: the firm-details step opens the Firm page with a way back to the clients home.
+      next: { label: action.label, href: inEngagement(withReturn(action.href, HOME, entry.id), entry.id) },
     };
   } catch {
     return { ...named, condition: "unreadable" };
@@ -175,32 +181,43 @@ export function filterRows(rows: EngagementRow[], f: RowFilter, sharedIds: Reado
     .sort((a, b) => recency(b).localeCompare(recency(a)));
 }
 
+/** A saved workspace's state, when this build reads its version as is; null otherwise. */
+function readableState(from: string | null): Partial<AtlasState> | null {
+  if (!from || isDeletedMarker(from)) return null;
+  try {
+    const v = JSON.parse(from) as Saved;
+    if (typeof v?.version === "number" && v.version >= STORE_READS_AS_IS_SINCE && v.version <= STORE_VERSION && v.state && typeof v.state === "object") return v.state;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+/** Task 6: the allow-listed advisor and firm-branding fields a saved workspace lends a new client (null: none). */
+export function firmOfWorkspace(from: string | null): AdvisorProfile | null {
+  return carriedAdvisor(readableState(from)?.advisor);
+}
+
 /**
- * A new engagement's saved workspace: a blank client, with the advisor, firm, strategies and models of the engagement
- * the list was opened from (D2: firm settings stay in each workspace), in the store's own envelope.
+ * A new engagement's saved workspace: a blank client, with the advisor and firm (the allow-listed fields only, task 6),
+ * strategies, models and approved list of the engagement the list was opened from (D2: firm settings stay in each
+ * workspace), in the store's own envelope.
  */
 export function newEngagementText(from: string | null, now: Date): { text: string; clientId: string } {
   const fresh = blankWorkspace();
   fresh.proposal = { ...fresh.proposal, createdAt: now.toISOString(), updatedAt: now.toISOString() };
-  let source: Partial<AtlasState> | null = null;
-  if (from && !isDeletedMarker(from)) {
-    try {
-      const v = JSON.parse(from) as Saved;
-      if (typeof v?.version === "number" && v.version >= STORE_READS_AS_IS_SINCE && v.version <= STORE_VERSION && v.state && typeof v.state === "object") source = v.state;
-    } catch {
-      source = null;
-    }
-  }
+  const source = readableState(from);
+  const advisor = carriedAdvisor(source?.advisor);
   const state: AtlasState =
-    source?.advisor && typeof source.advisor.id === "string"
+    source && advisor
       ? {
           ...fresh,
-          advisor: source.advisor,
+          advisor,
           strategies: Array.isArray(source.strategies) ? source.strategies : [],
           models: Array.isArray(source.models) ? source.models : [],
           // PR 6c-3: the advisor's approved list is reference data too.
           approvedList: Array.isArray(source.approvedList) ? source.approvedList : [],
-          proposal: { ...fresh.proposal, advisorId: source.advisor.id },
+          proposal: { ...fresh.proposal, advisorId: advisor.id },
         }
       : fresh;
   return { text: JSON.stringify({ state, version: STORE_VERSION }), clientId: state.client.id };

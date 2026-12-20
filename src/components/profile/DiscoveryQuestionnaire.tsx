@@ -126,7 +126,8 @@ export function DiscoveryField({ q, client }: { q: DiscoveryQuestionId; client: 
 export function useDiscoveryOverview() {
   const client = useAtlasStore((s) => s.client);
   const { holdings } = useNormalizedHoldings();
-  const facts = React.useMemo(() => discoveryFactsOfNormalized(holdings), [holdings]);
+  const classifications = useAtlasStore((s) => s.classifications);
+  const facts = React.useMemo(() => discoveryFactsOfNormalized(holdings, classifications), [holdings, classifications]);
   const overview = React.useMemo(() => discoveryOverview(client, facts), [client, facts]);
   const guide = React.useMemo(() => outstandingDiscovery(client, overview, facts), [client, overview, facts]);
   const required = guide.required;

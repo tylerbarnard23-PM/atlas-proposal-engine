@@ -14,9 +14,9 @@ export const SEED_ADVISOR: AdvisorProfile = {
 
 export const SEED_CLIENT: ClientProfile = {
   id: "cli_blackwell",
-  fullName: "Jonathan & Helena Blackwell",
-  preferredName: "The Blackwells",
-  householdName: "Blackwell Family Office",
+  fullName: "Rowan & Elise Harrow",
+  preferredName: "The Harrows",
+  householdName: "Harrow household",
   countryOfResidence: "US",
   taxResidency: "US",
   reportingCountry: "US",
@@ -40,7 +40,7 @@ export const SEED_CLIENT: ClientProfile = {
 
 export const SEED_HOUSEHOLD: Household = {
   id: "hh_blackwell",
-  name: "Blackwell Family Office",
+  name: "Harrow household",
   primaryClientId: SEED_CLIENT.id,
   memberClientIds: [SEED_CLIENT.id],
   reportingCurrency: "USD",

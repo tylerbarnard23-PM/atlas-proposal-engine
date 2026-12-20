@@ -11,8 +11,9 @@ import { Button } from "@/components/ui/Button";
 import { Input, Label, Textarea } from "@/components/ui/Input";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
-import { sectionLabel } from "@/engines/proposalEngine";
-import { ReadinessPanel } from "@/components/proposal/ReadinessPanel";
+import { applyRecommendationsToProposed, sectionLabel } from "@/engines/proposalEngine";
+import { clientTopicFindings, contentsInclusion } from "@/engines/pdfDocuments";
+import { ReadinessLine } from "@/components/proposal/ReadinessPanel";
 import { ChevronRight } from "lucide-react";
 
 export default function ProposalBuilderPage() {
@@ -31,6 +32,19 @@ function Inner() {
   const sections = useAtlasStore((s) => s.proposalSections);
   const toggleSection = useAtlasStore((s) => s.toggleSection);
   const setProposalNotes = useAtlasStore((s) => s.setProposalNotes);
+  const accounts = useAtlasStore((s) => s.accounts);
+  const fxRates = useAtlasStore((s) => s.fxRates);
+  const classifications = useAtlasStore((s) => s.classifications);
+  const { holdings } = useNormalizedHoldings();
+  const now = useFxNow();
+  // Final usability task 8a (controller ruling 3): what a version approved now prints, from the findings the client PDF
+  // itself reads, over the evaluator's proposed holdings for the approved actions.
+  const inclusion = React.useMemo(() => {
+    const approved = recs.filter((r) => r.approvedByAdvisor);
+    const fx = { reportingCurrency: client.proposalOutputCurrency, rates: fxRates, now };
+    const proposedHoldings = applyRecommendationsToProposed(holdings, approved, accounts, fx).holdings;
+    return contentsInclusion(sections, clientTopicFindings({ client, accounts, holdings, proposedHoldings, approved, classifications }));
+  }, [recs, client, fxRates, now, holdings, accounts, sections, classifications]);
 
   return (
     <>
@@ -47,7 +61,7 @@ function Inner() {
         }
       />
 
-      <ReadinessPanel className="mb-5" />
+      <ReadinessLine className="mb-5" />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         <div className="lg:col-span-2 space-y-5">
@@ -60,6 +74,9 @@ function Inner() {
                     <div>
                       <div className="text-[14px] text-ink-900 font-medium">{sectionLabel(s)}</div>
                       <div className="text-2xs text-ink-500 mt-0.5">{s.required ? "Required" : "Optional"}</div>
+                      {inclusion.sections.find((r) => r.key === s.key)?.reason && (
+                        <div className="text-2xs text-ink-700 mt-0.5" data-inclusion={s.key}>{inclusion.sections.find((r) => r.key === s.key)!.reason}</div>
+                      )}
                     </div>
                     <label className="flex items-center gap-2 text-[12px] text-ink-700">
                       <input
@@ -73,6 +90,19 @@ function Inner() {
                   </li>
                 ))}
               </ul>
+              <div className="px-5 py-3 border-t border-ink-100">
+                <div className="text-[13px] text-ink-900 font-medium">Lines inside sections</div>
+                <div className="text-2xs text-ink-500 mt-0.5">What a version approved now prints. A topic is left out only when the records show it doesn&apos;t apply; its caveats and disclosures still print.</div>
+                <ul className="mt-2 space-y-1">
+                  {inclusion.topics.map((t) => (
+                    <li key={t.key} className="text-[12px]" data-topic={t.key}>
+                      <span className="text-ink-900">{t.label}</span>
+                      <span className="text-ink-500">: {t.reason}.</span>
+                      {!t.included && <span className="text-ink-500"> {t.stillPrints}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </CardBody>
           </Card>
 

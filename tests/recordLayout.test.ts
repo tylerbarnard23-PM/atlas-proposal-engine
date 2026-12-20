@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import type { ApprovedSnapshot } from "@/domain/types";
-import { BONDS, NOW, legsOf, load, portfolio, runScripted, scripted, store, textOf, type M } from "./support/allocationFixture";
+import { BONDS, NOW, legsOf, load, portfolio, runScripted, scripted, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 
 // PR 7c (docs/roadmap/RECOMMENDATION_EXPERIENCE.md): a version approved from PR 7 on freezes `recordLayout`. Its advisor
 // record adds "Claude's Reasoning and Evidence" (the cited answers and facts by recorded name, and Claude's own words
@@ -75,7 +75,7 @@ async function approvedVersion(amount = 25_000, named: string[] = []): Promise<{
   expect(r.allocation?.groups.length, JSON.stringify(r.allocation ?? r.answer)).toBe(1);
   const strategy = r.drafts.find((d) => d.id === r.allocation.strategyDraftId)!;
   expect(store(m).acceptAgentDrafts([strategy, ...legsOf(r, 0)], r.context)).toMatchObject({ ok: true });
-  store(m).approveAllRecommendations(store(m).recommendations.map((x) => x.id));
+  approveAndShow(m, store(m).recommendations.map((x) => x.id));
   const v = store(m).approveVersion("Fictional approval: hold the withdrawal in cash.");
   if (!v.ok) throw new Error(v.failing.join("; "));
   return { m, v: v.snapshot };

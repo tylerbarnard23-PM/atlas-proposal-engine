@@ -4,6 +4,7 @@ import { canonicalJson, contentHash } from "@/engines/snapshotRecord";
 import { ALLOCATION_TASK_TEXT } from "@/copilot/agent";
 import { SHARED_ALTERNATIVE_NAME, connectorInputs, shareIndex } from "@/copilot/connectorInputs";
 import { CopilotRequestSchema } from "@/copilot/snapshot";
+import { usableRecords } from "@/engines/securityClassification";
 import type { AgentContext } from "@/copilot/context";
 import { COPILOT_MAX_BODY_BYTES, SHAPE_LIMITS, readBodyLimited, shapeProblem } from "@/server/requestLimits";
 import type { Env } from "@/server/hosted/config";
@@ -308,9 +309,11 @@ type ShareBody = { inputs?: unknown; engagement?: unknown; from_sample?: boolean
  * Share and by "Share the update with Claude".
  */
 function validatedShare(b: ShareBody): { ok: true; inputs: Inputs; engagement: AgentContext & { fromSample: boolean; shareSalt?: string } } | { ok: false; status: number; error: string } {
-  const snapshot = b.inputs as { workingDraft?: unknown } | undefined;
+  const snapshot = b.inputs as { workingDraft?: unknown; classifications?: unknown } | undefined;
   if (!snapshot || !b.engagement || !snapshot.workingDraft) return { ok: false, status: 400, error: "Choose the engagement and approve what is shared first." };
-  const inputs = connectorInputs(snapshot as never);
+  // Final review F2: the schema checks only a record's key, so only usable records are re-shared (the client PDF's
+  // predicate, as in the final-PDF route and the Copilot request): a malformed one is ignored, never a 500.
+  const inputs = connectorInputs((snapshot.classifications === undefined ? snapshot : { ...snapshot, classifications: usableRecords(snapshot.classifications) }) as never);
   const engagement = { ...(b.engagement as AgentContext), alternativeName: SHARED_ALTERNATIVE_NAME, fromSample: b.from_sample === true, ...(b.share_salt ? { shareSalt: b.share_salt } : {}) };
   if (inputs.client.id !== engagement.clientId || inputs.workingDraft.id !== engagement.alternativeId) return { ok: false, status: 400, error: "The engagement and its inputs don't match. Reload the page and try again." };
   if (inputs.accounts.length === 0) return { ok: false, status: 400, error: "The active proposal's scope has no accounts, so there is nothing to share. Choose accounts on the allocation desk first." };

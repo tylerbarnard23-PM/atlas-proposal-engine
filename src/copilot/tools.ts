@@ -13,7 +13,7 @@ import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEng
 import { todayIso } from "@/utils/formatting";
 import { describeImportIssue, importIssues, type ImportIssue } from "@/engines/importCompleteness";
 import { agentContextOf, type AgentContext } from "./context";
-import { connectorInputs, type ConnectorSource } from "./connectorInputs";
+import { connectorInputs, sharedDiscoveryFacts, type ConnectorSource } from "./connectorInputs";
 import { capacityEvidence, citableOf, clientEvidenceResult, EVIDENCE_SCHEMA, evidenceRegister, exposureResult, questionRef, type Citable, type EvidenceRegister } from "./evidenceRegister";
 import { figuresIn, type EvidenceValue } from "./evidence";
 import type { CopilotSnapshot } from "./snapshot";
@@ -32,7 +32,9 @@ import {
   checkGroup,
   deskWith,
   evaluateSelection,
+  followsTargets,
   groupLegs,
+  isCandidateLeg,
   legIdOf,
   legProblem,
   legUnevaluable,
@@ -40,6 +42,7 @@ import {
   MAX_LEGS_PER_GROUP,
   MAX_DECISION_LEGS,
   MAX_ONE_OFF_DRAFTS,
+  recordedTargetProblem,
   recordedWeights,
   scopeExceptions,
   strategyRecommendation,
@@ -48,6 +51,7 @@ import {
   type AllocationOutcome,
   type CandidateLeg,
   type DecisionLeg,
+  type FollowsTargetsResult,
   type GroupInput,
   type ProposalInputs,
 } from "@/engines/allocationProposal";
@@ -492,7 +496,14 @@ const ListInsightsInput = z.object({
 function listInsights(ctx: CopilotContext, input: z.infer<typeof ListInsightsInput>) {
   const rank = { info: 0, warning: 1, critical: 2 } as const;
   const min = rank[input.min_severity ?? "info"];
-  const insights = generateInsights({ holdings: ctx.holdings, reportingCurrency: ctx.reportingCurrency, fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" } })
+  // Final usability task 1 (fix round 1): a connector share's household-wide concentration facts, when it carries them.
+  const insights = generateInsights({
+    holdings: ctx.holdings,
+    reportingCurrency: ctx.reportingCurrency,
+    fx: { now: ctx.now, confirmed: ctx.fx.confirmation.state === "valid" },
+    classifications: ctx.snapshot.classifications,
+    concentrations: ctx.snapshot.concentrationFacts,
+  })
     .filter((i) => (input.category ? i.category === input.category : true))
     .filter((i) => rank[i.severity] >= min);
   return {
@@ -664,6 +675,8 @@ function checkReadiness(ctx: CopilotContext) {
     now: ctx.now,
     drafts: [...(s.workingDraft ? [s.workingDraft] : []), ...(s.alternatives ?? [])],
     classifications: s.classifications,
+    // Final usability task 1: a connector share's own household-wide facts (absent in-app and from older shares).
+    discoveryFacts: sharedDiscoveryFacts(s),
   });
   return {
     ready: readinessOk(checks),
@@ -735,6 +748,45 @@ function getExposures(ctx: CopilotContext, input: z.infer<typeof ExposuresInput>
   return exposureResult(reg, view.desk(), { inputRevision: ctx.context.inputRevision, classificationsShared: Array.isArray(ctx.snapshot.classifications), industryLevel: input.industry_level });
 }
 
+/** #113 and final usability task 2: what target_pct is, and whether the recorded targets are a valid target mix to follow. */
+function targetsNote(ctx: CopilotContext): string {
+  const base =
+    "target_pct is the advisor's own allocation target for this alternative (set on the allocation desk), not the client's stated policy; null means no target is set. A target never creates a trade, and drift_pts is the distance from it.";
+  if (!Object.keys(ctx.draft.targets).length) return base;
+  const problem = recordedTargetProblem(ctx.proposalInputs);
+  return problem
+    ? `${base} These targets aren't a valid recorded target mix (${problem.replace(/\.$/, "")}), so the weights are your judgment.`
+    : `${base} These targets are a valid recorded target mix.`;
+}
+
+/**
+ * Final usability task 2: the decision against the advisor's valid recorded targets, as Claude reads it: the engines'
+ * figures (one decimal) and booleans only. Claude's own words are never echoed back (review finding 3).
+ */
+function followsTargetsResult(f: FollowsTargetsResult) {
+  if (f.status === "no_valid_targets") return { status: f.status, reason: f.reason };
+  const r1 = (n: number) => Math.round(n * 10) / 10 + 0;
+  // Codes only: a refused group by its number, never its title or problem text (they restate Claude's request).
+  const because = [
+    ...(f.exploratory ? ["exploratory"] : []),
+    ...(f.pendingCandidates.length ? ["candidates_need_review"] : []),
+    ...(f.refusedGroups.length ? ["refused_groups"] : []),
+    ...(f.restrictedPurchases.length ? ["restricted_purchases"] : []),
+    ...(f.combinedProblems.length ? ["combined_problems"] : []),
+    ...(f.allClassesWithinTolerance ? [] : ["outside_tolerance"]),
+  ];
+  return {
+    status: f.exploratory ? "exploratory" : f.aligned ? "aligned" : "not_aligned",
+    tolerance_pts: f.tolerancePts,
+    all_classes_within_tolerance: f.allClassesWithinTolerance,
+    refused_groups: f.refusedGroups.map((g) => g.index),
+    not_aligned_because: because,
+    classes: f.perClass.map((c) => ({ asset_class: c.assetClass, target_pct: c.targetPct, result_pct: r1(c.proposedPct), diff_pts: r1(c.diffPts), within_tolerance: c.withinTolerance })),
+    your_weights_differ_from_targets: f.claudeWeightsDifferFromTargets,
+    note: `target_pct is the advisor's recorded target; result_pct is the engines' result with every feasible group selected; diff_pts is result minus target. Aligned means every class is within ${f.tolerancePts} percentage point of its target and the decision is complete and executable (not exploratory, no candidate waiting for review, no refused group, no purchase the client's restrictions refuse, the actions apply together); refused_groups are group numbers. The advisor sees the same comparison, with the reason for any class outside it.`,
+  };
+}
+
 function scopeOverview(ctx: CopilotContext) {
   const d = ctx.desk();
   const { reg } = sharedView(ctx);
@@ -755,9 +807,9 @@ function scopeOverview(ctx: CopilotContext) {
       proposed: money2(a.proposed),
     })),
     ...scopeSummary(d),
-    // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts.
-    targets_note:
-      "target_pct is the advisor's own allocation target for this alternative (set on the allocation desk), not a recommendation and not the client's stated policy; null means no target is set. A target never creates a trade, and drift_pts is the distance from it.",
+    // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts. Final
+    // usability task 2: whether they are a valid recorded target mix (the one rule, recordedTargetProblem).
+    targets_note: targetsNote(ctx),
     // In-scope positions; only these can be simulated or drafted here.
     positions: d.positions.map((p) => ({
       holding_id: p.id,
@@ -993,7 +1045,11 @@ const ALLOCATION_CLASSES = (Object.keys(ASSET_CLASS_LABELS) as AssetClass[]).fil
 const QUESTION_IDS = QUESTIONS.map((q) => q.id) as [CoreDiscoveryQuestionId, ...CoreDiscoveryQuestionId[]];
 /** Task 6: a field an answer to Claude's question is recorded in: a client-brief answer, or a fact on the accounts or holdings. */
 export type QuestionField = DiscoveryQuestionId | QuestionFactKind;
-const QUESTION_FIELDS = [...QUESTION_IDS, "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
+/**
+ * The fields Claude may name in its question. Each opens a working editor on the question card (final usability task 1
+ * adds concentrations: Claude can ask for a concentrated position's intent where the advisor records it).
+ */
+export const QUESTION_FIELDS = [...QUESTION_IDS, "concentrations", "account_tax_treatment", "cost_basis"] as [QuestionField, ...QuestionField[]];
 const WeightIn = z.object({ asset_class: z.enum(ALLOCATION_CLASSES), pct: z.number().finite() });
 const HoldingLegIn = z.object({ holding_id: z.string().max(200), change: z.enum(["reduce", "increase"]), amount: z.number().finite().positive() }).strict();
 // PR 6c-1: a security not held, named by the ref resolve_security returned (a security-specific share), or described for
@@ -1315,6 +1371,24 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
   if (exploratory) for (const g of groups) g.legs = g.legs?.map((l) => ({ ...l, allocationLeg: { ...l.allocationLeg!, exploratory: true as const } })) ?? null;
   const feasibleLegs = groups.flatMap((g) => g.legs ?? []);
   const selection = evaluateSelection(inp, feasibleLegs, proposed);
+  // Final usability task 2: the advisor's valid recorded targets beside the engines' result (derived, never stored).
+  const targetCheck = followsTargets(
+    inp,
+    {
+      proposedWeights: proposed,
+      clientBasis,
+      citations: { basis: basisCites },
+      exploratory: exploratory ?? null,
+      groups: groups.map((g) => ({
+        title: g.group.title,
+        problem: g.problem,
+        legs: g.group.legs.map((l) => (isCandidateLeg(l) ? { holdingId: null, assetClass: l.candidate.review?.classification.assetClass ?? l.candidate.suggested.assetClass } : { holdingId: l.holdingId })),
+      })),
+    },
+    feasibleLegs,
+    // Final usability task 3, Codex round 1: the approval guard's restriction check, with the classifications shared.
+    { classifications: ctx.snapshot.classifications ?? [] }
+  );
   const strategyScope = desk.scope.accountIds;
   const strategyId = `rec_ai_${contentHash({ revision, outcome, headline: input.headline, proposed })}`;
   // R21: stored for the feasible groups the strategy keeps; only a decision under the v2 rules carries them.
@@ -1402,6 +1476,7 @@ function decideAllocation(ctx: CopilotContext, input: z.infer<typeof ProposeAllo
       ? { candidates: { executable: false, note: "Each candidate stays exploratory (shown, never approved) until the advisor confirms its identification, records a valuation input (price, currency, date, source) and its classification, and the restriction check passes. A purchase from the approved list takes the advisor's list entry as that review when the advisor adds the decision, if the entry is unchanged since you saw it. Stratovell supplies no price for it.", items: candidateNotes } }
       : {}),
     combined_problems: selection.problems,
+    ...(targetCheck ? { follows_targets: followsTargetsResult(targetCheck) } : {}),
     still_unknown: brief.unknowns,
     unclassified_in_scope: unclassified.map((u) => u.name),
     ...(exploratory
@@ -1563,7 +1638,7 @@ const TOOLS: Record<string, ToolSpec> = {
       description: [
         "Return the allocation decision for the active alternative's investment scope (once per request).",
         "outcome: propose_changes (a target asset-class mix), maintain_current_mix (a justified hold: no trade), or ask_question (information that would change the decision is missing or conflicting).",
-        "proposed_weights are your judgment, separate from the advisor's own desk targets: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
+        "proposed_weights: percent of the in-scope portfolio, every class held in scope listed (0 to exit it), totalling 100 with cash. If the scope overview shows the advisor's target mix, use it as proposed_weights unless the reviewed brief contradicts it; if you depart from it, say which answer requires that in client_basis. With no recorded target, the weights are your judgment. The engines calculate what the actions achieve and any gap. Never invent a security, price, fee or tax result. Include client_basis (each reviewed client answer the decision rests on, and how it supports it) and a plausible alternative.",
         `groups: funded implementation options using holdings already owned in scope (holding_id from get_scope_overview), a purchase from the advisor's approved list (approved.ref from get_scope_overview's approved_list, with account_id), or a purchase of a candidate the client doesn't hold (candidate.ref from resolve_security, or candidate.description in a private share, with account_id); a candidate keeps the decision exploratory until the advisor reviews it, and an approved-list purchase takes the advisor's list entry as that review. A decision carries at most ${MAX_GROUPS} groups, ${MAX_LEGS_PER_GROUP} trade legs per group and ${MAX_DECISION_LEGS} trade legs in total (a group with a sale and a purchase uses 2), plus its strategy record; a decision over any limit is refused whole, never trimmed, and nothing is saved. Sending the same decision again returns the first result; a different second decision is refused. If facts the decision needs are missing but a mix or a hold is still useful to show, set incomplete.reason: the decision is then saved as exploratory (shown to the advisor, never approved as a complete proposal); a group Stratovell can't evaluate (an unidentified holding, or one whose value the advisor hasn't confirmed) makes it exploratory too. A group's legs are in one account; a purchase is funded by the group's own sale or existing cash; a restricted security can't be bought and a retained one can't be sold. A group with a sale and a purchase applies whole or not at all.`,
         "The engines check everything and return the current mix, your weights, the result of every feasible group selected and the remaining gap; a class with no eligible existing holding is reported, never filled with an invented security, price, fee or tax effect.",
         "Cite facts by ref (from get_client_evidence, get_scope_overview and get_exposures), with @hash if you have it: client_basis takes client.*, risk.* or capacity.* refs; each group's evidence takes the refs it rests on (at least one client.* or risk.* ref per group), objective a client.* ref, and unresolved the gap.* or conflict.* refs it depends on. Stratovell refuses a ref the share doesn't name, one that changed since you read it, and an answer that isn't reviewed, or is Unknown or Declined: those stay unknown. Keep your own words apart: assumptions, judgement and trade_offs per group, uncertainties for the decision (list recommended facts that are missing there). Every figure is Stratovell's; never state suitability.",
@@ -1590,7 +1665,7 @@ const TOOLS: Record<string, ToolSpec> = {
             properties: {
               text: { type: "string", maxLength: 600 },
               decides: { type: "string", maxLength: 600 },
-              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
+              fields: { type: "array", maxItems: QUESTION_FIELDS.length, items: { type: "string", enum: [...QUESTION_FIELDS] }, description: "Optional: where the answer is recorded. A client-brief question ID, concentrations (the intent for each concentrated position), account_tax_treatment or cost_basis. Stratovell opens those fields beside your question." },
             },
             required: ["text", "decides"],
           },
@@ -1720,7 +1795,9 @@ export interface ToolCallRecord {
 // targets, 0-100), expense_ratio_pct (the holding's ratio in percent), and
 // pct_change (recommendationPreview's pctChange: 60,000 → 54,000 is -10).
 // #119: ai_proposed_pct (the AI's own weight, returned as checked), result_pct and gap_pts (evaluator rows, 0-100).
-const PERCENT_KEYS = new Set(["pct", "pct_of_investible", "pct_of_investible_before", "pct_of_investible_after", "current_pct", "proposed_pct", "target_pct", "drift_pts", "expense_ratio_pct", "pct_change", "claude_proposed_pct", "result_pct", "gap_pts"]);
+// Final usability task 2: diff_pts (an evaluator row's result minus the advisor's target) and tolerance_pts (the
+// documented alignment tolerance), both in percentage points.
+const PERCENT_KEYS = new Set(["pct", "pct_of_investible", "pct_of_investible_before", "pct_of_investible_after", "current_pct", "proposed_pct", "target_pct", "drift_pts", "expense_ratio_pct", "pct_change", "claude_proposed_pct", "result_pct", "gap_pts", "diff_pts", "tolerance_pts"]);
 /**
  * #119 (review finding 3): the model's own proposal as a tool echoes it back: its weights, the gaps measured
  * against them, and reasons that restate its requested amounts. Kept as the model's proposal (source
@@ -1738,7 +1815,7 @@ const REQUEST_MARK = "__requested__";
 /** Fractions (0.1 = 10%). No tool returns one today; the checker still reads a fraction as its percentage. */
 const RATIO_KEYS = new Set<string>();
 /** Signed changes, not levels or sizes: the only fields that support a written "+" or "-". */
-const CHANGE_KEYS = new Set(["delta", "change", "drift_pts", "pct_change", "gap_pts", "gap_amount"]);
+const CHANGE_KEYS = new Set(["delta", "change", "drift_pts", "pct_change", "gap_pts", "gap_amount", "diff_pts"]);
 const MONEY_REPORTING_KEYS = new Set([
   "value", "current", "proposed", "before", "after", "delta", "change", "shortfall", "gross_assets", "liabilities", "net",
   "outside_scope_total", "liabilities_total", "reporting_value", "action_amount_in_reporting", "proposed_value_in_reporting", "amount", "position_after",

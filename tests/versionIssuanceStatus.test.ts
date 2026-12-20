@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ApprovedSnapshot } from "@/domain/types";
-import { EQUITY, NOW, load, portfolio, store, textOf, type M } from "./support/allocationFixture";
+import { EQUITY, NOW, load, portfolio, store, textOf, type M, approveAndShow } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 
 vi.mock("puppeteer-core", async () => (await import("./support/fakeChromium")).puppeteerModule);
@@ -137,7 +137,7 @@ describe("the status is decided at viewing or export time", () => {
     portfolio(m, "growth");
     m.useAtlasStore.setState({ client: { ...store(m).client, proposalOutputCurrency: "EUR" }, fxRates: [{ base: "USD", quote: "EUR", rate: 0.8, asOf: "2026-11-27T00:00:00.000Z", source: "ECB" }] });
     store(m).addDraftEdit(m.positionEditRecommendation({ holding: store(m).holdings.find((h) => h.id === EQUITY)!, kind: "reduce", amount: 10_000, reportingCurrency: "EUR", id: "rec_sale", now: NOW.toISOString() }));
-    store(m).approveAllRecommendations(["rec_sale"]);
+    approveAndShow(m, ["rec_sale"]);
     const approval = store(m).approveVersion("Fictional approval.");
     if (!approval.ok) throw new Error(approval.failing.join("; "));
     expect(textOf(meetingHtml(m, approval.snapshot))).not.toContain(STATUS);

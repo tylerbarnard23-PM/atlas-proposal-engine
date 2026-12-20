@@ -9,6 +9,7 @@ import type { ImportReview } from "@/engines/importCompleteness";
 import { extractionToWorkspace } from "@/ingestion/documents/toWorkspace";
 import { OVERLAP_REASON_LABELS, attributionProblem, decisionProblem, planStatementImport, type StatementAccountPlan, type StatementDecision } from "@/engines/importOverlap";
 import { rowsAgainstTotal } from "@/engines/importCompleteness";
+import { matchShownRows, statementConfirmedNotice, type ShownStatementRow } from "@/engines/statementSuggestions";
 import { formatCalendarDate } from "@/utils/formatting";
 import { accountLabel, holdingsTotal, nativeTotal } from "./HouseholdAccounts";
 
@@ -28,6 +29,7 @@ export function StatementCommit({
   result,
   file,
   review,
+  confirmValues = null,
   household,
   onCancel,
   onCommitted,
@@ -35,6 +37,8 @@ export function StatementCommit({
   result: ExtractionResult;
   file: File;
   review: ImportReview;
+  /** Final usability task 5: the rows the advisor confirmed at the end of the review (fix round 1: only these are recorded). */
+  confirmValues?: ShownStatementRow[] | null;
   household: string | null;
   onCancel: () => void;
   onCommitted: (summary: string) => void;
@@ -72,7 +76,13 @@ export function StatementCommit({
     setSaving(true);
     try {
       const r = await saveStatementImport(imported, decisions);
-      if (r.ok) return onCommitted(`${file.name}: ${names.join("; ")}, in ${household}. Saved in this browser.`);
+      if (r.ok) {
+        // Recorded only once the statement is saved, with the bulk confirm's own record, and only for the rows the review
+        // showed, matched to this conversion by their source rows (confirmStatementValues).
+        const confirmed = confirmValues?.length ? useAtlasStore.getState().confirmStatementValues(imported.sourceDocument.id, matchShownRows(imported.holdings, confirmValues)).length : 0;
+        const values = confirmValues?.length ? ` ${statementConfirmedNotice(confirmed, imported.sourceDocument.statementDate ?? null, confirmValues.length - confirmed)}` : "";
+        return onCommitted(`${file.name}: ${names.join("; ")}, in ${household}. Saved in this browser.${values}`);
+      }
       // Another tab's save may have changed the household: the advisor chooses again against it.
       if (r.why === "refused" || r.why === "dropped") setChoices({});
       setError(r.error);

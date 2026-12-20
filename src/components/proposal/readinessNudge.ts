@@ -2,9 +2,12 @@
 
 import * as React from "react";
 
-// "Show me what's left": fired when someone tries a locked action (e.g. the
-// final PDF button). The readiness panel and the side-menu pages that hold
-// required items are highlighted briefly so the eye goes to where the work is.
+// "Show me what's left": fired when someone tries a locked action (Approve
+// version, or the PDF tab's final PDF link). The stages that hold required
+// items, and the readiness list when it is on screen, are highlighted briefly
+// so the eye goes to where the work is. Final usability task 7: the one full
+// list is on Deliver › Approve & present; the PDF tab's link opens it there
+// (at #readiness, which the stage focuses and outlines) as it nudges.
 export const READINESS_NUDGE_EVENT = "atlas:readiness-nudge";
 
 export function nudgeReadiness() {

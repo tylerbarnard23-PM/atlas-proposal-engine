@@ -1,4 +1,5 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -141,6 +142,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     holdingCurrencyLabels: HOLDING_CURRENCY_LABELS,
     // PR 7: this version's advisor record prints Claude's reasoning and the exposure; its client PDF states the strategy.
     recordLayout: RECORD_LAYOUT,
+    // Final usability task 8: this version's client PDF leaves out what recorded evidence shows doesn't apply.
+    clientSections: CLIENT_SECTIONS,
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -245,6 +248,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.holdingCurrencyLabels === undefined) delete (b.inputs as Partial<SnapshotInputs>).holdingCurrencyLabels;
   // And one approved before the record layout marker (PR 7).
   if (s.inputs.recordLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).recordLayout;
+  // And one approved before the client PDF's section choice marker (final usability task 8).
+  if (s.inputs.clientSections === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientSections;
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
@@ -320,6 +325,9 @@ export function snapshotTemplateProps(
     // PR 7: only a version approved with the marker gets the evidence pages and the strategy paragraph, read from its frozen
     // classifications; an older one reprints as approved.
     ...(i.recordLayout ? { recordLayout: i.recordLayout, classifications: i.classifications ?? [] } : {}),
+    // Final usability task 8: only a version approved with the marker gets the concise client PDF; an older one reprints its
+    // full section set as approved.
+    ...(i.clientSections ? { clientSections: i.clientSections } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

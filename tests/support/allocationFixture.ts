@@ -33,6 +33,24 @@ export async function load() {
 }
 export type M = Awaited<ReturnType<typeof load>>;
 export const store = (m: M) => m.useAtlasStore.getState();
+
+type ApprovingHook = {
+  getState(): { recommendations: Recommendation[]; approveAllRecommendations(ids?: string[]): number };
+  setState(patch: { recommendations: Recommendation[] }): void;
+};
+/**
+ * Final usability task 3, fix round 1: approving no longer shows a recommendation's explanation in the client proposal
+ * (the advisor's "Show in client proposal" choice). Suites written when it did approve and include in one step use this:
+ * the store's approveAllRecommendations, then "Show in client proposal" ticked on each record it approved.
+ */
+export function approveAndShow(m: { useAtlasStore: ApprovingHook }, ids?: string[]): number {
+  const before = new Set(m.useAtlasStore.getState().recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id));
+  const n = m.useAtlasStore.getState().approveAllRecommendations(ids);
+  const now = m.useAtlasStore.getState().recommendations;
+  if (now.some((r) => r.approvedByAdvisor && !before.has(r.id) && !r.includeInPdf))
+    m.useAtlasStore.setState({ recommendations: now.map((r) => (r.approvedByAdvisor && !before.has(r.id) ? { ...r, includeInPdf: true } : r)) });
+  return n;
+}
 type S = ReturnType<typeof store>;
 
 export const holding = (id: string, assetName: string, assetClass: "equity" | "fixed_income" | "cash" | "real_estate", value: number, extra: Record<string, unknown> = {}, accountId = ACC) => ({

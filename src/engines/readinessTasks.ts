@@ -1,5 +1,6 @@
 import type { ClientProfile, ComplianceCheck, DiscoveryQuestionId } from "@/domain/types";
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
+import type { SecurityClassification } from "@/domain/classification";
 import { clientBrief, discoveryOverview, extendedDiagnostics, type DiscoveryFacts } from "@/engines/clientDiscovery";
 import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 
@@ -157,9 +158,9 @@ export interface ReadinessView {
  * PR 2: the brief facts every readiness surface passes (the screens' panel and the clients list), from the client and
  * the same normalized holdings the checks used, so their links and optional items agree.
  */
-export function briefFactsOf(c: ClientProfile, holdings: NormalizedHolding[]): BriefFacts {
+export function briefFactsOf(c: ClientProfile, holdings: NormalizedHolding[], classifications: readonly SecurityClassification[] = []): BriefFacts {
   const b = clientBrief(c);
-  return { notDiscussed: b.notDiscussed.length, unreviewed: b.counts.answered - b.counts.reviewed, conflicts: b.conflicts, discovery: discoveryTaskFacts(c, discoveryFactsOfNormalized(holdings)) };
+  return { notDiscussed: b.notDiscussed.length, unreviewed: b.counts.answered - b.counts.reviewed, conflicts: b.conflicts, discovery: discoveryTaskFacts(c, discoveryFactsOfNormalized(holdings, classifications)) };
 }
 
 export function readinessTasks(checks: ComplianceCheck[], brief: BriefFacts): ReadinessView {

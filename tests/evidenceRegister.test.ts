@@ -105,8 +105,10 @@ describe("PR 5b: get_client_evidence", () => {
   });
 
   it("a conditional question this portfolio doesn't call for still carries its shared answer, as optional", async () => {
-    const { call } = await shared();
-    // No position meets the concentration rule here, yet the advisor recorded and reviewed intents.
+    // No position meets the concentration rule here, yet the advisor recorded and reviewed intents. Final usability task 1
+    // (intended): a verified type wins over the name, so the fixture's verified stock record on the 70% "Fictional Equity
+    // Fund" would make it a single-issuer position; this case removes that record to keep a portfolio with none.
+    const { call } = await shared((m) => store(m).removeClassification(`ticker:${SECRET.ticker}`));
     expect(q(call<Evidence>("get_client_evidence").json, "concentrations")).toMatchObject({ requirement: "optional", state: "reviewed" });
   });
 
@@ -257,6 +259,6 @@ describe("PR 5b: get_scope_overview carries refs", () => {
 
   it("the tools version names the evidence references", async () => {
     const { TOOLS_VERSION } = await import("@/copilot/agent");
-    expect(TOOLS_VERSION).toBe("claude-led-2026-12-15-identifiers"); // launch (intended): resolve_security is identifier-only, with no SEC claim; PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): the decision limits
+    expect(TOOLS_VERSION).toBe("claude-led-2026-12-16-targets"); // final usability task 2 (intended): propose_allocation says to follow the advisor's valid recorded targets, the scope overview says whether they are valid, and the decision result compares them with the engines' result; final usability task 1 (intended): question fields include concentrations, and shared holdings carry the derived fund flag; launch (intended): resolve_security is identifier-only, with no SEC claim; PR 6c-3 (intended): approved-list legs and approved_list in get_scope_overview; PR 6c-1 (intended): resolve_security and candidate legs in propose_allocation; PR 6b (intended): exploratory proposals; PR 6a (intended): the decision limits
   });
 });

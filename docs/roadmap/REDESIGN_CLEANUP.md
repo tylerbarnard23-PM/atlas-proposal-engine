@@ -113,6 +113,6 @@ Results are in `after/*-results.json`.
 
 Seen and left as they are:
 - The proposal PDF still writes "holding(s)" and "recommendation(s)" in its key findings. It is the client document, pinned by the valuation baselines, so its wording is left to a separate PDF wording pass rather than changed in a screen review.
-- The allocation desk's "Stratovell AI" button opens the in-page assistant panel, which keeps its name.
+- ~~The allocation desk's "Stratovell AI" button opens the in-page assistant panel, which keeps its name.~~ Superseded by final usability task 8b: the desk no longer has that button or panel; chat with Claude now lives in the Proposal stage's Claude workspace (`/engagement/proposal`).
 - Deliver shows "Open Proposal" both in the next-step bar and in the "New work in Proposal" note. The note explains why version 1 stays issued, so the link there is in context.
 - Client Profile carries "Start a new client" and "Restore sample data". They belong to multiple-client management, the next phase, which replaces them with the client list.

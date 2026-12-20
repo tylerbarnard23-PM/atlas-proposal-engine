@@ -31,7 +31,7 @@ Descriptor: **"<Name>: Advisor Proposal Workspace"**. Keep the accurate demo and
 | Package identity | `"name": "atlas-proposal-engine"` in `package.json` and the lockfile | Dependency and tooling identity. |
 | Browser storage key | `"atlas-proposal-engine"` (`localStorage`) | Renaming loses every saved workspace. |
 | Store and code identifiers | `useAtlasStore`, `AtlasState` and the like | Internal; no user value. |
-| Backup identity | `format: "atlas-workspace-backup"` and file names `atlas-workspace-backup-<date>.json` | Restore recognizes this value; older backups must keep restoring (v6–v10). |
+| Backup identity | `format: "atlas-workspace-backup"` (file names: `atlas-workspace-backup-<date>.json` until final usability task 8b, `stratovell-backup-<date>.json` since; restore never reads the name) | Restore recognizes this value; older backups must keep restoring (v6–v10). |
 | Local-mode identifiers | `ATLAS_LOCAL_DIR`, `ATLAS_LIVE_SESSION_FILE`, `ATLAS_AGENT_LIVE_EVAL`, `.atlas-local/`, cookie names `atlas_local_pair` and `atlas_live_session`, header `X-Atlas-CSRF`, the instance marker | Existing pairings, sessions and scripts; a mismatch would break them. |
 | Route paths | `/api/...` | Links and clients. |
 | Historical records | Issues, commits, `docs/CLAUDE_HANDOFF_HISTORY_*`, release notes, PR text | Leave intact; add a short former-name note where useful. |

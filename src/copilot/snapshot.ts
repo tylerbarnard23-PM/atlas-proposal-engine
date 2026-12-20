@@ -15,6 +15,7 @@ import type {
   WorkingDraft,
 } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
+import { usableRecords } from "@/engines/securityClassification";
 
 // The workspace lives in the advisor's browser (zustand + localStorage), so the
 // Copilot API receives the slice of state it needs with each request. The
@@ -36,10 +37,25 @@ export interface CopilotSnapshot {
   alternatives?: WorkingDraft[];
   /** PR 5a: the engagement's classification records; absent from older clients. */
   classifications?: SecurityClassification[];
+  /** Final usability task 1: a share's household-wide concentration facts, as the browser found them (connector shares only). */
+  concentrationFacts?: SharedConcentrationFact[];
   /** PR 5a: a share's recorded mode (connector shares only). PR 6c-1: absent means private (nothing is looked up). */
   share?: { mode: "private" | "security_specific"; named: string[] };
   /** PR 6c-3: the advisor's approved list as Claude may see it (never a price); absent from older clients. */
   approvedEntries?: ApprovedListEntry[];
+}
+
+/**
+ * Final usability task 1 (docs/roadmap/FINAL_USABILITY.md): one concentrated position as a share carries it. `key` and
+ * `label` are the share's own ("Holding 2", a named holding's ticker, or "Position N"); `holdingId` is the in-scope
+ * holding's share-scoped ID; `band` is the review level it reached (addendum 3), never its percentage.
+ */
+export interface SharedConcentrationFact {
+  key: string;
+  label: string;
+  kind: "issuer" | "asset";
+  band: "review" | "critical";
+  holdingId?: string;
 }
 
 // Structural guard only: the engines are defensive about optional fields, so
@@ -79,6 +95,8 @@ export const CopilotRequestSchema = z.object({
     // PR 5a: classifications (one per holding at most) and a share's recorded mode (connector shares only).
     classifications: z.array(record.and(z.object({ key: z.string().max(300) }))).max(LIST_LIMITS.holdings).optional(),
     share: z.object({ mode: z.enum(["private", "security_specific"]), named: z.array(z.string().max(200)).max(LIST_LIMITS.holdings + 100) }).optional(),
+    // Final usability task 1: the browser's concentration facts (connector shares only); the server re-labels them.
+    concentrationFacts: z.array(record.and(z.object({ key: z.string().max(300), label: z.string().max(300), kind: z.enum(["issuer", "asset"]), band: z.enum(["review", "critical"]) }))).max(LIST_LIMITS.holdings).optional(),
     // PR 6c-3: the approved list, at most 100 entries, with no price.
     approvedEntries: z.array(record.and(z.object({ id: z.string().max(200), ref: z.string().regex(/^approved\.A\d{1,3}$/), name: z.string().max(120) }))).max(100).optional(),
   }),
@@ -101,5 +119,9 @@ export function parseCopilotRequest(body: unknown):
   if (!parsed.success) {
     return { ok: false, error: describeIssues(parsed.error.issues) };
   }
-  return { ok: true, value: parsed.data as unknown as CopilotRequest };
+  const value = parsed.data as unknown as CopilotRequest;
+  // Final review F2: the schema checks only a record's key, so only usable records go on (the client PDF's predicate):
+  // a malformed one is ignored, as in the final-PDF route, instead of throwing in trustedField. Absent stays absent.
+  if (value.snapshot.classifications === undefined) return { ok: true, value };
+  return { ok: true, value: { ...value, snapshot: { ...value.snapshot, classifications: usableRecords(value.snapshot.classifications) } } };
 }

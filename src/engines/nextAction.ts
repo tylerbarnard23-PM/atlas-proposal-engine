@@ -24,6 +24,20 @@ export interface NextActionInput {
 
 const PROPOSAL = "/engagement/proposal";
 
+/** Final usability task 7: the statement step, where a statement is uploaded or holdings are entered by hand. */
+export const STATEMENT_STEP = "/onboarding";
+/** The one full readiness list: Deliver › Approve & present. */
+export const READINESS_LIST = "/engagement/deliver/review#readiness";
+
+/**
+ * Final usability task 7: any portfolio evidence at all, an account or a holding, however it was entered. Never "a
+ * statement was imported". It decides only the pill's and the line's "Start by adding a statement" wording; the next
+ * step below keeps its own rule (statement-first while there are no holdings), so manual entry keeps its way in.
+ */
+export function hasPortfolioEvidence(p: { accounts: number; holdings: number }): boolean {
+  return p.accounts > 0 || p.holdings > 0;
+}
+
 /**
  * Task 7: what the share asks of the advisor, before the Proposal stage's generic readiness items. Claude's open
  * question outranks everything else on the Proposal screen; Continue in Claude only while nothing waits for approval.
@@ -40,7 +54,7 @@ function proposalStep(p: ProposalFacts): NextAction | null {
 }
 
 export function nextAction({ holdings, view, latest, proposal }: NextActionInput): NextAction {
-  if (holdings === 0) return { label: "Upload the client's statements", href: "/onboarding", stage: "portfolio", button: "Upload statements" };
+  if (holdings === 0) return { label: "Upload the client's statements", href: STATEMENT_STEP, stage: "portfolio", button: "Upload statements" };
   const before = READINESS_STAGES.filter((st) => st === "client" || st === "portfolio").map((st) => view.byStage[st][0]).find(Boolean);
   if (before) return { label: before.todo, href: stageHref(before.href), stage: before.stage, button: before.action ?? "Open it" };
   const fromShare = proposal ? proposalStep(proposal) : null;

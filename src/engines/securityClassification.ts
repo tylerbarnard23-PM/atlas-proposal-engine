@@ -32,6 +32,35 @@ export function classificationFor<T extends { key: string }>(list: readonly T[],
   return list.findLast((c) => normalClassificationKey(c.key) === k);
 }
 
+/**
+ * A holding's record under the one key rule: by its identifier, else by the holding (a shared copy keys every record by
+ * the holding's shared ID, `holding:<id>`, so the fallback finds a named holding's record there too).
+ */
+export function recordForHolding<T extends { key: string }>(list: readonly T[], h: { id: string; identifier?: Pick<AssetIdentifier, "type" | "value"> | null }): T | undefined {
+  return classificationFor(list, classificationKey(h)) ?? classificationFor(list, `holding:${h.id}`);
+}
+
+/**
+ * The records a reader that receives them from a request may use: a key, a provenance object and a corrections list of
+ * objects (what trustedField and the client PDF's rules read). Anything else, or a list that isn't one, is no record.
+ * Final review F2: the one predicate for the client PDF's rules, the final-PDF route's readiness gate and the Copilot
+ * request, so a malformed record is ignored everywhere instead of throwing in trustedField.
+ */
+export function usableRecords(list: unknown): SecurityClassification[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (c): c is SecurityClassification =>
+      !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object" && Array.isArray((c as SecurityClassification).corrections) && (c as SecurityClassification).corrections.every((k) => !!k && typeof k === "object")
+  );
+}
+
+/** PR 7: a record's field, only when the advisor entered or corrected it or a source verified it (never Claude's suggestion). */
+export function trustedField<F extends "securityType" | "assetClass" | "industry">(r: SecurityClassification | undefined, field: F): SecurityClassification[F] | undefined {
+  if (!r || r[field] === undefined) return undefined;
+  if (r.corrections.some((k) => k.field === field)) return r[field];
+  return r.provenance.status === "verified" || r.provenance.status === "advisor_entered" ? r[field] : undefined;
+}
+
 // The SIC manual's divisions, by code range (OSHA/SEC SIC manual). Codes outside every range get no division.
 const SIC_DIVISIONS: [number, number, string][] = [
   [100, 999, "A: Agriculture, Forestry, and Fishing"],

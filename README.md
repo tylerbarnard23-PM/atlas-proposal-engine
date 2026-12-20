@@ -175,7 +175,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:3000. The app loads with a sample client (the Blackwell Family Office); **Settings** resets the sample or clears to a blank workspace.
+Open http://localhost:3000. The app loads with a fictional sample client (the Harrow household); **Settings** resets the sample or clears to a blank workspace.
 
 To use Stratovell AI with your own Claude API key on this machine:
 

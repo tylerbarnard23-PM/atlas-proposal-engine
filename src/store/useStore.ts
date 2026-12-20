@@ -50,6 +50,7 @@ import { candidateProblems, deskActions, draftBasisInputs, legacyWorkingDraft, n
 import { materialBasis, strategyAlternative } from "@/engines/allocationBasis";
 import { allocationLegGroups, approvalRestriction, approvedSecurity, isExploratory, MAX_APPROVED_LIST, reviewedCandidate, withApprovedEntry, type ApprovedSecurityInput, type CandidateReviewInput } from "@/engines/allocationProposal";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
+import { statementConfirmation } from "@/engines/statementSuggestions";
 import { LEGACY_SAMPLE_FIRM_NAME } from "@/domain/branding";
 import type { ImportedWorkspace } from "@/ingestion/documents/toWorkspace";
 import { decisionProblem, planStatementImport, type StatementDecision, attributionProblem } from "@/engines/importOverlap";
@@ -57,11 +58,12 @@ import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBac
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
+import { approveVersionPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
-import { engagementForClient, readRegistry } from "@/engines/engagements";
+import { carriedAdvisor, engagementForClient, readRegistry } from "@/engines/engagements";
 import { blankWorkspace, STORE_VERSION } from "./blankWorkspace";
 import type { ShareSettings } from "@/copilot/connectorInputs";
 import type { CorrectableField, SecurityClassification, SuggestedFields } from "@/domain/classification";
@@ -300,6 +302,13 @@ export interface AtlasActions {
   removeRecommendation: (id: string) => void;
   /** Sets the value-check state of several holdings at once (Confirm all, and its Undo). */
   setHoldingsVerification: (ids: string[], verification: Holding["advisorVerification"]) => void;
+  /**
+   * Final usability task 5: at the end of import review, the advisor confirms the saved document's statement values that
+   * reconciled and passed every check (statementConfirmation), with the bulk confirm's own record. Fix round 1: only
+   * the values the review showed (`shownIds`, matched to the saved holdings by their source rows) that still pass on
+   * saved state; never one that wasn't shown. Returns the ids confirmed; anything else is left for its own check.
+   */
+  confirmStatementValues: (documentId: string, shownIds: readonly string[]) => string[];
   /** Merges fields into one holding (used by the in-place "Data to complete" fixes). */
   patchHolding: (id: string, patch: Partial<Holding>) => boolean;
   /** Advisor UX phase 1: the advisor's reviewed tax treatment for an account (or Unknown), dated now. Never inferred. */
@@ -332,8 +341,10 @@ export interface AtlasActions {
   setProposalNotes: (notes: string) => void;
   // Optional disclosures only; required ones always stay in the proposal.
   toggleDisclosure: (id: string) => void;
-  // Approves every recommendation not yet approved and includes it in the PDF.
-  /** Approves every pending recommendation, or (#113) only those among `ids` (the records in view). Returns how many. */
+  /**
+   * Approves every pending recommendation, or (#113) only those among `ids` (the records in view). Returns how many.
+   * Final usability task 3, fix round 1: whether each explanation is shown in the client proposal stays as stored.
+   */
   approveAllRecommendations: (ids?: string[]) => number;
   /** PR 6c-1: records the advisor's review of a candidate purchase (validated). It never approves. */
   reviewCandidate: (recommendationId: string, review: CandidateReviewInput) => { ok: true } | { ok: false; error: string };
@@ -434,6 +445,14 @@ export interface AtlasActions {
    * approvals, drafts and holdings stay as they are.
    */
   approveVersion: (note?: string) => { ok: true; snapshot: ApprovedSnapshot } | { ok: false; failing: string[] };
+  /**
+   * Final usability task 3: "Approve version". Re-reads the workspace now (when the advisor confirms), approves every
+   * pending recommendation of the active alternative and approves the next version, in one write, only when every
+   * record is eligible (bulkApproval) and the shared readiness passes on the result (approveVersionPlan, then
+   * buildSnapshot). Otherwise nothing changes and every reason is returned. Never changes what the client proposal shows.
+   * `shown`: the pending records the advisor saw in the dialog; if the set to approve is different now, nothing changes.
+   */
+  approveRecommendationsAndVersion: (note?: string, shown?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
 }
 
 function initialProposal(): Proposal {
@@ -442,7 +461,7 @@ function initialProposal(): Proposal {
     id: "prop_blackwell_2026q2",
     clientId: SEED_CLIENT.id,
     advisorId: SEED_ADVISOR.id,
-    title: "Blackwell Family Office — 2026 Wealth Proposal",
+    title: "Harrow household — 2026 Wealth Proposal",
     createdAt: now,
     updatedAt: now,
     approvalStatus: "draft",
@@ -622,6 +641,14 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 // approval needs an explicit size first (R07): the approval isn't recorded.
 // PR 6b: an exploratory decision's records are never approved either.
 // PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
+/** Final usability task 3, fix round 1: Approve version refuses when the pending set differs from what the dialog showed. */
+const LIST_CHANGED = "The list changed after you opened this. Nothing was approved: review the updated list and approve again.";
+function sameIds(a: string[], b: string[]): boolean {
+  const x = new Set(a);
+  const y = new Set(b);
+  return x.size === y.size && [...x].every((id) => y.has(id));
+}
+
 function guardApproval(
   prev: Recommendation | undefined,
   next: Recommendation,
@@ -790,6 +817,15 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         set((s) => ({ holdings: s.holdings.map((x) => (x.id === holdingId ? next : x)) }));
         return true;
       },
+      confirmStatementValues: (documentId, shownIds) => {
+        const s = get();
+        const doc = s.sourceDocuments.find((d) => d.id === documentId);
+        if (!doc) return [];
+        const shown = new Set(shownIds);
+        const ids = statementConfirmation(s.holdings, doc, { rates: s.fxRates, reportingCurrency: s.client.proposalOutputCurrency }).eligibleIds.filter((id) => shown.has(id));
+        if (ids.length) get().setHoldingsVerification(ids, "advisor_approved");
+        return ids;
+      },
       setHoldingsVerification: (ids, verification) =>
         set((s) => {
           const target = new Set(ids);
@@ -919,7 +955,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           recommendations: s.recommendations.map((r) =>
             skip(r)
               ? r
-              : { ...r, approvedByAdvisor: true, status: "approved", includeInPdf: true, updatedAt: now }
+              : { ...r, approvedByAdvisor: true, status: "approved", updatedAt: now }
           ),
         }));
         return pending.length;
@@ -936,8 +972,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       startNewClient: () =>
         set((s) => {
           const fresh = blankForThisEngagement(s);
-          // The strategy/model library is the advisor's reference data, kept like the firm.
-          return { ...fresh, advisor: s.advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: s.advisor.id } };
+          // Task 6: the allow-listed advisor and firm fields only. The strategy/model library is the advisor's reference
+          // data, kept like the firm.
+          const advisor = carriedAdvisor(s.advisor) ?? fresh.advisor;
+          return { ...fresh, advisor, strategies: s.strategies, models: s.models, approvedList: s.approvedList, proposal: { ...fresh.proposal, advisorId: advisor.id } };
         }),
       loadImportedEngagement: (imported) =>
         set((s) => {
@@ -946,9 +984,10 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           if (attributionProblem(imported)) return {};
           const fresh = blankForThisEngagement(s);
           const name = imported.clientName?.trim() || "Imported client";
+          const advisor = carriedAdvisor(s.advisor) ?? fresh.advisor;
           return {
             ...fresh,
-            advisor: s.advisor,
+            advisor,
             strategies: s.strategies,
             models: s.models,
             approvedList: s.approvedList,
@@ -956,7 +995,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
             accounts: imported.accounts,
             holdings: imported.holdings,
             sourceDocuments: [imported.sourceDocument],
-            proposal: { ...fresh.proposal, advisorId: s.advisor.id, title: `${name} — Wealth Proposal` },
+            proposal: { ...fresh.proposal, advisorId: advisor.id, title: `${name} — Wealth Proposal` },
           };
         }),
       addImportedToEngagement: (imported) =>
@@ -1189,6 +1228,19 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const result = buildSnapshot(s, { now: new Date(fxClock.now()), id: safeId("ver"), note });
         if (result.ok) set({ snapshots: [...s.snapshots, result.snapshot] });
         return result;
+      },
+      approveRecommendationsAndVersion: (note, shown) => {
+        const s = get();
+        const now = new Date(fxClock.now());
+        const plan = approveVersionPlan(s, now);
+        if (!plan.ok) return plan;
+        // Approve exactly the records the advisor confirmed: a set that changed meanwhile (another tab) is shown again first.
+        if (shown && !sameIds(shown, plan.ids)) return { ok: false, reasons: [LIST_CHANGED] };
+        // The version gate runs again on exactly what will be written; approvals and the version land together or not at all.
+        const built = buildSnapshot({ ...s, recommendations: plan.recommendations }, { now, id: safeId("ver"), note });
+        if (!built.ok) return { ok: false, reasons: built.failing };
+        set({ recommendations: plan.recommendations, snapshots: [...s.snapshots, built.snapshot] });
+        return { ok: true, approved: plan.ids, snapshot: built.snapshot };
       },
       reviewAllocationStrategy: (id, note) => {
         const text = note.trim();

@@ -21,9 +21,10 @@ const VARIANT: Record<Variant, string> = {
   danger: "bg-negative-500 text-white hover:bg-negative-600",
 };
 
+// Final usability task 8b: on a phone (under 640px) every button is at least a 44px touch target.
 const SIZE: Record<Size, string> = {
-  sm: "h-8 px-3 text-[13px] rounded-md",
-  md: "h-9 px-4 text-sm rounded-md",
+  sm: "h-8 max-sm:h-11 px-3 text-[13px] rounded-md",
+  md: "h-9 max-sm:h-11 px-4 text-sm rounded-md",
   lg: "h-11 px-5 text-[15px] rounded-md",
 };
 

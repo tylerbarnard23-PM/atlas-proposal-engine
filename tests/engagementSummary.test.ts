@@ -32,7 +32,8 @@ describe("a row from a saved workspace", () => {
     const row = summarizeEngagement(entry(), saved(), { now: NOW });
     expect(row).toMatchObject({ condition: "ok", name: "New client (unnamed)", clientName: null, holdings: 0, accounts: 0, approvedVersions: 0, stage: "client" });
     expect(row.next).toEqual({ label: "Upload the client's statements", href: "/onboarding?e=eng_aaaaaaaaaaaaaaa1" });
-    expect(row.pill?.text).toMatch(/^Final PDF: \d+ to resolve$/);
+    // Final usability task 7: before any account or holding, the pill says where to start, with no count.
+    expect(row.pill).toEqual({ tone: "start", text: "Start by adding a statement" });
   });
 
   it("uses the household name, and the advisor's own label over it, keeping the client's name beside the label", () => {
@@ -45,14 +46,14 @@ describe("a row from a saved workspace", () => {
 
   it("counts accounts and holdings and opens the next action in that engagement", () => {
     const text = saved((s) => {
-      s.client = { ...s.client, fullName: "Jonathan & Helena Blackwell", householdName: "Blackwell Family Office" };
+      s.client = { ...s.client, fullName: "Rowan & Elise Harrow", householdName: "Harrow household" };
       s.accounts = SEED_ACCOUNTS;
       s.holdings = SEED_HOLDINGS;
     });
     const row = summarizeEngagement(entry(), text, { now: NOW, lastOpenedAt: "2026-12-13T12:00:00.000Z" });
     expect(row).toMatchObject({ condition: "ok", accounts: SEED_ACCOUNTS.length, holdings: SEED_HOLDINGS.length, lastOpenedAt: "2026-12-13T12:00:00.000Z" });
     expect(row.next?.href).toMatch(/[?&]e=eng_aaaaaaaaaaaaaaa1(#|$)/);
-    expect(row.accountNames).toContain("Blackwell Family — Taxable Brokerage");
+    expect(row.accountNames).toContain("Harrow Family — Taxable Brokerage");
   });
 
   it("never computes a status it can't stand behind: missing, deleted, unreadable, older and newer workspaces", () => {

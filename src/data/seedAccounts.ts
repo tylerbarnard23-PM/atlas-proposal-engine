@@ -5,7 +5,7 @@ const NOW = "2026-05-04T12:00:00Z";
 export const SEED_ACCOUNTS: Account[] = [
   {
     id: "acc_brokerage_us",
-    name: "Blackwell Family — Taxable Brokerage",
+    name: "Harrow Family — Taxable Brokerage",
     type: "brokerage",
     institution: "Fidelity",
     accountNumberMasked: "•••• 4421",
@@ -19,7 +19,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_ira_jonathan",
-    name: "Jonathan Blackwell — Traditional IRA",
+    name: "Rowan Harrow — Traditional IRA",
     type: "ira_traditional",
     institution: "Schwab",
     accountNumberMasked: "•••• 7783",
@@ -31,7 +31,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_roth_helena",
-    name: "Helena Blackwell — Roth IRA",
+    name: "Elise Harrow — Roth IRA",
     type: "ira_roth",
     institution: "Schwab",
     accountNumberMasked: "•••• 9120",
@@ -43,7 +43,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_trust_blackwell",
-    name: "Blackwell Family Trust",
+    name: "Harrow Family Trust",
     type: "trust",
     institution: "Northern Trust",
     accountNumberMasked: "•••• 2210",
@@ -56,7 +56,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_canada_brokerage",
-    name: "Blackwell — Canadian Brokerage",
+    name: "Harrow — Canadian Brokerage",
     type: "brokerage",
     institution: "RBC Dominion Securities",
     accountNumberMasked: "•••• 0064",
@@ -68,7 +68,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_eur_cash",
-    name: "Helena Blackwell — Eurozone Cash",
+    name: "Elise Harrow — Eurozone Cash",
     type: "bank_savings",
     institution: "Deutsche Bank",
     accountNumberMasked: "•••• EUR 88",
@@ -80,7 +80,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_uk_brokerage",
-    name: "Lily Blackwell (UK) — Custodial",
+    name: "Isla Harrow (UK) — Custodial",
     type: "custodial",
     institution: "Hargreaves Lansdown",
     accountNumberMasked: "•••• HL 31",
@@ -92,7 +92,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_swiss_private",
-    name: "Blackwell — Swiss Private Bank",
+    name: "Harrow — Swiss Private Bank",
     type: "individual",
     institution: "Pictet",
     accountNumberMasked: "•••• PIC 02",
@@ -104,7 +104,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_jp_equity",
-    name: "Blackwell — Japan Equity Account",
+    name: "Harrow — Japan Equity Account",
     type: "brokerage",
     institution: "Nomura",
     accountNumberMasked: "•••• NOM 14",
@@ -116,7 +116,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_crypto",
-    name: "Blackwell — Cold Storage Wallet",
+    name: "Harrow — Cold Storage Wallet",
     type: "crypto_wallet",
     institution: "Self-custody (Ledger)",
     baseCurrency: "USD",
@@ -162,7 +162,7 @@ export const SEED_ACCOUNTS: Account[] = [
   },
   {
     id: "acc_business",
-    name: "Blackwell Biotech Advisors LLC",
+    name: "Harrow Biotech Advisors LLC",
     type: "business_ownership",
     institution: "Self-Reported",
     baseCurrency: "USD",

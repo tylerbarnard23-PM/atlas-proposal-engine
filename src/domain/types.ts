@@ -1592,6 +1592,13 @@ export interface SnapshotInputs {
    * as approved. Covered by the fingerprint.
    */
   recordLayout?: "evidence-v1";
+  /**
+   * Final usability task 8 (FINAL_USABILITY.md): the client PDF's section choice, frozen at approval
+   * (domain/clientSections). Present: the client PDF leaves out cross-border, manual-value and tax-loss harvesting
+   * content when recorded evidence shows it doesn't apply. Absent (a version approved before it): it reprints its full
+   * section set exactly as approved. Read only by the client PDF. Covered by the fingerprint.
+   */
+  clientSections?: "applicable-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

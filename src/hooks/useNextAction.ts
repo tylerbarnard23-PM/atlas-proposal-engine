@@ -5,11 +5,12 @@ import { useAtlasStore } from "@/store/useStore";
 import { useFxNow } from "@/hooks/useFxNow";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
-import { nextAction } from "@/engines/nextAction";
+import { hasPortfolioEvidence, nextAction } from "@/engines/nextAction";
 import { latestVersionFacts } from "@/engines/deliverState";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 
 // Task 3: the one next action, from the shared readiness view and the latest approved version (the same status
 // Review shows for it, at the shared FX clock). Task 7: with the proposal's facts (the share's confirmed state, this
@@ -21,6 +22,7 @@ export function useNextAction() {
   const { view } = useWorkspaceReadiness();
   const now = useFxNow();
   const share = useProposalShare();
+  const firmReturn = useFirmReturn();
   return React.useMemo(() => {
     // Task 7b: the latest version from the typed PDF history; the advisor record never issues it.
     const latest = latestVersionFacts(state.snapshots, state.pdfHistory, (v) => snapshotStatus(v, state, now).kind === "matches");
@@ -36,13 +38,17 @@ export function useNextAction() {
       approvedNeedsReview: view.byStage.proposal.some((i) => RE_REVIEW.has(i.code)),
       latest,
     });
+    const action = nextAction({ holdings: state.holdings.length, view, latest, proposal });
     return {
-      action: nextAction({ holdings: state.holdings.length, view, latest, proposal }),
+      // Task 6: the firm-details step opens the Firm page with a way back here.
+      action: { ...action, href: firmReturn(action.href) },
       view,
       latest,
       holdings: state.holdings.length,
+      // Final usability task 7: any account or holding, however entered (the pill's "Start by adding a statement").
+      evidence: hasPortfolioEvidence({ accounts: state.accounts.length, holdings: state.holdings.length }),
       proposal,
       status: proposalStatus(proposal),
     };
-  }, [state, view, now, share]);
+  }, [state, view, now, share, firmReturn]);
 }

@@ -3,6 +3,7 @@
 import * as React from "react";
 import { AlertTriangle, RefreshCw, X } from "lucide-react";
 import { tabSync } from "@/store/useStore";
+import type { TabSyncNotice } from "@/store/tabSync";
 import { useTabSyncNotice } from "./useTabSync";
 
 /**
@@ -12,7 +13,15 @@ import { useTabSyncNotice } from "./useTabSync";
  */
 export function TabSyncBanner() {
   const notice = useTabSyncNotice();
-  if (!notice) return null;
+  return notice ? <TabSyncBannerView notice={notice} /> : null;
+}
+
+/**
+ * Final usability task 8b, review fix round 1: an alert sticks under the top bar at every width. The top bar is 56px
+ * from 640px up and two rows (or more, when the name wraps) on a phone, so it publishes its measured height as
+ * `--topbar-h` (src/components/layout/Topbar.tsx); 3.5rem until it has.
+ */
+export function TabSyncBannerView({ notice }: { notice: TabSyncNotice }) {
   const alert = notice.kind !== "updated";
   const text =
     notice.kind === "updated"
@@ -27,7 +36,7 @@ export function TabSyncBanner() {
       role={alert ? "alert" : "status"}
       className={
         alert
-          ? "sticky top-14 z-30 border-b border-warning-500/40 bg-warning-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
+          ? "sticky top-[var(--topbar-h,3.5rem)] z-30 border-b border-warning-500/40 bg-warning-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
           : "border-b border-navy-100 bg-navy-50 px-6 lg:px-10 py-2.5 text-[13px] text-ink-800"
       }
       data-testid="tab-sync-notice"

@@ -32,11 +32,12 @@ import {
   type PositionEditKind,
 } from "@/engines/allocationDesk";
 import { previewRecommendation, type PreviewWarning } from "@/engines/recommendationPreview";
+import { eligibleCashFunding, suggestedEligibleCash, type EligibleCashSuggestion as CashSuggestion } from "@/engines/statementSuggestions";
+import { EligibleCashSuggestion } from "@/components/desk/EligibleCashSuggestion";
 import { ModelsAndSleeves } from "@/components/desk/ModelsAndSleeves";
 import { ApprovedList } from "@/components/desk/ApprovedList";
-import { CopilotPanel } from "@/components/copilot/CopilotPanel";
 import { scopeLabel } from "@/copilot/request";
-import { Bot, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { formatCalendarDate, formatCurrency, formatTimestampDate, safeId } from "@/utils/formatting";
 
@@ -88,37 +89,18 @@ function Desk() {
   const now = useFxNow();
   const [view, setView] = React.useState<DeskView>("draft");
   const [editing, setEditing] = React.useState<DeskPosition | null>(null);
-  // D5 usability slice: Copilot beside the desk, the collapsed scope editor and the actions just added.
-  const [copilotOpen, setCopilotOpen] = React.useState(false);
+  // D5 usability slice: the collapsed scope editor and the actions just added.
   const [scopeOpen, setScopeOpen] = React.useState(false);
-  // Actions to show: just added from the panel, or named by a link from Copilot (?focus=id1,id2).
-  const [justAdded, setJustAdded] = React.useState<Set<string>>(() => new Set((new URLSearchParams(window.location.search).get("focus") ?? "").split(",").filter(Boolean)));
-  // Where focus goes once the panel has closed: back to the button that opened it (Close, Escape,
-  // the backdrop), or to the actions it was asked to show. Done after the close, because while the
-  // narrow panel is open the rest of the page is inert and can't take focus.
-  const [afterClose, setAfterClose] = React.useState<{ to: "opener" } | { to: "actions"; ids: string[] } | null>(() => (justAdded.size > 0 ? { to: "actions", ids: [...justAdded] } : null));
-  const askButton = React.useRef<HTMLButtonElement>(null);
-  const closeCopilot = React.useCallback(() => {
-    setCopilotOpen(false);
-    setAfterClose({ to: "opener" });
-  }, []);
-  // "Show it on the allocation desk": close the panel and take focus to the action, not the opener.
-  const revealFromCopilot = React.useCallback((ids: string[]) => {
-    setJustAdded(new Set(ids));
-    setCopilotOpen(false);
-    setAfterClose({ to: "actions", ids });
-  }, []);
+  // Actions to show: named by "Show it on the allocation desk" on the Proposal screen (?focus=id1,id2). Final usability
+  // task 8b: the desk no longer opens its own Stratovell AI panel; Claude is reached from the Proposal screen only.
+  const [justAdded] = React.useState<Set<string>>(() => new Set((new URLSearchParams(window.location.search).get("focus") ?? "").split(",").filter(Boolean)));
+  // Once the page has rendered, scroll to and focus the first named action (or the list when none is found).
   React.useEffect(() => {
-    if (!afterClose || copilotOpen) return;
-    // Effects run after the panel's own cleanup, so nothing is inert any more.
-    if (afterClose.to === "opener") askButton.current?.focus();
-    else {
-      const target = afterClose.ids.map((id) => document.getElementById(`desk-action-${id}`)).find(Boolean) ?? document.getElementById("desk-actions");
-      target?.scrollIntoView({ block: "center" });
-      target?.focus();
-    }
-    setAfterClose(null);
-  }, [afterClose, copilotOpen]);
+    if (justAdded.size === 0) return;
+    const target = [...justAdded].map((id) => document.getElementById(`desk-action-${id}`)).find(Boolean) ?? document.getElementById("desk-actions");
+    target?.scrollIntoView({ block: "center" });
+    target?.focus();
+  }, [justAdded]);
 
   const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
   const d = React.useMemo(() => evaluateDesk({ holdings, accounts, recommendations, draft, fx, view }), [holdings, accounts, recommendations, draft, fx, view]);
@@ -149,15 +131,8 @@ function Desk() {
         eyebrow="Advisory"
         title="Allocation desk"
         description="Choose the investment scope, set target weights and preview explicit changes to positions you already hold. A preview never changes current holdings, approvals or the final PDF."
-        actions={
-          // Copilot opens beside the desk on this alternative with a question filled in; it doesn't run until asked.
-          <Button ref={askButton} variant={copilotOpen ? "secondary" : "primary"} iconLeft={<Bot className="h-4 w-4" />} aria-expanded={copilotOpen} aria-controls="copilot-panel" onClick={() => (copilotOpen ? closeCopilot() : setCopilotOpen(true))}>
-            {copilotOpen ? "Close Stratovell AI" : "Stratovell AI"}
-          </Button>
-        }
       />
 
-      <div className={cn(copilotOpen && "xl:grid xl:grid-cols-[minmax(0,1fr)_420px] xl:items-start xl:gap-5")}>
       <div className="min-w-0">
 
       <Card className="mb-3">
@@ -419,7 +394,17 @@ function Desk() {
               savedId && !cashLines.some((c) => c.id === savedId)
                 ? { id: savedId, label: savedHolding ? `${savedHolding.assetName}: no longer a cash line here` : `${savedId}: removed` }
                 : null;
-            return <FundingRow key={id} account={account} cashLines={cashLines} unresolvedSource={unresolvedSource} status={d.reserves.find((r) => r.accountId === id)} onSave={(f) => setFunding(id, f)} />;
+            return (
+              <FundingRow
+                key={id}
+                account={account}
+                cashLines={cashLines}
+                unresolvedSource={unresolvedSource}
+                status={d.reserves.find((r) => r.accountId === id)}
+                suggestion={suggestedEligibleCash(account, holdings)}
+                onSave={(f) => setFunding(id, f)}
+              />
+            );
           })}
           <p className="text-2xs text-ink-500 leading-relaxed">
             Only the chosen cash line funds new investments and replacements; cash-like fund slices and cash that can&apos;t be valued are never spent automatically. A purchase that would take eligible cash below its reserve is left out whole, here and in the final-PDF checks.
@@ -510,15 +495,6 @@ function Desk() {
         </CardBody>
       </Card>
       </div>
-      {copilotOpen && (
-        <CopilotPanel
-          question={`Review the "${draft.name}" alternative: what stands out in this scope, and what would you simulate first?`}
-          onClose={closeCopilot}
-          onAdded={(ids) => setJustAdded(new Set(ids))}
-          onReveal={revealFromCopilot}
-        />
-      )}
-      </div>
     </>
   );
 }
@@ -590,7 +566,7 @@ function ActionRow({ rec, member, justAdded, owner, onToggle }: { rec: Recommend
           {justAdded && <Badge tone="navy">Just added from Stratovell AI</Badge>}
           {member && <Badge tone="navy">In draft</Badge>}
           {rec.approvedByAdvisor ? <Badge tone="positive">Approved</Badge> : <Badge tone="neutral">Not approved</Badge>}
-          {rec.includeInPdf && <Badge tone="gold">In PDF prose</Badge>}
+          {rec.includeInPdf && <Badge tone="gold">In client proposal</Badge>}
           {rec.status === "excluded" && rec.approvedByAdvisor && <Badge tone="warning">Marked rejected but still approved (legacy)</Badge>}
           {rec.linked && <Badge tone="info">Linked replacement</Badge>}
         </div>
@@ -732,6 +708,7 @@ function FundingRow({
   cashLines,
   unresolvedSource,
   status,
+  suggestion,
   onSave,
 }: {
   account: Account;
@@ -739,6 +716,8 @@ function FundingRow({
   /** The saved eligible cash when it was removed or is no longer a cash line in this account. */
   unresolvedSource: { id: string; label: string } | null;
   status: ReserveStatus | undefined;
+  /** Final usability task 5: the account's own cash line, suggested until a rule is saved (nothing is saved until Confirm). */
+  suggestion: CashSuggestion | null;
   onSave: (funding: { cashHoldingId: string; reserve: number; reserveCurrency: AssetCurrency } | null) => void;
 }) {
   const saved = account.funding;
@@ -763,6 +742,7 @@ function FundingRow({
   return (
     <div className="space-y-1.5 border-b border-ink-100 pb-2 last:border-b-0">
       <div className="text-[13px] text-ink-900">{account.name}</div>
+      {!saved && suggestion && <EligibleCashSuggestion account={account} suggestion={suggestion} onConfirm={() => onSave(eligibleCashFunding(suggestion))} />}
       {saved && (
         <p className="text-2xs text-ink-500">
           Saved rule: {savedSourceLabel}; reserve {money(saved.reserve, saved.reserveCurrency ?? null)}.

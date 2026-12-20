@@ -8,7 +8,7 @@ import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { blankWorkspace, STORE_VERSION } from "@/store/blankWorkspace";
 import { stopSharing } from "@/components/connector/useConnector";
 import type { ShareView } from "@/server/connector/connector";
-import { browserStorage, downloadText, firmSourceText, registryDeps } from "./clientsData";
+import { browserStorage, downloadText, newClientAdvisor, registryDeps } from "./clientsData";
 import { cn } from "@/utils/cn";
 
 // The client list's dialogs: rename, delete (section 4.4 and the safeguards of 4.7) and restore (section 4.5).
@@ -225,12 +225,12 @@ export function RestoreDialog(props: { file: File; registry: Registry; sharesFai
     const name = plan.preview.incoming.householdName || plan.preview.incoming.clientName;
     if (plan.dest.kind === "new") {
       // A new client copies the firm of the engagement the list was opened from, unless the advisor chose the backup's.
+      // Task 6: only the allow-listed advisor and firm fields (newClientAdvisor), never anything of another client.
       let firm = blankWorkspace();
       try {
         const reg = readRegistry(storage);
-        const from = reg.ok && reg.registry ? firmSourceText(storage, reg.registry) : null;
-        const s = from ? (JSON.parse(from) as { state?: typeof firm }).state : null;
-        if (s?.advisor) firm = { ...firm, advisor: s.advisor };
+        const advisor = reg.ok && reg.registry ? newClientAdvisor(storage, reg.registry) : null;
+        if (advisor) firm = { ...firm, advisor };
       } catch {
         /* defaults */
       }

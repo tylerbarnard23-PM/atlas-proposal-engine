@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
+import { CLIENT_SECTIONS } from "@/domain/clientSections";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
@@ -23,6 +24,7 @@ import type {
   SourceDocument,
 } from "@/domain/types";
 import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
+import { usableRecords } from "@/engines/securityClassification";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { isValidTimeZone } from "@/utils/formatting";
 import { checkSnapshot } from "@/engines/workspaceBackup";
@@ -172,10 +174,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         (d): d is WorkingDraft => !!d && typeof d.name === "string" && Array.isArray(d.memberIds)
       ),
       // Codex review of 7a98738 (P1): the workspace's classifications, for restricted categories on approved purchases.
-      classifications: (Array.isArray(body.state.classifications) ? (body.state.classifications as unknown[]) : []).filter(
-        (c): c is SecurityClassification =>
-          !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object"
-      ),
+      // Final review F2: only usable records (the client PDF's predicate), so a malformed one is ignored, never a 500.
+      classifications: usableRecords(body.state.classifications),
     });
     if (!readinessOk(checks)) {
       const failing = checks.filter((c) => !c.passed).map((c) => c.label);
@@ -197,7 +197,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json({ error: "The client discovery record couldn't be read. Nothing was generated." }, { status: 422 });
   }
   // Codex's review of 54743d3 (finding 3): a workspace draft names accounts by type and the recorded tax treatment.
-  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT };
+  const props = { ...body.state, fxRates: Array.isArray(body.state.fxRates) ? body.state.fxRates : [], fxConfirmation, now: now.toISOString(), timeZone, variant, clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS };
   const safeName = (body.state.client.householdName ?? body.state.client.fullName)
     .replace(/[^A-Za-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "");

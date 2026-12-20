@@ -135,8 +135,9 @@ function approvedBeforeDiscovery(m: M, note: string): ApprovedSnapshot {
   const v = approve(m, note);
   const inputs = { ...v.inputs, client, ...(v.inputs.clientBrief ? { clientBrief: m.presentedClientBrief(client) } : {}) };
   delete inputs.riskAssessment;
-  // Nor did a version then have the record layout marker (PR 7).
+  // Nor did a version then have the record layout marker (PR 7), nor the client PDF's section choice (final usability task 8).
   delete inputs.recordLayout;
+  delete inputs.clientSections;
   // as approval stores them (the allowlist projection)
   const base = { ...v, inputs: m.projectSnapshotInputs(inputs) };
   const old = { ...base, fingerprint: m.snapshotFingerprint(base) };
@@ -764,6 +765,8 @@ describe("PR #110 review: new versions present the frozen client brief; historic
     delete inputs.holdingCurrencyLabels;
     // Nor the record layout marker (PR 7), so its documents have no reasoning, exposure or strategy pages.
     delete inputs.recordLayout;
+    // Nor the client PDF's section choice (final usability task 8), so its client PDF prints every section.
+    delete inputs.clientSections;
     // Nor the required discovery (PR 2) or the overall risk assessment it froze: it was approved without them, so its
     // client is the one before the answers this test records to approve it now.
     if (client) inputs.client = client;

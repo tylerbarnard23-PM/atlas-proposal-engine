@@ -156,7 +156,7 @@ export const SEED_HOLDINGS: Holding[] = [
     updatedAt: NOW,
   },
 
-  // ---- IRA Traditional (Jonathan) ----
+  // ---- IRA Traditional (Rowan) ----
   {
     id: "h_voo_ira",
     accountId: "acc_ira_jonathan",
@@ -231,7 +231,7 @@ export const SEED_HOLDINGS: Holding[] = [
     updatedAt: NOW,
   },
 
-  // ---- Roth IRA (Helena) ----
+  // ---- Roth IRA (Elise) ----
   {
     id: "h_qqqm",
     accountId: "acc_roth_helena",
@@ -597,7 +597,7 @@ export const SEED_HOLDINGS: Holding[] = [
   {
     id: "h_business",
     accountId: "acc_business",
-    assetName: "Blackwell Biotech Advisors LLC — 60% Equity",
+    assetName: "Harrow Biotech Advisors LLC — 60% Equity",
     assetType: "business_equity",
     assetClass: "business",
     subAssetClass: "operating_business",

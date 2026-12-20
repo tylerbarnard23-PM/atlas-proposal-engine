@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
-import { EQUITY, NOW, load, portfolio, store, type M } from "./support/allocationFixture";
+import { EQUITY, NOW, load, portfolio, store, type M, approveAndShow } from "./support/allocationFixture";
 import { chromium } from "./support/fakeChromium";
 import { completeRequiredDiscovery } from "./support/requiredDiscovery";
 
@@ -135,7 +135,7 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
     await restore(m);
     const trade = onlyTrade(m);
     store(m).upsertRecommendation({ ...trade, actionAmount: 40_000 });
-    store(m).approveAllRecommendations([trade.id]);
+    approveAndShow(m, [trade.id]);
     expect(failing(m)).toEqual([ELIGIBLE]);
   });
 
@@ -146,7 +146,7 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
     store(m).upsertRecommendation({ ...trade, approvedByAdvisor: false });
     store(m).duplicateDraft("Copy");
     const copy = store(m).recommendations.find((r) => r.id !== trade.id)!;
-    store(m).approveAllRecommendations([copy.id]);
+    approveAndShow(m, [copy.id]);
     expect(failing(m)).toEqual([ELIGIBLE]);
   });
 });
@@ -159,7 +159,7 @@ describe("what isn't recognised, and so behaves as before", () => {
     portfolio(m, "cash_and_caution", undefined);
     retain(m);
     store(m).addDraftEdit(advisorSale(m));
-    store(m).approveAllRecommendations(["rec_own_sale"]);
+    approveAndShow(m, ["rec_own_sale"]);
     expect(failing(m)).toEqual([]);
     expect(store(m).approveVersion("Fictional approval: the advisor's own sale.").ok).toBe(true);
   });
@@ -169,7 +169,7 @@ describe("what isn't recognised, and so behaves as before", () => {
     portfolio(m, "cash_and_caution");
     retain(m);
     store(m).addDraftEdit(advisorSale(m, { origin: { kind: "claude", models: ["claude-opus-5-5"], promptVersion: "claude-led-2026-11-21" } }));
-    store(m).approveAllRecommendations(["rec_own_sale"]);
+    approveAndShow(m, ["rec_own_sale"]);
     expect(failing(m)).toEqual([]);
   });
 

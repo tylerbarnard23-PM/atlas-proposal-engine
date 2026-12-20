@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { ArrowRight, Check, ChevronRight, History } from "lucide-react";
+import { ArrowRight, Bot, Check, ChevronRight, History, PenLine } from "lucide-react";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { Badge } from "@/components/ui/Badge";
 import { Card, CardBody } from "@/components/ui/Card";
@@ -14,11 +14,14 @@ import { PortfolioChecks, findingQuestion } from "@/components/insights/Portfoli
 import { takePendingQuestion } from "@/components/copilot/pendingQuestion";
 import { focusAnchor } from "@/components/engagement/StageNav";
 import { earlierQuestion } from "@/components/connector/shareStatus";
-import { useProposalShare } from "./ProposalShare";
+import { useProposalShare, type ProposalShare } from "./ProposalShare";
 import { useNextAction } from "@/hooks/useNextAction";
+import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
 import { sectionHref, stageHref } from "@/lib/legacyRoutes";
+import { useFirmReturn } from "@/hooks/useFirmReturn";
 import RecommendationsPage from "@/app/recommendations/page";
+import { NEW_RECOMMENDATION_EVENT } from "@/components/recommendations/EmptyRecommendations";
 import type { Insight } from "@/domain/types";
 import { cn } from "@/utils/cn";
 
@@ -64,7 +67,7 @@ function line(status: ProposalStatus, f: ProposalFacts): string {
     case "Awaiting advisor approval":
       return `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.`;
     case "Approved":
-      return `${plural(f.approved, "recommendation")} approved. Continue to Deliver to approve the version.`;
+      return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
     case "Changed since approval":
       return "The facts changed after you approved. Review the proposal and approve it again.";
     case "Ready to deliver":
@@ -127,6 +130,46 @@ function Strip({ strip }: { strip: Record<StripStep, StripState> }) {
   );
 }
 
+/** Final usability task 4: before anything exists, the two ways to start are equal first choices. */
+const CHOICE_CLASS =
+  "group flex min-h-11 w-full flex-col items-start gap-1 rounded-lg border border-ink-200 bg-white px-4 py-3 text-left transition-colors hover:border-navy-300 hover:bg-slatey-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2";
+
+/**
+ * The first choices lead the screen only when nothing exists and nothing is under way, and only once the share state is
+ * known (connector checked and, where it is available, the share list answered or failed), so a returning advisor with
+ * a share never sees them flash. Without a connector they show at once.
+ */
+export function startChoicesVisible(p: { recommendations: number; status: ProposalStatus; share: { connector: ProposalShare["connector"]; list: Pick<ProposalShare["list"], "shares" | "failed"> } | null }): boolean {
+  if (p.recommendations > 0 || p.status !== "Not started") return false;
+  const s = p.share;
+  if (!s) return true;
+  if (!s.connector) return false;
+  return !s.connector.available || s.list.shares !== null || s.list.failed;
+}
+
+export function StartChoices({ onClaude, onManual }: { onClaude: () => void; onManual: () => void }) {
+  return (
+    <section aria-label="How to start" className="mb-6" data-testid="start-choices">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button type="button" className={CHOICE_CLASS} onClick={onClaude} data-testid="start-choice-claude">
+          <span className="flex items-center gap-2 text-[16px] font-semibold text-ink-900">
+            <Bot className="h-4 w-4 text-navy-700" aria-hidden />
+            Prepare with Claude
+          </span>
+          <span className="text-[13px] text-ink-600">Share this engagement with Claude and review the draft it returns.</span>
+        </button>
+        <button type="button" className={CHOICE_CLASS} onClick={onManual} data-testid="start-choice-manual">
+          <span className="flex items-center gap-2 text-[16px] font-semibold text-ink-900">
+            <PenLine className="h-4 w-4 text-navy-700" aria-hidden />
+            Build it myself
+          </span>
+          <span className="text-[13px] text-ink-600">Write your own recommendations, with no Claude needed.</span>
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function StepHeading({ id, n, title, children }: { id: string; n: number; title: string; children?: React.ReactNode }) {
   return (
     <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -155,6 +198,7 @@ function Inner() {
   const share = useProposalShare();
   const mode = useCopilotMode();
   const { proposal, status, view } = useNextAction();
+  const firmReturn = useFirmReturn();
   const strip = proposalStrip(proposal);
   const connector = share?.connector ?? null;
   const hosted = mode?.mode === "hosted" || !!connector?.available;
@@ -189,6 +233,10 @@ function Inner() {
     focusAnchor("prepare");
   }
 
+  // Task 4: with nothing added yet and no Claude work under way, the two ways to start lead the screen.
+  const recommendationCount = useAtlasStore((s) => s.recommendations.length);
+  const choices = startChoicesVisible({ recommendations: recommendationCount, status, share });
+
   const items = view.byStage.proposal;
   const readyForDeliver = items.length === 0 && (status === "Approved" || status === "Ready to deliver" || status === "Delivered" || status === "Changed since approval");
 
@@ -208,48 +256,56 @@ function Inner() {
       </header>
 
       <section id="prepare" aria-labelledby="prepare-h" className="scroll-mt-24 outline-none" tabIndex={-1}>
-        <StepHeading id="prepare" n={1} title="Prepare with Claude">
-          Connect Claude, share the engagement and answer its questions.{" "}
-          <a
-            href="#review"
-            onClick={(e) => {
-              e.preventDefault();
+        {choices && <StartChoices onClaude={() => focusAnchor("claude-start")} onManual={() => {
               focusAnchor("review");
-            }}
-            className="font-medium text-navy-700 hover:underline"
-            data-testid="manual-path"
-          >
-            Or write the recommendations yourself
-          </a>
-        </StepHeading>
-        {earlier && !proposal.questionOpen && (
-          <div className="mb-3 flex gap-3 rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-100" data-testid="earlier-question" role="note">
-            <History className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden />
-            <div className="text-[13px] text-ink-700">
-              <p className="font-semibold text-ink-900">{earlier.headline}</p>
-              <p>{earlier.detail}</p>
-              <p className="text-ink-500">{earlier.note}</p>
+              window.dispatchEvent(new Event(NEW_RECOMMENDATION_EVENT));
+            }} />}
+        <div id="claude-start" className="scroll-mt-24 outline-none" tabIndex={-1}>
+          <StepHeading id="prepare" n={1} title="Prepare with Claude">
+            Connect Claude, share the engagement and answer its questions.{" "}
+            {!choices && (
+              <a
+                href="#review"
+                onClick={(e) => {
+                  e.preventDefault();
+                  focusAnchor("review");
+                }}
+                className="font-medium text-navy-700 hover:underline"
+                data-testid="manual-path"
+              >
+                Or write the recommendations yourself
+              </a>
+            )}
+          </StepHeading>
+          {earlier && !proposal.questionOpen && (
+            <div className="mb-3 flex gap-3 rounded-md bg-slatey-50 px-4 py-3 ring-1 ring-inset ring-ink-100" data-testid="earlier-question" role="note">
+              <History className="mt-0.5 h-4 w-4 shrink-0 text-ink-500" aria-hidden />
+              <div className="text-[13px] text-ink-700">
+                <p className="font-semibold text-ink-900">{earlier.headline}</p>
+                <p>{earlier.detail}</p>
+                <p className="text-ink-500">{earlier.note}</p>
+              </div>
             </div>
-          </div>
-        )}
-        {!hosted && (
-          <div className="mb-3">
-            <ClientBriefPanel variant="compact" />
-          </div>
-        )}
-        <Card>
-          <CardBody>
-            <CopilotWorkspace
-              initialQuestion={initialQuestion}
-              prefill={prefill}
-              shareId={opened}
-              jump={!!linked}
-              update={params?.get("update") === "1"}
-              connector={connector}
-              shares={share?.list}
-            />
-          </CardBody>
-        </Card>
+          )}
+          {!hosted && (
+            <div className="mb-3">
+              <ClientBriefPanel variant="compact" />
+            </div>
+          )}
+          <Card>
+            <CardBody>
+              <CopilotWorkspace
+                initialQuestion={initialQuestion}
+                prefill={prefill}
+                shareId={opened}
+                jump={!!linked}
+                update={params?.get("update") === "1"}
+                connector={connector}
+                shares={share?.list}
+              />
+            </CardBody>
+          </Card>
+        </div>
         <details ref={checksRef} id="portfolio-checks" className="group/checks mt-3 scroll-mt-24 rounded-md ring-1 ring-inset ring-ink-100 bg-paper" data-testid="portfolio-checks">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 px-4 py-2.5 text-[13px] font-medium text-ink-700 hover:text-ink-900">
             <ChevronRight className="h-4 w-4 transition-transform group-open/checks:rotate-90" aria-hidden />
@@ -299,7 +355,7 @@ function Inner() {
                 <ul className="mt-1.5 space-y-1" data-testid="proposal-unresolved">
                   {items.map((i) => (
                     <li key={i.code} className="text-[13px] text-ink-700">
-                      <Link href={stageHref(i.href)} className="text-navy-700 hover:underline">
+                      <Link href={firmReturn(stageHref(i.href))} className="text-navy-700 hover:underline">
                         {i.todo}
                       </Link>
                     </li>
