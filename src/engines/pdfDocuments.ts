@@ -1,6 +1,6 @@
 import type { SecurityClassification } from "@/domain/classification";
 import type { Account, ClientProfile, Holding, PdfDocumentType, PdfGenerationJob, ProposalSection, Recommendation, ValuationSource } from "@/domain/types";
-import { recordForHolding } from "./securityClassification";
+import { recordForHolding, usableRecords } from "./securityClassification";
 import { hasCostBasisQuestion, taxTreatmentStatus, unrealizedGainLoss } from "./taxFacts";
 import { resolveValuation } from "./valuationEngine";
 
@@ -93,15 +93,6 @@ const found = (evidence: TopicFinding["evidence"], reason: string): TopicFinding
 /** The first present finding, else the first unknown one, else absent: a known reason outranks an unknown elsewhere. */
 function strongest(findings: TopicFinding[], absent: string): TopicFinding {
   return findings.find((f) => f.evidence === "present") ?? findings.find((f) => f.evidence === "unknown") ?? found("absent", absent);
-}
-
-/** Records the client PDF may read: shape-checked as the final-PDF route checks them for readiness; anything else is none. */
-function usableRecords(list: unknown): SecurityClassification[] {
-  if (!Array.isArray(list)) return [];
-  return list.filter(
-    (c): c is SecurityClassification =>
-      !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object" && Array.isArray((c as SecurityClassification).corrections) && (c as SecurityClassification).corrections.every((k) => !!k && typeof k === "object")
-  );
 }
 
 /**

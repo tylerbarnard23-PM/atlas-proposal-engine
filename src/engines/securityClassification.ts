@@ -40,6 +40,20 @@ export function recordForHolding<T extends { key: string }>(list: readonly T[], 
   return classificationFor(list, classificationKey(h)) ?? classificationFor(list, `holding:${h.id}`);
 }
 
+/**
+ * The records a reader that receives them from a request may use: a key, a provenance object and a corrections list of
+ * objects (what trustedField and the client PDF's rules read). Anything else, or a list that isn't one, is no record.
+ * Final review F2: the one predicate for the client PDF's rules, the final-PDF route's readiness gate and the Copilot
+ * request, so a malformed record is ignored everywhere instead of throwing in trustedField.
+ */
+export function usableRecords(list: unknown): SecurityClassification[] {
+  if (!Array.isArray(list)) return [];
+  return list.filter(
+    (c): c is SecurityClassification =>
+      !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object" && Array.isArray((c as SecurityClassification).corrections) && (c as SecurityClassification).corrections.every((k) => !!k && typeof k === "object")
+  );
+}
+
 /** PR 7: a record's field, only when the advisor entered or corrected it or a source verified it (never Claude's suggestion). */
 export function trustedField<F extends "securityType" | "assetClass" | "industry">(r: SecurityClassification | undefined, field: F): SecurityClassification[F] | undefined {
   if (!r || r[field] === undefined) return undefined;

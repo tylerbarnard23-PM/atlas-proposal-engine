@@ -15,6 +15,7 @@ import type {
   WorkingDraft,
 } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
+import { usableRecords } from "@/engines/securityClassification";
 
 // The workspace lives in the advisor's browser (zustand + localStorage), so the
 // Copilot API receives the slice of state it needs with each request. The
@@ -118,5 +119,9 @@ export function parseCopilotRequest(body: unknown):
   if (!parsed.success) {
     return { ok: false, error: describeIssues(parsed.error.issues) };
   }
-  return { ok: true, value: parsed.data as unknown as CopilotRequest };
+  const value = parsed.data as unknown as CopilotRequest;
+  // Final review F2: the schema checks only a record's key, so only usable records go on (the client PDF's predicate):
+  // a malformed one is ignored, as in the final-PDF route, instead of throwing in trustedField. Absent stays absent.
+  if (value.snapshot.classifications === undefined) return { ok: true, value };
+  return { ok: true, value: { ...value, snapshot: { ...value.snapshot, classifications: usableRecords(value.snapshot.classifications) } } };
 }

@@ -24,6 +24,7 @@ import type {
   SourceDocument,
 } from "@/domain/types";
 import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
+import { usableRecords } from "@/engines/securityClassification";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { isValidTimeZone } from "@/utils/formatting";
 import { checkSnapshot } from "@/engines/workspaceBackup";
@@ -173,10 +174,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         (d): d is WorkingDraft => !!d && typeof d.name === "string" && Array.isArray(d.memberIds)
       ),
       // Codex review of 7a98738 (P1): the workspace's classifications, for restricted categories on approved purchases.
-      classifications: (Array.isArray(body.state.classifications) ? (body.state.classifications as unknown[]) : []).filter(
-        (c): c is SecurityClassification =>
-          !!c && typeof c === "object" && typeof (c as SecurityClassification).key === "string" && !!(c as SecurityClassification).provenance && typeof (c as SecurityClassification).provenance === "object"
-      ),
+      // Final review F2: only usable records (the client PDF's predicate), so a malformed one is ignored, never a 500.
+      classifications: usableRecords(body.state.classifications),
     });
     if (!readinessOk(checks)) {
       const failing = checks.filter((c) => !c.passed).map((c) => c.label);
