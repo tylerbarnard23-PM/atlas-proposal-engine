@@ -326,7 +326,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
     const base = {
       info: h,
       onChanged: () => {},
-      clientName: "The Blackwells",
+      clientName: "Harrow household",
       briefLine: "10 of 10 objectives reviewed",
       inSample: true,
       scope: { count: 14, total: 14, text: "All accounts" },
@@ -346,7 +346,7 @@ describe("Stratovell AI with Use in Claude (#123: connection and sharing folded 
   it("shows the client and one primary action, Connect Claude, with the steps open while nothing is shared", async () => {
     const html = await page();
     const t = text(html);
-    expect(t).toMatch(/The Blackwells \(fictional sample\) · All 14 accounts included · 10 of 10 objectives reviewed/);
+    expect(t).toMatch(/Harrow household \(fictional sample\) · All 14 accounts included · 10 of 10 objectives reviewed/);
     expect(html.match(/data-testid="proposal-primary"/g)).toHaveLength(1);
     expect(html).toMatch(/data-step="claude"/);
     expect(html).toMatch(/data-testid="proposal-primary"[\s\S]{0,400}Connect Claude/);

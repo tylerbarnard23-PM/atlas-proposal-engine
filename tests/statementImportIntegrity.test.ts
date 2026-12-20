@@ -30,7 +30,7 @@ const storage = vi.hoisted(() => {
   return s;
 });
 
-const NAME = "Blackwell Taxable Brokerage - FICTIONAL statement 2026-04-30";
+const NAME = "Harrow Taxable Brokerage - FICTIONAL statement 2026-04-30";
 const IMPORT_DAY = new Date("2026-11-20T12:00:00Z");
 const extract = async (lines: string[], name = NAME) => parseStatementPdf(await readPdfInNode(textPdf(lines, { fontSize: 9, leading: 16 })), name);
 const toWorkspace = (r: ExtractionResult) => extractionToWorkspace(r, { fileName: `${NAME}.pdf`, reportingCurrency: "USD", country: "US" });

@@ -15,7 +15,9 @@ describe("technical identities survive the product rename", () => {
   it("keeps the storage, backup and credential identifiers existing data depends on", () => {
     expect(STORAGE_KEY).toBe("atlas-proposal-engine");
     expect(BACKUP_FORMAT).toBe("atlas-workspace-backup");
-    expect(backupFileName(new Date(2026, 10, 17))).toBe("atlas-workspace-backup-2026-11-17.json");
+    // Final usability task 8b: the download name is not an identity (restore never reads it), so it carries the
+    // display name now; the format value above is what restore recognises.
+    expect(backupFileName(new Date(2026, 10, 17))).toBe("stratovell-backup-2026-11-17.json");
     expect(KEYCHAIN_SERVICE).toBe("Atlas Proposal Engine");
   });
 

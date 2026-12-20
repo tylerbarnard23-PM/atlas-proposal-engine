@@ -236,6 +236,7 @@ describe("nothing on screen suggests the sample was loaded", () => {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { Topbar } = await import("@/components/layout/Topbar");
     const html = renderToStaticMarkup(React.createElement(Topbar));
+    expect(html).not.toContain("Harrow");
     expect(html).not.toContain("Blackwell");
     expect(html).not.toContain("Whitfield");
     expect(html).not.toMatch(/\d+<\/span> accounts?/);
