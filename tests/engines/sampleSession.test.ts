@@ -54,8 +54,8 @@ describe("the sample is the fictional Harrow household", () => {
       expect(name).not.toMatch(/okafor/i);
       expect(name).not.toMatch(OLD_NAME);
     }
-    expect(m.SAMPLE_LABEL).toBe("Harrow household (fictional sample)");
-    expect(m.SAMPLE_LABEL).not.toMatch(/okafor/i);
+    expect(m.SAMPLE_NAME).toBe("Harrow household");
+    expect(m.SAMPLE_NAME).not.toMatch(/okafor/i);
   });
 
   it("no display text of the sample still names the Blackwells", async () => {
@@ -93,15 +93,71 @@ describe("the sample is the fictional Harrow household", () => {
     for (const k of keys) expect(names.has(k), k).toBe(true);
   });
 
-  it("the clients home labels the sample row Harrow household (fictional sample)", async () => {
-    const src = readFileSync(join(__dirname, "..", "..", "src", "components", "clients", "ClientsHome.tsx"), "utf8");
-    expect(src).not.toMatch(/Okafor household/);
-    const { SAMPLE_LABEL } = await import("@/engines/sampleSession");
+  async function row(savedName: string | null) {
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { SampleRowLabel } = await import("@/components/clients/ClientsHome");
-    const html = renderToStaticMarkup(React.createElement(SampleRowLabel));
-    expect(html).toContain(SAMPLE_LABEL);
-    expect(html).not.toMatch(/okafor/i);
+    const html = renderToStaticMarkup(React.createElement(SampleRowLabel, { savedName }));
+    return { html, text: html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim() };
+  }
+
+  it("a browser with no saved sample: the clients home names the sample the Harrow household, marked fictional once", async () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "components", "clients", "ClientsHome.tsx"), "utf8");
+    expect(src).not.toMatch(/Okafor household/);
+    const { html, text } = await row(null);
+    expect(text).toContain("Harrow household");
+    expect(text).not.toMatch(/okafor|blackwell/i);
+    expect(html).toContain('data-testid="clients-sample-chip"');
+    expect(text.match(/fictional/gi)).toHaveLength(1); // the chip; the text doesn't repeat it (review fix round 1)
+  });
+
+  it("a sample saved before the rename: the row names that saved household (never Harrow), still marked as the fictional sample", async () => {
+    const { html, text } = await row("Blackwell Family Office");
+    expect(text).toContain("Blackwell Family Office");
+    expect(text).not.toMatch(/harrow/i);
+    expect(html).toContain('data-testid="clients-sample-chip"');
+    expect(text.match(/fictional/gi)).toHaveLength(1);
+    expect(text).toMatch(/sample/);
+  });
+
+  it("the label takes the row's full width on a phone, so it isn't squeezed between the chip and the button", async () => {
+    const { html } = await row(null);
+    const label = html.match(/<[^>]*data-testid="clients-sample-label"[^>]*>/)?.[0] ?? "";
+    expect(label).toMatch(/max-sm:basis-full/);
+    expect(html.indexOf('data-testid="clients-sample-chip"')).toBeGreaterThan(html.indexOf('data-testid="clients-sample-label"')); // the chip is inside the label
+  });
+
+  it("the clients home passes the saved sample's name, read where it already reads whether this browser is in the sample", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "components", "clients", "ClientsHome.tsx"), "utf8");
+    expect(src).toMatch(/savedSampleName\(storage\)/);
+    expect(src).toMatch(/<SampleRowLabel savedName=\{/);
+  });
+});
+
+describe("savedSampleName: what the saved sample is called, read without trusting it", () => {
+  const blackwell = JSON.stringify({ state: { client: { id: "cli_blackwell", fullName: "Jonathan & Helena Blackwell", preferredName: "The Blackwells", householdName: "Blackwell Family Office" } }, version: 13 });
+
+  it("null when this browser holds no saved sample, even with the advisor's own workspace saved", async () => {
+    const { savedSampleName, WORKSPACE_KEY } = await import("@/engines/sampleSession");
+    expect(savedSampleName(storage)).toBeNull();
+    storage.setItem(WORKSPACE_KEY, blackwell);
+    expect(savedSampleName(storage)).toBeNull();
+  });
+
+  it("the saved sample's household name, from the sample's own key, whether or not the browser is in the sample now", async () => {
+    const { savedSampleName, SAMPLE_WORKSPACE_KEY, SAMPLE_FLAG_KEY } = await import("@/engines/sampleSession");
+    storage.setItem(SAMPLE_WORKSPACE_KEY, blackwell);
+    expect(savedSampleName(storage)).toBe("Blackwell Family Office");
+    storage.setItem(SAMPLE_FLAG_KEY, JSON.stringify({ openedAt: "2026-12-01T12:00:00.000Z" }));
+    expect(savedSampleName(storage)).toBe("Blackwell Family Office");
+    expect(storage.getItem(SAMPLE_WORKSPACE_KEY)).toBe(blackwell); // read only, never rewritten
+  });
+
+  it("null for a saved sample it can't read", async () => {
+    const { savedSampleName, SAMPLE_WORKSPACE_KEY } = await import("@/engines/sampleSession");
+    storage.setItem(SAMPLE_WORKSPACE_KEY, "{not json");
+    expect(savedSampleName(storage)).toBeNull();
+    storage.setItem(SAMPLE_WORKSPACE_KEY, JSON.stringify({ state: { client: { householdName: "  " } } }));
+    expect(savedSampleName(storage)).toBeNull();
   });
 });
 

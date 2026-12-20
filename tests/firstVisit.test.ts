@@ -36,11 +36,12 @@ describe("the public introduction at /", () => {
     expect(html).toContain('data-testid="try-sample"');
     expect(t).toContain("Try a fictional sample");
     // Statement-first onboarding: a new visitor gets Upload client statements, Enter holdings manually and Try a fictional
-    // sample, in that order. Final usability task 8b: the Claude section adds its one call to action (secondary style,
-    // tests/landing/oneClaudePath.test.ts), and nothing else.
+    // sample, in that order. Final usability task 8b: the Claude section's one call to action appears only once Use in
+    // Claude is known to be available (review fix round 1; tests/landing/oneClaudePath.test.ts), so the page as served
+    // has these three and nothing else.
     expect(t).toMatch(/Upload client statements.*Enter holdings manually.*Try a fictional sample/);
-    expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(4); // besides the page's own section links
-    expect(html.match(/<(a|button)\b(?![^>]*href="#)[^>]*>/g)?.filter((x) => x.includes('data-claude-cta="primary"'))).toHaveLength(1);
+    expect(html.match(/<(a|button)\b(?![^>]*href="#)/g) ?? []).toHaveLength(3); // besides the page's own section links
+    expect(html).not.toContain("data-claude-cta");
     for (const step of ["Review the client's goals and holdings", "Consider Claude's proposed allocation", "Approve what the client should see", "Issue the proposal"]) expect(t).toContain(step);
     expect(t).toMatch(/Illustrative example · fictional figures · not advice/);
     // Launch: the Console API key option appears only where the site offers hosted analysis (known after load).

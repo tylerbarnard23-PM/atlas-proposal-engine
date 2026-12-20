@@ -115,3 +115,28 @@ describe("visible focus", () => {
     }
   });
 });
+
+describe("the tab-sync alert stays in view under the top bar on every width (review fix round 1)", () => {
+  it("a refused change, a newer version and a deleted engagement stick under the top bar's measured height, on a phone too", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { TabSyncBannerView } = await import("@/components/layout/TabSyncBanner");
+    for (const kind of ["refused", "newer", "deleted"] as const) {
+      const html = renderToStaticMarkup(React.createElement(TabSyncBannerView, { notice: { kind, at: "2026-12-20T00:00:00.000Z", version: 99 } as never }));
+      const cls = classOf(html, "tab-sync-notice");
+      expect(html, kind).toContain('role="alert"');
+      expect(cls, kind).toContain("sticky");
+      expect(cls, kind).toContain("top-[var(--topbar-h,3.5rem)]");
+      // Not limited to 640px and up, and not a fixed 56px that the two-row phone bar would cover.
+      expect(cls.filter((c) => /^sm:(sticky|top-)/.test(c) || c === "top-14"), kind).toEqual([]);
+    }
+    const routine = classOf(renderToStaticMarkup(React.createElement(TabSyncBannerView, { notice: { kind: "updated", at: "2026-12-20T00:00:00.000Z" } as never })), "tab-sync-notice");
+    expect(routine).not.toContain("sticky"); // a routine update is a status that scrolls with the page, as before
+  });
+
+  it("the top bar publishes its own height (one row, or two on a phone) as --topbar-h", () => {
+    const src = readFileSync(join(__dirname, "..", "..", "src", "components", "layout", "Topbar.tsx"), "utf8");
+    expect(src).toMatch(/new ResizeObserver\(/);
+    expect(src).toMatch(/setProperty\(\s*["']--topbar-h["']/);
+    expect(src).toMatch(/removeProperty\(\s*["']--topbar-h["']/);
+  });
+});

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { legacyTarget } from "@/lib/legacyRoutes";
@@ -38,24 +40,38 @@ beforeEach(() => {
 });
 
 const count = (html: string, needle: string) => html.split(needle).length - 1;
-const PRIMARY = 'data-claude-cta="primary"';
+// Review fix round 1: "lead", not "primary": the link is secondary-styled, and the hero's Upload client statements stays
+// the page's primary action.
+const LEAD = 'data-claude-cta="lead"';
 
-async function view(keyOffered: boolean) {
+async function view(keyOffered: boolean, connectorAvailable = true) {
   const { renderToStaticMarkup } = await import("react-dom/server");
   const { ClaudeOptionsView } = await import("@/components/landing/ClaudeOptions");
   return renderToStaticMarkup(
-    React.createElement(ClaudeOptionsView, { card: "card", keyOffered, connectorCard: React.createElement("article", { "data-testid": "claude-connector" }, "Use in Claude") })
+    React.createElement(ClaudeOptionsView, { card: "card", keyOffered, connectorAvailable, connectorCard: React.createElement("article", { "data-testid": "claude-connector" }, "Use in Claude") })
   );
 }
 
 describe("the landing page has one Claude path", () => {
-  it("renders exactly one primary Claude call to action, and it leads to choosing a client (never a seeded workspace)", async () => {
+  it("with Use in Claude available: exactly one Claude call to action, worded for where it lands (choosing a client)", async () => {
+    const html = await view(false, true);
+    expect(count(html, LEAD)).toBe(1);
+    expect(html).not.toContain('data-claude-cta="primary"');
+    const cta = html.match(/<a[^>]*data-claude-cta="lead"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
+    expect(cta).toContain('href="/clients"');
+    expect(cta).toContain("Choose a client to prepare with Claude");
+  });
+
+  it("while Use in Claude is not available (or not yet known): no Claude call to action beside the Not available yet badge", async () => {
+    expect(count(await view(false, false), LEAD)).toBe(0);
+    expect(count(await view(true, false), LEAD)).toBe(0);
+    expect(await view(false, false)).not.toContain('data-testid="claude-primary"');
+    // The public page as served: the connector's status is known only after load, so no call to action is promised.
     const { renderToStaticMarkup } = await import("react-dom/server");
     const { default: Landing } = await import("@/app/page");
     const html = renderToStaticMarkup(React.createElement(Landing));
-    expect(count(html, PRIMARY)).toBe(1);
-    const cta = html.match(/<a[^>]*data-claude-cta="primary"[^>]*>/)?.[0] ?? "";
-    expect(cta).toContain('href="/clients"');
+    expect(html).toMatch(/data-testid="connector-status"[^>]*>Not available yet/);
+    expect(count(html, LEAD)).toBe(0);
     expect(html).toContain('data-testid="claude-connector"');
     // The connector card comes first and is no longer one of two equal cards.
     expect(html).not.toMatch(/md:grid-cols-2[^"]*"[^>]*>\s*<article[^>]*data-testid="claude-in-site"/);
@@ -63,13 +79,13 @@ describe("the landing page has one Claude path", () => {
 
   it("with hosted analysis offered: the API key option is under Other ways to connect, after Use in Claude, with no call to action of its own", async () => {
     const html = await view(true);
-    expect(count(html, PRIMARY)).toBe(1);
+    expect(count(html, LEAD)).toBe(1);
     const other = html.match(/<details[^>]*data-testid="claude-other-ways"[\s\S]*?<\/details>/)?.[0] ?? "";
     expect(other).toContain("<summary");
     expect(other).toContain("Other ways to connect");
     expect(other).toContain('data-testid="claude-in-site"');
     expect(other).toContain("Claude Console API key");
-    expect(other).not.toContain(PRIMARY);
+    expect(other).not.toContain(LEAD);
     expect(html.indexOf('data-testid="claude-connector"')).toBeLessThan(html.indexOf('data-testid="claude-other-ways"'));
     // Collapsed until the visitor opens it.
     expect(other).not.toMatch(/<details[^>]*\bopen\b/);
@@ -77,7 +93,7 @@ describe("the landing page has one Claude path", () => {
 
   it("without hosted analysis: one path only, and no API key option (as before)", async () => {
     const html = await view(false);
-    expect(count(html, PRIMARY)).toBe(1);
+    expect(count(html, LEAD)).toBe(1);
     expect(html).not.toContain('data-testid="claude-other-ways"');
     expect(html).not.toContain('data-testid="claude-in-site"');
   });
@@ -148,5 +164,19 @@ describe("the allocation desk has no Claude button of its own", () => {
     const { default: DeskPage } = await import("@/app/allocation-desk/page");
     const html = renderToStaticMarkup(React.createElement(DeskPage));
     expect(html).toMatch(new RegExp(`id="desk-action-${rec.id}"[^>]*data-testid="desk-just-added"|data-testid="desk-just-added"[^>]*id="desk-action-${rec.id}"`));
+  });
+});
+
+describe("the call to action and the badge share one availability condition", () => {
+  it("connectorOn: available only when the server says so", async () => {
+    const { connectorOn } = await import("@/components/landing/ConnectorCta");
+    expect(connectorOn(null)).toBe(false);
+    expect(connectorOn({ available: false } as never)).toBe(false);
+    expect(connectorOn({ available: true } as never)).toBe(true);
+  });
+  it("the badge and the Claude options both use it", () => {
+    const read = (f: string) => readFileSync(join(__dirname, "..", "..", "src", "components", "landing", f), "utf8");
+    expect(read("ConnectorCta.tsx")).toMatch(/connectorOn\(useConnectorStatus\(\)\)/);
+    expect(read("ClaudeOptions.tsx")).toMatch(/connectorOn\(useConnectorStatus\(\)\)/);
   });
 });
