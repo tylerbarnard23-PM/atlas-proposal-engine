@@ -168,12 +168,14 @@ export function manualValuesApply(holdings: Holding[]): boolean {
 }
 
 /**
- * Tax-loss harvesting: absent only when no approved action is a harvest and every lot with a cost-basis question sits in an
- * account whose tax treatment is recorded and, in a taxable account, has a known unrealised gain or loss
- * (`unrealizedGainLoss`, the one figure) that isn't a loss.
+ * Tax-loss harvesting: absent only when no approved action is a harvest, holdings are recorded, and every lot with a
+ * cost-basis question sits in an account whose tax treatment is recorded and, in a taxable account, has a known
+ * unrealised gain or loss (`unrealizedGainLoss`, the one figure) that isn't a loss. No holdings is unknown (kept), as for
+ * cross-border and manual values (final review F3, before any `applicable-v1` version was released).
  */
 export function taxLossHarvestFinding(input: { accounts: Account[]; holdings: Holding[]; approved: Recommendation[] }): TopicFinding {
   if (input.approved.some((r) => r.type === "tax_loss_harvest")) return found("present", "Kept: an approved action is a tax-loss harvest");
+  if (input.holdings.length === 0) return found("unknown", "Kept: no holdings are recorded");
   const checks: TopicFinding[] = [];
   for (const h of input.holdings) {
     if (!hasCostBasisQuestion(h)) continue;
