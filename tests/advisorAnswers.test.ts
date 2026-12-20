@@ -28,7 +28,7 @@ const RING = `k1:${Buffer.alloc(32, 5).toString("base64")}`;
 const T0 = new Date("2026-12-04T15:00:00Z");
 // What must never reach a share: the fictional client's names, custodian, account number and security names.
 // The account number is checked as the number itself, not as any four digits inside a masked id.
-const ACCOUNT_NUMBER = /4417/;
+const ACCOUNT_NUMBER = /(?<![0-9a-f])4417(?![0-9a-f])/;
 const NAMED_IN_ACCOUNTS = new RegExp(`taxTreatment|Okafor|Harborview|${ACCOUNT_NUMBER.source}`);
 const NAMED = new RegExp(`Okafor|Harborview|${ACCOUNT_NUMBER.source}|Apple|NVIDIA`);
 const env = { STRATOVELL_CONNECTOR: "1", STRATOVELL_PUBLIC_ORIGIN: ORIGIN, DATABASE_URL: "postgres://synthetic@db.invalid/stratovell", STRATOVELL_CREDENTIAL_KEYS: RING };
