@@ -1,0 +1,107 @@
+{
+  "viewport": "phone",
+  "policy": "diligent",
+  "tag": "before",
+  "origin": "http://cn-before-diligent-phone.localhost:3931",
+  "clicks": 43,
+  "fields": 5,
+  "reviews": 12,
+  "primary": 12,
+  "visits": {
+    "objectives": 1,
+    "timeHorizon": 1,
+    "income": 1,
+    "liquidity": 1,
+    "lossWillingness": 1,
+    "lossAbility": 1,
+    "behaviour": 1,
+    "riskAssessment": 1,
+    "taxSensitivity": 1,
+    "concentrations": 1,
+    "securitiesToRetain": 1,
+    "restrictedInvestments": 1
+  },
+  "sequence": [
+    {
+      "q": "objectives",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "timeHorizon"
+    },
+    {
+      "q": "timeHorizon",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "income"
+    },
+    {
+      "q": "income",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "liquidity"
+    },
+    {
+      "q": "liquidity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossWillingness"
+    },
+    {
+      "q": "lossWillingness",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossAbility"
+    },
+    {
+      "q": "lossAbility",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "behaviour"
+    },
+    {
+      "q": "behaviour",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "riskAssessment"
+    },
+    {
+      "q": "riskAssessment",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "taxSensitivity"
+    },
+    {
+      "q": "taxSensitivity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "concentrations"
+    },
+    {
+      "q": "concentrations",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "securitiesToRetain"
+    },
+    {
+      "q": "securitiesToRetain",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "restrictedInvestments"
+    },
+    {
+      "q": "restrictedInvestments",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & finish",
+      "next": null
+    }
+  ],
+  "findings": [],
+  "errors": [],
+  "notes": [
+    "start: 0 of 12 required questions complete"
+  ],
+  "completed": true,
+  "final": "Required discovery complete",
+  "repeatVisits": 0,
+  "questionsVisitedMoreThanOnce": []
+}

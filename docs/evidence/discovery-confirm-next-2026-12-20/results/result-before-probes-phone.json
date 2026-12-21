@@ -1,0 +1,120 @@
+{
+  "viewport": "phone",
+  "policy": "probes",
+  "tag": "before",
+  "origin": "http://cn-before-probes-phone.localhost:3931",
+  "clicks": 60,
+  "fields": 5,
+  "reviews": 13,
+  "primary": 25,
+  "visits": {
+    "objectives": 1,
+    "timeHorizon": 1,
+    "income": 1,
+    "liquidity": 1,
+    "lossWillingness": 1,
+    "lossAbility": 1,
+    "behaviour": 1,
+    "riskAssessment": 1,
+    "taxSensitivity": 1,
+    "concentrations": 1,
+    "securitiesToRetain": 1,
+    "restrictedInvestments": 1
+  },
+  "sequence": [
+    {
+      "q": "restrictedInvestments",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & finish",
+      "next": null
+    }
+  ],
+  "findings": [
+    {
+      "id": "D1a Save & next skips an unanswered required question",
+      "reproduced": true,
+      "detail": {
+        "from": "objectives",
+        "to": "timeHorizon"
+      }
+    },
+    {
+      "id": "D1b Save & next skips an answered but unreviewed question",
+      "reproduced": true,
+      "detail": {
+        "from": "timeHorizon",
+        "needed": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+        "to": "income"
+      }
+    },
+    {
+      "id": "D3 Mark reviewed is accepted while required information is still missing",
+      "reproduced": true,
+      "detail": {
+        "enabled": true,
+        "neededAfterReview": "What’s needed: How the client weighs steadiness against growth isn't recorded. The acceptable fall over one year isn't recorded. Past experience of a large fall isn't recorded.",
+        "storedReview": "\"behaviour\":{\"status\":\"answered\",\"updatedAt\":\"2026-12-20T23:55:17.133Z\",\"review\":{\"reviewedAt\":\"2026-12-20T23:55:17.333Z\",\"answerHash\":\"6a9983f5795016c3\"}"
+      }
+    },
+    {
+      "id": "D1c At the last question Save & next wraps back to an earlier open question",
+      "reproduced": true,
+      "detail": {
+        "lastQuestion": "restrictedInvestments",
+        "label": "Save & next",
+        "wentTo": "objectives"
+      }
+    },
+    {
+      "id": "D2 Save & finish keeps the advisor on an outstanding question",
+      "reproduced": true,
+      "detail": {
+        "pressedOn": "restrictedInvestments",
+        "needed": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+        "label": "Save & finish",
+        "landedOn": "restrictedInvestments",
+        "stillNeeded": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed."
+      }
+    },
+    {
+      "id": "D4 Keep on a concentrated position reopens Securities to retain",
+      "reproduced": true,
+      "detail": {
+        "retainBefore": "Securities to retain | Complete | Reviewed Dec 20, 2026 | ",
+        "retainAfter": "Securities to retain | Needs review |  | Holdings the client wants to keep (for example, inherited or sentimental positions).",
+        "concentrationsAfter": "Concentrated positions | Needs review |  | Required because these positions are 8% or more of the portfolio: Apple Inc. (21.9%), NVIDIA Corporation (18.5%), Microsoft Corporation (16.3%)."
+      }
+    },
+    {
+      "id": "D5 Editing a supporting answer invalidates the overall risk assessment",
+      "reproduced": true,
+      "detail": {
+        "riskBefore": "Overall risk assessment | Complete | Reviewed Dec 20, 2026 | ",
+        "riskAfter": "Overall risk assessment | Needs review |  | Your assessment, with your reasons. Stratovell doesn’t calculate, suggest or default a level."
+      }
+    },
+    {
+      "id": "D7a Reload keeps the guided question in the address",
+      "reproduced": true,
+      "detail": {
+        "qBefore": "lossWillingness",
+        "qAfter": "lossWillingness",
+        "focusedAfterReload": "dq-lossWillingness-review"
+      }
+    }
+  ],
+  "errors": [],
+  "notes": [
+    "start: 0 of 12 required questions complete",
+    "completed after probes: true",
+    "review controls: {\"bulk\":\"Review all ready answers (2)\",\"sectionD\":\"Review section (2)\",\"progress\":\"10 of 12 required questions complete\"}"
+  ],
+  "reviewControls": {
+    "bulk": "Review all ready answers (2)",
+    "sectionD": "Review section (2)",
+    "progress": "10 of 12 required questions complete"
+  },
+  "final": "8 of 12 required questions complete",
+  "repeatVisits": 0,
+  "questionsVisitedMoreThanOnce": []
+}

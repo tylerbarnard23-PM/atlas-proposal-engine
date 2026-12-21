@@ -1,5 +1,24 @@
 # Handoff
 
+## 20 December 2026 (latest): discovery Confirm & next
+
+- **Released:** the final eight-task usability release, as #176, with #177 on top (main `d47b971`).
+- **Owner's production test:** the questionnaire still looped.
+- **Fix, on branch `claude/discovery-confirm-next` (one draft PR):**
+  - one guided action, **Confirm & next**, which reviews the exact answer shown only when that completes the question;
+  - one review rule (`reviewCompletes`), shared by individual, section and bulk review;
+  - an explanation whenever a reviewed answer reopens;
+  - a client summary before Proposal.
+- **Where things are:**
+  - [design](superpowers/specs/2026-12-20-discovery-confirm-next-design.md);
+  - [impact note](roadmap/DISCOVERY_GUIDANCE.md);
+  - [before/after evidence](evidence/discovery-confirm-next-2026-12-20/README.md): fresh completion went from 55 clicks to 32, and repeat visits from 12 to 0.
+- **Not done:**
+  - nothing merged or deployed;
+  - no real Claude calls;
+  - Video 2 stays paused.
+- **Also done:** the Claude for Financial Advisors plugin feasibility study (read-only), reported separately. No plugin was built.
+
 ## 15 December 2026 (latest): launch configuration on the release candidate
 
 - **Owner's revised launch requirements:** no technical configuration for the advisor. On `claude/release-candidate` ([#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166)), see [LAUNCH_CONFIGURATION.md](roadmap/LAUNCH_CONFIGURATION.md):
