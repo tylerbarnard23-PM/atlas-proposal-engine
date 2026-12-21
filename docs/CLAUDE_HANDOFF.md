@@ -13,6 +13,7 @@
   - [design](superpowers/specs/2026-12-20-discovery-confirm-next-design.md);
   - [impact note](roadmap/DISCOVERY_GUIDANCE.md);
   - [before/after evidence](evidence/discovery-confirm-next-2026-12-20/README.md): fresh completion went from 55 clicks to 32, and repeat visits from 12 to 0.
+- **21 Dec, Codex P2 on #178 (displayed fingerprint):** every review control (Confirm & next, Mark reviewed, Review section, Review all ready answers) now sends the fingerprint of the answer as displayed when pressed, with the advisor's own pending list edit, and the store reviews only answers still as shown. Changed answers are reported by name. Regression: `tests/discoveryDisplayedFingerprint.test.ts`, plus a two-tab browser probe (`scripts/twotab.cjs` in the evidence folder).
 - **Not done:**
   - nothing merged or deployed;
   - no real Claude calls;

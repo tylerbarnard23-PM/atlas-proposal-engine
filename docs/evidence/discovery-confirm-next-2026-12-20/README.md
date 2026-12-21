@@ -84,7 +84,54 @@ Evidence for the questionnaire correction described in
 | `TZ=UTC npx vitest run` | 2688 passed, 28 skipped, 4 failed. The 4 failures are the known sandbox-only `tests/pdfPageNotice.test.ts` cases (pdf.js fonts), which pass in CI. |
 | `TZ=UTC npm run eval` | 2 of 2 passed. |
 | `npm run build` | Passed. |
-| New `tests/discoveryConfirmNext.test.ts` | 20 of 20 passed. Before the implementation, 18 of them failed ([logs/red-unit.log](logs/red-unit.log)). |
+| New `tests/discoveryConfirmNext.test.ts` | 20 of 20 passed. Before the implementation, 18 of them failed ([logs/red-unit.log](checks/red-unit.log)). |
 
 - CI repeats these checks on the pull request.
 - The two private-PDF tests are among the skipped tests, as before.
+
+## 21 December: confirming what was displayed (Codex P2 on #178)
+
+**Finding.** Confirm & next blurred the field first. The list commit that blur triggers is a store action, so it adopted any save another tab had made, and the expected fingerprint was then taken from that adopted state. A review could therefore date an answer the advisor never saw. Mark reviewed, Review section and Review all ready answers reviewed the adopted state in the same way.
+
+**Fix** (impact note in [DISCOVERY_GUIDANCE.md](../../roadmap/DISCOVERY_GUIDANCE.md), committed first):
+
+- Each review control captures the displayed answer when it is pressed (on pointerdown, before focus moves), together with the advisor's own list still being typed (applied with the store's `recordAnswer`).
+- The store reviews an answer only while its fingerprint still equals that one, and reports any answer that changed.
+- The message names what changed and says to check it, then confirm or review again. For example: "the clarification", "the answer", or "Willingness to accept losses … and your assessment rests on it".
+- An ordinary pending list edit is still confirmed on the first press.
+- Share the update's fix (no fingerprints) still reviews every answer on file.
+- `answerHash`, the review shape, the one review rule and STORE_VERSION 13 are unchanged.
+
+**Failing first:**
+
+- [logs/a5-red-unit.log](checks/a5-red-unit.log): `tests/discoveryDisplayedFingerprint.test.ts` had 11 of 12 tests failing on the pre-fix code. Individual, section and bulk review dated the other tab's change.
+- The same two-tab browser probe was run on the pre-fix build `40d33fd` (desktop). Five checks failed: guided, individual, section, bulk and risk dependency. See [logs/a5-twotab.log](checks/a5-twotab.log) and [results/result-before-twotab-desktop.json](results/result-before-twotab-desktop.json). In that run Confirm & next dated the review of a clarification it never displayed; see `shots/before-twotab-desktop-01-guided-changed.png`.
+
+**After** (local build of this branch, `COPILOT_MODE=test`, isolated `*.localhost` origins, fictional Okafor statements):
+
+| Run | Desktop | Phone |
+| --- | --- | --- |
+| Fresh (clicks / primary / reviews / repeat visits / checks) | 32 / 12 / 12 / 0 / 3 of 3 | 32 / 12 / 12 / 0 / 3 of 3 |
+| Resume | 32 / 12 / 12 / 0 / 5 of 5 | 32 / 12 / 12 / 0 / 5 of 5 |
+| Probes | 45 / 19 / 17 / 0 / 12 of 12 | 45 / 19 / 17 / 0 / 12 of 12 |
+| Two tabs ([scripts/twotab.cjs](scripts/twotab.cjs)) | 11 of 11 | 11 of 11 |
+
+- The normal journeys are identical to 20 December.
+- In the two-tab probe, tab A saves while tab B's button is held down. Each case is then confirmed with one more press:
+  1. Confirm & next with a list still being typed, while A changes the clarification. Nothing is reviewed, B's list is kept and the clarification is named.
+  2. Mark reviewed: not reviewed.
+  3. Review section: not reviewed.
+  4. Review all ready answers: not reviewed.
+  5. Mark reviewed on the overall assessment while A changes the willingness rationale it rests on: not reviewed, and the message names that answer.
+- Screenshots are `shots/a5-twotab-*`.
+
+**Checks** (local, final build):
+
+| Check | Result |
+| --- | --- |
+| Typecheck | Passed. |
+| Full tests | 2700 passed, 28 skipped, 4 failed. The 4 failures are the same sandbox-only `pdfPageNotice` cases noted above. |
+| Eval | 2 of 2 passed. |
+| Build | Passed. |
+
+The summary is in [logs/a5-tests-summary.log](checks/a5-tests-summary.log).

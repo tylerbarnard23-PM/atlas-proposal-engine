@@ -1,0 +1,144 @@
+{
+  "viewport": "phone",
+  "scenario": "resume",
+  "tag": "a5",
+  "origin": "http://cn-a5-resume-phone.localhost:3932",
+  "clicks": 32,
+  "fields": 5,
+  "reviews": 12,
+  "primary": 12,
+  "markReviewed": 0,
+  "visits": {
+    "objectives": 1,
+    "timeHorizon": 1,
+    "income": 1,
+    "liquidity": 1,
+    "lossAbility": 1,
+    "behaviour": 1,
+    "riskAssessment": 1,
+    "taxSensitivity": 1,
+    "concentrations": 1,
+    "securitiesToRetain": 1,
+    "restrictedInvestments": 1
+  },
+  "sequence": [
+    {
+      "q": "objectives",
+      "label": "Confirm & next",
+      "next": "timeHorizon",
+      "notYet": ""
+    },
+    {
+      "q": "timeHorizon",
+      "label": "Confirm & next",
+      "next": "income",
+      "notYet": ""
+    },
+    {
+      "q": "income",
+      "label": "Confirm & next",
+      "next": "liquidity",
+      "notYet": ""
+    },
+    {
+      "q": "liquidity",
+      "label": "Confirm & next",
+      "next": "lossWillingness",
+      "notYet": ""
+    },
+    {
+      "q": "lossAbility",
+      "label": "Confirm & next",
+      "next": "behaviour",
+      "notYet": ""
+    },
+    {
+      "q": "behaviour",
+      "label": "Confirm & next",
+      "next": "riskAssessment",
+      "notYet": ""
+    },
+    {
+      "q": "riskAssessment",
+      "label": "Confirm & next",
+      "next": "taxSensitivity",
+      "notYet": ""
+    },
+    {
+      "q": "taxSensitivity",
+      "label": "Confirm & next",
+      "next": "concentrations",
+      "notYet": ""
+    },
+    {
+      "q": "concentrations",
+      "label": "Confirm & next",
+      "next": "securitiesToRetain",
+      "notYet": ""
+    },
+    {
+      "q": "securitiesToRetain",
+      "label": "Confirm & next",
+      "next": "restrictedInvestments",
+      "notYet": ""
+    },
+    {
+      "q": "restrictedInvestments",
+      "label": "Confirm & finish",
+      "next": null,
+      "notYet": ""
+    }
+  ],
+  "checks": [
+    {
+      "id": "D7 reload keeps the question, the typed answer and the progress; focus lands on the question",
+      "pass": true,
+      "detail": {
+        "q": "lossWillingness",
+        "progress": "4 of 12 required questions complete",
+        "focus": {
+          "id": "dq-guided-confirm",
+          "q": null
+        }
+      }
+    },
+    {
+      "id": "leaving and returning resumes at the same question",
+      "pass": true,
+      "detail": {
+        "resumeAt": "lossAbility",
+        "now": "lossAbility",
+        "progress": "5 of 12 required questions complete"
+      }
+    },
+    {
+      "id": "resumed completion reaches the summary",
+      "pass": true,
+      "detail": {
+        "final": "Required discovery complete"
+      }
+    },
+    {
+      "id": "the summary lists every required answer",
+      "pass": true,
+      "detail": {
+        "reviewedRows": 12
+      }
+    },
+    {
+      "id": "Continue goes to Proposal",
+      "pass": true,
+      "detail": {
+        "url": "/engagement/proposal"
+      }
+    }
+  ],
+  "errors": [],
+  "notes": [
+    "start: 0 of 12 required questions complete"
+  ],
+  "final": "resume",
+  "repeatVisits": 0,
+  "questionsVisitedMoreThanOnce": [],
+  "failed": 0
+}

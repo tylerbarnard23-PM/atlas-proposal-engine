@@ -1,0 +1,92 @@
+{
+  "viewport": "desktop",
+  "scenario": "twotab",
+  "tag": "before",
+  "origin": "http://cn-before-twotab-desktop.localhost:3933",
+  "checks": [
+    {
+      "id": "B shows the step A is on",
+      "pass": true,
+      "detail": {
+        "q": "securitiesToRetain"
+      }
+    },
+    {
+      "id": "1 guided: not confirmed, stays, names the clarification, keeps B's list",
+      "pass": false,
+      "detail": {
+        "notYet": "",
+        "progress": "11 of 12 required questions complete",
+        "review": {
+          "reviewedAt": "2026-12-21T01:14:56.498Z",
+          "answerHash": "9c26c702cedf2a8c"
+        }
+      }
+    },
+    {
+      "id": "1 guided: B's pending list was recorded",
+      "pass": true,
+      "detail": {
+        "list": "(B moved on to the next question)"
+      }
+    },
+    {
+      "id": "1 guided: one more press confirms what is now shown and moves on",
+      "pass": true,
+      "detail": {
+        "now": "restrictedInvestments",
+        "progress": "11 of 12 required questions complete"
+      }
+    },
+    {
+      "id": "2 individual: not reviewed, says the answer changed",
+      "pass": false,
+      "detail": {
+        "msg": "",
+        "years": "14"
+      }
+    },
+    {
+      "id": "2 individual: one more press reviews what is shown",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "3 section: the changed answer isn't reviewed, the message names it",
+      "pass": false,
+      "detail": {
+        "msg": ""
+      }
+    },
+    {
+      "id": "4 bulk: the changed answer isn't reviewed, the message names it",
+      "pass": false,
+      "detail": {
+        "msg": ""
+      }
+    },
+    {
+      "id": "4 bulk: one more press reviews what is shown",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "5 risk dependency: not reviewed, names the supporting answer",
+      "pass": false,
+      "detail": {
+        "msg": ""
+      }
+    },
+    {
+      "id": "no console or page errors",
+      "pass": true,
+      "detail": {
+        "errors": []
+      }
+    }
+  ],
+  "errors": [],
+  "notes": [
+    "control not enabled, press skipped"
+  ]
+}
