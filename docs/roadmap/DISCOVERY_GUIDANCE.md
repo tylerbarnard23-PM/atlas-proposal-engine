@@ -120,3 +120,31 @@ discovery can be completed in guided mode; counts follow answers and reviews; a 
 answer update the list; answers survive reloads and mode switches; optional questions never block; completed discovery
 leads to Proposal; the brief Claude's test client receives matches the full-questionnaire path; existing workspaces and
 approvals are untouched.
+
+## Confirm & next (20 Dec): contract impact note (written before the first code change)
+
+Design and findings: `docs/superpowers/specs/2026-12-20-discovery-confirm-next-design.md`.
+
+**What changes.** One review rule, `reviewCompletes(client, question, facts)` in `src/engines/clientDiscovery.ts`:
+a review is accepted only when it would leave the question complete in the existing evaluator (`requiredDiscovery` on a
+reviewed copy), and never past a review blocker. Optional, recommended and conditional questions keep their existing
+rule. New store action `confirmDiscoveryAnswer(question, answerHash)`: re-checks the rule and the answer fingerprint
+against fresh state, then records the review with the existing `recordReview`. `recordDiscoveryReview(list)` reviews
+only listed answers the rule accepts. The guided step's primary action becomes Confirm & next.
+
+**Consumers checked.**
+- Mark reviewed, Review section and Review all ready answers now share the rule.
+- Share the update's fix (`shareFix.ts`) calls `recordDiscoveryReview()` with no list: unchanged.
+- Claude's question card (`answerReviewed`) is unchanged.
+- The Copilot and API routes don't record discovery reviews.
+- Readiness, unified readiness, the client_discovery check, PDFs, sharing projections and the final-PDF route read the
+  same evaluator: unchanged.
+
+**Not changed.**
+- `STORE_VERSION` (13), the saved review shape `{ reviewedAt, answerHash }`, `answerHash` and its risk-assessment basis.
+- Question definitions, conditions, requirements and validation.
+- Autosave, the full questionnaire, evidence references, sharing and approvals.
+- No answer, level or review is ever made without the advisor's action. No risk scoring.
+
+**Risk if wrong.** A review the old rule accepted (for an answer that was still incomplete) is now refused with its
+reason. Such a review never completed the question, so readiness doesn't move. Existing stored reviews are untouched.
