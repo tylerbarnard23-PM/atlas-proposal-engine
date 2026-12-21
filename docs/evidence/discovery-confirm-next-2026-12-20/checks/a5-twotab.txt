@@ -1,0 +1,33 @@
+[desktop/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[desktop/twotab] PASS 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.","progress":"10 of 12 required questions complete","review":null}
+[desktop/twotab] PASS 1 guided: B's pending list was recorded {"list":"MSFT, AAPL"}
+[desktop/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[desktop/twotab] PASS 2 individual: not reviewed, says the answer changed {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","years":"14"}
+[desktop/twotab] PASS 2 individual: one more press reviews what is shown {}
+[desktop/twotab] PASS 3 section: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[desktop/twotab] PASS 5 risk dependency: not reviewed, names the supporting answer {"msg":"Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."}
+[desktop/twotab] PASS no console or page errors {"errors":[]}
+[phone/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[phone/twotab] PASS 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.","progress":"10 of 12 required questions complete","review":null}
+[phone/twotab] PASS 1 guided: B's pending list was recorded {"list":"MSFT, AAPL"}
+[phone/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[phone/twotab] PASS 2 individual: not reviewed, says the answer changed {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","years":"14"}
+[phone/twotab] PASS 2 individual: one more press reviews what is shown {}
+[phone/twotab] PASS 3 section: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[phone/twotab] PASS 4 bulk: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[phone/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[phone/twotab] PASS 5 risk dependency: not reviewed, names the supporting answer {"msg":"Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."}
+[phone/twotab] PASS no console or page errors {"errors":[]}
+[desktop/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[desktop/twotab] FAIL 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"","progress":"11 of 12 required questions complete","review":{"reviewedAt":"2026-12-21T01:14:56.498Z","answerHash":"9c26c702cedf2a8c"}}
+[desktop/twotab] PASS 1 guided: B's pending list was recorded {"list":"(B moved on to the next question)"}
+[desktop/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[desktop/twotab] FAIL 2 individual: not reviewed, says the answer changed {"msg":"","years":"14"}
+[desktop/twotab] PASS 2 individual: one more press reviews what is shown {}
+[desktop/twotab] FAIL 3 section: the changed answer isn't reviewed, the message names it {"msg":""}
+[desktop/twotab] FAIL 4 bulk: the changed answer isn't reviewed, the message names it {"msg":""}
+[desktop/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[desktop/twotab] FAIL 5 risk dependency: not reviewed, names the supporting answer {"msg":""}
+[desktop/twotab] PASS no console or page errors {"errors":[]}

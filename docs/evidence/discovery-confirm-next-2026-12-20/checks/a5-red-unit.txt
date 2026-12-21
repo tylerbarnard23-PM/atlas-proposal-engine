@@ -1,0 +1,32 @@
+# RED run of tests/discoveryDisplayedFingerprint.test.ts on the pre-fix code (impact note 99b8c23 only), 21 Dec
+     × another tab changes the clarification while this tab commits a list field: nothing is reviewed, the list is kept 244ms
+     × after that refusal, confirming what is now displayed reviews it (one more press, only because something changed) 50ms
+     × another tab changes a risk-assessment dependency: the assessment isn't reviewed, and the message names the answer 43ms
+     × an ordinary pending list edit is confirmed on the first press, with no second confirmation 21ms
+     × the displayed fingerprint applies the pending edit with the same rule the store uses 29ms
+     × individual: Mark reviewed on Securities to retain after another tab changed its clarification reviews nothing 34ms
+     × section: Review section on the risk section reviews the unchanged answers and not the one whose dependency changed 41ms
+     × bulk: Review all ready answers reviews only what was displayed unchanged 39ms
+     × with no other tab, the same calls review what was shown (no extra confirmation) 22ms
+     × names the answer, the clarification, the status or the supporting answer 17ms
+     × no review control passes a bare list of questions or hashes the store after a commit 1ms
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Confirm & next confirms what was displayed, with the advisor's own pending list edit > another tab changes the clarification while this tab commits a list field: nothing is reviewed, the list is kept
+TypeError: b.guidedConfirm is not a function
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Confirm & next confirms what was displayed, with the advisor's own pending list edit > after that refusal, confirming what is now displayed reviews it (one more press, only because something changed)
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Confirm & next confirms what was displayed, with the advisor's own pending list edit > another tab changes a risk-assessment dependency: the assessment isn't reviewed, and the message names the answer
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Confirm & next confirms what was displayed, with the advisor's own pending list edit > an ordinary pending list edit is confirmed on the first press, with no second confirmation
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Confirm & next confirms what was displayed, with the advisor's own pending list edit > the displayed fingerprint applies the pending edit with the same rule the store uses
+TypeError: b.displayedFingerprints is not a function
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Mark reviewed, Review section and Review all ready answers never verify newly adopted information > individual: Mark reviewed on Securities to retain after another tab changed its clarification reviews nothing
+AssertionError: expected 'reviewed' not to be 'reviewed' // Object.is equality
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Mark reviewed, Review section and Review all ready answers never verify newly adopted information > section: Review section on the risk section reviews the unchanged answers and not the one whose dependency changed
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Mark reviewed, Review section and Review all ready answers never verify newly adopted information > bulk: Review all ready answers reviews only what was displayed unchanged
+AssertionError: expected 'reviewed' to be 'recorded' // Object.is equality
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > Mark reviewed, Review section and Review all ready answers never verify newly adopted information > with no other tab, the same calls review what was shown (no extra confirmation)
+AssertionError: expected undefined to deeply equal { …(2) }
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > recovery instructions name what changed > names the answer, the clarification, the status or the supporting answer
+TypeError: b.changedSinceShown is not a function
+ FAIL  tests/discoveryDisplayedFingerprint.test.ts > every review control sends the displayed fingerprint > no review control passes a bare list of questions or hashes the store after a commit
+AssertionError: expected 'import * as React from "react";\nimpo…' not to match /recordReview\(ids\)/
+ Test Files  1 failed (1)
+      Tests  11 failed | 1 passed (12)

@@ -1,0 +1,51 @@
+# RED run of tests/discoveryConfirmNext.test.ts before the 20 Dec implementation (condensed)
+     × refuses a behaviour answer with one of its four parts, saying what is missing 432ms
+     × accepts a complete answer, and refuses one not discussed, already reviewed, or held back by a missing rationale 35ms
+     × refuses concentrated positions while one position has no intent 35ms
+     × individual, section and bulk reviews (an explicit list) record nothing for an incomplete answer 38ms
+     × the full questionnaire's review controls offer only answers a review completes 76ms
+     × records the review with the existing fingerprint when it completes the question 27ms
+     × refuses, and records nothing, when the answer is incomplete or differs from the one shown 24ms
+     × an answer already complete is confirmed without writing 21ms
+     × every dependency comes before the question that rests on it 21ms
+     × the risk assessment names the supporting answer that changed after its review 30ms
+     × Securities to retain names the position added when the advisor chose Keep 37ms
+     × any other changed answer gives its review date 23ms
+     × one primary action, Confirm & next, and no Mark reviewed on the step 26ms
+     × never offers finish while another required question is open, even on the last question in order (D1c, D2) 29ms
+     × finishes only when confirming this answer completes required discovery 28ms
+     × the next step is the next open question after this one, then an earlier one 19ms
+     × a reopened risk assessment says why on the step 40ms
+     × ends with a concise client summary, Edit links and Continue to Proposal 26ms
+ FAIL  tests/discoveryConfirmNext.test.ts > one review rule: a review is accepted only when it completes the question (D3, D6) > refuses a behaviour answer with one of its four parts, saying what is missing
+TypeError: m.reviewCompletes is not a function
+ FAIL  tests/discoveryConfirmNext.test.ts > one review rule: a review is accepted only when it completes the question (D3, D6) > accepts a complete answer, and refuses one not discussed, already reviewed, or held back by a missing rationale
+ FAIL  tests/discoveryConfirmNext.test.ts > one review rule: a review is accepted only when it completes the question (D3, D6) > refuses concentrated positions while one position has no intent
+ FAIL  tests/discoveryConfirmNext.test.ts > one review rule: a review is accepted only when it completes the question (D3, D6) > individual, section and bulk reviews (an explicit list) record nothing for an incomplete answer
+AssertionError: expected { …(2) } to be undefined
+ FAIL  tests/discoveryConfirmNext.test.ts > one review rule: a review is accepted only when it completes the question (D3, D6) > the full questionnaire's review controls offer only answers a review completes
+AssertionError: expected '<div class="rounded-lg border border-…' to match /data-testid="record-review"[^>]*>[^<]…/
+ FAIL  tests/discoveryConfirmNext.test.ts > confirmDiscoveryAnswer: the advisor's review of the exact answer on screen > records the review with the existing fingerprint when it completes the question
+TypeError: store(...).confirmDiscoveryAnswer is not a function
+ FAIL  tests/discoveryConfirmNext.test.ts > confirmDiscoveryAnswer: the advisor's review of the exact answer on screen > refuses, and records nothing, when the answer is incomplete or differs from the one shown
+ FAIL  tests/discoveryConfirmNext.test.ts > confirmDiscoveryAnswer: the advisor's review of the exact answer on screen > an answer already complete is confirmed without writing
+ FAIL  tests/discoveryConfirmNext.test.ts > question order respects dependencies, and a reopened question says why (D4, D5) > every dependency comes before the question that rests on it
+TypeError: Cannot read properties of undefined (reading 'riskAssessment')
+ FAIL  tests/discoveryConfirmNext.test.ts > question order respects dependencies, and a reopened question says why (D4, D5) > the risk assessment names the supporting answer that changed after its review
+TypeError: m.staleReason is not a function
+ FAIL  tests/discoveryConfirmNext.test.ts > question order respects dependencies, and a reopened question says why (D4, D5) > Securities to retain names the position added when the advisor chose Keep
+AssertionError: expected 'reviewed' to be 'review_stale' // Object.is equality
+ FAIL  tests/discoveryConfirmNext.test.ts > question order respects dependencies, and a reopened question says why (D4, D5) > any other changed answer gives its review date
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > one primary action, Confirm & next, and no Mark reviewed on the step
+AssertionError: expected null to be 'Confirm &amp; next' // Object.is equality
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > never offers finish while another required question is open, even on the last question in order (D1c, D2)
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > finishes only when confirming this answer completes required discovery
+AssertionError: expected null to be 'Confirm &amp; finish' // Object.is equality
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > the next step is the next open question after this one, then an earlier one
+TypeError: m.guidedNext is not a function
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > a reopened risk assessment says why on the step
+AssertionError: expected '<div class="rounded-lg border border-…' to match /data-testid="guided-why"[^>]*>[^<]*ch…/
+ FAIL  tests/discoveryConfirmNext.test.ts > guided view: Confirm & next (D1, D2) > ends with a concise client summary, Edit links and Continue to Proposal
+AssertionError: expected '' to contain 'Time horizon'
+ Test Files  1 failed (1)
+      Tests  18 failed | 1 passed (19)

@@ -1,0 +1,20 @@
+stdout | tests/extraction.eval.test.ts > statement extraction eval > prints the scorecard
+┌─────────┬─────────────────────────────────────────────┬──────────┬───────┬──────────┬─────────────┬────────────────┬──────────┬────────┐
+│ (index) │ statement                                   │ expected │ found │ label_ok │ currency_ok │ currency_blank │ spurious │ missed │
+├─────────┼─────────────────────────────────────────────┼──────────┼───────┼──────────┼─────────────┼────────────────┼──────────┼────────┤
+│ 0       │ 'Brokerage CSV'                             │ 5        │ 5     │ 5        │ 5           │ 0              │ 0        │ ''     │
+│ 1       │ 'Retirement CSV'                            │ 4        │ 4     │ 4        │ 0           │ 4              │ 0        │ ''     │
+│ 2       │ 'Swiss private bank (messy paste)'          │ 4        │ 4     │ 4        │ 4           │ 0              │ 0        │ ''     │
+│ 3       │ 'Crypto wallet (OCR text)'                  │ 3        │ 3     │ 3        │ 3           │ 0              │ 0        │ ''     │
+│ 4       │ 'Trust statement (bonds by CUSIP)'          │ 3        │ 3     │ 3        │ 3           │ 0              │ 0        │ ''     │
+│ 5       │ 'Bank statement (EUR)'                      │ 2        │ 2     │ 2        │ 2           │ 0              │ 0        │ ''     │
+│ 6       │ 'Financial plan (Balance Sheet, synthetic)' │ 11       │ 11    │ 11       │ 11          │ 0              │ 0        │ ''     │
+└─────────┴─────────────────────────────────────────────┴──────────┴───────┴──────────┴─────────────┴────────────────┴──────────┴────────┘
+recall 100.0% · label 100.0% · currency 87.5% · wrong currency 0 · spurious 0
+
+
+ Test Files  1 passed (1)
+      Tests  2 passed (2)
+   Start at  00:20:58
+   Duration  176ms (transform 45%, import 40%, setup 6%, tests 5%, worker 4%)
+

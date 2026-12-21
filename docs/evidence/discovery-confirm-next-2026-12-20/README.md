@@ -84,7 +84,7 @@ Evidence for the questionnaire correction described in
 | `TZ=UTC npx vitest run` | 2688 passed, 28 skipped, 4 failed. The 4 failures are the known sandbox-only `tests/pdfPageNotice.test.ts` cases (pdf.js fonts), which pass in CI. |
 | `TZ=UTC npm run eval` | 2 of 2 passed. |
 | `npm run build` | Passed. |
-| New `tests/discoveryConfirmNext.test.ts` | 20 of 20 passed. Before the implementation, 18 of them failed ([logs/red-unit.log](checks/red-unit.log)). |
+| New `tests/discoveryConfirmNext.test.ts` | 20 of 20 passed. Before the implementation, 18 of them failed ([checks/red-unit.txt](checks/red-unit.txt)). |
 
 - CI repeats these checks on the pull request.
 - The two private-PDF tests are among the skipped tests, as before.
@@ -104,8 +104,8 @@ Evidence for the questionnaire correction described in
 
 **Failing first:**
 
-- [logs/a5-red-unit.log](checks/a5-red-unit.log): `tests/discoveryDisplayedFingerprint.test.ts` had 11 of 12 tests failing on the pre-fix code. Individual, section and bulk review dated the other tab's change.
-- The same two-tab browser probe was run on the pre-fix build `40d33fd` (desktop). Five checks failed: guided, individual, section, bulk and risk dependency. See [logs/a5-twotab.log](checks/a5-twotab.log) and [results/result-before-twotab-desktop.json](results/result-before-twotab-desktop.json). In that run Confirm & next dated the review of a clarification it never displayed; see `shots/before-twotab-desktop-01-guided-changed.png`.
+- [checks/a5-red-unit.txt](checks/a5-red-unit.txt): `tests/discoveryDisplayedFingerprint.test.ts` had 11 of 12 tests failing on the pre-fix code. Individual, section and bulk review dated the other tab's change.
+- The same two-tab browser probe was run on the pre-fix build `40d33fd` (desktop). Five checks failed: guided, individual, section, bulk and risk dependency. See [checks/a5-twotab.txt](checks/a5-twotab.txt) and [results/result-before-twotab-desktop.json](results/result-before-twotab-desktop.json). In that run Confirm & next dated the review of a clarification it never displayed; see `shots/before-twotab-desktop-01-guided-changed.png`.
 
 **After** (local build of this branch, `COPILOT_MODE=test`, isolated `*.localhost` origins, fictional Okafor statements):
 
@@ -134,4 +134,4 @@ Evidence for the questionnaire correction described in
 | Eval | 2 of 2 passed. |
 | Build | Passed. |
 
-The summary is in [logs/a5-tests-summary.log](checks/a5-tests-summary.log).
+The summary is in [checks/a5-tests-summary.txt](checks/a5-tests-summary.txt).
