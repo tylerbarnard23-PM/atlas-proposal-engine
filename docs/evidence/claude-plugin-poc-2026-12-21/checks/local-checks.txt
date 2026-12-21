@@ -60,6 +60,15 @@ full suite:
 (the same 4 sandbox-only pdfPageNotice cases)
 package and zip unchanged; the recorded run still shows no names or account numbers
 
+# After the Codex review of c6a0773 (fractions with a leading point)
+typecheck: passed
+tests/claudePlugin.test.ts: 58 passed (3 new; all 3 failed before the fix)
+full suite:
+      Tests  4 failed | 2726 passed | 28 skipped (2758)
+(the same 4 sandbox-only pdfPageNotice cases)
+numbers are now tokenized left to right (a leading point included) and only whole-number values are
+checked in plain form; package and zip unchanged; the recorded run still shows no matches
+
 # Scripted proof of concept
 PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}
 PASS  2a. an unauthenticated MCP call gets 401 with resource_metadata: Bearer resource_metadata="http://plugin.localhost:3981/.well-known/oauth-protected-resource", error="invalid_token", error_description="Connect Stratovell in Claude first."

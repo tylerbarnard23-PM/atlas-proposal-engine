@@ -140,6 +140,10 @@ describe("the proof of concept's privacy check", () => {
   ])("finds %s", (_, text) => {
     expect(PRIV.privateHits([text])).not.toEqual([]);
   });
+  // Codex P2 on c6a0773: a fraction written with a leading point is not an account number.
+  it.each(["Weight: .4417e0.", "Weight .8823e0", "Share 0.4417e0, about .5530E0"])("does not read the fraction in %s as an account number", (t) => {
+    expect(PRIV.privateHits([rpc(JSON.stringify({ note: t }))])).toEqual([]);
+  });
   it("does not count digits inside masked ids or longer words", () => {
     expect(PRIV.privateHits([rpc(JSON.stringify({ holdings: ["h_8d4e754542914417", "h_80ab12f4417f389a"], client: "client_44171a2b3c4d5e6f", who: "Danielle" }))])).toEqual([]);
   });
