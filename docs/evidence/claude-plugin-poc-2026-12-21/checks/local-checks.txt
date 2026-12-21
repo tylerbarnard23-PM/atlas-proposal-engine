@@ -12,6 +12,18 @@ full suite:
  Test Files  1 failed | 189 passed (190)
 (the 4 pdfPageNotice failures are the sandbox-only pdf.js font cases; they pass in CI)
 
+# After the Codex review of 22363c6 (layout allowlist, shared URL check, bounded account numbers)
+typecheck: passed
+tests/claudePlugin.test.ts: 23 passed (8 new; all 8 failed before the fix)
+full suite:
+      Tests  4 failed | 2691 passed | 28 skipped (2723)
+(the same 4 sandbox-only pdfPageNotice cases)
+claude plugin validate: output unchanged
+upload zip: rebuilt, byte-identical to upload/stratovell-plugin-0.1.0.zip
+scripted proof of concept: not rerun. poc.cjs's PRIVATE pattern only got narrower (word-bounded names,
+account numbers not inside longer ids), so its matches are a subset of the old pattern's and the
+run below, which found none, still stands.
+
 # Scripted proof of concept
 PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}
 PASS  2a. an unauthenticated MCP call gets 401 with resource_metadata: Bearer resource_metadata="http://plugin.localhost:3981/.well-known/oauth-protected-resource", error="invalid_token", error_description="Connect Stratovell in Claude first."

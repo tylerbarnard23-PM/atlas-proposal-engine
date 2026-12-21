@@ -15,7 +15,8 @@ const REPO = path.join(__dirname, "..", "..", "..");
 const ZIP = path.join(REPO, "integrations", "claude-plugin", "upload", "stratovell-plugin-0.1.0.zip");
 const STATEMENT = path.join(REPO, "docs", "evidence", "statement-first-onboarding-2026-12-08", "statements", "okafor-consolidated-2026-11-30.pdf");
 const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback"; // Claude's hosted callback, intercepted in this browser
-const PRIVATE = /Okafor|Daniel|Priya|4417|8823|5530|XXXX-/; // the fictional household's names and account numbers
+// Names as words and account numbers as written ("4417", "XXXX-4417"); masked hex ids such as h_8d4e754542914417 are not account numbers.
+const PRIVATE = /\b(?:Okafor|Daniel|Priya)\b|(?<![0-9A-Za-z])(?:4417|8823|5530)(?![0-9A-Za-z])|XXXX-/; // the fictional household's names and account numbers
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];

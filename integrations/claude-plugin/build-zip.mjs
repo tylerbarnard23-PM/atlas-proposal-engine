@@ -3,16 +3,17 @@
 // Without --url the zip points at the URL in stratovell/.mcp.json and is written to upload/. Nothing is sent anywhere.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { PACKAGE_DIR, packageEntries, validatePackage, zip } from "./package.mjs";
+import { PACKAGE_DIR, connectorUrlProblem, packageEntries, validatePackage, zip } from "./package.mjs";
 
 const arg = (k) => {
   const i = process.argv.indexOf(k);
   return i > 0 ? process.argv[i + 1] : undefined;
 };
 const url = arg("--url");
-if (url !== undefined) {
-  const u = new URL(url);
-  if (u.protocol !== "https:" || u.pathname !== "/api/mcp" || u.search || u.hash) throw new Error("--url must be https://<site>/api/mcp");
+const problem = url === undefined ? null : connectorUrlProblem(url);
+if (problem) {
+  console.error(`--url: ${problem}`);
+  process.exit(1);
 }
 const errors = validatePackage();
 if (errors.length) {

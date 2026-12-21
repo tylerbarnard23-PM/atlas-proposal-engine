@@ -25,6 +25,21 @@ const SECRET = [/sk-ant-[A-Za-z0-9_-]{8,}/, /\bghp_[A-Za-z0-9]{20,}/, /\bAKIA[0-
 // The fictional household's names and account numbers stand in for any client data: none may appear in the package.
 const CLIENT_DATA = [/Okafor|Daniel|Priya/, /\b(?:4417|8823|5530)\b/, /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}/];
 const ALLOWED_EXT = /\.(md|json)$/;
+// The whole layout. Claude Code also reads files it is never pointed at (.lsp.json, settings.json, hooks/hooks.json,
+// agents/, commands/ ...), some of which start local programs, so anything not listed here is refused by name.
+const LAYOUT = [/^\.claude-plugin\/plugin\.json$/, /^\.mcp\.json$/, /^README\.md$/, /^NOTICE\.md$/, /^skills\/[a-z0-9]+(?:-[a-z0-9]+)*\/SKILL\.md$/];
+
+/** Why a connector URL can't ship, or null: it must be a fixed, credential-free https://<site>/api/mcp. */
+export function connectorUrlProblem(url) {
+  let u;
+  try {
+    u = new URL(url);
+  } catch {
+    return "url is not a URL";
+  }
+  if (u.protocol !== "https:" || u.pathname !== "/api/mcp" || u.search || u.hash || u.username || u.password || /\$\{/.test(url) || /[@?#]/.test(url)) return "url must be a fixed https://<site>/api/mcp";
+  return null;
+}
 const TOOLISH = /^(?:get|list|check|simulate|resolve|draft)_[a-z_]+$|^propose_allocation$/;
 
 /** Front matter fields of a SKILL.md (simple "key: value" lines). */
@@ -56,12 +71,13 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
     }
   };
 
-  // Layout: only the manifest inside .claude-plugin; no executables, local servers, hooks or agents.
+  // Layout: exactly the documented files; no executables, local servers, language servers, settings, hooks or agents.
   for (const f of ["README.md", ".claude-plugin/plugin.json", ".mcp.json"]) if (!files.includes(f)) errors.push(`missing ${f}`);
   for (const f of files) {
     if (f.startsWith(".claude-plugin/") && f !== ".claude-plugin/plugin.json") errors.push(`${f}: only plugin.json belongs in .claude-plugin`);
     if (/^(bin|hooks|agents|commands|scripts|node_modules)\//.test(f)) errors.push(`${f}: no ${f.split("/")[0]}/ directory in this package`);
     if (!ALLOWED_EXT.test(f)) errors.push(`${f}: only Markdown and JSON files belong in this package`);
+    if (!LAYOUT.some((re) => re.test(f))) errors.push(`${f}: not part of this package's layout`);
     if (statSync(join(dir, f)).mode & 0o111) errors.push(`${f}: executable bit set`);
     const text = read(f);
     for (const re of SECRET) if (re.test(text)) errors.push(`${f}: looks like a credential (${re})`);
@@ -86,13 +102,8 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
     for (const [name, s] of servers) {
       if (Object.keys(s).sort().join() !== "type,url") errors.push(`.mcp.json ${name}: only type and url (no headers, env, command or args)`);
       if (s.type !== "http") errors.push(`.mcp.json ${name}: type must be http (a remote connector)`);
-      let u = null;
-      try {
-        u = new URL(s.url);
-      } catch {
-        errors.push(`.mcp.json ${name}: url is not a URL`);
-      }
-      if (u && (u.protocol !== "https:" || u.pathname !== "/api/mcp" || u.search || u.hash || u.username || u.password || /\$\{/.test(s.url))) errors.push(`.mcp.json ${name}: url must be a fixed https://<site>/api/mcp`);
+      const problem = connectorUrlProblem(s.url);
+      if (problem) errors.push(`.mcp.json ${name}: ${problem}`);
     }
   }
 
@@ -124,8 +135,13 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
   return errors;
 }
 
-/** The package files, with .mcp.json's URL replaced when building for another Stratovell site. */
+/** The package files, with .mcp.json's URL replaced when building for another Stratovell site. A URL that the
+ * validator would refuse in .mcp.json is refused here too, since the replacement is what ships. */
 export function packageEntries({ dir = PACKAGE_DIR, url } = {}) {
+  if (url !== undefined) {
+    const problem = connectorUrlProblem(url);
+    if (problem) throw new Error(`--url: ${problem}`);
+  }
   return listFiles(dir).map((f) => {
     let data = readFileSync(join(dir, f));
     if (f === ".mcp.json" && url) {

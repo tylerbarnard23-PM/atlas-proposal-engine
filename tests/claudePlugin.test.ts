@@ -71,6 +71,10 @@ describe("Stratovell plugin package", () => {
       execFileSync("mkdir", ["-p", join(d, "bin")]);
       writeFileSync(join(d, "bin/run.md"), "x");
     }, /no bin\/ directory/],
+    // Codex P2 on 22363c6: Claude Code reads a root .lsp.json (a local language server) without any manifest entry.
+    ["a local language-server file", (d: string) => writeFileSync(join(d, ".lsp.json"), JSON.stringify({ go: { command: "gopls", args: ["serve"] } })), /\.lsp\.json: not part of this package's layout/],
+    ["a settings file", (d: string) => writeFileSync(join(d, "settings.json"), "{}"), /settings\.json: not part of this package's layout/],
+    ["an extra file in a skill folder", (d: string) => writeFileSync(join(d, "skills/stratovell-proposal/run.json"), "{}"), /run\.json: not part of this package's layout/],
   ])("refuses %s", (_label, mutate, message) => {
     expect(P.validatePackage({ dir: copy(mutate), tools }).join("\n")).toMatch(message);
   });
@@ -82,6 +86,11 @@ describe("Stratovell plugin package", () => {
     const listing = execFileSync("unzip", ["-Z1", join(P.PACKAGE_DIR, "..", "upload", "stratovell-plugin-0.1.0.zip")]).toString().trim().split("\n");
     expect(listing).toEqual(P.listFiles());
     execFileSync("unzip", ["-tq", join(P.PACKAGE_DIR, "..", "upload", "stratovell-plugin-0.1.0.zip")]);
+  });
+
+  // Codex P2 on 22363c6: the override is what ships, so it gets the same credential-free URL rule as the package.
+  it.each(["https://user:password@stratovell-rehearsal.example/api/mcp", "https://token@stratovell-rehearsal.example/api/mcp", "http://stratovell-rehearsal.example/api/mcp", "https://stratovell-rehearsal.example/api/mcp?key=abc", "https://stratovell-rehearsal.example/other"])("refuses to build for %s", (url) => {
+    expect(() => P.packageEntries({ url })).toThrow(/fixed https:\/\/<site>\/api\/mcp/);
   });
 
   it("a build for a rehearsal site changes only the connector URL", () => {
