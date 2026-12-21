@@ -9,7 +9,9 @@
 const PRIVATE = /\b(?:Okafor|Daniel|Priya)\b|(?<![0-9A-Za-z])(?:4417|8823|5530)(?![0-9A-Za-z])|XXXX-/;
 
 const LITERAL = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/g;
-const NUMBER = /(?<![\w.])-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?![\w.])/g;
+// A whole number token: not part of a longer word or number (a "." counts only when a digit is on its other side), so
+// "Account: 4.417e3." is read but the digits inside h_8d4e754542914417 are not.
+const NUMBER = /(?<!\w)(?<!\d\.)-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?!\w)(?!\.\d)/g;
 
 /** A text as written, every number in it in plain form, then every JSON string literal in it (keys and values),
  * decoded and searched again. */

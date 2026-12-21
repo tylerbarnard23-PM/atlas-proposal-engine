@@ -135,6 +135,8 @@ describe("the proof of concept's privacy check", () => {
     ["an account number as a JSON number", rpc('{"account":5530}')],
     // Codex P2 on bfb51c6: a JSON number can spell an account number another way; it is the same value to the client.
     ...["4.417e3", "8.823e3", "5.53e3", "4417.0", "44.17E2", "4417e0"].map((n) => [`an account number written ${n}`, rpc(`{"account":${n}}`)] as [string, string]),
+    // Codex P2 on b9c71f6: the same spellings in prose, before sentence punctuation.
+    ...["Account: 4.417e3.", "Account 8.823e3.", "Accounts 5.53e3, 4.417e3", "(4.417e3)", "Ends 44.17E2!"].map((t) => [`"${t}" in tool text`, rpc(JSON.stringify({ note: t }))] as [string, string]),
   ])("finds %s", (_, text) => {
     expect(PRIV.privateHits([text])).not.toEqual([]);
   });

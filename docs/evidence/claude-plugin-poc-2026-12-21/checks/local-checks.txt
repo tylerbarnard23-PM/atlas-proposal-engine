@@ -52,6 +52,14 @@ full suite:
 (the same 4 sandbox-only pdfPageNotice cases)
 package and zip unchanged; the recorded run still shows no names or account numbers
 
+# After the Codex review of b9c71f6 (numeric spellings before sentence punctuation)
+typecheck: passed
+tests/claudePlugin.test.ts: 55 passed (5 new; the 2 sentence-final cases failed before the fix)
+full suite:
+      Tests  4 failed | 2723 passed | 28 skipped (2755)
+(the same 4 sandbox-only pdfPageNotice cases)
+package and zip unchanged; the recorded run still shows no names or account numbers
+
 # Scripted proof of concept
 PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}
 PASS  2a. an unauthenticated MCP call gets 401 with resource_metadata: Bearer resource_metadata="http://plugin.localhost:3981/.well-known/oauth-protected-resource", error="invalid_token", error_description="Connect Stratovell in Claude first."
