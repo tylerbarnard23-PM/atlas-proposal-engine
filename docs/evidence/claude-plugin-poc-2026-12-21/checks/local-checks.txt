@@ -20,9 +20,18 @@ full suite:
 (the same 4 sandbox-only pdfPageNotice cases)
 claude plugin validate: output unchanged
 upload zip: rebuilt, byte-identical to upload/stratovell-plugin-0.1.0.zip
-scripted proof of concept: not rerun. poc.cjs's PRIVATE pattern only got narrower (word-bounded names,
-account numbers not inside longer ids), so its matches are a subset of the old pattern's and the
-run below, which found none, still stands.
+
+# After the Codex review of 1bbab3b (skill hooks and shell commands, decoded privacy check)
+typecheck: passed
+tests/claudePlugin.test.ts: 34 passed (11 new; the 7 that cover the findings failed before the fix)
+full suite:
+      Tests  4 failed | 2702 passed | 28 skipped (2734)
+(the same 4 sandbox-only pdfPageNotice cases)
+claude plugin validate: output unchanged
+upload zip: rebuilt, byte-identical
+scripted proof of concept: not rerun. The privacy check moved to privacy.cjs and now decodes each
+JSON-RPC response, and the JSON inside its tool text, before matching. tests/claudePlugin.test.ts
+applies it to the 12 responses this run recorded (run/mcp-texts.json): no names or account numbers.
 
 # Scripted proof of concept
 PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}

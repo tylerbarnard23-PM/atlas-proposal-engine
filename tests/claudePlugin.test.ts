@@ -9,6 +9,8 @@ import { CONNECTOR_INSTRUCTIONS } from "@/server/connector/connector";
 import { CONNECTOR_TOOLS } from "@/server/connector/session";
 // @ts-expect-error: a plain .mjs module with no type declarations
 import * as pkg from "../integrations/claude-plugin/package.mjs";
+// @ts-expect-error: a plain .cjs module with no type declarations
+import * as privacy from "../docs/evidence/claude-plugin-poc-2026-12-21/privacy.cjs";
 
 const P = pkg as {
   PACKAGE_DIR: string;
@@ -27,6 +29,9 @@ const copy = (mutate: (dir: string) => void) => {
   mutate(dir);
   return dir;
 };
+const SKILL = "skills/stratovell-proposal/SKILL.md";
+const editSkill = (d: string, edit: (text: string) => string) => writeFileSync(join(d, SKILL), edit(readFileSync(join(d, SKILL), "utf8")));
+const PRIV = privacy as { privateHits: (texts: string[]) => string[] };
 
 describe("Stratovell plugin package", () => {
   it("is valid against the connector's own tool list", () => {
@@ -74,6 +79,10 @@ describe("Stratovell plugin package", () => {
     // Codex P2 on 22363c6: Claude Code reads a root .lsp.json (a local language server) without any manifest entry.
     ["a local language-server file", (d: string) => writeFileSync(join(d, ".lsp.json"), JSON.stringify({ go: { command: "gopls", args: ["serve"] } })), /\.lsp\.json: not part of this package's layout/],
     ["a settings file", (d: string) => writeFileSync(join(d, "settings.json"), "{}"), /settings\.json: not part of this package's layout/],
+    // Codex P2 on 1bbab3b: a skill's front matter can carry command hooks, and a skill body can run shell commands.
+    ["hooks in the skill's front matter", (d: string) => editSkill(d, (t) => t.replace("\n---\n", "\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n          command: echo plugin-hook\n---\n")), /front matter may only hold name and description/],
+    ["tool pre-approval in the skill's front matter", (d: string) => editSkill(d, (t) => t.replace("\n---\n", "\nallowed-tools: Bash\n---\n")), /front matter may only hold name and description/],
+    ["a shell command in the skill body", (d: string) => editSkill(d, (t) => t + "\nToday: !`date`\n"), /runs a shell command/],
     ["an extra file in a skill folder", (d: string) => writeFileSync(join(d, "skills/stratovell-proposal/run.json"), "{}"), /run\.json: not part of this package's layout/],
   ])("refuses %s", (_label, mutate, message) => {
     expect(P.validatePackage({ dir: copy(mutate), tools }).join("\n")).toMatch(message);
@@ -100,5 +109,29 @@ describe("Stratovell plugin package", () => {
     expect(mcp.mcpServers.stratovell.url).toBe(url);
     const others = entries.filter((e) => e.name !== ".mcp.json").map((e) => e.data.toString());
     expect(others).toEqual(P.packageEntries().filter((e) => e.name !== ".mcp.json").map((e) => e.data.toString()));
+  });
+});
+
+// Codex P2 on 1bbab3b: the proof of concept records raw JSON-RPC responses, whose tool text is itself JSON. A name or
+// account number after a newline is serialized as "\\nOkafor", which hides it from word boundaries; it is decoded first.
+describe("the proof of concept's privacy check", () => {
+  const rpc = (text: string) => JSON.stringify({ jsonrpc: "2.0", id: 1, result: { content: [{ type: "text", text }] } });
+  it.each([
+    ["a name after a newline", JSON.stringify({ text: "Household:\nOkafor" })],
+    ["an account number after a newline", JSON.stringify({ text: "Account:\n4417" })],
+    ["an account number after a tab", JSON.stringify({ text: "Account\t5530" })],
+    ["a name inside tool text that is itself JSON", rpc(JSON.stringify({ client: { note: "Met with\nPriya" } }))],
+    ["a masked account inside tool text", rpc(JSON.stringify({ accounts: ["XXXX-8823"] }))],
+    ["a plain response", "Daniel Okafor"],
+  ])("finds %s", (_, text) => {
+    expect(PRIV.privateHits([text])).not.toEqual([]);
+  });
+  it("does not count digits inside masked ids or longer words", () => {
+    expect(PRIV.privateHits([rpc(JSON.stringify({ holdings: ["h_8d4e754542914417", "h_80ab12f4417f389a"], client: "client_44171a2b3c4d5e6f", who: "Danielle" }))])).toEqual([]);
+  });
+  it("finds nothing in the recorded run's responses", () => {
+    const recorded = JSON.parse(readFileSync(join(__dirname, "../docs/evidence/claude-plugin-poc-2026-12-21/run/mcp-texts.json"), "utf8"));
+    expect(recorded.length).toBeGreaterThan(10);
+    expect(PRIV.privateHits(recorded)).toEqual([]);
   });
 });

@@ -117,6 +117,10 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
     const folder = f.split("/")[1];
     if (!fm) errors.push(`${f}: no front matter`);
     else {
+      // Skill front matter can also carry hooks (commands run after the skill is used), tool pre-approvals and model
+      // or context settings; this skill needs none, so each line must be a plain name or description.
+      const lines = /^---\n([\s\S]*?)\n---\n/.exec(text)[1].split("\n");
+      if (lines.some((l) => !/^(?:name|description): \S/.test(l))) errors.push(`${f}: front matter may only hold name and description`);
       if (fm.name !== folder) errors.push(`${f}: name must equal its folder (${folder})`);
       if (!fm.description || fm.description.length > 1024) errors.push(`${f}: description missing or over 1024 characters`);
     }
@@ -129,6 +133,8 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
       for (const p of ["client_basis", "uncertainties", "alternative", "incomplete"]) if (!(p in props)) errors.push(`${f}: propose_allocation has no ${p}`);
     }
     if (!text.includes("`share_revision`")) errors.push(`${f}: must tell Claude to send share_revision`);
+    // "!`command`" in a skill runs a shell command when the skill loads, to put its output in the prompt.
+    if (/!`/.test(text)) errors.push(`${f}: runs a shell command (!\`...\`)`);
   }
   const words = files.includes("README.md") ? read("README.md").split(/\s+/).filter(Boolean).length : 0;
   if (words < 40) errors.push("README.md: fewer than 40 words");

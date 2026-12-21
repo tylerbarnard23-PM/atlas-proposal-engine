@@ -15,8 +15,7 @@ const REPO = path.join(__dirname, "..", "..", "..");
 const ZIP = path.join(REPO, "integrations", "claude-plugin", "upload", "stratovell-plugin-0.1.0.zip");
 const STATEMENT = path.join(REPO, "docs", "evidence", "statement-first-onboarding-2026-12-08", "statements", "okafor-consolidated-2026-11-30.pdf");
 const CLAUDE_CB = "https://claude.ai/api/mcp/auth_callback"; // Claude's hosted callback, intercepted in this browser
-// Names as words and account numbers as written ("4417", "XXXX-4417"); masked hex ids such as h_8d4e754542914417 are not account numbers.
-const PRIVATE = /\b(?:Okafor|Daniel|Priya)\b|(?<![0-9A-Za-z])(?:4417|8823|5530)(?![0-9A-Za-z])|XXXX-/; // the fictional household's names and account numbers
+const { privateHits } = require("./privacy.cjs"); // the fictional household's names and account numbers, decoded first
 fs.mkdirSync(OUT, { recursive: true });
 
 const results = [];
@@ -143,7 +142,7 @@ const squash = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
   await page.goto(authorize(), { waitUntil: "networkidle" });
   await page.getByTestId("connector-share").waitFor();
   const exact = (await page.getByTestId("connector-exact").textContent()) ?? "";
-  check("5b. the consent page is in Stratovell, in the advisor's browser; private is the default; the exact data has no names or account numbers", (await page.getByTestId("share-mode-private").isChecked()) && !PRIVATE.test(exact), exact.slice(0, 200));
+  check("5b. the consent page is in Stratovell, in the advisor's browser; private is the default; the exact data has no names or account numbers", (await page.getByTestId("share-mode-private").isChecked()) && privateHits([exact]).length === 0, exact.slice(0, 200));
   await page.screenshot({ path: path.join(OUT, "01-consent.png") });
   await page.getByTestId("connector-share").click();
   await page.waitForURL((u) => u.href.startsWith(CLAUDE_CB));
@@ -212,8 +211,8 @@ const squash = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
   check("10b. nothing is approved or issued: Deliver has no version", (await page.getByTestId("version-1").count()) === 0, deliver.slice(0, 160));
 
   // 11. Privacy over everything the client received, then Stop sharing ends access.
-  const leaks = sent.filter((t) => PRIVATE.test(t));
-  check("11a. nothing the test client received carries the household's names or account numbers", leaks.length === 0, leaks.map((t) => t.match(PRIVATE)?.[0]));
+  const leaks = privateHits(sent);
+  check("11a. nothing the test client received carries the household's names or account numbers", leaks.length === 0, leaks);
   fs.writeFileSync(path.join(OUT, "mcp-texts.json"), JSON.stringify(sent, null, 2));
   await page.goto(`${O}/engagement/deliver`, { waitUntil: "networkidle" });
   await page.getByTestId("deliver-stop-sharing").click();
