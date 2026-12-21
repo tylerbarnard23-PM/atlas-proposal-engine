@@ -206,6 +206,47 @@ async function main() {
   check("6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message", !!reviewedHash(ans, "securitiesToRetain") && reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before6, "securitiesToRetain") && msg6 === "" && /AAPL/.test(client6), { msg: msg6, newReview: reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before6, "securitiesToRetain") });
   await shot(B, "06-bulk-own-pending-edit");
 
+  // 7 and 8 (Codex P2 on 2f2f5c9): the list is already reviewed and the advisor edits it in place, then presses a review
+  // control that covers another ready answer. Which answers to review must come from what is displayed (the edit
+  // included), not from the saved statuses, so the edited list is reviewed on the same press as the other answer.
+  const qSec = (id) => B.locator(`section[data-question=${id}][data-prefix=dq]`);
+  const listBadge = async () => ((await qSec("securitiesToRetain").innerText()).match(/Reviewed|Changed since review|Recorded · not reviewed/) || [""])[0];
+  const msgOf = async (tid) => ((await B.locator(`[data-testid=${tid}]`).count()) ? await B.locator(`[data-testid=${tid}]`).innerText() : "");
+
+  // 7. Review all ready answers: Time horizon is ready (changed), and the reviewed list is being edited.
+  await open(B, "timeHorizon");
+  await years(B).fill("19");
+  await years(B).press("Tab");
+  await B.waitForTimeout(600);
+  const stale7 = (await B.locator("[data-testid^=review-section-changed-], [data-testid=record-review-changed], [data-testid^=review-changed-]").allInnerTexts()).filter((t) => /another tab/.test(t));
+  check("7 an earlier \"changed in another tab\" message doesn't reappear after the advisor's own edit", stale7.length === 0, { stale: stale7 });
+  await open(B, "securitiesToRetain");
+  const before7 = await stored();
+  await listFull.fill("MSFT, NVDA, AAPL, GOOG");
+  await B.locator("[data-testid=record-review]").click();
+  await B.waitForTimeout(800);
+  ans = await stored();
+  const badge7 = await listBadge();
+  const msg7 = await msgOf("record-review-changed");
+  check("7 bulk: an edited, already-reviewed list is reviewed on the same press as the other ready answer", reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before7, "securitiesToRetain") && reviewedHash(ans, "timeHorizon") !== reviewedHash(before7, "timeHorizon") && badge7 === "Reviewed" && msg7 === "", { badge: badge7, msg: msg7, listReviewed: reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before7, "securitiesToRetain"), yearsReviewed: reviewedHash(ans, "timeHorizon") !== reviewedHash(before7, "timeHorizon") });
+  await shot(B, "07-bulk-edited-reviewed-list");
+
+  // 8. Review section (Tax and holdings): Tax sensitivity is ready (changed), and the reviewed list is being edited.
+  const sD = await open(B, "taxSensitivity");
+  // Independent of case 7: start from a reviewed list.
+  if ((await listBadge()) !== "Reviewed") { await B.locator("[data-testid=mark-reviewed-securitiesToRetain]").click(); await B.waitForTimeout(600); }
+  await qSec("taxSensitivity").getByRole("button", { name: "High", exact: true }).click();
+  await B.waitForTimeout(600);
+  const before8 = await stored();
+  await listFull.fill("MSFT, NVDA, AAPL, GOOG, AMZN");
+  await B.locator(`[data-testid=review-section-${sD}]`).click();
+  await B.waitForTimeout(800);
+  ans = await stored();
+  const badge8 = await listBadge();
+  const msg8 = await msgOf(`review-section-changed-${sD}`);
+  check("8 section: an edited, already-reviewed list is reviewed on the same press as the other ready answer", reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before8, "securitiesToRetain") && reviewedHash(ans, "taxSensitivity") !== reviewedHash(before8, "taxSensitivity") && badge8 === "Reviewed" && msg8 === "", { badge: badge8, msg: msg8, listReviewed: reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before8, "securitiesToRetain"), taxReviewed: reviewedHash(ans, "taxSensitivity") !== reviewedHash(before8, "taxSensitivity") });
+  await shot(B, "08-section-edited-reviewed-list");
+
   check("no console or page errors", M.errors.length === 0, { errors: M.errors.slice(0, 3) });
   fs.writeFileSync(path.join(DIR, `result-${TAG}-twotab-${VP}.json`), JSON.stringify(M, null, 2));
   await browser.close();

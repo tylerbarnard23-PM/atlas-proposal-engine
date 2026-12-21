@@ -39,12 +39,14 @@ import {
   Question,
   ReviewControlProvider,
   changedSummary,
+  commitFieldEdit,
   fmtDate,
   notChoice,
   useEditing,
   useOverview,
   useRegisterPending,
   useShownOnPress,
+  useChangedMessage,
   type Not,
 } from "./discoveryPrimitives";
 import { guidedConfirm, guidedNext, outstandingDiscovery, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
@@ -160,15 +162,18 @@ export function useDiscoveryOverview() {
   return { client, facts, overview, guide, required, requiredDone };
 }
 
-/** Which answers a review can date now, by the one review rule (reviewCompletes) every review control uses. */
+/**
+ * Which answers a review can date now, by the one review rule (reviewCompletes) every review control uses. Statuses are
+ * read from the client given, so a review control can pass the displayed client (its own pending edits applied).
+ */
 function reviewable(client: ClientProfile, sections: OverviewSection[], facts: DiscoveryFacts) {
-  const qs = sections.flatMap((s) => s.questions);
-  const blockers = reviewBlockers(
-    client,
-    qs.map((q) => q.id),
-  );
+  const qs = sections.flatMap((s) => s.questions.map((q) => q.id));
+  const blockers = reviewBlockers(client, qs);
   return {
-    ids: qs.filter((q) => (q.status === "recorded" || q.status === "review_stale") && reviewCompletes(client, q.id, facts).ok).map((q) => q.id),
+    ids: qs.filter((q) => {
+      const st = questionStatus(client, q);
+      return (st === "recorded" || st === "review_stale") && reviewCompletes(client, q, facts).ok;
+    }),
     blockers,
   };
 }
@@ -177,12 +182,12 @@ function reviewable(client: ClientProfile, sections: OverviewSection[], facts: D
  * Review section and Review all ready answers (Codex P2 on #178): each sends the answers as displayed when pressed, so
  * one another tab changed meanwhile is left unreviewed, and says what changed until those answers are reviewed.
  */
-function useReviewChanged(client: ClientProfile, ids: () => DiscoveryQuestionId[]) {
+function useReviewChanged(client: ClientProfile, ids: (displayed: ClientProfile) => DiscoveryQuestionId[]) {
   const press = useShownOnPress(client, ids);
-  const [changed, setChanged] = React.useState<{ ids: DiscoveryQuestionId[]; text: string } | null>(null);
+  const [changed, setChanged] = useChangedMessage<{ ids: DiscoveryQuestionId[]; text: string }>(client);
   return {
     bind: press.bind,
-    message: changed && changed.ids.some((q) => questionStatus(client, q) !== "reviewed") ? changed.text : null,
+    message: changed?.text ?? null,
     review: (e: React.MouseEvent, record: (shown: Partial<Record<DiscoveryQuestionId, string>>) => { changed: DiscoveryQuestionId[] }) => {
       const at = press.take(e);
       if (Object.keys(at.shown).length === 0) return;
@@ -233,7 +238,7 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   const sectionOf = React.useMemo(() => new Map(overview.sections.flatMap((s) => s.questions.map((q) => [q.id, s.id] as const))), [overview]);
   const outstanding = React.useMemo(() => new Set(guide.items.map((i) => i.question)), [guide]);
   const { ids } = reviewable(client, overview.sections, facts);
-  const bulk = useReviewChanged(client, () => ids);
+  const bulk = useReviewChanged(client, (displayed) => reviewable(displayed, overview.sections, facts).ids);
   // A section with an open required question starts open; a complete one starts closed. The advisor's own choice then
   // stands: a section never closes under them while they work in it.
   const [expanded, setExpanded] = React.useState<Set<DiscoverySection>>(
@@ -404,7 +409,7 @@ function DiscoverySection({
   const recordReview = useAtlasStore((st) => st.recordDiscoveryReview);
   const facts = useOverview()?.facts ?? { concentratedPositions: [] };
   const { ids, blockers } = reviewable(client, [s], facts);
-  const press = useReviewChanged(client, () => ids);
+  const press = useReviewChanged(client, (displayed) => reviewable(displayed, [s], facts).ids);
   const state = sectionState(s);
   const required = s.questions.filter((q) => q.requirement === "required");
   const others = s.questions.filter((q) => q.requirement !== "required");
@@ -571,7 +576,7 @@ function GuidedStep({
       question: q,
       displayed: at.displayed,
       pending: at.pending,
-      commitPending: () => (document.activeElement as HTMLElement | null)?.blur?.(),
+      commitPending: () => commitFieldEdit(e.currentTarget),
       confirm: (question, shown) => useAtlasStore.getState().confirmDiscoveryAnswer(question, shown),
       current: () => useAtlasStore.getState().client,
     });

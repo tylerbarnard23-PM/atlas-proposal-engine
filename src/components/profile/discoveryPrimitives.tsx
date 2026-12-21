@@ -134,21 +134,40 @@ export interface ShownOnPress {
   shown: Partial<Record<DiscoveryQuestionId, string>>;
 }
 /**
- * What was on screen when a review control was pressed (Codex P2 on #178). A mouse or touch press is read on pointerdown,
- * before the press moves focus and a field's commit adopts another tab's save; a keyboard press (no pointer) reads the
- * current render, which is what the advisor sees. Spread `bind` on the control and call `take` in its click handler.
+ * Commits a field edit still being typed by moving focus from the field to the review control that was pressed. The
+ * field's own blur handler records the edit synchronously, so the store holds it before the review runs.
  */
-export function useShownOnPress(client: ClientProfile, questions: () => readonly DiscoveryQuestionId[]) {
+export function commitFieldEdit(control: EventTarget | null) {
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  if (!(active instanceof HTMLElement) || active === control) return;
+  active.blur();
+  if (control instanceof HTMLElement) control.focus({ preventScroll: true });
+}
+
+/**
+ * What was on screen when a review control was pressed (Codex P2 on #178). A mouse or touch press is read on pointerdown,
+ * before a field's commit adopts another tab's save; a keyboard press (no pointer) reads the current render, which is
+ * what the advisor sees. `questions` picks the answers to review from the displayed client, the advisor's own pending
+ * edits included, so an edited answer that was reviewed is reviewed again on the same press (Codex P2 on 2f2f5c9).
+ * The press keeps focus in the field until the click: committing the edit earlier could change the layout (a new
+ * outstanding item) and move the control from under the pointer, losing the click. `take` commits the edit first.
+ * Spread `bind` on the control and call `take` in its click handler.
+ */
+export function useShownOnPress(client: ClientProfile, questions: (displayed: ClientProfile) => readonly DiscoveryQuestionId[]) {
   const registry = React.useContext(Pending);
   const captured = React.useRef<ShownOnPress | null>(null);
   const compute = (): ShownOnPress => {
     const pending = pendingOf(registry);
-    return { displayed: displayedClient(client, pending), pending, shown: displayedFingerprints(client, questions(), pending) };
+    const displayed = displayedClient(client, pending);
+    return { displayed, pending, shown: displayedFingerprints(client, questions(displayed), pending) };
   };
   return {
     bind: {
       onPointerDown: () => {
         captured.current = compute();
+      },
+      onMouseDown: (e: React.MouseEvent) => {
+        e.preventDefault();
       },
       onPointerCancel: () => {
         captured.current = null;
@@ -157,9 +176,24 @@ export function useShownOnPress(client: ClientProfile, questions: () => readonly
     take: (e: React.MouseEvent): ShownOnPress => {
       const c = e.detail > 0 ? captured.current : null;
       captured.current = null;
-      return c ?? compute();
+      const at = c ?? compute();
+      commitFieldEdit(e.currentTarget);
+      return at;
     },
   };
+}
+
+/**
+ * A "changed in another tab" message, kept while any answer it names is still unreviewed. It is cleared once they are
+ * all reviewed, so it never comes back later when the advisor edits one of those answers themselves.
+ */
+export function useChangedMessage<T extends { ids: readonly DiscoveryQuestionId[] }>(client: ClientProfile) {
+  const [changed, setChanged] = React.useState<T | null>(null);
+  const settled = changed !== null && changed.ids.every((q) => questionStatus(client, q) === "reviewed");
+  React.useEffect(() => {
+    if (settled) setChanged(null);
+  }, [settled]);
+  return [settled ? null : changed, setChanged] as const;
 }
 
 /** The recovery instruction for answers a section or bulk review left alone because they changed after being shown. */
@@ -232,7 +266,8 @@ function MarkReviewed({ q, client, facts }: { q: DiscoveryQuestionId; client: Cl
   const review = useAtlasStore((s) => s.recordDiscoveryReview);
   const press = useShownOnPress(client, () => [q]);
   // Set when the answer changed after it was shown (another tab): shown until the answer is reviewed.
-  const [changed, setChanged] = React.useState<string | null>(null);
+  const [changedAt, setChanged] = useChangedMessage<{ ids: DiscoveryQuestionId[]; text: string }>(client);
+  const changed = changedAt?.text ?? null;
   const check = reviewCompletes(client, q, facts);
   const L = questionLabel(q);
   const reason = check.ok ? null : check.reason.startsWith(`${L}: `) ? check.reason.charAt(L.length + 2).toUpperCase() + check.reason.slice(L.length + 3) : check.reason;
@@ -249,7 +284,8 @@ function MarkReviewed({ q, client, facts }: { q: DiscoveryQuestionId; client: Cl
         onClick={(e) => {
           const at = press.take(e);
           const r = review(at.shown);
-          setChanged(r.changed.length ? changedSummary(r.changed, at.displayed, useAtlasStore.getState().client) : null);
+          const text = r.changed.length ? changedSummary(r.changed, at.displayed, useAtlasStore.getState().client) : null;
+          setChanged(text ? { ids: r.changed, text } : null);
         }}
         data-testid={`mark-reviewed-${q}`}
       >

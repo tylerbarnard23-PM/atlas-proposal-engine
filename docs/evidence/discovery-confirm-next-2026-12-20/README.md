@@ -168,3 +168,44 @@ The summary is in [checks/a5-tests-summary.txt](checks/a5-tests-summary.txt).
 | Build | Passed. |
 
 The summaries are `checks/a6-*.txt`.
+
+### Follow-up: editing an answer that was already reviewed (Codex P2 on 2f2f5c9)
+
+**Finding.** Review section and Review all ready answers chose which answers to review from the saved statuses. Suppose the advisor was editing a list that was already reviewed, and another answer was ready. The press then covered only the other answer. Committing the edit also added an outstanding item above the button, which moved it from under the pointer, so the click itself could be lost. In addition, an earlier "changed in another tab" message reappeared when the advisor later edited that answer themselves.
+
+**Fix** (UI only; no store, hash or review-rule change):
+
+- **Which answers to review.** Each review control now chooses them from the displayed answers, with the advisor's own edits applied (`useShownOnPress` passes the displayed client to `reviewable`).
+- **Keeping the click.** A mouse press keeps focus in the field until the click (`preventDefault` on mousedown). The click handler then commits the edit (`commitFieldEdit`) before reviewing, so nothing moves between press and release. Keyboard presses are unchanged.
+- **Stale messages.** A "changed in another tab" message is cleared once every answer it names is reviewed (`useChangedMessage`), so it cannot reappear later.
+
+**Failing first.** Probe cases 7 and 8 were added to [scripts/twotab.cjs](scripts/twotab.cjs). On the build of `2f2f5c9`, three checks failed:
+
+- the earlier message reappeared;
+- bulk review reviewed nothing;
+- section review reviewed only Tax sensitivity and left the edited list unreviewed.
+
+See [results/result-red78-twotab-desktop.json](results/result-red78-twotab-desktop.json) and `shots/red78-twotab-desktop-07-*` and `shots/red78-twotab-desktop-08-*`.
+
+**After** (fresh build of this commit):
+
+| Run | Desktop | Phone |
+| --- | --- | --- |
+| Two tabs, cases 1 to 8 | 15 of 15 | 15 of 15 |
+| Fresh (clicks / primary / reviews / repeat visits / checks) | 32 / 12 / 12 / 0 / 3 of 3 | 32 / 12 / 12 / 0 / 3 of 3 |
+| Resume | 32 / 12 / 12 / 0 / 5 of 5 | 32 / 12 / 12 / 0 / 5 of 5 |
+| Probes | 45 / 19 / 17 / 0 / 12 of 12 | 45 / 19 / 17 / 0 / 12 of 12 |
+
+- Cases 7 and 8 review the edited list and the other ready answer on one press, with no message.
+- Cases 1 to 5 still refuse another tab's change and say what to check.
+- Logs are in [checks/a7-twotab.txt](checks/a7-twotab.txt).
+
+**Checks** (local):
+
+| Check | Result |
+| --- | --- |
+| Typecheck | Passed. |
+| Discovery suites | 148 passed. |
+| Full tests | 2700 passed, 28 skipped, 4 failed. The 4 failures are the same sandbox-only `pdfPageNotice` cases. |
+| Eval | 2 of 2 passed. |
+| Build | Passed. |
