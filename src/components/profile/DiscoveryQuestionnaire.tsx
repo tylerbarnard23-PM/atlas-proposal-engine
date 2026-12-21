@@ -12,6 +12,7 @@ import {
   answerHash,
   answerState,
   answerValue,
+  concentrationWords,
   describeAnswer,
   discoveryOverview,
   questionLabel,
@@ -633,7 +634,9 @@ function GuidedSummary({
       <dl className="divide-y divide-ink-100 rounded-md ring-1 ring-inset ring-ink-100" data-testid="guided-summary">
         {required.map((r) => {
           const state = answerState(client, r);
-          const text = describeAnswer(client, r) ?? (state === "unknown" || state === "declined" ? STATE_WORDS[state] : "Not recorded");
+          // Concentrated positions in words (each position and its intent); the brief's own wording elsewhere is unchanged.
+          const positions = r === "concentrations" ? answerValue(client, "concentrations") : null;
+          const text = (positions ? concentrationWords(positions) : describeAnswer(client, r)) ?? (state === "unknown" || state === "declined" ? STATE_WORDS[state] : "Not recorded");
           const reviewedAt = client.discovery?.answers[r]?.review?.reviewedAt;
           return (
             <div key={r} className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2 sm:grid-cols-[12rem_1fr_auto]">

@@ -330,4 +330,17 @@ describe("guided view: Confirm & next (D1, D2)", () => {
     expect(summary).toContain('data-testid="guided-edit-timeHorizon"');
     expect(page).toMatch(/data-testid="guided-continue"[^>]*href="\/engagement\/proposal"|href="\/engagement\/proposal"[^>]*data-testid="guided-continue"/);
   });
+
+  it("the summary names each concentrated position and its intent", async () => {
+    const m = await load();
+    withPortfolio(m);
+    answerRequired(m);
+    const positions = facts(m).concentratedPositions;
+    store(m).setDiscoveryAnswer("concentrations", { positions: positions.map((p) => ({ key: p.key, label: p.label, intent: "reduce_gradually" as const, reasons: [] })) });
+    store(m).recordDiscoveryReview();
+    nav.search = "discovery=guided";
+    const summary = questionnaire(m).match(/data-testid="guided-summary"[\s\S]*?<\/dl>/)?.[0] ?? "";
+    expect(summary).toContain(`${positions[0].label}: Reduce gradually`);
+    expect(summary).not.toMatch(/>Recorded</);
+  });
 });
