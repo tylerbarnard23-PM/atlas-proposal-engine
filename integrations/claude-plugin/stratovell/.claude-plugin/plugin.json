@@ -1,0 +1,10 @@
+{
+  "name": "stratovell",
+  "displayName": "Stratovell",
+  "version": "0.1.0",
+  "description": "Prepare an evidence-based allocation proposal from an engagement the advisor shared from Stratovell. Claude reads the advisor's reviewed evidence and returns one draft decision for the advisor to review and approve in Stratovell.",
+  "author": {
+    "name": "Stratovell",
+    "url": "https://github.com/tylerbarnard23-PM/atlas-proposal-engine"
+  }
+}
