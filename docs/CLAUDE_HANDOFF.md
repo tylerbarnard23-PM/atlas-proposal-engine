@@ -19,7 +19,7 @@
   - Video 2 stays paused.
 - **Also done:** the Claude for Financial Advisors plugin feasibility study (read-only), reported separately. No plugin was built.
 
-## 15 December 2026 (latest): launch configuration on the release candidate
+## 15 December 2026: launch configuration on the release candidate
 
 - **Owner's revised launch requirements:** no technical configuration for the advisor. On `claude/release-candidate` ([#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166)), see [LAUNCH_CONFIGURATION.md](roadmap/LAUNCH_CONFIGURATION.md):
   - SEC EDGAR, SIC and N-PORT kept but never asked by default; no SEC contact needed for launch or rehearsal;
