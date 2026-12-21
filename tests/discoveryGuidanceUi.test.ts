@@ -221,7 +221,7 @@ describe("sections", () => {
 });
 
 describe("guided view", () => {
-  it("shows one outstanding question at a time with its position, what is needed and Save & next", async () => {
+  it("shows one outstanding question at a time with its position, what is needed and Confirm & next", async () => {
     const m = await load();
     withPortfolio(m);
     nav.search = "discovery=guided";
@@ -231,7 +231,7 @@ describe("guided view", () => {
     expect(page).toMatch(new RegExp(`data-testid="guided-position"[^>]*>${g.items.length} required questions left`));
     expect(page).toContain(`data-question="${g.items[0].question}"`);
     expect(page).toMatch(/data-testid="guided-missing"/);
-    expect(page).toMatch(/data-testid="guided-save-next"[^>]*>[\s\S]*?Save &amp; next/);
+    expect(page).toMatch(/data-testid="guided-confirm"[^>]*>[\s\S]*?Confirm &amp; next/);
     expect(page).not.toContain('id="discovery-outstanding"'); // the list belongs to the full view
     expect(page).toContain('aria-pressed="true" data-testid="mode-guided"');
   });
@@ -248,13 +248,13 @@ describe("guided view", () => {
     expect(page).toMatch(/data-testid="guided-related"[\s\S]*?Time horizon[\s\S]*?15/);
     // Changing the capacity reopens the overall assessment for review too (the existing re-review rule), so two remain.
     expect(page).toMatch(/data-testid="guided-position"[^>]*>2 required questions left/);
-    expect(page).toMatch(/data-testid="guided-save-next"[^>]*>Save &amp; next/);
-    // With one question left, the button finishes.
+    expect(page).toMatch(/data-testid="guided-confirm"[^>]*>Confirm &amp; next/);
+    // With one question left, and confirming it would complete required discovery, the button finishes.
     store(m).setDiscoveryClarification("lossAbility", "15-year horizon, no withdrawals (synthetic).");
     store(m).recordDiscoveryReview();
     store(m).setDiscoveryAnswer("taxSensitivity", { level: "low" });
     nav.search = "discovery=guided";
-    expect(questionnaire(m)).toMatch(/data-testid="guided-save-next"[^>]*>Save &amp; finish/);
+    expect(questionnaire(m)).toMatch(/data-testid="guided-confirm"[^>]*>Confirm &amp; finish/);
   });
 
   it("says when required discovery is complete and offers the full questionnaire", async () => {

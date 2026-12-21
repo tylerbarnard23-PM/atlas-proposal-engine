@@ -54,13 +54,14 @@ function Inner() {
   }, []);
 
   const ready = discovery.overview.ready;
+  const proposalHref = share ? `/engagement/proposal?share=${encodeURIComponent(share)}&update=1` : "/engagement/proposal";
   const next = (finish: boolean) => (
     <DiscoveryNextAction
       finish={finish}
       ready={ready}
       mode={mode}
       onFinish={() => go("guided", discovery.guide.items[0]?.question)}
-      proposalHref={share ? `/engagement/proposal?share=${encodeURIComponent(share)}&update=1` : "/engagement/proposal"}
+      proposalHref={proposalHref}
       proposalTestId={share ? "continue-to-share" : "continue-to-ai"}
       continueLabel="Continue to Proposal"
       draftLabel="Draft a preliminary proposal"
@@ -91,7 +92,7 @@ function Inner() {
           {next(false)}
         </div>
 
-        <DiscoveryQuestionnaire />
+        <DiscoveryQuestionnaire continueTo={{ href: proposalHref, label: "Continue to Proposal" }} />
 
         <ClientBriefPanel />
 

@@ -869,6 +869,36 @@ export function reviewBlockers(c: ClientProfile, questions: DiscoveryQuestionId[
   return out;
 }
 
+/**
+ * Answers another answer rests on (20 Dec, Confirm & next): the overall risk assessment's fingerprint includes the
+ * willingness, capacity and decline answers, and Keep on a concentrated position adds it to Securities to retain. The
+ * questionnaire asks each dependency first (ALL_QUESTIONS order), so a guided pass reviews each answer once.
+ */
+export const DISCOVERY_DEPENDENCIES: Partial<Record<DiscoveryQuestionId, readonly DiscoveryQuestionId[]>> = {
+  riskAssessment: ASSESSMENT_BASIS,
+  securitiesToRetain: ["concentrations"],
+};
+
+export type ReviewCheck = { ok: true } | { ok: false; reason: string };
+
+/**
+ * The one review rule (20 Dec): whether the advisor's review of this answer, made now, would be accepted. Never for an
+ * answer not discussed or already reviewed, or past a review blocker. A required question only when the evaluator would
+ * then hold nothing open for it (asked of a reviewed copy, never written); other questions never block, so a review
+ * dates them as before. Mark reviewed, Review section, Review all ready answers and Confirm & next all use it.
+ */
+export function reviewCompletes(c: ClientProfile, q: DiscoveryQuestionId, facts: DiscoveryFacts): ReviewCheck {
+  const label = questionLabel(q);
+  const status = questionStatus(c, q);
+  if (status === "not_discussed") return { ok: false, reason: `${label}: not discussed yet.` };
+  if (status === "reviewed") return { ok: false, reason: `${label}: already reviewed.` };
+  const blocker = reviewBlockers(c, [q])[0];
+  if (blocker) return { ok: false, reason: blocker.reason };
+  if (requirement(c, q, facts) !== "required") return { ok: true };
+  const issue = requiredDiscovery(recordReview(c, "1970-01-01T00:00:00.000Z", [q]), facts).items.find((i) => i.question === q)?.issue ?? null;
+  return issue ? { ok: false, reason: issue } : { ok: true };
+}
+
 export interface OverviewQuestion {
   id: DiscoveryQuestionId;
   label: string;

@@ -60,7 +60,8 @@ import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
+import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { carriedAdvisor, engagementForClient, readRegistry } from "@/engines/engagements";
@@ -268,6 +269,12 @@ export interface AtlasActions {
   /** The advisor's review of every answered question, dated now. */
   /** Reviews the given answers (a section's), or every recorded answer when no list is given. */
   recordDiscoveryReview: (questions?: DiscoveryQuestionId[]) => void;
+  /**
+   * Confirm & next (20 Dec): the advisor's review of the answer they were shown, identified by its fingerprint. Records
+   * the review only when the answer is unchanged and the review completes the question; an answer already complete is
+   * confirmed without writing. Otherwise nothing is written and the reason says what is missing.
+   */
+  confirmDiscoveryAnswer: (question: DiscoveryQuestionId, answerHash: string) => ReviewCheck;
   // PR 3 (spec 7.1): classifications. Each refuses, changing nothing, a record that breaks a rule. Holdings never change.
   /** Records a sourced classification; a refresh of an existing one keeps the advisor's corrections and reports conflicts. */
   recordClassification: (record: SecurityClassification) => { ok: true; conflicts: SourceConflict[] } | { ok: false; error: string };
@@ -698,7 +705,27 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
       setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
       // only a list of questions narrows the review (an event passed as a handler argument never does)
-      recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
+      // 20 Dec: a list (Mark reviewed, Review section, Review all ready answers) reviews only the answers a review
+      // completes, by the one rule; without a list (Share the update's fix) every answer on file, as before.
+      recordDiscoveryReview: (questions) =>
+        set((s) => {
+          if (!Array.isArray(questions)) return { client: recordReview(s.client, new Date().toISOString()) };
+          const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+          const accepted = questions.filter((q) => reviewCompletes(s.client, q, facts).ok);
+          return accepted.length ? { client: recordReview(s.client, new Date().toISOString(), accepted) } : {};
+        }),
+      confirmDiscoveryAnswer: (question, shown) => {
+        const s = get();
+        if (answerHash(s.client, question) !== shown) return { ok: false, reason: "This answer changed after it was shown, perhaps in another tab. Check it, then confirm again." };
+        const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+        if (questionStatus(s.client, question) === "reviewed") {
+          const issue = requiredDiscovery(s.client, facts).items.find((i) => i.question === question)?.issue ?? null;
+          return issue ? { ok: false, reason: issue } : { ok: true };
+        }
+        const check = reviewCompletes(s.client, question, facts);
+        if (check.ok) set({ client: recordReview(s.client, new Date().toISOString(), [question]) });
+        return check;
+      },
       recordClassification: (record) => {
         const list = get().classifications;
         const existing = classificationFor(list, record.key);

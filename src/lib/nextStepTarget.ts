@@ -32,7 +32,7 @@ export function stepTarget(here: { pathname: string; search: string }, href: str
 }
 
 // Discovery guidance: query keys that choose a whole view of a page rather than an item on it. When the address
-// already shows the view an action opens, that view carries its own primary action (Save & next), so the next-step
+// already shows the view an action opens, that view carries its own primary action (Confirm & next), so the next-step
 // bar keeps its label and drops its button.
 const VIEW_KEYS = ["discovery"];
 

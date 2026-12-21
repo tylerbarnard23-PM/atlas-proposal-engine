@@ -1,5 +1,9 @@
 import {
+  DISCOVERY_DEPENDENCIES,
   SECTION_LABEL,
+  answerValue,
+  questionLabel,
+  questionStatus,
   recordReview,
   requiredDiscovery,
   reviewBlockers,
@@ -149,4 +153,43 @@ export function plainStatus(c: ClientProfile, q: OverviewQuestion, facts?: Disco
   }
   if (q.status === "not_discussed") return "optional";
   return q.status === "reviewed" ? "complete" : "needs_review";
+}
+
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
+/**
+ * Why an answer the advisor reviewed needs another review (20 Dec), read from the answers' own dates: the supporting
+ * answers the overall risk assessment rests on that changed after its review, the positions Keep added to Securities to
+ * retain, or the review date. Null unless the answer changed since its review. Never writes.
+ */
+export function staleReason(c: ClientProfile, q: DiscoveryQuestionId, facts?: DiscoveryFacts): string | null {
+  if (questionStatus(c, q) !== "review_stale") return null;
+  const answers = c.discovery?.answers;
+  const reviewedAt = answers?.[q]?.review?.reviewedAt;
+  if (!reviewedAt) return null;
+  const changedAfter = (d: DiscoveryQuestionId) => (answers?.[d]?.updatedAt ?? "") > reviewedAt;
+  if (q === "riskAssessment") {
+    const changed = (DISCOVERY_DEPENDENCIES.riskAssessment ?? []).filter(changedAfter);
+    if (changed.length)
+      return `${list(changed.map(questionLabel))} changed after your review, and your assessment rests on ${changed.length === 1 ? "it" : "them"}. Check the assessment, then confirm it again.`;
+  }
+  if (q === "securitiesToRetain") {
+    const retainAt = answers?.securitiesToRetain?.updatedAt;
+    const keptAt = answers?.concentrations?.updatedAt;
+    const retain = (answerValue(c, "securitiesToRetain")?.securities ?? []).map((x) => x.trim().toLowerCase());
+    const kept = (answerValue(c, "concentrations")?.positions ?? []).filter((p) => p.intent === "keep" && retain.includes(p.key.trim().toLowerCase()));
+    if (retainAt && retainAt === keptAt && kept.length) {
+      const names = kept.map((p) => p.label?.trim() || facts?.concentratedPositions.find((f) => f.key.trim().toUpperCase() === p.key.trim().toUpperCase())?.label || p.key);
+      return `Updated when you chose Keep for ${list(names)} in ${questionLabel("concentrations")}. Check the list, then confirm it again.`;
+    }
+  }
+  return `Changed since your review on ${day(reviewedAt)}. Check the answer, then confirm it again.`;
+}
+
+/** Guided mode's next step: the next open question after this one in questionnaire order, then an earlier one. */
+export function guidedNext(guide: Pick<DiscoveryGuidance, "items">, order: DiscoveryQuestionId[], q: DiscoveryQuestionId): DiscoveryQuestionId | null {
+  const at = order.indexOf(q);
+  const open = guide.items.map((i) => i.question).filter((x) => x !== q);
+  return open.find((x) => order.indexOf(x) > at) ?? open[0] ?? null;
 }

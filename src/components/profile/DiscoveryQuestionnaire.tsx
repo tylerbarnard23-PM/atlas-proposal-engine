@@ -1,4 +1,5 @@
 import * as React from "react";
+import Link from "next/link";
 import { useAtlasStore } from "@/store/useStore";
 import { ArrowRight, Check, ChevronRight } from "lucide-react";
 import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
@@ -7,11 +8,16 @@ import { Input, Label, Select, Textarea } from "@/components/ui/Input";
 import { CURRENCIES } from "@/domain/currencyConfigs";
 import {
   OBJECTIVES,
+  STATE_WORDS,
+  answerHash,
+  answerState,
   answerValue,
   describeAnswer,
   discoveryOverview,
   questionLabel,
   reviewBlockers,
+  reviewCompletes,
+  type DiscoveryFacts,
   type DiscoverySection,
   type OverviewSection,
 } from "@/engines/clientDiscovery";
@@ -21,8 +27,8 @@ import type { ClientProfile, DiscoveryLevel, DiscoveryObjective, DiscoveryQuesti
 import { cn } from "@/utils/cn";
 import { CapacityFacts } from "./CapacityFacts";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
-import { Clarification, DiscoveryOverviewProvider, LEVELS, NOT, NumberField, OnFile, Question, notChoice, useEditing, type Not } from "./discoveryPrimitives";
-import { outstandingDiscovery, type DiscoveryGuidance } from "./discoveryGuidance";
+import { Clarification, DiscoveryOverviewProvider, LEVELS, NOT, NumberField, OnFile, Question, ReviewControlProvider, fmtDate, notChoice, useEditing, useOverview, type Not } from "./discoveryPrimitives";
+import { guidedNext, outstandingDiscovery, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
 import { focusQuestion, useDiscoveryMode } from "./discoveryNavigation";
 import { DiscoveryCount, ModeSwitch, OutstandingList } from "./DiscoveryOutstanding";
 import {
@@ -135,16 +141,15 @@ export function useDiscoveryOverview() {
   return { client, facts, overview, guide, required, requiredDone };
 }
 
-/** Which answers a review can date now: recorded or changed, and not held back by a missing note or rationale. */
-function reviewable(client: ClientProfile, sections: OverviewSection[]) {
+/** Which answers a review can date now, by the one review rule (reviewCompletes) every review control uses. */
+function reviewable(client: ClientProfile, sections: OverviewSection[], facts: DiscoveryFacts) {
   const qs = sections.flatMap((s) => s.questions);
   const blockers = reviewBlockers(
     client,
     qs.map((q) => q.id),
   );
-  const blocked = new Set(blockers.map((b) => b.question));
   return {
-    ids: qs.filter((q) => (q.status === "recorded" || q.status === "review_stale") && !blocked.has(q.id)).map((q) => q.id),
+    ids: qs.filter((q) => (q.status === "recorded" || q.status === "review_stale") && reviewCompletes(client, q.id, facts).ok).map((q) => q.id),
     blockers,
   };
 }
@@ -163,23 +168,29 @@ const RELATED: Partial<Record<DiscoveryQuestionId, DiscoveryQuestionId[]>> = {
   taxSensitivity: ["taxCircumstances"],
 };
 
-export function DiscoveryQuestionnaire() {
+/** Where the client summary at the end of guided mode continues to (the page's Proposal link). */
+export interface DiscoveryContinue {
+  href: string;
+  label: string;
+}
+
+export function DiscoveryQuestionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   // The view lives in the address (useSearchParams), which needs a Suspense boundary in a static build.
   return (
     <React.Suspense fallback={null}>
-      <Questionnaire />
+      <Questionnaire continueTo={continueTo} />
     </React.Suspense>
   );
 }
 
-function Questionnaire() {
+function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   const { client, facts, overview, guide } = useDiscoveryOverview();
   const { mode, current, go } = useDiscoveryMode();
   const recordReview = useAtlasStore((s) => s.recordDiscoveryReview);
   const questions = React.useMemo(() => new Map(overview.sections.flatMap((s) => s.questions.map((q) => [q.id, q] as const))), [overview]);
   const sectionOf = React.useMemo(() => new Map(overview.sections.flatMap((s) => s.questions.map((q) => [q.id, s.id] as const))), [overview]);
   const outstanding = React.useMemo(() => new Set(guide.items.map((i) => i.question)), [guide]);
-  const { ids } = reviewable(client, overview.sections);
+  const { ids } = reviewable(client, overview.sections, facts);
   // A section with an open required question starts open; a complete one starts closed. The advisor's own choice then
   // stands: a section never closes under them while they work in it.
   const [expanded, setExpanded] = React.useState<Set<DiscoverySection>>(
@@ -265,7 +276,7 @@ function Questionnaire() {
         </CardHeader>
         {mode === "guided" ? (
           <CardBody>
-            <GuidedStep client={client} overview={overview} guide={guide} current={current} go={go} />
+            <GuidedStep client={client} overview={overview} guide={guide} facts={facts} current={current} go={go} continueTo={continueTo} />
           </CardBody>
         ) : (
           <>
@@ -342,7 +353,8 @@ function DiscoverySection({
   outstanding: Set<DiscoveryQuestionId>;
 }) {
   const recordReview = useAtlasStore((st) => st.recordDiscoveryReview);
-  const { ids, blockers } = reviewable(client, [s]);
+  const facts = useOverview()?.facts ?? { concentratedPositions: [] };
+  const { ids, blockers } = reviewable(client, [s], facts);
   const state = sectionState(s);
   const required = s.questions.filter((q) => q.requirement === "required");
   const others = s.questions.filter((q) => q.requirement !== "required");
@@ -432,56 +444,84 @@ function DiscoverySection({
   );
 }
 
-/** Guided mode: one outstanding question at a time, with what it needs, related answers, its editor and Save & next. */
+/**
+ * Guided mode (20 Dec, Confirm & next): one required question at a time. Its one primary action is the advisor's review
+ * of the answer on screen: Confirm & next commits a field still being typed, records the review of that exact answer
+ * (its fingerprint) only when the evaluator would then hold the question complete, and moves on to the next open
+ * question. Otherwise it stays, says what is missing and focuses the field. Finish is offered only when confirming
+ * completes required discovery; the step ends on a summary of what was confirmed.
+ */
 function GuidedStep({
   client,
   overview,
   guide,
+  facts,
   current,
   go,
+  continueTo,
 }: {
   client: ClientProfile;
   overview: { sections: OverviewSection[] };
   guide: DiscoveryGuidance;
+  facts: DiscoveryFacts;
   current: DiscoveryQuestionId | null;
   go: (m: "guided" | "full", q?: DiscoveryQuestionId | null) => void;
+  continueTo?: DiscoveryContinue;
 }) {
   const order = overview.sections.flatMap((s) => s.questions.map((q) => q.id));
+  const required = overview.sections.flatMap((s) => s.questions.filter((q) => q.requirement === "required").map((q) => q.id));
   const items = guide.items;
   const q = current && order.includes(current) ? current : (items[0]?.question ?? null);
   const item = q ? (items.find((i) => i.question === q) ?? null) : null;
-  // Focus the field that resolves this step whenever the step changes (not on every keystroke).
-  const field = item?.field ?? null;
-  const fieldRef = React.useRef(field);
-  fieldRef.current = field;
+  const [notYet, setNotYet] = React.useState<{ q: DiscoveryQuestionId; text: string } | null>(null);
+  // Focus what resolves this step whenever the step changes (not on every keystroke): the missing field, or Confirm & next
+  // when only the advisor's review is left.
+  const target = item?.kind === "review" ? "confirm" : (item?.field ?? null);
+  const targetRef = React.useRef(target);
+  targetRef.current = target;
+  const focusStep = React.useCallback((at: DiscoveryQuestionId) => {
+    if (targetRef.current !== "confirm") return focusQuestion(at, targetRef.current);
+    document.getElementById("discovery-guided")?.scrollIntoView({ block: "start" });
+    document.getElementById("dq-guided-confirm")?.focus({ preventScroll: true });
+  }, []);
   React.useEffect(() => {
-    if (q) focusQuestion(q, fieldRef.current);
-  }, [q]);
-  // Opened without a question in the address (a readiness link): pin the first one, so resolving it (Mark reviewed)
-  // keeps the advisor on it until they choose Save & next, rather than jumping ahead on its own.
+    if (q) focusStep(q);
+  }, [q, focusStep]);
+  // Opened without a question in the address (a readiness link): pin the first one, so the step stays put until the
+  // advisor confirms it.
   React.useEffect(() => {
     if (!current && q) go("guided", q);
   }, [current, q, go]);
-  if (!q)
-    return (
-      <div id="discovery-guided" data-testid="discovery-guided" data-done="true" className="space-y-3 py-2 text-center">
-        <Check className="mx-auto h-8 w-8 rounded-full bg-positive-50 p-1.5 text-positive-600" aria-hidden />
-        <p className="font-serif text-[19px] text-ink-900">Required discovery is complete</p>
-        <p className="text-[13px] text-ink-600">Every required question is answered and reviewed. Recommended questions are in the full questionnaire.</p>
-        <Button variant="secondary" size="sm" onClick={() => go("full")} data-testid="guided-view-full">
-          View full questionnaire
-        </Button>
-      </div>
-    );
-  const at = order.indexOf(q);
-  const next = items.find((i) => order.indexOf(i.question) > at) ?? items.find((i) => i.question !== q) ?? null;
-  const previous = [...items].reverse().find((i) => order.indexOf(i.question) < at) ?? null;
+  if (!q) return <GuidedSummary client={client} required={required} go={go} continueTo={continueTo} />;
+
+  const next = guidedNext(guide, order, q);
+  const at = required.indexOf(q);
+  const previous = at > 0 ? required[at - 1] : (required.filter((r) => order.indexOf(r) < order.indexOf(q)).pop() ?? null);
   const section = overview.sections.find((s) => s.questions.some((x) => x.id === q))!;
   const related = (RELATED[q] ?? []).filter((r) => order.includes(r));
-  const saveAndNext = () => {
-    // A list typed but not yet committed is recorded when its field loses focus.
+  const check = item ? reviewCompletes(client, q, facts) : ({ ok: true } as const);
+  const finishes = item ? check.ok && items.length === 1 : items.length === 0;
+  const label = finishes ? "Confirm & finish" : next ? "Confirm & next" : "Confirm answer";
+  const why = staleReason(client, q, facts);
+  const shownNotYet = notYet?.q === q ? notYet.text : null;
+
+  const confirm = () => {
+    // A list typed but not yet committed is recorded when its field loses focus, before the answer is read.
     (document.activeElement as HTMLElement | null)?.blur?.();
-    go("guided", next?.question ?? null);
+    const st = useAtlasStore.getState();
+    const result = st.confirmDiscoveryAnswer(q, answerHash(st.client, q));
+    const now = useAtlasStore.getState().client;
+    const after = outstandingDiscovery(now, discoveryOverview(now, facts), facts);
+    if (!result.ok) {
+      const open = after.items.find((i) => i.question === q);
+      const L = questionLabel(q);
+      const reason = result.reason.startsWith(`${L}: `) ? result.reason.charAt(L.length + 2).toUpperCase() + result.reason.slice(L.length + 3) : result.reason;
+      setNotYet({ q, text: open && open.kind !== "review" ? open.missing.filter((m) => m !== "Then review it.").join(" ") : reason });
+      focusQuestion(q, open && open.kind !== "review" ? open.field : null);
+      return;
+    }
+    setNotYet(null);
+    go("guided", guidedNext(after, order, q));
   };
   return (
     <div
@@ -490,9 +530,9 @@ function GuidedStep({
       data-question={q}
       className="scroll-mt-24 space-y-5"
       // A link to this view (the next-step bar's Finish required questions) focuses the container; pass focus on to
-      // the field the current question needs, whichever runs last.
+      // what the current question needs, whichever runs last.
       onFocus={(e) => {
-        if (e.target === e.currentTarget) focusQuestion(q, fieldRef.current);
+        if (e.target === e.currentTarget) focusStep(q);
       }}
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -502,11 +542,15 @@ function GuidedStep({
           <span className="font-normal text-ink-500"> · {section.label}</span>
         </p>
       </div>
+      {why && (
+        <p className="rounded-md bg-navy-50/60 px-3 py-2 text-[13px] text-navy-800" data-testid="guided-why">
+          {why}
+        </p>
+      )}
       {item ? (
         <div className="rounded-md border-l-2 border-gold-500 bg-gold-50/40 px-3 py-2 text-[13px] text-ink-800" data-testid="guided-missing">
           <span className="font-medium">What’s needed: </span>
-          {item.missing.join(" ")}
-          {item.kind === "review" && " Check the answer below, then select Mark reviewed."}
+          {item.kind === "review" ? `Your review. Check the answer below, then select ${label}.` : item.missing.join(" ")}
         </div>
       ) : (
         <div className="flex items-center gap-2 rounded-md bg-positive-50 px-3 py-2 text-[13px] text-positive-600" data-testid="guided-missing">
@@ -525,19 +569,101 @@ function GuidedStep({
           </dl>
         </OnFile>
       )}
-      <DiscoveryField q={q} client={client} />
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-ink-100 pt-4">
-        <Button variant="ghost" size="sm" disabled={!previous} onClick={() => previous && go("guided", previous.question)} data-testid="guided-previous">
-          Previous
-        </Button>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="inline-flex items-center gap-1 text-2xs text-ink-500">
-            <Check className="h-3.5 w-3.5" aria-hidden /> Answers save as you type
-          </span>
-          <Button size="lg" onClick={saveAndNext} data-testid="guided-save-next">
-            {next ? "Save & next" : "Save & finish"} <ArrowRight className="ml-1 h-4 w-4" aria-hidden />
-          </Button>
+      <ReviewControlProvider value={false}>
+        <DiscoveryField q={q} client={client} />
+      </ReviewControlProvider>
+      <div className="space-y-2 border-t border-ink-100 pt-4">
+        {shownNotYet && (
+          <p role="alert" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-warning-700" data-testid="guided-not-yet">
+            <span className="font-medium">Not confirmed yet. </span>
+            {shownNotYet}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-1">
+            <Button variant="ghost" size="sm" disabled={!previous} onClick={() => previous && go("guided", previous)} data-testid="guided-previous">
+              Previous
+            </Button>
+            {next && !finishes && (
+              <Button variant="ghost" size="sm" onClick={() => go("guided", next)} data-testid="guided-skip">
+                Skip for now
+              </Button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-1 text-2xs text-ink-500">
+              <Check className="h-3.5 w-3.5" aria-hidden /> Answers save as you type
+            </span>
+            <Button size="lg" id="dq-guided-confirm" onClick={confirm} data-testid="guided-confirm" aria-describedby={next && !finishes ? "dq-guided-next" : undefined}>
+              {label} <ArrowRight className="ml-1 h-4 w-4" aria-hidden />
+            </Button>
+          </div>
         </div>
+        {next && !finishes && (
+          <p id="dq-guided-next" className="text-right text-2xs text-ink-500" data-testid="guided-next-name">
+            Next: {questionLabel(next)}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The end of guided mode: every required answer as confirmed, each with a way back to it, then Proposal. */
+function GuidedSummary({
+  client,
+  required,
+  go,
+  continueTo,
+}: {
+  client: ClientProfile;
+  required: DiscoveryQuestionId[];
+  go: (m: "guided" | "full", q?: DiscoveryQuestionId | null) => void;
+  continueTo?: DiscoveryContinue;
+}) {
+  return (
+    <div id="discovery-guided" data-testid="discovery-guided" data-done="true" className="space-y-4 py-1">
+      <div className="flex items-start gap-3">
+        <Check className="h-8 w-8 shrink-0 rounded-full bg-positive-50 p-1.5 text-positive-600" aria-hidden />
+        <div>
+          <p className="font-serif text-[19px] text-ink-900">Required discovery is complete</p>
+          <p className="text-[13px] text-ink-600">Here is what you confirmed. Recommended questions are in the full questionnaire.</p>
+        </div>
+      </div>
+      <dl className="divide-y divide-ink-100 rounded-md ring-1 ring-inset ring-ink-100" data-testid="guided-summary">
+        {required.map((r) => {
+          const state = answerState(client, r);
+          const text = describeAnswer(client, r) ?? (state === "unknown" || state === "declined" ? STATE_WORDS[state] : "Not recorded");
+          const reviewedAt = client.discovery?.answers[r]?.review?.reviewedAt;
+          return (
+            <div key={r} className="grid grid-cols-[1fr_auto] gap-x-3 px-3 py-2 sm:grid-cols-[12rem_1fr_auto]">
+              <dt className="text-2xs font-medium text-ink-500 sm:text-[13px]">{questionLabel(r)}</dt>
+              <dd className="col-start-1 text-[13px] text-ink-900 sm:col-start-2">
+                {text}
+                {reviewedAt && <span className="block text-2xs text-ink-500">Reviewed {fmtDate(reviewedAt)}</span>}
+              </dd>
+              <dd className="col-start-2 row-span-2 row-start-1 self-center sm:col-start-3 sm:row-span-1">
+                <Button variant="ghost" size="sm" onClick={() => go("guided", r)} data-testid={`guided-edit-${r}`} aria-label={`Edit ${questionLabel(r)}`}>
+                  Edit
+                </Button>
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+      <div className="flex flex-wrap items-center gap-3">
+        {continueTo && (
+          <Link
+            href={continueTo.href}
+            className="inline-flex h-11 items-center gap-1.5 rounded-md bg-navy-700 px-5 text-[15px] font-medium text-white hover:bg-navy-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300"
+            data-testid="guided-continue"
+          >
+            {continueTo.label} <ArrowRight className="h-4 w-4" aria-hidden />
+          </Link>
+        )}
+        <Button variant="secondary" size="sm" onClick={() => go("full")} data-testid="guided-view-full">
+          View full questionnaire
+        </Button>
       </div>
     </div>
   );

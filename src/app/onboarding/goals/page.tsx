@@ -92,7 +92,7 @@ function Inner() {
           {next}
         </div>
 
-        <DiscoveryQuestionnaire />
+        <DiscoveryQuestionnaire continueTo={{ href: "/engagement/proposal", label: "Prepare proposal with Claude" }} />
 
         <div className="flex justify-end">{next}</div>
       </div>

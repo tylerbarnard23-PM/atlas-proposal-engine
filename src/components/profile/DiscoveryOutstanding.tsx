@@ -117,7 +117,7 @@ const secondaryLink =
 /**
  * The page's one primary action for discovery. Open required questions: Finish required questions (the guided view),
  * with drafting kept as a secondary link that says it is a draft. Complete: Continue to the proposal. In the guided view
- * its own Save & next is the primary action, so only the drafting link is shown here.
+ * its own Confirm & next is the primary action, so only the drafting link is shown here.
  */
 export function DiscoveryNextAction({
   ready,

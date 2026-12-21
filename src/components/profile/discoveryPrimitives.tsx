@@ -11,7 +11,7 @@ import {
   answerValue,
   questionLabel,
   questionStatus,
-  reviewBlockers,
+  reviewCompletes,
   type DiscoveryFacts,
   type OverviewQuestion,
   type QuestionStatus,
@@ -19,7 +19,7 @@ import {
 import type { ClientProfile, CurrencyCode, DiscoveryFrequency, DiscoveryLevel, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
-import { PLAIN_STATUS_WORD, explainQuestion, plainStatus, type PlainStatus } from "./discoveryGuidance";
+import { PLAIN_STATUS_WORD, explainQuestion, plainStatus, staleReason, type PlainStatus } from "./discoveryGuidance";
 
 // PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the pieces every discovery editor shares. A question shows its requirement
 // and what keeps it open only inside the sectioned questionnaire (the overview context); on Claude's question card it
@@ -77,6 +77,9 @@ export interface DiscoveryOverviewValue {
 const Overview = React.createContext<DiscoveryOverviewValue | null>(null);
 export const DiscoveryOverviewProvider = Overview.Provider;
 export const useOverview = () => React.useContext(Overview);
+/** False on the guided step, where Confirm & next is the review: the per-question Mark reviewed isn't shown there. */
+const ReviewControl = React.createContext(true);
+export const ReviewControlProvider = ReviewControl.Provider;
 
 export function StatusBadge({ status, reviewedAt }: { status: QuestionStatus; reviewedAt?: string }) {
   if (status === "not_discussed") return <Badge tone="neutral">Not discussed yet</Badge>;
@@ -131,11 +134,16 @@ export function PlainStatusBadge({ status }: { status: PlainStatus }) {
   );
 }
 
-/** The advisor's review of one answer: only on their click, and only once nothing holds the review back. */
-function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientProfile }) {
+/**
+ * The advisor's review of one answer: only on their click, and only when the review would complete it (the one review
+ * rule, reviewCompletes, that Review section, Review all ready answers and Confirm & next also use).
+ */
+function MarkReviewed({ q, client, facts }: { q: DiscoveryQuestionId; client: ClientProfile; facts: DiscoveryFacts }) {
   const { P } = useEditing();
   const review = useAtlasStore((s) => s.recordDiscoveryReview);
-  const blocker = reviewBlockers(client, [q])[0];
+  const check = reviewCompletes(client, q, facts);
+  const L = questionLabel(q);
+  const reason = check.ok ? null : check.reason.startsWith(`${L}: `) ? check.reason.charAt(L.length + 2).toUpperCase() + check.reason.slice(L.length + 3) : check.reason;
   const stale = questionStatus(client, q) === "review_stale";
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dashed border-ink-100 pt-2.5">
@@ -143,7 +151,7 @@ function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientPro
         size="sm"
         variant="secondary"
         id={`${P}-${q}-review`}
-        disabled={!!blocker}
+        disabled={!check.ok}
         aria-describedby={`${P}-${q}-review-help`}
         onClick={() => review([q])}
         data-testid={`mark-reviewed-${q}`}
@@ -151,7 +159,7 @@ function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientPro
         Mark reviewed
       </Button>
       <span id={`${P}-${q}-review-help`} className="text-2xs text-ink-500">
-        {blocker ? blocker.reason : stale ? "Changed since your review. Check the answer, then date your review again." : "Dates your review of this answer."}
+        {reason ? `Not yet: ${reason}` : stale ? "Changed since your review. Check the answer, then date your review again." : "Dates your review of this answer."}
       </span>
     </div>
   );
@@ -194,6 +202,9 @@ export function Question({
   if (guidance?.kind === "information" && (status === "recorded" || status === "review_stale"))
     for (const m of guidance.missing) if (m !== "Then review it." && !open.includes(m)) open.push(m);
   const plain = ov ? plainStatus(client, ov, overview?.facts) : null;
+  const showReview = React.useContext(ReviewControl);
+  // Why a reviewed answer needs another review (on the guided step the step itself says so).
+  const again = ov && showReview ? staleReason(client, q, overview?.facts) : null;
   return (
     <section
       aria-labelledby={`${P}-${q}`}
@@ -225,6 +236,11 @@ export function Question({
         </p>
       )}
       {help && <p className="max-w-prose text-2xs text-ink-500">{help}</p>}
+      {again && (
+        <p className="max-w-prose text-2xs text-navy-700" data-testid={`stale-reason-${q}`}>
+          {again}
+        </p>
+      )}
       {open.length > 0 && (
         <ul className="space-y-0.5 text-2xs text-warning-600" data-testid={`open-${q}`}>
           {open.map((x) => (
@@ -238,7 +254,7 @@ export function Question({
           <CantAnswer q={q} client={client} allowed={allowed} />
         </div>
       )}
-      {ov && (status === "recorded" || status === "review_stale") && <MarkReviewed q={q} client={client} />}
+      {ov && showReview && (status === "recorded" || status === "review_stale") && <MarkReviewed q={q} client={client} facts={overview!.facts} />}
     </section>
   );
 }
