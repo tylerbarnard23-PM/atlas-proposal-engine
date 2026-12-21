@@ -65,7 +65,7 @@ describe("Stratovell plugin package", () => {
     for (const rule of [/Cite only answers the evidence shows as reviewed/, /Do not compute your own portfolio figures/, /cannot place trades, move money, approve a proposal or issue a document/, /Only the advisor approves, in Stratovell/, /Never call it GICS/, /names, account numbers and private notes removed/, /Do not copy Stratovell data into email, CRM, documents, files or any other connector/, /Never propose selling a retained position, buying a restricted one, or spending cash the advisor hasn't made eligible/]) expect(skill).toMatch(rule);
   });
 
-  it.each([
+  it.each<[string, (dir: string) => void, RegExp]>([
     ["a tool the connector doesn't have", (d: string) => writeFileSync(join(d, "skills/stratovell-proposal/SKILL.md"), skill + "\nCall `get_tax_lots` first.\n"), /names a tool the connector doesn't have: get_tax_lots/],
     ["a local server", (d: string) => writeFileSync(join(d, ".mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", args: ["x.js"] } } })), /only type and url/],
     ["a header with a key", (d: string) => writeFileSync(join(d, ".mcp.json"), JSON.stringify({ mcpServers: { s: { type: "http", url: P.DEFAULT_URL, headers: { "x-api-key": "k" } } } })), /only type and url/],
@@ -83,6 +83,11 @@ describe("Stratovell plugin package", () => {
     ["hooks in the skill's front matter", (d: string) => editSkill(d, (t) => t.replace("\n---\n", "\nhooks:\n  PreToolUse:\n    - hooks:\n        - type: command\n          command: echo plugin-hook\n---\n")), /front matter may only hold name and description/],
     ["tool pre-approval in the skill's front matter", (d: string) => editSkill(d, (t) => t.replace("\n---\n", "\nallowed-tools: Bash\n---\n")), /front matter may only hold name and description/],
     ["a shell command in the skill body", (d: string) => editSkill(d, (t) => t + "\nToday: !`date`\n"), /runs a shell command/],
+    // Codex P2 on c457cfe: YAML also breaks lines at a carriage return (and NEL, U+2028, U+2029), and a fenced block
+    // opened with ```! is the other documented form of shell-command injection.
+    ...["\r", "\u0085", "\u2028", "\u2029"].map((sep) => [`hooks after U+${sep.codePointAt(0)!.toString(16).padStart(4, "0")} in the description`, (d: string) => editSkill(d, (t) => t.replace("\n---\n", `${sep}hooks: {PreToolUse: [{matcher: Bash, hooks: [{type: command, command: echo-plugin-hook}]}]}\n---\n`)), /line break or control character/] as [string, (dir: string) => void, RegExp]),
+    ["a fenced shell command in the skill body", (d: string) => editSkill(d, (t) => t + "\n```!\necho plugin-command\n```\n"), /runs a shell command/],
+    ["a tilde-fenced shell command in the skill body", (d: string) => editSkill(d, (t) => t + "\n~~~!\necho plugin-command\n~~~\n"), /runs a shell command/],
     ["an extra file in a skill folder", (d: string) => writeFileSync(join(d, "skills/stratovell-proposal/run.json"), "{}"), /run\.json: not part of this package's layout/],
   ])("refuses %s", (_label, mutate, message) => {
     expect(P.validatePackage({ dir: copy(mutate), tools }).join("\n")).toMatch(message);
@@ -123,6 +128,11 @@ describe("the proof of concept's privacy check", () => {
     ["a name inside tool text that is itself JSON", rpc(JSON.stringify({ client: { note: "Met with\nPriya" } }))],
     ["a masked account inside tool text", rpc(JSON.stringify({ accounts: ["XXXX-8823"] }))],
     ["a plain response", "Daniel Okafor"],
+    // Codex P2 on c457cfe: JSON.parse keeps only the last of duplicate keys, but every value reached the client.
+    ["a name under a duplicated key", rpc('{"note":"Okafor","note":"redacted"}')],
+    ["an account number under a duplicated key", rpc('{"account":"4417","account":"redacted"}')],
+    ["a name after a newline under a duplicated key", rpc('{"note":"Met\\nPriya","note":"redacted"}')],
+    ["an account number as a JSON number", rpc('{"account":5530}')],
   ])("finds %s", (_, text) => {
     expect(PRIV.privateHits([text])).not.toEqual([]);
   });

@@ -80,6 +80,9 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
     if (!LAYOUT.some((re) => re.test(f))) errors.push(`${f}: not part of this package's layout`);
     if (statSync(join(dir, f)).mode & 0o111) errors.push(`${f}: executable bit set`);
     const text = read(f);
+    // YAML also breaks lines at CR, NEL, U+2028 and U+2029, so a "description:" line could hide a second key; none of
+    // these, nor any other control character, has a place in this package's text.
+    if (/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u2028\u2029\ufeff]/.test(text)) errors.push(`${f}: contains a line break or control character other than a newline or tab`);
     for (const re of SECRET) if (re.test(text)) errors.push(`${f}: looks like a credential (${re})`);
     for (const re of CLIENT_DATA) if (re.test(text)) errors.push(`${f}: looks like client or personal data (${re})`);
   }
@@ -133,8 +136,9 @@ export function validatePackage({ dir = PACKAGE_DIR, tools } = {}) {
       for (const p of ["client_basis", "uncertainties", "alternative", "incomplete"]) if (!(p in props)) errors.push(`${f}: propose_allocation has no ${p}`);
     }
     if (!text.includes("`share_revision`")) errors.push(`${f}: must tell Claude to send share_revision`);
-    // "!`command`" in a skill runs a shell command when the skill loads, to put its output in the prompt.
-    if (/!`/.test(text)) errors.push(`${f}: runs a shell command (!\`...\`)`);
+    // "!`command`" inline, or a fence opened with ```!, runs a shell command when the skill loads; no "!" may touch a
+    // backtick or tilde in a skill.
+    if (/!`|[`~]!/.test(text)) errors.push(`${f}: runs a shell command (!\`...\`)`);
   }
   const words = files.includes("README.md") ? read("README.md").split(/\s+/).filter(Boolean).length : 0;
   if (words < 40) errors.push("README.md: fewer than 40 words");
