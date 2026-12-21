@@ -135,3 +135,36 @@ Evidence for the questionnaire correction described in
 | Build | Passed. |
 
 The summary is in [checks/a5-tests-summary.txt](checks/a5-tests-summary.txt).
+
+### Follow-up: the bulk control and the advisor's own list edit (Codex P2 on bbdc0f9)
+
+**Finding.** "Review all ready answers reviewed" is rendered by the questionnaire itself, but the pending-edits registry was mounted inside it. The bulk control therefore could not see a list the advisor was still typing. It took the saved list as the displayed one, then reported that the answer had "changed in another tab", which was false, and did not review it.
+
+**Fix.** The registry now wraps the whole questionnaire (`DiscoveryQuestionnaire.tsx`), so the bulk, section and individual controls all read the same pending edits. Nothing else changed.
+
+**Failing first.** Probe case 6 was added to [scripts/twotab.cjs](scripts/twotab.cjs). It uses one tab: type a further ticker into the retained-securities list, then press Review all ready answers reviewed. On the build of `bbdc0f9` it failed with the false message; see [results/result-red6-twotab-desktop.json](results/result-red6-twotab-desktop.json) and `shots/red6-twotab-desktop-06-bulk-own-pending-edit.png`.
+
+**After** (fresh build of this commit, same setup as above):
+
+| Run | Desktop | Phone |
+| --- | --- | --- |
+| Two tabs, cases 1 to 6 | 12 of 12 | 12 of 12 |
+| Fresh (clicks / primary / reviews / repeat visits / checks) | 32 / 12 / 12 / 0 / 3 of 3 | 32 / 12 / 12 / 0 / 3 of 3 |
+| Resume | 32 / 12 / 12 / 0 / 5 of 5 | 32 / 12 / 12 / 0 / 5 of 5 |
+| Probes | 45 / 19 / 17 / 0 / 12 of 12 | 45 / 19 / 17 / 0 / 12 of 12 |
+
+- Case 6 now reviews the list as typed on the first press, with no message.
+- Cases 1 to 5 still refuse to review another tab's change and say what to check.
+- All logs are in [checks/a6-twotab.txt](checks/a6-twotab.txt), with results in `results/result-a6-*.json`.
+
+**Checks** (local):
+
+| Check | Result |
+| --- | --- |
+| Typecheck | Passed. |
+| Discovery suites | 148 passed. |
+| Full tests | 2700 passed, 28 skipped, 4 failed. The 4 failures are the same sandbox-only `pdfPageNotice` cases. |
+| Eval | 2 of 2 passed. |
+| Build | Passed. |
+
+The summaries are `checks/a6-*.txt`.

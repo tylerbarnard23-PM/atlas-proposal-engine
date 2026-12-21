@@ -187,6 +187,25 @@ async function main() {
   check("5 risk dependency: not reviewed, names the supporting answer", reviewedHash(ans, "riskAssessment") === before5 && /Willingness to accept losses changed in another tab/.test(msg5) && /rests on it/.test(msg5), { msg: msg5 });
   await shot(B, "05-risk-dependency-changed");
 
+  // 6. One tab only (Codex P2 on bbdc0f9): Review all ready answers with the advisor's own list edit still being typed.
+  // The list is on file but not yet reviewed, so the bulk control covers it; the advisor adds a ticker and presses the
+  // button straight away (a real click: the press blurs the field, which commits the edit). Nobody else changed anything,
+  // so it must review the list as typed, first time, with no "changed in another tab" message.
+  await open(B, "securitiesToRetain");
+  const listFull = B.locator("#dq-securitiesToRetain-list");
+  await listFull.fill("MSFT, NVDA");
+  await listFull.press("Enter");
+  await B.waitForTimeout(600);
+  const before6 = await stored();
+  await listFull.fill("MSFT, NVDA, AAPL");
+  await B.locator("[data-testid=record-review]").click();
+  await B.waitForTimeout(800);
+  ans = await stored();
+  const msg6 = (await B.locator("[data-testid=record-review-changed]").count()) ? await B.locator("[data-testid=record-review-changed]").innerText() : "";
+  const client6 = await B.evaluate(() => { for (const k of Object.keys(localStorage)) { const v = localStorage.getItem(k) || ""; if (v.includes('"discovery"')) return v; } return ""; });
+  check("6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message", !!reviewedHash(ans, "securitiesToRetain") && reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before6, "securitiesToRetain") && msg6 === "" && /AAPL/.test(client6), { msg: msg6, newReview: reviewedHash(ans, "securitiesToRetain") !== reviewedHash(before6, "securitiesToRetain") });
+  await shot(B, "06-bulk-own-pending-edit");
+
   check("no console or page errors", M.errors.length === 0, { errors: M.errors.slice(0, 3) });
   fs.writeFileSync(path.join(DIR, `result-${TAG}-twotab-${VP}.json`), JSON.stringify(M, null, 2));
   await browser.close();

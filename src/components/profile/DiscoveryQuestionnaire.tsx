@@ -215,9 +215,12 @@ export interface DiscoveryContinue {
 
 export function DiscoveryQuestionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   // The view lives in the address (useSearchParams), which needs a Suspense boundary in a static build.
+  // The pending-edits registry wraps the whole questionnaire: its own bulk control reads it too (Codex P2 on bbdc0f9).
   return (
     <React.Suspense fallback={null}>
-      <Questionnaire continueTo={continueTo} />
+      <PendingEditsProvider>
+        <Questionnaire continueTo={continueTo} />
+      </PendingEditsProvider>
     </React.Suspense>
   );
 }
@@ -289,7 +292,6 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
 
   return (
     <DiscoveryOverviewProvider value={{ questions, facts }}>
-      <PendingEditsProvider>
       <Card id="client-discovery" className="scroll-mt-24">
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -373,7 +375,6 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
           </>
         )}
       </Card>
-      </PendingEditsProvider>
     </DiscoveryOverviewProvider>
   );
 }
