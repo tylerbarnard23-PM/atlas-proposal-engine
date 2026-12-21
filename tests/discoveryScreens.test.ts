@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerHash as shownHash } from "@/engines/clientDiscovery";
+/** Mark reviewed / Review section as the advisor presses them: each answer's fingerprint as displayed now. */
+const shownNow = (c: Parameters<typeof shownHash>[0], qs: Parameters<typeof shownHash>[1][]) => Object.fromEntries(qs.map((q) => [q, shownHash(c, q)]));
 import * as React from "react";
 
 // PR 2b (docs/roadmap/DISCOVERY_SCREENS.md): the five-section questionnaire and the readiness links, rendered from the
@@ -211,7 +214,7 @@ describe("PR 2b: reviewing a section", () => {
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
     store(m).setDiscoveryAnswer("lossAbility", { level: "low" });
     store(m).setDiscoveryClarification("lossAbility", "Short runway (synthetic).");
-    store(m).recordDiscoveryReview(["timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["timeHorizon"]));
     expect(m.questionStatus(store(m).client, "timeHorizon")).toBe("reviewed");
     expect(m.questionStatus(store(m).client, "lossAbility")).toBe("recorded");
   });

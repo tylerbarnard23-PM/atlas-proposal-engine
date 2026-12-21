@@ -1,17 +1,23 @@
 import {
   DISCOVERY_DEPENDENCIES,
   SECTION_LABEL,
+  answerHash,
+  answerState,
   answerValue,
   questionLabel,
   questionStatus,
+  recordAnswer,
   recordReview,
   requiredDiscovery,
   reviewBlockers,
   type DiscoveryFacts,
   type DiscoverySection,
+  type DiscoveryValues,
   type OverviewQuestion,
   type OverviewSection,
+  type ReviewCheck,
 } from "@/engines/clientDiscovery";
+import { contentHash } from "@/engines/snapshotRecord";
 import type { ClientProfile, DiscoveryQuestionId } from "@/domain/types";
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): what the advisor still has to do, read from the discovery
@@ -192,4 +198,86 @@ export function guidedNext(guide: Pick<DiscoveryGuidance, "items">, order: Disco
   const at = order.indexOf(q);
   const open = guide.items.map((i) => i.question).filter((x) => x !== q);
   return open.find((x) => order.indexOf(x) > at) ?? open[0] ?? null;
+}
+
+/**
+ * The advisor's own edits still being typed (a list not yet committed), by question. Applied to what is displayed with
+ * the store's own recordAnswer, so a fingerprint covers exactly what the advisor sees on screen.
+ */
+export type PendingEdits = Partial<{ [Q in DiscoveryQuestionId]: DiscoveryValues[Q] }>;
+
+/** What the advisor sees: the displayed answers with their own pending edits applied (no other tab's change). */
+export function displayedClient(displayed: ClientProfile, pending: PendingEdits = {}): ClientProfile {
+  let c = displayed;
+  for (const [q, v] of Object.entries(pending) as [DiscoveryQuestionId, DiscoveryValues[DiscoveryQuestionId]][]) {
+    if (v !== undefined) c = recordAnswer(c, q, v, "1970-01-01T00:00:00.000Z");
+  }
+  return c;
+}
+
+/**
+ * Codex P2 on #178: the fingerprint of each listed answer as the advisor sees it, taken when a review control is pressed
+ * and before any commit can adopt another tab's save. A review is dated only if the answer still has this fingerprint.
+ */
+export function displayedFingerprints(displayed: ClientProfile, questions: readonly DiscoveryQuestionId[], pending: PendingEdits = {}): Partial<Record<DiscoveryQuestionId, string>> {
+  const c = displayedClient(displayed, pending);
+  return Object.fromEntries(questions.map((q) => [q, answerHash(c, q)]));
+}
+
+const BASIS_OF = (q: DiscoveryQuestionId) => (q === "riskAssessment" ? (DISCOVERY_DEPENDENCIES.riskAssessment ?? []) : []);
+const same = (a: unknown, b: unknown) => contentHash(a ?? null) === contentHash(b ?? null);
+
+/**
+ * What changed in an answer's fingerprint between what was shown and what is on file now, in the advisor's words: "the
+ * answer", "the clarification", "its status", or the supporting answer the overall assessment rests on.
+ */
+export function changedSinceShown(before: ClientProfile, after: ClientProfile, q: DiscoveryQuestionId): string[] {
+  const parts: string[] = [];
+  if (!same(answerValue(before, q), answerValue(after, q))) parts.push("the answer");
+  if (!same(before.discovery?.answers[q]?.note, after.discovery?.answers[q]?.note)) parts.push("the clarification");
+  if (answerState(before, q) !== answerState(after, q)) parts.push("its status");
+  for (const d of BASIS_OF(q)) {
+    const tuple = (c: ClientProfile) => [answerState(c, d), answerValue(c, d), c.discovery?.answers[d]?.note ?? null];
+    if (!same(tuple(before), tuple(after))) parts.push(questionLabel(d));
+  }
+  return parts;
+}
+
+/**
+ * The recovery instruction when an answer changed after it was shown: what changed, then check it and press again, in
+ * the words of the control pressed (Confirm & next confirms; Mark reviewed and the section and bulk reviews review).
+ */
+export function changedMessage(q: DiscoveryQuestionId, parts: string[], action: "confirm" | "review" = "confirm"): string {
+  const [lead, again] = action === "confirm" ? ["Not confirmed", "confirm again"] : ["Not reviewed", "review it again"];
+  if (!parts.length) return `${lead}: this answer changed after it was shown, perhaps in another tab. Check it, then ${again}.`;
+  const basis = parts.filter((p) => BASIS_OF(q).some((d) => questionLabel(d) === p));
+  const rests = basis.length ? `, and your assessment rests on ${basis.length === 1 ? "it" : "them"}` : "";
+  return `${lead}: ${list(parts)} changed in another tab after this was shown${rests}. Check it, then ${again}.`;
+}
+
+export type GuidedConfirmResult = { ok: true } | { ok: false; reason: string; changed?: true };
+
+/**
+ * Confirm & next (Codex P2 on #178): the expected fingerprint is what was displayed when the advisor pressed, with their
+ * own pending edit, never the store after the commit (which may have adopted another tab's save). The pending edit is
+ * then committed and the store dates the review only if the answer on file still has that fingerprint. When it doesn't,
+ * the reason names what changed.
+ */
+export function guidedConfirm(args: {
+  question: DiscoveryQuestionId;
+  displayed: ClientProfile;
+  pending: PendingEdits;
+  commitPending: () => void;
+  confirm: (question: DiscoveryQuestionId, shownHash: string) => ReviewCheck;
+  current: () => ClientProfile;
+}): GuidedConfirmResult {
+  const { question: q, displayed, pending } = args;
+  const shownClient = displayedClient(displayed, pending);
+  const shown = answerHash(shownClient, q);
+  args.commitPending();
+  const result = args.confirm(q, shown);
+  if (result.ok) return result;
+  const now = args.current();
+  if (answerHash(now, q) === shown) return result;
+  return { ok: false, reason: changedMessage(q, changedSinceShown(shownClient, now, q)), changed: true };
 }

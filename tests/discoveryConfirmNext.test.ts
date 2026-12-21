@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerHash as shownHash } from "@/engines/clientDiscovery";
+/** Mark reviewed / Review section as the advisor presses them: each answer's fingerprint as displayed now. */
+const shownNow = (c: Parameters<typeof shownHash>[0], qs: Parameters<typeof shownHash>[1][]) => Object.fromEntries(qs.map((q) => [q, shownHash(c, q)]));
 import * as React from "react";
 
 // Discovery Confirm & next (docs/superpowers/specs/2026-12-20-discovery-confirm-next-design.md): one review rule for
@@ -126,7 +129,7 @@ describe("one review rule: a review is accepted only when it completes the quest
     store(m).setDiscoveryAnswer("lossWillingness", { level: "moderate" });
     const w = m.reviewCompletes(store(m).client, "lossWillingness", facts(m));
     expect(!w.ok && w.reason).toMatch(/rationale/);
-    store(m).recordDiscoveryReview(["timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["timeHorizon"]));
     expect(m.reviewCompletes(store(m).client, "timeHorizon", facts(m)).ok).toBe(false);
   });
 
@@ -144,7 +147,7 @@ describe("one review rule: a review is accepted only when it completes the quest
     fresh(m);
     store(m).setDiscoveryAnswer("behaviour", { declineResponse: "wait" });
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
-    store(m).recordDiscoveryReview(["behaviour", "timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["behaviour", "timeHorizon"]));
     expect(reviewOf(m, "behaviour")).toBeUndefined();
     expect(reviewOf(m, "timeHorizon")?.answerHash).toBe(m.answerHash(store(m).client, "timeHorizon"));
   });
@@ -198,7 +201,7 @@ describe("confirmDiscoveryAnswer: the advisor's review of the exact answer on sc
     const m = await load();
     fresh(m);
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
-    store(m).recordDiscoveryReview(["timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["timeHorizon"]));
     const before = JSON.stringify(store(m).client);
     expect(store(m).confirmDiscoveryAnswer("timeHorizon", m.answerHash(store(m).client, "timeHorizon"))).toEqual({ ok: true });
     expect(JSON.stringify(store(m).client)).toBe(before);
@@ -244,7 +247,7 @@ describe("question order respects dependencies, and a reopened question says why
     const m = await load();
     fresh(m);
     store(m).setDiscoveryAnswer("timeHorizon", { years: 12 });
-    store(m).recordDiscoveryReview(["timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["timeHorizon"]));
     store(m).setDiscoveryAnswer("timeHorizon", { years: 14 });
     expect(m.staleReason(store(m).client, "timeHorizon", facts(m))).toMatch(/Changed since your review on Dec 20, 2026/);
     expect(m.staleReason(store(m).client, "objectives", facts(m))).toBeNull();

@@ -9,13 +9,13 @@ import { CURRENCIES } from "@/domain/currencyConfigs";
 import {
   OBJECTIVES,
   STATE_WORDS,
-  answerHash,
   answerState,
   answerValue,
   concentrationWords,
   describeAnswer,
   discoveryOverview,
   questionLabel,
+  questionStatus,
   reviewBlockers,
   reviewCompletes,
   type DiscoveryFacts,
@@ -28,8 +28,26 @@ import type { ClientProfile, DiscoveryLevel, DiscoveryObjective, DiscoveryQuesti
 import { cn } from "@/utils/cn";
 import { CapacityFacts } from "./CapacityFacts";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
-import { Clarification, DiscoveryOverviewProvider, LEVELS, NOT, NumberField, OnFile, Question, ReviewControlProvider, fmtDate, notChoice, useEditing, useOverview, type Not } from "./discoveryPrimitives";
-import { guidedNext, outstandingDiscovery, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
+import {
+  Clarification,
+  DiscoveryOverviewProvider,
+  LEVELS,
+  NOT,
+  NumberField,
+  OnFile,
+  PendingEditsProvider,
+  Question,
+  ReviewControlProvider,
+  changedSummary,
+  fmtDate,
+  notChoice,
+  useEditing,
+  useOverview,
+  useRegisterPending,
+  useShownOnPress,
+  type Not,
+} from "./discoveryPrimitives";
+import { guidedConfirm, guidedNext, outstandingDiscovery, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
 import { focusQuestion, useDiscoveryMode } from "./discoveryNavigation";
 import { DiscoveryCount, ModeSwitch, OutstandingList } from "./DiscoveryOutstanding";
 import {
@@ -155,6 +173,26 @@ function reviewable(client: ClientProfile, sections: OverviewSection[], facts: D
   };
 }
 
+/**
+ * Review section and Review all ready answers (Codex P2 on #178): each sends the answers as displayed when pressed, so
+ * one another tab changed meanwhile is left unreviewed, and says what changed until those answers are reviewed.
+ */
+function useReviewChanged(client: ClientProfile, ids: () => DiscoveryQuestionId[]) {
+  const press = useShownOnPress(client, ids);
+  const [changed, setChanged] = React.useState<{ ids: DiscoveryQuestionId[]; text: string } | null>(null);
+  return {
+    bind: press.bind,
+    message: changed && changed.ids.some((q) => questionStatus(client, q) !== "reviewed") ? changed.text : null,
+    review: (e: React.MouseEvent, record: (shown: Partial<Record<DiscoveryQuestionId, string>>) => { changed: DiscoveryQuestionId[] }) => {
+      const at = press.take(e);
+      if (Object.keys(at.shown).length === 0) return;
+      const r = record(at.shown);
+      const text = changedSummary(r.changed, at.displayed, useAtlasStore.getState().client);
+      setChanged(text ? { ids: r.changed, text } : null);
+    },
+  };
+}
+
 /** Answers already on file that bear on a question, shown beside it in guided mode (read-only). */
 const RELATED: Partial<Record<DiscoveryQuestionId, DiscoveryQuestionId[]>> = {
   timeHorizon: ["objectives"],
@@ -192,6 +230,7 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
   const sectionOf = React.useMemo(() => new Map(overview.sections.flatMap((s) => s.questions.map((q) => [q.id, s.id] as const))), [overview]);
   const outstanding = React.useMemo(() => new Set(guide.items.map((i) => i.question)), [guide]);
   const { ids } = reviewable(client, overview.sections, facts);
+  const bulk = useReviewChanged(client, () => ids);
   // A section with an open required question starts open; a complete one starts closed. The advisor's own choice then
   // stands: a section never closes under them while they work in it.
   const [expanded, setExpanded] = React.useState<Set<DiscoverySection>>(
@@ -250,6 +289,7 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
 
   return (
     <DiscoveryOverviewProvider value={{ questions, facts }}>
+      <PendingEditsProvider>
       <Card id="client-discovery" className="scroll-mt-24">
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -301,7 +341,8 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
                   <Button
                     size="sm"
                     variant="secondary"
-                    onClick={() => recordReview(ids)}
+                    {...bulk.bind}
+                    onClick={(e) => bulk.review(e, recordReview)}
                     disabled={ids.length === 0}
                     aria-describedby="discovery-review-help"
                     data-testid="record-review"
@@ -309,6 +350,11 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
                     Review all ready answers{ids.length > 0 ? ` (${ids.length})` : ""}
                   </Button>
                 </div>
+                {bulk.message && (
+                  <p role="alert" className="w-full text-2xs text-warning-600" data-testid="record-review-changed">
+                    {bulk.message}
+                  </p>
+                )}
               </div>
             </CardBody>
             <div className="border-t border-ink-100">
@@ -327,6 +373,7 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
           </>
         )}
       </Card>
+      </PendingEditsProvider>
     </DiscoveryOverviewProvider>
   );
 }
@@ -356,6 +403,7 @@ function DiscoverySection({
   const recordReview = useAtlasStore((st) => st.recordDiscoveryReview);
   const facts = useOverview()?.facts ?? { concentratedPositions: [] };
   const { ids, blockers } = reviewable(client, [s], facts);
+  const press = useReviewChanged(client, () => ids);
   const state = sectionState(s);
   const required = s.questions.filter((q) => q.requirement === "required");
   const others = s.questions.filter((q) => q.requirement !== "required");
@@ -399,13 +447,19 @@ function DiscoverySection({
             size="sm"
             variant="ghost"
             disabled={ids.length === 0}
-            onClick={() => recordReview(ids)}
+            {...press.bind}
+            onClick={(e) => press.review(e, recordReview)}
             data-testid={`review-section-${s.id}`}
             aria-describedby={blockers.length ? `discovery-${s.id}-blockers` : undefined}
           >
             Review section{ids.length ? ` (${ids.length})` : ""}
           </Button>
         </div>
+        {press.message && (
+          <p role="alert" className="text-right text-2xs text-warning-600" data-testid={`review-section-changed-${s.id}`}>
+            {press.message}
+          </p>
+        )}
         {blockers.length > 0 && (
           <div
             id={`discovery-${s.id}-blockers`}
@@ -475,6 +529,8 @@ function GuidedStep({
   const q = current && order.includes(current) ? current : (items[0]?.question ?? null);
   const item = q ? (items.find((i) => i.question === q) ?? null) : null;
   const [notYet, setNotYet] = React.useState<{ q: DiscoveryQuestionId; text: string } | null>(null);
+  // What Confirm & next confirms: this step's answer as displayed when pressed (Codex P2 on #178).
+  const press = useShownOnPress(client, () => (q ? [q] : []));
   // Focus what resolves this step whenever the step changes (not on every keystroke): the missing field, or Confirm & next
   // when only the advisor's review is left.
   const target = item?.kind === "review" ? "confirm" : (item?.field ?? null);
@@ -506,13 +562,25 @@ function GuidedStep({
   const why = staleReason(client, q, facts);
   const shownNotYet = notYet?.q === q ? notYet.text : null;
 
-  const confirm = () => {
-    // A list typed but not yet committed is recorded when its field loses focus, before the answer is read.
-    (document.activeElement as HTMLElement | null)?.blur?.();
-    const st = useAtlasStore.getState();
-    const result = st.confirmDiscoveryAnswer(q, answerHash(st.client, q));
+  const confirm = (e: React.MouseEvent) => {
+    // Codex P2 on #178: the answer is confirmed as displayed when the advisor pressed, with their own list still being
+    // typed; the list is then committed when its field loses focus, and the review is dated only if nothing else changed.
+    const at = press.take(e);
+    const result = guidedConfirm({
+      question: q,
+      displayed: at.displayed,
+      pending: at.pending,
+      commitPending: () => (document.activeElement as HTMLElement | null)?.blur?.(),
+      confirm: (question, shown) => useAtlasStore.getState().confirmDiscoveryAnswer(question, shown),
+      current: () => useAtlasStore.getState().client,
+    });
     const now = useAtlasStore.getState().client;
     const after = outstandingDiscovery(now, discoveryOverview(now, facts), facts);
+    if (!result.ok && result.changed) {
+      setNotYet({ q, text: result.reason.replace(/^Not confirmed: (.)/, (_, c: string) => c.toUpperCase()) });
+      focusQuestion(q, null);
+      return;
+    }
     if (!result.ok) {
       const open = after.items.find((i) => i.question === q);
       const L = questionLabel(q);
@@ -595,7 +663,7 @@ function GuidedStep({
             <span className="inline-flex items-center gap-1 text-2xs text-ink-500">
               <Check className="h-3.5 w-3.5" aria-hidden /> Answers save as you type
             </span>
-            <Button size="lg" id="dq-guided-confirm" onClick={confirm} data-testid="guided-confirm" aria-describedby={next && !finishes ? "dq-guided-next" : undefined}>
+            <Button size="lg" id="dq-guided-confirm" {...press.bind} onClick={confirm} data-testid="guided-confirm" aria-describedby={next && !finishes ? "dq-guided-next" : undefined}>
               {label} <ArrowRight className="ml-1 h-4 w-4" aria-hidden />
             </Button>
           </div>
@@ -854,13 +922,20 @@ function ListQuestion({ q, client, title, help }: { q: "securitiesToRetain" | "r
   const shown = (v?.securities ?? onFile).join(", ");
   const [text, setText] = React.useState(shown);
   React.useEffect(() => setText(shown), [shown]);
-  const commit = () => {
-    if (text === shown && !v) return;
+  // What leaving the field would record (nothing when unchanged): also what a review control counts as on screen while
+  // the list is still being typed (Codex P2 on #178).
+  const pending = (): { securities: string[] } | undefined => {
+    if (text === shown && !v) return undefined;
     const list = text
       .split(",")
       .map((x) => x.trim())
       .filter(Boolean);
-    if (list.length > 0 || v) setAnswer(q, { securities: list });
+    return list.length > 0 || v ? { securities: list } : undefined;
+  };
+  useRegisterPending(q, pending);
+  const commit = () => {
+    const next = pending();
+    if (next) setAnswer(q, next);
   };
   return (
     <Question q={q} client={client} title={title} help={help}>

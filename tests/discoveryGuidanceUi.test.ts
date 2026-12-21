@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerHash as shownHash } from "@/engines/clientDiscovery";
+/** Mark reviewed / Review section as the advisor presses them: each answer's fingerprint as displayed now. */
+const shownNow = (c: Parameters<typeof shownHash>[0], qs: Parameters<typeof shownHash>[1][]) => Object.fromEntries(qs.map((q) => [q, shownHash(c, q)]));
 import * as React from "react";
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): the questionnaire as the advisor sees it. The outstanding
@@ -136,7 +139,7 @@ describe("the outstanding list at the top of the questionnaire", () => {
     const m = await load();
     fresh(m);
     answerRequired(m);
-    store(m).recordDiscoveryReview(["objectives", "timeHorizon"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["objectives", "timeHorizon"]));
     const { guide: g } = guide(m);
     const page = questionnaire(m);
     expect(page.match(/required questions complete/g)).toHaveLength(1);
@@ -150,7 +153,7 @@ describe("plain statuses", () => {
     const m = await load();
     fresh(m);
     answerRequired(m);
-    store(m).recordDiscoveryReview(["objectives"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["objectives"]));
     store(m).setDiscoveryAnswer("otherConstraints", { text: "None (synthetic)." });
     const page = questionnaire(m);
     const { overview, facts } = guide(m);
