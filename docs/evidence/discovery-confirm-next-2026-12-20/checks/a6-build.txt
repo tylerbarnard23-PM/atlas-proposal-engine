@@ -1,0 +1,12 @@
+├ ƒ /proposal-pdf/[id]
+├ ○ /recommendations
+├ ○ /review
+├ ○ /robots.txt
+├ ○ /sample/open
+├ ○ /sample/return
+├ ○ /sample/start-own
+├ ○ /settings
+├ ○ /sitemap.xml
+└ ○ /statement-workbench
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand

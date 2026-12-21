@@ -63,7 +63,7 @@ describe("stepTarget", () => {
   });
 });
 
-// Discovery guidance: one primary action. Once the guided questionnaire is open, its Save & next is the primary
+// Discovery guidance: one primary action. Once the guided questionnaire is open, its Confirm & next is the primary
 // action, so the next-step bar keeps its label but drops the button that would only reopen the same view.
 describe("viewAlreadyOpen", () => {
   const guided = READINESS_TABLE.client_discovery.href;

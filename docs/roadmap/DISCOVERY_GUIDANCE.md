@@ -120,3 +120,59 @@ discovery can be completed in guided mode; counts follow answers and reviews; a 
 answer update the list; answers survive reloads and mode switches; optional questions never block; completed discovery
 leads to Proposal; the brief Claude's test client receives matches the full-questionnaire path; existing workspaces and
 approvals are untouched.
+
+## Confirm & next (20 Dec): contract impact note (written before the first code change)
+
+Design and findings: `docs/superpowers/specs/2026-12-20-discovery-confirm-next-design.md`.
+
+**What changes.** One review rule, `reviewCompletes(client, question, facts)` in `src/engines/clientDiscovery.ts`:
+a review is accepted only when it would leave the question complete in the existing evaluator (`requiredDiscovery` on a
+reviewed copy), and never past a review blocker. Optional, recommended and conditional questions keep their existing
+rule. New store action `confirmDiscoveryAnswer(question, answerHash)`: re-checks the rule and the answer fingerprint
+against fresh state, then records the review with the existing `recordReview`. `recordDiscoveryReview(list)` reviews
+only listed answers the rule accepts. The guided step's primary action becomes Confirm & next.
+
+**Consumers checked.**
+- Mark reviewed, Review section and Review all ready answers now share the rule.
+- Share the update's fix (`shareFix.ts`) calls `recordDiscoveryReview()` with no list: unchanged.
+- Claude's question card (`answerReviewed`) is unchanged.
+- The Copilot and API routes don't record discovery reviews.
+- Readiness, unified readiness, the client_discovery check, PDFs, sharing projections and the final-PDF route read the
+  same evaluator: unchanged.
+
+**Not changed.**
+- `STORE_VERSION` (13), the saved review shape `{ reviewedAt, answerHash }`, `answerHash` and its risk-assessment basis.
+- Question definitions, conditions, requirements and validation.
+- Autosave, the full questionnaire, evidence references, sharing and approvals.
+- No answer, level or review is ever made without the advisor's action. No risk scoring.
+
+**Risk if wrong.** A review the old rule accepted (for an answer that was still incomplete) is now refused with its
+reason. Such a review never completed the question, so readiness doesn't move. Existing stored reviews are untouched.
+
+### Displayed fingerprint (21 Dec, Codex P2 on #178): impact note, written before the fix
+
+**Finding.** Confirm & next blurred the focused list field and then hashed the store. The list's commit runs through
+`freshBeforeActions`, which first adopts another tab's save, so the "expected" fingerprint included content the advisor
+had not seen (for example another tab's clarification on Securities to retain), and the exact-fingerprint check passed.
+Mark reviewed, Review section and Review all ready answers had the same gap: their list form reviewed whatever the store
+held after adoption.
+
+**What changes.**
+- Every review control sends the fingerprint of what was displayed: the rendered answer and the advisor's own pending
+  list edit (applied with the same `recordAnswer`), captured when the button is pressed, before any blur commit.
+  The fingerprint includes the risk-assessment basis, as `answerHash` already does.
+- `recordDiscoveryReview(shown)` takes `{ question: displayedAnswerHash }` in place of a list of questions. It reviews a
+  question only when its fresh fingerprint equals the displayed one and the one review rule accepts it, and reports
+  which questions changed. Called with nothing (Share the update's fix), it keeps its behaviour.
+- `confirmDiscoveryAnswer(question, displayedHash)` is unchanged; the guided step now passes the displayed fingerprint.
+- When a fingerprint differs, nothing is reviewed, the advisor's own edit stays saved, and the message names what changed
+  (the answer, the clarification, its status, or the supporting answer) and asks them to check it and confirm again.
+
+**Consumers checked.** The four review controls above; `shareFix.ts` (no argument, unchanged); tests that called the list
+form. No route, PDF, share projection or the Copilot records discovery reviews.
+
+**Not changed.** `STORE_VERSION` 13, the saved review shape, `answerHash`, the review rule, the question order, autosave,
+historical approvals. A normal confirmation (including a pending list edit of the advisor's own) is still one press.
+
+**Risk if wrong.** A confirmation refused when nothing else changed would ask for a second press; the journey tests count
+repeat presses and visits to catch that.

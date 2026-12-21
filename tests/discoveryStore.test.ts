@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerHash as shownHash } from "@/engines/clientDiscovery";
+/** Mark reviewed / Review section as the advisor presses them: each answer's fingerprint as displayed now. */
+const shownNow = (c: Parameters<typeof shownHash>[0], qs: Parameters<typeof shownHash>[1][]) => Object.fromEntries(qs.map((q) => [q, shownHash(c, q)]));
 
 // PR 1 (evidence-based proposals): the new discovery answers and states through the real store, persistence and
 // backup paths. Fictional data only.
@@ -165,7 +168,7 @@ describe("PR 2: a section is reviewed on its own", () => {
     store(m).startNewClient();
     store(m).setDiscoveryAnswer("objectives", { primary: "grow_wealth", secondary: [] });
     store(m).setDiscoveryAnswer("lossAbility", { level: "moderate" });
-    store(m).recordDiscoveryReview(["objectives"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["objectives"]));
     expect(m.questionStatus(store(m).client, "objectives")).toBe("reviewed");
     expect(m.questionStatus(store(m).client, "lossAbility")).toBe("recorded");
     store(m).recordDiscoveryReview();

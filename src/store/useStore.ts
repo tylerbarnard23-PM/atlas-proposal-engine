@@ -60,7 +60,8 @@ import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
-import { markNotDiscussed, recordAnswer, recordAnswerState, recordReview, setAnalysisNote, setClarification, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
+import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
 import { ENGAGEMENT_BINDING, SAMPLE_MODE, ACTIVE_STORAGE_KEY, ACTIVE_ENGAGEMENT_ID, currentEngagementId } from "./binding";
 import { carriedAdvisor, engagementForClient, readRegistry } from "@/engines/engagements";
@@ -267,7 +268,18 @@ export interface AtlasActions {
   setDiscoveryClarification: (question: Exclude<DiscoveryQuestionId, "otherConstraints">, note: string) => void;
   /** The advisor's review of every answered question, dated now. */
   /** Reviews the given answers (a section's), or every recorded answer when no list is given. */
-  recordDiscoveryReview: (questions?: DiscoveryQuestionId[]) => void;
+  /**
+   * Dates the advisor's review. With the displayed fingerprints (Codex P2 on #178: { question: answer hash as shown }),
+   * only the answers still as shown that the one review rule accepts; each changed one is reported, never reviewed.
+   * Without them (Share the update's fix), every answer on file.
+   */
+  recordDiscoveryReview: (shown?: Partial<Record<DiscoveryQuestionId, string>>) => { reviewed: DiscoveryQuestionId[]; changed: DiscoveryQuestionId[] };
+  /**
+   * Confirm & next (20 Dec): the advisor's review of the answer they were shown, identified by its fingerprint. Records
+   * the review only when the answer is unchanged and the review completes the question; an answer already complete is
+   * confirmed without writing. Otherwise nothing is written and the reason says what is missing.
+   */
+  confirmDiscoveryAnswer: (question: DiscoveryQuestionId, answerHash: string) => ReviewCheck;
   // PR 3 (spec 7.1): classifications. Each refuses, changing nothing, a record that breaks a rule. Holdings never change.
   /** Records a sourced classification; a refresh of an existing one keeps the advisor's corrections and reports conflicts. */
   recordClassification: (record: SecurityClassification) => { ok: true; conflicts: SourceConflict[] } | { ok: false; error: string };
@@ -680,6 +692,13 @@ function commitClassification(
 }
 
 /** The edited client, unless the edit takes a valid discovery outside the persisted schema (#159 review). */
+/** Displayed fingerprints ({ question: hash }), as opposed to nothing or an event a handler passed along. */
+function isShownFingerprints(x: unknown): x is Partial<Record<DiscoveryQuestionId, string>> {
+  if (!x || typeof x !== "object" || Array.isArray(x)) return false;
+  // An empty set of fingerprints reviews nothing; it never widens to every answer.
+  return Object.values(x).every((v) => typeof v === "string");
+}
+
 function withinSchema(before: ClientProfile, after: ClientProfile): Partial<AtlasState> {
   return discoveryProblem(after.discovery) && !discoveryProblem(before.discovery) ? {} : { client: after };
 }
@@ -697,8 +716,37 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
       setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
       setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
-      // only a list of questions narrows the review (an event passed as a handler argument never does)
-      recordDiscoveryReview: (questions) => set((s) => ({ client: recordReview(s.client, new Date().toISOString(), Array.isArray(questions) ? questions : undefined) })),
+      // Only displayed fingerprints narrow the review (an event passed as a handler argument never does). 21 Dec (Codex
+      // P2 on #178): an answer whose fingerprint differs from what was shown (another tab changed it, adopted when this
+      // action ran) is reported as changed and not reviewed; the others only when the one review rule accepts them.
+      recordDiscoveryReview: (shown) => {
+        const s = get();
+        const now = new Date().toISOString();
+        if (!isShownFingerprints(shown)) {
+          const after = recordReview(s.client, now);
+          const ids = Object.keys(after.discovery?.answers ?? {}) as DiscoveryQuestionId[];
+          set({ client: after });
+          return { reviewed: ids.filter((q) => questionStatus(s.client, q) !== "reviewed" && questionStatus(after, q) === "reviewed"), changed: [] };
+        }
+        const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+        const asked = Object.keys(shown) as DiscoveryQuestionId[];
+        const changed = asked.filter((q) => answerHash(s.client, q) !== shown[q]);
+        const reviewed = asked.filter((q) => !changed.includes(q) && reviewCompletes(s.client, q, facts).ok);
+        if (reviewed.length) set({ client: recordReview(s.client, now, reviewed) });
+        return { reviewed, changed };
+      },
+      confirmDiscoveryAnswer: (question, shown) => {
+        const s = get();
+        if (answerHash(s.client, question) !== shown) return { ok: false, reason: "This answer changed after it was shown, perhaps in another tab. Check it, then confirm again." };
+        const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+        if (questionStatus(s.client, question) === "reviewed") {
+          const issue = requiredDiscovery(s.client, facts).items.find((i) => i.question === question)?.issue ?? null;
+          return issue ? { ok: false, reason: issue } : { ok: true };
+        }
+        const check = reviewCompletes(s.client, question, facts);
+        if (check.ok) set({ client: recordReview(s.client, new Date().toISOString(), [question]) });
+        return check;
+      },
       recordClassification: (record) => {
         const list = get().classifications;
         const existing = classificationFor(list, record.key);

@@ -779,7 +779,7 @@ export function RiskAssessmentField({ client }: { client: ClientProfile }) {
   const will = answerValue(client, "lossWillingness");
   const able = answerValue(client, "lossAbility");
   // Codex review of a2b2028 (P2-2): the rationale and reconciliation are saved with the level, so they wait for it.
-  // Before a level is chosen they are locked, never held in this editor's own state where Save & next, leaving the
+  // Before a level is chosen they are locked, never held in this editor's own state where Confirm & next, leaving the
   // page or a reload would lose them.
   const rationale = v?.rationale ?? "";
   const reconciliation = v?.reconciliation ?? "";

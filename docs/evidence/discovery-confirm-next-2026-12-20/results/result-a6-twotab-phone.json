@@ -1,0 +1,95 @@
+{
+  "viewport": "phone",
+  "scenario": "twotab",
+  "tag": "a6",
+  "origin": "http://cn-a6-twotab-phone.localhost:3932",
+  "checks": [
+    {
+      "id": "B shows the step A is on",
+      "pass": true,
+      "detail": {
+        "q": "securitiesToRetain"
+      }
+    },
+    {
+      "id": "1 guided: not confirmed, stays, names the clarification, keeps B's list",
+      "pass": true,
+      "detail": {
+        "notYet": "Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.",
+        "progress": "10 of 12 required questions complete",
+        "review": null
+      }
+    },
+    {
+      "id": "1 guided: B's pending list was recorded",
+      "pass": true,
+      "detail": {
+        "list": "MSFT, AAPL"
+      }
+    },
+    {
+      "id": "1 guided: one more press confirms what is now shown and moves on",
+      "pass": true,
+      "detail": {
+        "now": "restrictedInvestments",
+        "progress": "11 of 12 required questions complete"
+      }
+    },
+    {
+      "id": "2 individual: not reviewed, says the answer changed",
+      "pass": true,
+      "detail": {
+        "msg": "Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.",
+        "years": "14"
+      }
+    },
+    {
+      "id": "2 individual: one more press reviews what is shown",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "3 section: the changed answer isn't reviewed, the message names it",
+      "pass": true,
+      "detail": {
+        "msg": "Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."
+      }
+    },
+    {
+      "id": "4 bulk: the changed answer isn't reviewed, the message names it",
+      "pass": true,
+      "detail": {
+        "msg": "Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."
+      }
+    },
+    {
+      "id": "4 bulk: one more press reviews what is shown",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "5 risk dependency: not reviewed, names the supporting answer",
+      "pass": true,
+      "detail": {
+        "msg": "Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."
+      }
+    },
+    {
+      "id": "6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message",
+      "pass": true,
+      "detail": {
+        "msg": "",
+        "newReview": true
+      }
+    },
+    {
+      "id": "no console or page errors",
+      "pass": true,
+      "detail": {
+        "errors": []
+      }
+    }
+  ],
+  "errors": [],
+  "notes": []
+}

@@ -1,0 +1,204 @@
+{
+  "viewport": "desktop",
+  "scenario": "probes",
+  "tag": "final",
+  "origin": "http://cn-final-probes-desktop.localhost:3932",
+  "clicks": 45,
+  "fields": 7,
+  "reviews": 17,
+  "primary": 19,
+  "markReviewed": 0,
+  "visits": {
+    "timeHorizon": 1,
+    "income": 1,
+    "liquidity": 1,
+    "lossWillingness": 1,
+    "lossAbility": 1,
+    "behaviour": 1,
+    "riskAssessment": 1,
+    "taxSensitivity": 1,
+    "concentrations": 1,
+    "securitiesToRetain": 1,
+    "restrictedInvestments": 1
+  },
+  "sequence": [
+    {
+      "q": "timeHorizon",
+      "label": "Confirm & next",
+      "next": "income",
+      "notYet": ""
+    },
+    {
+      "q": "income",
+      "label": "Confirm & next",
+      "next": "liquidity",
+      "notYet": ""
+    },
+    {
+      "q": "liquidity",
+      "label": "Confirm & next",
+      "next": "lossWillingness",
+      "notYet": ""
+    },
+    {
+      "q": "lossWillingness",
+      "label": "Confirm & next",
+      "next": "lossAbility",
+      "notYet": ""
+    },
+    {
+      "q": "lossAbility",
+      "label": "Confirm & next",
+      "next": "behaviour",
+      "notYet": ""
+    },
+    {
+      "q": "behaviour",
+      "label": "Confirm & next",
+      "next": "riskAssessment",
+      "notYet": ""
+    },
+    {
+      "q": "riskAssessment",
+      "label": "Confirm & next",
+      "next": "taxSensitivity",
+      "notYet": ""
+    },
+    {
+      "q": "taxSensitivity",
+      "label": "Confirm & next",
+      "next": "concentrations",
+      "notYet": ""
+    },
+    {
+      "q": "concentrations",
+      "label": "Confirm & next",
+      "next": "securitiesToRetain",
+      "notYet": ""
+    },
+    {
+      "q": "securitiesToRetain",
+      "label": "Confirm & next",
+      "next": "restrictedInvestments",
+      "notYet": ""
+    },
+    {
+      "q": "restrictedInvestments",
+      "label": "Confirm & finish",
+      "next": null,
+      "notYet": ""
+    }
+  ],
+  "checks": [
+    {
+      "id": "D1a an unanswered question is not skipped",
+      "pass": true,
+      "detail": {
+        "q": "objectives",
+        "now": "objectives",
+        "notYet": "Not confirmed yet. Not discussed yet.",
+        "focus": {
+          "id": "BUTTON",
+          "q": "objectives"
+        }
+      }
+    },
+    {
+      "id": "D1b answering then Confirm & next records the review and advances",
+      "pass": true,
+      "detail": {
+        "from": "objectives",
+        "to": "timeHorizon",
+        "progress": "1 of 12 required questions complete"
+      }
+    },
+    {
+      "id": "D3 an incomplete answer is not reviewed",
+      "pass": true,
+      "detail": {
+        "notYet": "Not confirmed yet. How the client weighs steadiness against growth isn't recorded. The acceptable fall over one year isn't recorded. Past experience of a large fall isn't recorded.",
+        "progress": "6 of 12 required questions complete",
+        "storedReview": null,
+        "focus": {
+          "id": "BUTTON",
+          "q": "behaviour"
+        }
+      }
+    },
+    {
+      "id": "D6 individual, section and bulk review share the rule",
+      "pass": true,
+      "detail": {
+        "markReviewedDisabled": true,
+        "help": "Not yet: How the client weighs steadiness against growth isn't recorded.",
+        "bulk": "Review all ready answers",
+        "sectionC": "Review section"
+      }
+    },
+    {
+      "id": "D2 finishes on the summary, not on an open question",
+      "pass": true,
+      "detail": {
+        "final": "Required discovery complete"
+      }
+    },
+    {
+      "id": "D4 Keep reopens Securities to retain, with the reason",
+      "pass": true,
+      "detail": {
+        "label": "Confirm & next",
+        "now": "securitiesToRetain",
+        "why": "Updated when you chose Keep for Apple Inc. in Concentrated positions. Check the list, then confirm it again."
+      }
+    },
+    {
+      "id": "D4 one more confirmation completes discovery",
+      "pass": true,
+      "detail": {
+        "label": "Confirm & finish"
+      }
+    },
+    {
+      "id": "D5 the risk assessment says which supporting answer changed",
+      "pass": true,
+      "detail": {
+        "now": "riskAssessment",
+        "why": "Willingness to accept losses changed after your review, and your assessment rests on it. Check the assessment, then confirm it again."
+      }
+    },
+    {
+      "id": "D5 one more confirmation completes discovery",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "an edited answer from the summary is confirmed once",
+      "pass": true,
+      "detail": {
+        "label": "Confirm & finish"
+      }
+    },
+    {
+      "id": "the summary lists every required answer",
+      "pass": true,
+      "detail": {
+        "reviewedRows": 12
+      }
+    },
+    {
+      "id": "Continue goes to Proposal",
+      "pass": true,
+      "detail": {
+        "url": "/engagement/proposal"
+      }
+    }
+  ],
+  "errors": [],
+  "notes": [
+    "start: 0 of 12 required questions complete"
+  ],
+  "final": "probes",
+  "repeatVisits": 0,
+  "questionsVisitedMoreThanOnce": [],
+  "failed": 0
+}

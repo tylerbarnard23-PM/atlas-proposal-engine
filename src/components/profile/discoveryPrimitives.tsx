@@ -11,7 +11,7 @@ import {
   answerValue,
   questionLabel,
   questionStatus,
-  reviewBlockers,
+  reviewCompletes,
   type DiscoveryFacts,
   type OverviewQuestion,
   type QuestionStatus,
@@ -19,7 +19,18 @@ import {
 import type { ClientProfile, CurrencyCode, DiscoveryFrequency, DiscoveryLevel, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
-import { PLAIN_STATUS_WORD, explainQuestion, plainStatus, type PlainStatus } from "./discoveryGuidance";
+import {
+  PLAIN_STATUS_WORD,
+  changedMessage,
+  changedSinceShown,
+  displayedClient,
+  displayedFingerprints,
+  explainQuestion,
+  plainStatus,
+  staleReason,
+  type PendingEdits,
+  type PlainStatus,
+} from "./discoveryGuidance";
 
 // PR 2 (docs/roadmap/DISCOVERY_SCREENS.md): the pieces every discovery editor shares. A question shows its requirement
 // and what keeps it open only inside the sectioned questionnaire (the overview context); on Claude's question card it
@@ -77,6 +88,121 @@ export interface DiscoveryOverviewValue {
 const Overview = React.createContext<DiscoveryOverviewValue | null>(null);
 export const DiscoveryOverviewProvider = Overview.Provider;
 export const useOverview = () => React.useContext(Overview);
+/** False on the guided step, where Confirm & next is the review: the per-question Mark reviewed isn't shown there. */
+const ReviewControl = React.createContext(true);
+export const ReviewControlProvider = ReviewControl.Provider;
+
+/**
+ * Codex P2 on #178: the advisor's edits still being typed (a list not yet committed), by question. Each such field
+ * registers how to read its pending value; a review control reads them all when it is pressed, so the fingerprint it
+ * sends is what the advisor sees, own edits included.
+ */
+type PendingRegistry = Map<DiscoveryQuestionId, () => unknown>;
+const Pending = React.createContext<PendingRegistry | null>(null);
+export function PendingEditsProvider({ children }: { children: React.ReactNode }) {
+  const [registry] = React.useState<PendingRegistry>(() => new Map());
+  return <Pending.Provider value={registry}>{children}</Pending.Provider>;
+}
+function pendingOf(registry: PendingRegistry | null): PendingEdits {
+  const out: Record<string, unknown> = {};
+  for (const [q, read] of registry ?? []) {
+    const v = read();
+    if (v !== undefined) out[q] = v;
+  }
+  return out as PendingEdits;
+}
+/** Registers a field's pending value (undefined when nothing is pending) for as long as the field is on screen. */
+export function useRegisterPending(q: DiscoveryQuestionId, read: () => unknown) {
+  const registry = React.useContext(Pending);
+  const latest = React.useRef(read);
+  latest.current = read;
+  React.useEffect(() => {
+    if (!registry) return;
+    const reader = () => latest.current();
+    registry.set(q, reader);
+    return () => {
+      if (registry.get(q) === reader) registry.delete(q);
+    };
+  }, [registry, q]);
+}
+
+export interface ShownOnPress {
+  /** The displayed answers with the advisor's own pending edits applied. */
+  displayed: ClientProfile;
+  pending: PendingEdits;
+  /** Each reviewed question's fingerprint as displayed. */
+  shown: Partial<Record<DiscoveryQuestionId, string>>;
+}
+/**
+ * Commits a field edit still being typed by moving focus from the field to the review control that was pressed. The
+ * field's own blur handler records the edit synchronously, so the store holds it before the review runs.
+ */
+export function commitFieldEdit(control: EventTarget | null) {
+  const active = typeof document === "undefined" ? null : document.activeElement;
+  if (!(active instanceof HTMLElement) || active === control) return;
+  active.blur();
+  if (control instanceof HTMLElement) control.focus({ preventScroll: true });
+}
+
+/**
+ * What was on screen when a review control was pressed (Codex P2 on #178). A mouse or touch press is read on pointerdown,
+ * before a field's commit adopts another tab's save; a keyboard press (no pointer) reads the current render, which is
+ * what the advisor sees. `questions` picks the answers to review from the displayed client, the advisor's own pending
+ * edits included, so an edited answer that was reviewed is reviewed again on the same press (Codex P2 on 2f2f5c9).
+ * The press keeps focus in the field until the click: committing the edit earlier could change the layout (a new
+ * outstanding item) and move the control from under the pointer, losing the click. `take` commits the edit first.
+ * Spread `bind` on the control and call `take` in its click handler.
+ */
+export function useShownOnPress(client: ClientProfile, questions: (displayed: ClientProfile) => readonly DiscoveryQuestionId[]) {
+  const registry = React.useContext(Pending);
+  const captured = React.useRef<ShownOnPress | null>(null);
+  const compute = (): ShownOnPress => {
+    const pending = pendingOf(registry);
+    const displayed = displayedClient(client, pending);
+    return { displayed, pending, shown: displayedFingerprints(client, questions(displayed), pending) };
+  };
+  return {
+    bind: {
+      onPointerDown: () => {
+        captured.current = compute();
+      },
+      onMouseDown: (e: React.MouseEvent) => {
+        e.preventDefault();
+      },
+      onPointerCancel: () => {
+        captured.current = null;
+      },
+    },
+    take: (e: React.MouseEvent): ShownOnPress => {
+      const c = e.detail > 0 ? captured.current : null;
+      captured.current = null;
+      const at = c ?? compute();
+      commitFieldEdit(e.currentTarget);
+      return at;
+    },
+  };
+}
+
+/**
+ * A "changed in another tab" message, kept while any answer it names is still unreviewed. It is cleared once they are
+ * all reviewed, so it never comes back later when the advisor edits one of those answers themselves.
+ */
+export function useChangedMessage<T extends { ids: readonly DiscoveryQuestionId[] }>(client: ClientProfile) {
+  const [changed, setChanged] = React.useState<T | null>(null);
+  const settled = changed !== null && changed.ids.every((q) => questionStatus(client, q) === "reviewed");
+  React.useEffect(() => {
+    if (settled) setChanged(null);
+  }, [settled]);
+  return [settled ? null : changed, setChanged] as const;
+}
+
+/** The recovery instruction for answers a section or bulk review left alone because they changed after being shown. */
+export function changedSummary(changed: readonly DiscoveryQuestionId[], before: ClientProfile, after: ClientProfile): string | null {
+  if (!changed.length) return null;
+  if (changed.length === 1) return changedMessage(changed[0], changedSinceShown(before, after, changed[0]), "review");
+  const names = changed.map(questionLabel);
+  return `Not reviewed: ${names.slice(0, -1).join(", ")} and ${names[names.length - 1]} changed in another tab after they were shown. Check them, then review again.`;
+}
 
 export function StatusBadge({ status, reviewedAt }: { status: QuestionStatus; reviewedAt?: string }) {
   if (status === "not_discussed") return <Badge tone="neutral">Not discussed yet</Badge>;
@@ -131,11 +257,20 @@ export function PlainStatusBadge({ status }: { status: PlainStatus }) {
   );
 }
 
-/** The advisor's review of one answer: only on their click, and only once nothing holds the review back. */
-function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientProfile }) {
+/**
+ * The advisor's review of one answer: only on their click, and only when the review would complete it (the one review
+ * rule, reviewCompletes, that Review section, Review all ready answers and Confirm & next also use).
+ */
+function MarkReviewed({ q, client, facts }: { q: DiscoveryQuestionId; client: ClientProfile; facts: DiscoveryFacts }) {
   const { P } = useEditing();
   const review = useAtlasStore((s) => s.recordDiscoveryReview);
-  const blocker = reviewBlockers(client, [q])[0];
+  const press = useShownOnPress(client, () => [q]);
+  // Set when the answer changed after it was shown (another tab): shown until the answer is reviewed.
+  const [changedAt, setChanged] = useChangedMessage<{ ids: DiscoveryQuestionId[]; text: string }>(client);
+  const changed = changedAt?.text ?? null;
+  const check = reviewCompletes(client, q, facts);
+  const L = questionLabel(q);
+  const reason = check.ok ? null : check.reason.startsWith(`${L}: `) ? check.reason.charAt(L.length + 2).toUpperCase() + check.reason.slice(L.length + 3) : check.reason;
   const stale = questionStatus(client, q) === "review_stale";
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-dashed border-ink-100 pt-2.5">
@@ -143,16 +278,27 @@ function MarkReviewed({ q, client }: { q: DiscoveryQuestionId; client: ClientPro
         size="sm"
         variant="secondary"
         id={`${P}-${q}-review`}
-        disabled={!!blocker}
+        disabled={!check.ok}
         aria-describedby={`${P}-${q}-review-help`}
-        onClick={() => review([q])}
+        {...press.bind}
+        onClick={(e) => {
+          const at = press.take(e);
+          const r = review(at.shown);
+          const text = r.changed.length ? changedSummary(r.changed, at.displayed, useAtlasStore.getState().client) : null;
+          setChanged(text ? { ids: r.changed, text } : null);
+        }}
         data-testid={`mark-reviewed-${q}`}
       >
         Mark reviewed
       </Button>
       <span id={`${P}-${q}-review-help`} className="text-2xs text-ink-500">
-        {blocker ? blocker.reason : stale ? "Changed since your review. Check the answer, then date your review again." : "Dates your review of this answer."}
+        {reason ? `Not yet: ${reason}` : stale ? "Changed since your review. Check the answer, then date your review again." : "Dates your review of this answer."}
       </span>
+      {changed && questionStatus(client, q) !== "reviewed" && (
+        <p role="alert" className="w-full text-2xs text-warning-600" data-testid={`review-changed-${q}`}>
+          {changed}
+        </p>
+      )}
     </div>
   );
 }
@@ -194,6 +340,9 @@ export function Question({
   if (guidance?.kind === "information" && (status === "recorded" || status === "review_stale"))
     for (const m of guidance.missing) if (m !== "Then review it." && !open.includes(m)) open.push(m);
   const plain = ov ? plainStatus(client, ov, overview?.facts) : null;
+  const showReview = React.useContext(ReviewControl);
+  // Why a reviewed answer needs another review (on the guided step the step itself says so).
+  const again = ov && showReview ? staleReason(client, q, overview?.facts) : null;
   return (
     <section
       aria-labelledby={`${P}-${q}`}
@@ -225,6 +374,11 @@ export function Question({
         </p>
       )}
       {help && <p className="max-w-prose text-2xs text-ink-500">{help}</p>}
+      {again && (
+        <p className="max-w-prose text-2xs text-navy-700" data-testid={`stale-reason-${q}`}>
+          {again}
+        </p>
+      )}
       {open.length > 0 && (
         <ul className="space-y-0.5 text-2xs text-warning-600" data-testid={`open-${q}`}>
           {open.map((x) => (
@@ -238,7 +392,7 @@ export function Question({
           <CantAnswer q={q} client={client} allowed={allowed} />
         </div>
       )}
-      {ov && (status === "recorded" || status === "review_stale") && <MarkReviewed q={q} client={client} />}
+      {ov && showReview && (status === "recorded" || status === "review_stale") && <MarkReviewed q={q} client={client} facts={overview!.facts} />}
     </section>
   );
 }

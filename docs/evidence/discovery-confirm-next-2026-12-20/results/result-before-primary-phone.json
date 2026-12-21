@@ -1,0 +1,192 @@
+{
+  "viewport": "phone",
+  "policy": "primary",
+  "tag": "before",
+  "origin": "http://cn-before-primary-phone.localhost:3931",
+  "clicks": 55,
+  "fields": 5,
+  "reviews": 12,
+  "primary": 24,
+  "visits": {
+    "objectives": 2,
+    "timeHorizon": 2,
+    "income": 2,
+    "liquidity": 2,
+    "lossWillingness": 2,
+    "lossAbility": 2,
+    "behaviour": 2,
+    "riskAssessment": 2,
+    "taxSensitivity": 2,
+    "concentrations": 2,
+    "securitiesToRetain": 2,
+    "restrictedInvestments": 2
+  },
+  "sequence": [
+    {
+      "q": "objectives",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "timeHorizon"
+    },
+    {
+      "q": "timeHorizon",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "income"
+    },
+    {
+      "q": "income",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "liquidity"
+    },
+    {
+      "q": "liquidity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossWillingness"
+    },
+    {
+      "q": "lossWillingness",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossAbility"
+    },
+    {
+      "q": "lossAbility",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "behaviour"
+    },
+    {
+      "q": "behaviour",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "riskAssessment"
+    },
+    {
+      "q": "riskAssessment",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "taxSensitivity"
+    },
+    {
+      "q": "taxSensitivity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "concentrations"
+    },
+    {
+      "q": "concentrations",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "securitiesToRetain"
+    },
+    {
+      "q": "securitiesToRetain",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "restrictedInvestments"
+    },
+    {
+      "q": "restrictedInvestments",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "objectives"
+    },
+    {
+      "q": "objectives",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "timeHorizon"
+    },
+    {
+      "q": "timeHorizon",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "income"
+    },
+    {
+      "q": "income",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "liquidity"
+    },
+    {
+      "q": "liquidity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossWillingness"
+    },
+    {
+      "q": "lossWillingness",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "lossAbility"
+    },
+    {
+      "q": "lossAbility",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "behaviour"
+    },
+    {
+      "q": "behaviour",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "riskAssessment"
+    },
+    {
+      "q": "riskAssessment",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "taxSensitivity"
+    },
+    {
+      "q": "taxSensitivity",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "concentrations"
+    },
+    {
+      "q": "concentrations",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "securitiesToRetain"
+    },
+    {
+      "q": "securitiesToRetain",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & next",
+      "next": "restrictedInvestments"
+    },
+    {
+      "q": "restrictedInvestments",
+      "need": "What’s needed: Recorded but not reviewed by the advisor. Check the answer below, then select Mark reviewed.",
+      "label": "Save & finish",
+      "next": null
+    }
+  ],
+  "findings": [],
+  "errors": [],
+  "notes": [
+    "start: 0 of 12 required questions complete"
+  ],
+  "completed": true,
+  "final": "Required discovery complete",
+  "repeatVisits": 12,
+  "questionsVisitedMoreThanOnce": [
+    "objectives×2",
+    "timeHorizon×2",
+    "income×2",
+    "liquidity×2",
+    "lossWillingness×2",
+    "lossAbility×2",
+    "behaviour×2",
+    "riskAssessment×2",
+    "taxSensitivity×2",
+    "concentrations×2",
+    "securitiesToRetain×2",
+    "restrictedInvestments×2"
+  ]
+}

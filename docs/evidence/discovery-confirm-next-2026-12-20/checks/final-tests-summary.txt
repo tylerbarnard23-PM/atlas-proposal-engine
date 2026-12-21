@@ -1,0 +1,7 @@
+      Tests  4 failed | 2688 passed | 28 skipped (2720)
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > keeps the full-bleed cover's own complete notice
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > keeps the full-bleed cover's own complete notice
+ Test Files  1 failed | 189 passed (190)
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 4 ⎯⎯⎯⎯⎯⎯⎯

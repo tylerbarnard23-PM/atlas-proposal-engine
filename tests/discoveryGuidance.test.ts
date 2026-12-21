@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerHash as shownHash } from "@/engines/clientDiscovery";
+/** Mark reviewed / Review section as the advisor presses them: each answer's fingerprint as displayed now. */
+const shownNow = (c: Parameters<typeof shownHash>[0], qs: Parameters<typeof shownHash>[1][]) => Object.fromEntries(qs.map((q) => [q, shownHash(c, q)]));
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): the outstanding list explains the items the discovery
 // evaluator already holds open. It never decides on its own whether a question is open, and it never writes.
@@ -110,7 +113,7 @@ describe("outstanding required questions come from the evaluator, not a second c
     const tax = answered.items.find((i) => i.question === "taxSensitivity")!;
     expect(tax).toMatchObject({ kind: "review", status: "needs_review", action: "Review", field: "taxSensitivity-review" });
     expect(tax.missing[0]).toMatch(/not reviewed/i);
-    store(m).recordDiscoveryReview(["taxSensitivity"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["taxSensitivity"]));
     const reviewed = view(m).guide;
     expect(reviewed.items.find((i) => i.question === "taxSensitivity")).toBeUndefined();
     expect(reviewed.complete).toBe(answered.complete + 1);
@@ -148,7 +151,7 @@ describe("outstanding required questions come from the evaluator, not a second c
     expect(noNote.missing[0]).toMatch(/note saying why/);
     store(m).setDiscoveryState("income", "unknown", "Client is changing jobs (synthetic).");
     expect(item(m, "income")).toMatchObject({ kind: "review", field: "income-review" });
-    store(m).recordDiscoveryReview(["income"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["income"]));
     expect(item(m, "income")).toBeUndefined();
   });
 
@@ -185,7 +188,7 @@ describe("outstanding required questions come from the evaluator, not a second c
     expect(unreviewed.missing[0]).toContain(second.label);
     expect(unreviewed.missing.join(" ")).toMatch(/then review/i);
     expect(JSON.stringify(store(m).client)).toBe(before); // asked, never written
-    store(m).recordDiscoveryReview(["concentrations"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["concentrations"]));
     const partial = item(m, "concentrations")!;
     expect(partial).toMatchObject({ kind: "information", status: "required", action: "Add details" });
     expect(partial.missing[0]).toContain(second.label);
@@ -229,7 +232,7 @@ describe("plain statuses", () => {
     const m = await load();
     withPortfolio(m);
     answerCore(m);
-    store(m).recordDiscoveryReview(["objectives"]);
+    store(m).recordDiscoveryReview(shownNow(store(m).client, ["objectives"]));
     store(m).setDiscoveryAnswer("otherConstraints", { text: "Trading window (synthetic)." });
     const { overview } = view(m);
     const q = (id: string) => overview.sections.flatMap((s) => s.questions).find((x) => x.id === id)!;

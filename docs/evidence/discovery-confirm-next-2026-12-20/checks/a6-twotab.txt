@@ -1,0 +1,49 @@
+# Before the fix: build of bbdc0f9 (desktop)
+[desktop/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[desktop/twotab] PASS 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.","progress":"10 of 12 required questions complete","review":null}
+[desktop/twotab] PASS 1 guided: B's pending list was recorded {"list":"MSFT, AAPL"}
+[desktop/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[desktop/twotab] PASS 2 individual: not reviewed, says the answer changed {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","years":"14"}
+[desktop/twotab] PASS 2 individual: one more press reviews what is shown {}
+[desktop/twotab] PASS 3 section: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[desktop/twotab] PASS 5 risk dependency: not reviewed, names the supporting answer {"msg":"Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."}
+[desktop/twotab] FAIL 6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","reviewedBefore":true,"reviewedAfter":true}
+[desktop/twotab] PASS no console or page errors {"errors":[]}
+
+# After the fix (desktop)
+[desktop/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[desktop/twotab] PASS 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.","progress":"10 of 12 required questions complete","review":null}
+[desktop/twotab] PASS 1 guided: B's pending list was recorded {"list":"MSFT, AAPL"}
+[desktop/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[desktop/twotab] PASS 2 individual: not reviewed, says the answer changed {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","years":"14"}
+[desktop/twotab] PASS 2 individual: one more press reviews what is shown {}
+[desktop/twotab] PASS 3 section: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[desktop/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[desktop/twotab] PASS 5 risk dependency: not reviewed, names the supporting answer {"msg":"Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."}
+[desktop/twotab] PASS 6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message {"msg":"","newReview":true}
+[desktop/twotab] PASS no console or page errors {"errors":[]}
+
+# After the fix (phone)
+[phone/twotab] PASS B shows the step A is on {"q":"securitiesToRetain"}
+[phone/twotab] PASS 1 guided: not confirmed, stays, names the clarification, keeps B's list {"notYet":"Not confirmed yet. The clarification changed in another tab after this was shown. Check it, then confirm again.","progress":"10 of 12 required questions complete","review":null}
+[phone/twotab] PASS 1 guided: B's pending list was recorded {"list":"MSFT, AAPL"}
+[phone/twotab] PASS 1 guided: one more press confirms what is now shown and moves on {"now":"restrictedInvestments","progress":"11 of 12 required questions complete"}
+[phone/twotab] PASS 2 individual: not reviewed, says the answer changed {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again.","years":"14"}
+[phone/twotab] PASS 2 individual: one more press reviews what is shown {}
+[phone/twotab] PASS 3 section: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[phone/twotab] PASS 4 bulk: the changed answer isn't reviewed, the message names it {"msg":"Not reviewed: the answer changed in another tab after this was shown. Check it, then review it again."}
+[phone/twotab] PASS 4 bulk: one more press reviews what is shown {}
+[phone/twotab] PASS 5 risk dependency: not reviewed, names the supporting answer {"msg":"Not reviewed: Willingness to accept losses changed in another tab after this was shown, and your assessment rests on it. Check it, then review it again."}
+[phone/twotab] PASS 6 single tab: bulk review with the advisor's own list edit pending reviews it first time, with no false message {"msg":"","newReview":true}
+[phone/twotab] PASS no console or page errors {"errors":[]}
+
+# Journeys after the fix
+[desktop/fresh] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=3 failed=0 errors=0
+[desktop/probes] clicks=45 fields=7 primary=19 reviews=17 repeatVisits=0 checks=12 failed=0 errors=0
+[desktop/resume] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=5 failed=0 errors=0
+[phone/fresh] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=3 failed=0 errors=0
+[phone/probes] clicks=45 fields=7 primary=19 reviews=17 repeatVisits=0 checks=12 failed=0 errors=0
+[phone/resume] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=5 failed=0 errors=0
