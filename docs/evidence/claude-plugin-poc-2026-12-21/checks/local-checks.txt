@@ -44,6 +44,14 @@ upload zip: rebuilt, byte-identical
 privacy.cjs now checks each recorded text as written and every JSON string literal in it, decoded,
 recursively (so duplicate keys are not lost); applied to run/mcp-texts.json it still finds nothing.
 
+# After the Codex review of bfb51c6 (account numbers spelled as JSON numbers)
+typecheck: passed
+tests/claudePlugin.test.ts: 50 passed (6 new; the 5 exponent forms failed before the fix, 4417.0 already passed)
+full suite:
+      Tests  4 failed | 2718 passed | 28 skipped (2750)
+(the same 4 sandbox-only pdfPageNotice cases)
+package and zip unchanged; the recorded run still shows no names or account numbers
+
 # Scripted proof of concept
 PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}
 PASS  2a. an unauthenticated MCP call gets 401 with resource_metadata: Bearer resource_metadata="http://plugin.localhost:3981/.well-known/oauth-protected-resource", error="invalid_token", error_description="Connect Stratovell in Claude first."

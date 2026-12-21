@@ -133,6 +133,8 @@ describe("the proof of concept's privacy check", () => {
     ["an account number under a duplicated key", rpc('{"account":"4417","account":"redacted"}')],
     ["a name after a newline under a duplicated key", rpc('{"note":"Met\\nPriya","note":"redacted"}')],
     ["an account number as a JSON number", rpc('{"account":5530}')],
+    // Codex P2 on bfb51c6: a JSON number can spell an account number another way; it is the same value to the client.
+    ...["4.417e3", "8.823e3", "5.53e3", "4417.0", "44.17E2", "4417e0"].map((n) => [`an account number written ${n}`, rpc(`{"account":${n}}`)] as [string, string]),
   ])("finds %s", (_, text) => {
     expect(PRIV.privateHits([text])).not.toEqual([]);
   });
