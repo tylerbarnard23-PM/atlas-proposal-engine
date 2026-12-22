@@ -1,0 +1,33 @@
+{
+  "rejected": {
+    "noRev": {
+      "status": 200,
+      "isError": true,
+      "texts": [
+        "propose_allocation needs share_revision: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call propose_allocation again with share_revision 1."
+      ]
+    },
+    "stale": {
+      "status": 200,
+      "isError": true,
+      "texts": [
+        "This decision is for update 2, but the advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call propose_allocation again with share_revision 1."
+      ]
+    },
+    "badRef": {
+      "status": 200,
+      "isError": true,
+      "texts": [
+        "Stratovell can't find client.notAQuestion: the share doesn't name it. Cite a ref from get_client_evidence, get_scope_overview or get_exposures."
+      ]
+    }
+  },
+  "accepted": [
+    "{\"outcome\":\"maintain_current_mix\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":84.1050375267315,\"result_pct\":84.1,\"result_amount\":3380295,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"fixed_income\",\"current_pct\":11.1,\"current_amount\":445450,\"claude_proposed_pct\":11.083230595638117,\"result_pct\":11.1,\"result_amount\":445450,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"cash\",\"current_pct\":4.8,\"current_amount\":193390,\"claude_proposed_pct\":4.811731877630385,\"result_pct\":4.8,\"result_amount\":193390,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false}],\"groups\":[],\"combined_problems\":[],\"follows_targets\":{\"status\":\"no_valid_targets\",\"reason\":\"No target mix is recorded for this alternative.\"},\"still_unknown\":[\"Other constraints: not discussed.\"],\"unclassified_in_scope\":[],\"note\":\"claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).\"}",
+    "Saved for the advisor's review in Stratovell: http://plugin.localhost:3981/copilot?share=grant_rUsuvUx4QbSjSS4fUVdYaUAa (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal."
+  ],
+  "retry": [
+    "{\"outcome\":\"maintain_current_mix\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":84.1050375267315,\"result_pct\":84.1,\"result_amount\":3380295,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"fixed_income\",\"current_pct\":11.1,\"current_amount\":445450,\"claude_proposed_pct\":11.083230595638117,\"result_pct\":11.1,\"result_amount\":445450,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false},{\"asset_class\":\"cash\",\"current_pct\":4.8,\"current_amount\":193390,\"claude_proposed_pct\":4.811731877630385,\"result_pct\":4.8,\"result_amount\":193390,\"gap_pts\":0,\"gap_amount\":0,\"no_eligible_candidate\":false}],\"groups\":[],\"combined_problems\":[],\"follows_targets\":{\"status\":\"no_valid_targets\",\"reason\":\"No target mix is recorded for this alternative.\"},\"still_unknown\":[\"Other constraints: not discussed.\"],\"unclassified_in_scope\":[],\"note\":\"claude_proposed_pct is your judgment, not a calculation; gap_pts and gap_amount are measured against it. current_* and result_* are engine results (result: every feasible group selected). Saved as unapproved previews: the strategy record and each feasible group. The advisor chooses which groups to add; nothing is approved here. no_eligible_candidate means no existing eligible holding could take it (a new security would be needed).\"}",
+    "Saved for the advisor's review in Stratovell: http://plugin.localhost:3981/copilot?share=grant_rUsuvUx4QbSjSS4fUVdYaUAa (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal."
+  ]
+}

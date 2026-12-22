@@ -1,0 +1,102 @@
+# Local checks, 21 December (cloud container)
+typecheck: passed
+build: passed
+eval: Tests 2 passed (2)
+tests/claudePlugin.test.ts: 15 passed
+full suite:
+      Tests  4 failed | 2683 passed | 28 skipped (2715)
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > draft PDF > keeps the full-bleed cover's own complete notice
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > carries the complete notice on EACH physical page
+ FAIL  tests/pdfPageNotice.test.ts > sample notice on every physical PDF page (real Chromium) > final PDF > keeps the full-bleed cover's own complete notice
+ Test Files  1 failed | 189 passed (190)
+(the 4 pdfPageNotice failures are the sandbox-only pdf.js font cases; they pass in CI)
+
+# After the Codex review of 22363c6 (layout allowlist, shared URL check, bounded account numbers)
+typecheck: passed
+tests/claudePlugin.test.ts: 23 passed (8 new; all 8 failed before the fix)
+full suite:
+      Tests  4 failed | 2691 passed | 28 skipped (2723)
+(the same 4 sandbox-only pdfPageNotice cases)
+claude plugin validate: output unchanged
+upload zip: rebuilt, byte-identical to upload/stratovell-plugin-0.1.0.zip
+
+# After the Codex review of 1bbab3b (skill hooks and shell commands, decoded privacy check)
+typecheck: passed
+tests/claudePlugin.test.ts: 34 passed (11 new; the 7 that cover the findings failed before the fix)
+full suite:
+      Tests  4 failed | 2702 passed | 28 skipped (2734)
+(the same 4 sandbox-only pdfPageNotice cases)
+claude plugin validate: output unchanged
+upload zip: rebuilt, byte-identical
+scripted proof of concept: not rerun. The privacy check moved to privacy.cjs and now decodes each
+JSON-RPC response, and the JSON inside its tool text, before matching. tests/claudePlugin.test.ts
+applies it to the 12 responses this run recorded (run/mcp-texts.json): no names or account numbers.
+
+# After the Codex review of c457cfe (YAML line breaks, fenced shell commands, duplicate JSON keys)
+typecheck: passed
+tests/claudePlugin.test.ts: 44 passed (10 new; the 9 that cover the findings failed before the fix)
+full suite:
+      Tests  4 failed | 2712 passed | 28 skipped (2744)
+(the same 4 sandbox-only pdfPageNotice cases)
+claude plugin validate: output unchanged
+upload zip: rebuilt, byte-identical
+privacy.cjs now checks each recorded text as written and every JSON string literal in it, decoded,
+recursively (so duplicate keys are not lost); applied to run/mcp-texts.json it still finds nothing.
+
+# After the Codex review of bfb51c6 (account numbers spelled as JSON numbers)
+typecheck: passed
+tests/claudePlugin.test.ts: 50 passed (6 new; the 5 exponent forms failed before the fix, 4417.0 already passed)
+full suite:
+      Tests  4 failed | 2718 passed | 28 skipped (2750)
+(the same 4 sandbox-only pdfPageNotice cases)
+package and zip unchanged; the recorded run still shows no names or account numbers
+
+# After the Codex review of b9c71f6 (numeric spellings before sentence punctuation)
+typecheck: passed
+tests/claudePlugin.test.ts: 55 passed (5 new; the 2 sentence-final cases failed before the fix)
+full suite:
+      Tests  4 failed | 2723 passed | 28 skipped (2755)
+(the same 4 sandbox-only pdfPageNotice cases)
+package and zip unchanged; the recorded run still shows no names or account numbers
+
+# After the Codex review of c6a0773 (fractions with a leading point)
+typecheck: passed
+tests/claudePlugin.test.ts: 58 passed (3 new; all 3 failed before the fix)
+full suite:
+      Tests  4 failed | 2726 passed | 28 skipped (2758)
+(the same 4 sandbox-only pdfPageNotice cases)
+numbers are now tokenized left to right (a leading point included) and only whole-number values are
+checked in plain form; package and zip unchanged; the recorded run still shows no matches
+
+# Scripted proof of concept
+PASS  1a. the uploaded zip holds one remote http connector at https://<site>/api/mcp, with no keys: {"mcpServers":{"stratovell":{"type":"http","url":"https://atlas-proposal-engine.vercel.app/api/mcp"}}}
+PASS  2a. an unauthenticated MCP call gets 401 with resource_metadata: Bearer resource_metadata="http://plugin.localhost:3981/.well-known/oauth-protected-resource", error="invalid_token", error_description="Connect Stratovell in Claude first."
+PASS  2b. protected-resource metadata: resource is the exact /api/mcp URL the plugin uses on its site: {"resource":"http://plugin.localhost:3981/api/mcp","authorization_servers":["http://plugin.localhost:3981"],"scopes_supported":["stratovell.allocation"],"bearer_methods_supported":["header"],"resource_name":"Stratovell"}
+PASS  2c. authorization-server metadata: S256 PKCE only, public clients, dynamic registration: {"issuer":"http://plugin.localhost:3981","authorization_endpoint":"http://plugin.localhost:3981/oauth/authorize","token_endpoint":"http://plugin.localhost:3981/api/oauth/token","registration_endpoint":"http://plugin.localhost:3981/api/oauth/register","revocation_endpoint":"http://plugin.localhost:39
+PASS  3a. registering with Claude's hosted callback is accepted (no client secret): {"status":201,"method":"none"}
+PASS  3b. registering any other callback is refused: {"status":400,"body":{"error":"invalid_redirect_uri","error_description":"Redirect URIs must be Claude's connector callbacks or, on this local check, a loopback address."}}
+PASS  3c. a list that adds another callback to Claude's is refused: {"status":400}
+PASS  4a. the advisor completed and reviewed discovery for the fictional household (in Stratovell, not Claude): Required discovery complete
+PASS  5a. an authorization request without S256 PKCE gets no consent button: STRATOVELL · USE IN CLAUDE Share an engagement with Claude This connection request is incomplete or uses an unsupported method (PKCE S256 is required). Start ag
+PASS  5b. the consent page is in Stratovell, in the advisor's browser; private is the default; the exact data has no names or account numbers: {
+PASS  5c. consent returns to Claude's hosted callback with a code and the same state: https://claude.ai/api/mcp/auth_callback?state=fictional-state&code=<redacted>
+PASS  5d. the token exchange with the PKCE verifier gives an access and a refresh token: {"status":200,"expires_in":3600}
+PASS  5e. the code works once: a replay is refused: {"status":400,"error":"The authorization code is invalid, used or expired."}
+PASS  6a. initialize: the server's own instructions ask for share_revision and say nothing is approved or issued from Claude: Stratovell (Use in Claude): the advisor shared one engagement's minimum analysis inputs from Stratovell, with names and private notes removed. Help them prepare
+PASS  6b. every tool the skill names is offered; draft_recommendation is not: {"offered":["check_proposal_readiness","get_client_evidence","get_exposures","get_holding","get_portfolio_overview","get_scope_overview","list_insights","propose_allocation","resolve_security","simulate_recommendation","simulate_scope_change"],"namedTools":["check_proposal_readiness","get_client_evi
+PASS  6c. propose_allocation requires share_revision and is the only tool that writes; the rest are read-only: ["get_portfolio_overview:true","list_insights:true","get_holding:true","simulate_recommendation:true","check_proposal_readiness:true","get_scope_overview:true","get_client_evidence:true","get_exposures:true","simulate_scope_change:true","propose_allocation:false","resolve_security:true"]
+PASS  7a. the four reads and readiness succeed, and the share's revision is reported: {"rev":1}
+PASS  7b. evidence carries citable refs (ref@hash) and the advisor's reviewed overall assessment; nothing is scored: "risk":{"willingness":{"ref":"risk.willingness","cite":"risk.willingness@f3ba862f","same_as":"client.loss_willingness","state":"reviewed","level":"moderate","rationale":"Accepts a moderate fall; stated in the meeting (fictional)."},"capacity":{"r
+PASS  7c. exposures come from Stratovell's engine with a basis; industry is SEC SIC, never GICS: {"evidence_schema":"stratovell-evidence-v1","input_revision":"dc58156ec2930990","reporting_currency":"USD","classifications_shared":true,"industry_level":"division","totals":{"current":4019135,"propos
+PASS  8a. a decision without share_revision is refused: propose_allocation needs share_revision: the share revision Stratovell reported with get_portfolio_overview. The advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_sc
+PASS  8b. a decision at a revision the advisor never shared is refused: This decision is for update 2, but the advisor's latest update is 1. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 1, then call propose_allocation again with sha
+PASS  8c. citing a fact that isn't in the evidence is refused: Stratovell can't find client.notAQuestion: the share doesn't name it. Cite a ref from get_client_evidence, get_scope_overview or get_exposures.
+PASS  9a. the decision at the shared revision is accepted and Stratovell returns its own figures: {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":4019135,"mix":[{"asset_class":"equity","current_pct":84.1,"current_amount":3380295,"claude_proposed_pct":84.1050375267315,"result_pct":84.1,"result_amount":3380295,"gap_pts":0,"gap_amount":0,"no_eligible_candidate":false},{"a
+PASS  9b. an identical retry returns the first decision instead of a second draft: {"outcome":"maintain_current_mix","reporting_currency":"USD","scope_total":4019135,"mix":[{"asset_class":"equity","current_pct":84.1,"current_amount":3380295,"c
+PASS  10a. Stratovell shows the returned draft for the advisor's review: DRAFT READY FOR REVIEW
+PASS  10b. nothing is approved or issued: Deliver has no version: Next step Review Claude's draft Review the draft Approve & present PDF Contents Approve and present More about this 2 to resolve before the final PDF Proposal A
+PASS  11a. nothing the test client received carries the household's names or account numbers: []
+PASS  11b. after Stop sharing in Stratovell, the token no longer works: {"status":401}
+PASS  11c. no page errors: []
+29 of 29 passed
