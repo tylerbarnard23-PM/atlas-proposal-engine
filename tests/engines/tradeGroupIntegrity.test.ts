@@ -214,3 +214,77 @@ describe("a rejected trade left approved (older backup or direct write)", () => 
     expect(((await res.json()) as { failing: string[] }).failing).toContain("Trade groups approved whole");
   });
 });
+
+// Codex review of 0338a02 (P2): rejecting a trade takes it out of the working proposal and reopening it doesn't bring it
+// back. Its group then sits partly in the proposal it belongs to. Approving the group (All recommendations view) must not
+// approve the outside trade, and the shared readiness gate (Approve version on Deliver, the final-PDF route) must refuse a
+// version whose approved group isn't wholly in the proposal being approved.
+describe("a group partly outside the proposal it belongs to", () => {
+  async function reopenedOutside() {
+    const s = await setup();
+    const outside = s.groupLegs[0];
+    store(m).rejectRecommendation(outside.id);
+    store(m).reopenRecommendation(outside.id);
+    expect(store(m).workingDraft.memberIds).not.toContain(outside.id);
+    expect(byId(outside.id).status).toBe("draft");
+    return { ...s, outside };
+  }
+  const notInProposal = /isn.t in the working proposal: add the whole group or none of it/;
+
+  it("group approval refuses it, says why, and writes nothing", async () => {
+    const { group, groupLegs } = await reopenedOutside();
+    const before = JSON.stringify(store(m).recommendations);
+    const res = store(m).setTradeGroupApproval(group, true);
+    expect(res.ok).toBe(false);
+    expect(res.ok ? "" : res.reasons.join(" ")).toMatch(notInProposal);
+    expect(JSON.stringify(store(m).recommendations)).toBe(before);
+    expect(groupLegs.some((l) => byId(l.id).approvedByAdvisor)).toBe(false);
+  });
+
+  it("a leg of that group can't be approved on its own either", async () => {
+    const { groupLegs } = await reopenedOutside();
+    store(m).upsertRecommendation({ ...byId(groupLegs[1].id), approvedByAdvisor: true, status: "approved" });
+    expect(byId(groupLegs[1].id).approvedByAdvisor).toBe(false);
+  });
+
+  async function approvedAnyway() {
+    const s = await reopenedOutside();
+    const ids = new Set(s.groupLegs.map((l) => l.id));
+    // As an older backup or a direct write could hold it: the whole group approved, one trade outside the proposal.
+    m.useAtlasStore.setState({ recommendations: store(m).recommendations.map((r) => (ids.has(r.id) ? { ...r, approvedByAdvisor: true, status: "approved" as const } : r)) });
+    return s;
+  }
+
+  it("readiness fails Trade groups approved whole, naming the outside trade", async () => {
+    const { outside } = await approvedAnyway();
+    const check = failing().find((c) => c.code === "trade_groups_whole");
+    expect(check?.detail).toMatch(notInProposal);
+    expect(check?.detail).toContain(outside.title.trim());
+  });
+
+  it("Approve version's gate (buildSnapshot, used by Deliver) refuses it", async () => {
+    await approvedAnyway();
+    const built = m.buildSnapshot(store(m), { now: T0, id: "ver_x" });
+    expect(built.ok).toBe(false);
+    expect(built.ok ? [] : built.failing).toContain("Trade groups approved whole");
+  });
+
+  it("the final-PDF route refuses it", async () => {
+    await approvedAnyway();
+    const s = JSON.parse(JSON.stringify(store(m)));
+    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures, proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ state }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { failing: string[] }).failing).toContain("Trade groups approved whole");
+  });
+
+  it("once the advisor adds the trade back, the whole group approves and readiness doesn't list the check", async () => {
+    const { group, groupLegs, outside } = await reopenedOutside();
+    store(m).setDraftMember(outside.id, true);
+    const res = store(m).setTradeGroupApproval(group, true);
+    expect(res.ok).toBe(true);
+    expect(groupLegs.every((l) => byId(l.id).approvedByAdvisor)).toBe(true);
+    expect(m.workspaceReadiness(store(m), T0).some((c) => c.code === "trade_groups_whole")).toBe(false);
+  });
+});
