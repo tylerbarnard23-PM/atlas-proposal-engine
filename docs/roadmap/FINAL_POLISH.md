@@ -107,6 +107,8 @@ Codex found that a trade group could be approved or included in part:
 
 Historical versions and their reprints are unchanged: they keep their own frozen records.
 
+**Acceptance follow-up (22 December).** In the browser run, the advisor rejected one trade of a group, then reopened it. Rejecting takes a trade out of the working proposal, and reopening doesn't bring it back. In the Current draft view, the group then held 1 of its 2 trades but still offered Approve; Approve version refused it. The page now judges a group in that view against the working proposal too (`groupProblem` with the draft's ids). The card says "… isn't in the working proposal: add the whole group or none of it", and its Approve is disabled. The All recommendations view still judges the group on the complete set. No store, persisted or calculation change.
+
 ## Codex review correction (22 December): approved-version status on Recommendations (#181, P2)
 
 **Finding.** The Recommendations description said "Version N is approved and matches these recommendations" from a memo that recomputed only when the snapshots, the recommendations or the FX clock changed. A change to another input the version froze, such as recording cost basis, could leave it saying "matches".

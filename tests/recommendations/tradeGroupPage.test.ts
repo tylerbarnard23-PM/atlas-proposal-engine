@@ -69,4 +69,20 @@ describe("trade groups on Recommendations", () => {
       (globalThis as { window: { location: { search: string } } }).window.location.search = "";
     }
   });
+
+  it("Current draft view: a group only partly in the working proposal can't be approved, and says why", async () => {
+    // Acceptance run, 22 Dec: a rejected trade leaves the working proposal; reopening it doesn't bring it back. Its group
+    // then sits in the draft with 1 of its 2 trades, and must not offer Approve there.
+    const { legs } = await addedToProposal(m);
+    const group = legs.filter((x) => x.allocationLeg?.groupId === legs[0].allocationLeg!.groupId);
+    store(m).rejectRecommendation(group[0].id);
+    store(m).reopenRecommendation(group[0].id);
+    expect(store(m).workingDraft.memberIds).not.toContain(group[0].id);
+    const html = page();
+    const start = html.indexOf('data-testid="trade-group"');
+    const card = html.slice(start, html.indexOf('data-testid="trade-group"', start + 1));
+    expect(card).toContain('data-testid="trade-group-blocked"');
+    expect(card).toMatch(/isn(?:'|&#x27;)t in the working proposal: add the whole group or none of it/);
+    expect(card).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*data-testid="trade-group-approve"/);
+  });
 });
