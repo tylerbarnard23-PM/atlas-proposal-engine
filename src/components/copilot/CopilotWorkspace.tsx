@@ -43,6 +43,7 @@ import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copil
 import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
 import { LayoutGrid } from "lucide-react";
+import { RequiredDiscoveryCount } from "@/components/profile/RequiredDiscoveryCount";
 
 /** #119: the request the Prepare allocation proposal action sends (the task instruction is the server's). */
 export const ALLOCATION_QUESTION = "Prepare allocation proposal";
@@ -477,7 +478,6 @@ export function CopilotWorkspace({
     if (current) rememberActiveShare(current.id);
   }, [current?.id]);
   const drafts = [state.workingDraft, ...state.alternatives].map((d) => ({ id: d.id, name: d.name }));
-  const brief = clientBrief(state.client);
   // Codex review of #124, finding 3: the next step after a result stays visible. Adding changes the workspace (so the
   // preview itself goes stale, as any edit makes it), but what was added still needs approval; a clarifying question
   // needs an answer where the brief is recorded. Unrelated edits still make an unadded preview stale.
@@ -552,7 +552,7 @@ export function CopilotWorkspace({
           info={mode.hosted}
           onChanged={mode.refresh}
           clientName={householdNameOf(state.client) ?? ""}
-          briefLine={brief.counts.reviewed === 0 ? "Objectives not reviewed yet" : `${brief.counts.reviewed} of ${brief.counts.total} objectives reviewed`}
+          briefLine={<RequiredDiscoveryCount />}
           inSample={SAMPLE_MODE}
           scope={scope}
           question={question}
@@ -910,7 +910,7 @@ function BriefLine() {
   const b = clientBrief(client);
   return (
     <p className="text-2xs text-ink-600" data-testid="client-brief-line">
-      Client brief: {b.counts.answered} of {b.counts.total} answered, {b.counts.reviewed} reviewed
+      Client brief: <RequiredDiscoveryCount />
       {b.conflicts.length ? `, ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}.{" "}
       <Link href="/engagement/client/goals#client-brief" className="text-navy-700 underline underline-offset-2">
         Review the brief

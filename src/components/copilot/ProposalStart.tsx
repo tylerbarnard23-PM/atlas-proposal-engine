@@ -26,8 +26,8 @@ export interface ProposalStartProps {
   info: HostedInfo | null;
   onChanged: () => void;
   clientName: string;
-  /** The client's brief in one line, e.g. "10 of 10 objectives reviewed". */
-  briefLine: string;
+  /** The client's discovery progress in one line (final polish P2: the required-question count). */
+  briefLine: React.ReactNode;
   /** This tab is in the fictional sample. */
   inSample: boolean;
   /** The included accounts: counted on the card, named in the details. */

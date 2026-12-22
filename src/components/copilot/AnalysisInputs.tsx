@@ -5,6 +5,7 @@ import { scopeAccountIds } from "@/engines/allocationDesk";
 import { scopeLabel } from "@/copilot/request";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import type { AssetClass } from "@/domain/types";
+import { RequiredDiscoveryCount } from "@/components/profile/RequiredDiscoveryCount";
 
 // #113: what the next analysis will be given, shown before anything runs. It
 // reads the same workspace the request is built from (copilotRequest) and the
@@ -41,8 +42,7 @@ export function AnalysisInputs({ hostedOrLive }: { hostedOrLive: boolean }) {
         <div>
           <dt className="inline text-ink-500">Client brief: </dt>
           <dd className="inline" data-testid="inputs-brief">
-            {brief.counts.answered} of {brief.counts.total} answered · {brief.counts.reviewed} reviewed
-            {brief.counts.stale ? ` · ${brief.counts.stale} changed since review` : ""}
+            <RequiredDiscoveryCount />
             {unknown ? ` · ${unknown} not discussed (sent as unknown)` : ""}
             {brief.conflicts.length ? ` · ${brief.conflicts.length} possible conflict${brief.conflicts.length === 1 ? "" : "s"}` : ""}
             {brief.analysisNote ? " · with your note for the analysis" : ""}.{" "}

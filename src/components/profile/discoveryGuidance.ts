@@ -281,3 +281,11 @@ export function guidedConfirm(args: {
   if (answerHash(now, q) === shown) return result;
   return { ok: false, reason: changedMessage(q, changedSinceShown(shownClient, now, q)), changed: true };
 }
+
+/**
+ * Final polish P2: the one discovery progress figure shown outside the questionnaire, from the evaluator's required
+ * set (the same count the questionnaire shows). Replaces the legacy "N of 10 objectives answered / reviewed" figures.
+ */
+export function discoveryCountText(g: Pick<DiscoveryGuidance, "ready" | "required" | "complete">): string {
+  return g.ready ? `All ${g.required} required discovery questions complete` : `${g.complete} of ${g.required} required discovery questions complete`;
+}

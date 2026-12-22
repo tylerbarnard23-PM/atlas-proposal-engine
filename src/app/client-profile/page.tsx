@@ -16,6 +16,7 @@ import { hasMoneyAmounts, recommendationsInOtherCurrencies } from "@/engines/rec
 import { clientBrief } from "@/engines/clientDiscovery";
 import { movedDiscoveryLink, OBJECTIVES_PATH } from "@/components/profile/objectivesLinks";
 import { EngagementStart } from "@/components/onboarding/EngagementStart";
+import { RequiredDiscoveryCount } from "@/components/profile/RequiredDiscoveryCount";
 
 export default function ClientProfilePage() {
   // #111: discovery moved to Client objectives; a link saved to its old anchor here still lands on it,
@@ -168,8 +169,7 @@ ${affected.length} recommendation${affected.length === 1 ? " has" : "s have"} am
           </CardHeader>
           <CardBody className="flex flex-wrap items-center justify-between gap-3 text-[13px] text-ink-700">
             <span>
-              {brief.counts.answered} of {brief.counts.total} discovery questions answered · {brief.counts.reviewed} reviewed
-              {brief.counts.stale ? ` · ${brief.counts.stale} changed since review` : ""}
+              <RequiredDiscoveryCount />
             </span>
             <Link href={OBJECTIVES_PATH} className="inline-flex items-center gap-1 font-medium text-navy-700 hover:underline">
               Record or review client objectives <ArrowRight className="h-4 w-4" />
