@@ -2,11 +2,9 @@
 
 import * as React from "react";
 import { useAtlasStore } from "@/store/useStore";
-import { useFxNow } from "@/hooks/useFxNow";
 import { useWorkspaceReadiness } from "@/hooks/useWorkspaceReadiness";
-import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { hasPortfolioEvidence, nextAction } from "@/engines/nextAction";
-import { latestVersionFacts } from "@/engines/deliverState";
+import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
@@ -20,12 +18,11 @@ const RE_REVIEW = new Set(["allocation_current", "allocation_eligible"]);
 export function useNextAction() {
   const state = useAtlasStore();
   const { view } = useWorkspaceReadiness();
-  const now = useFxNow();
   const share = useProposalShare();
   const firmReturn = useFirmReturn();
+  // Task 7b: the latest version from the typed PDF history; the advisor record never issues it.
+  const latest = useLatestVersion();
   return React.useMemo(() => {
-    // Task 7b: the latest version from the typed PDF history; the advisor record never issues it.
-    const latest = latestVersionFacts(state.snapshots, state.pdfHistory, (v) => snapshotStatus(v, state, now).kind === "matches");
     const s = share?.current ?? null;
     const proposal = proposalFactsOf({
       share: s,
@@ -50,5 +47,5 @@ export function useNextAction() {
       proposal,
       status: proposalStatus(proposal),
     };
-  }, [state, view, now, share, firmReturn]);
+  }, [state, view, latest, share, firmReturn]);
 }

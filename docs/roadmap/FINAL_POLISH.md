@@ -106,3 +106,15 @@ Codex found that a trade group could be approved or included in part:
 | Calculation | None. The evaluator still selects records by `approvedByAdvisor`. The guard keeps a rejected record from ever being approved, and the readiness check blocks a version or final PDF if an older backup holds one. | proposalEngine, allocationDesk, approvedSnapshot |
 
 Historical versions and their reprints are unchanged: they keep their own frozen records.
+
+## Codex review correction (22 December): approved-version status on Recommendations (#181, P2)
+
+**Finding.** The Recommendations description said "Version N is approved and matches these recommendations" from a memo that recomputed only when the snapshots, the recommendations or the FX clock changed. A change to another input the version froze, such as recording cost basis, could leave it saying "matches".
+
+**What reached the screen.** The description is shown only when the page is rendered on its own. In the app, `/recommendations` opens the Proposal screen, which embeds the page and hides its description. The visible status there (the status line, the next action, Approve version) already followed `snapshotStatus` on every change. Checked in the browser on the fictional Okafor workspace: after version 2 was approved, recording the missing cost basis on Prepare, or in a second tab on Accounts & Assets, moved every visible status to "changed". So the defect was latent. It is fixed so that the contract doesn't depend on that.
+
+**Fix.** A new hook, `useLatestVersion` (`src/hooks/useLatestVersion.ts`), is the one definition of the latest version's facts: `latestVersionFacts` over `snapshotStatus`, subscribed to the whole workspace. `useNextAction` (the next action, the pill, the stage strip) now reads it instead of its own copy, and so does the Recommendations description.
+
+**Deliver.** Recommendations still waiting for approval are now named on Deliver's approval card, from the shared `ProposalFacts.pending` count. The card links to Approve version on Recommendations (`/engagement/proposal?step=approve`), which approves them together with the version. Deliver gains no approval logic.
+
+**Contract impact.** No persisted, store, migration, route or connector change. No calculation or readiness change. Historical versions and their reprints are unchanged: a test checks that version 1 stays byte-identical and passes `snapshotIntegrity` after the cost-basis change.

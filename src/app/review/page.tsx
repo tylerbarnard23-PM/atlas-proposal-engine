@@ -126,6 +126,7 @@ function Inner() {
                 <CardTitle>Approve the working proposal as version {nextVersion}</CardTitle>
               </CardHeader>
               <CardBody className="space-y-3">
+                <PendingApprovals />
                 {latest && latestStatus?.kind === "changed" && (
                   <p className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-warning-600 ring-1 ring-inset ring-warning-500/30" data-testid="changed-after-approval">
                     Changed after approval: {latestStatus.parts.join(", ")}. Version {latest.version} stays exactly as approved; approve version {nextVersion} to deliver these changes.
@@ -352,6 +353,23 @@ function VersionEntry({
 }
 
 /** Task 8: while Claude can read this engagement, Deliver says so and offers Stop sharing (with its explanation). */
+/**
+ * Owner's acceptance (22 Dec): recommendations still waiting for approval are named on Deliver, with the way to the one
+ * approval flow, Approve version in Proposal (it approves them together with the version). Deliver approves none.
+ */
+function PendingApprovals() {
+  const { proposal } = useNextAction();
+  if (proposal.pending === 0) return null;
+  return (
+    <p role="note" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="deliver-pending-approvals">
+      {proposal.pending} {proposal.pending === 1 ? "recommendation waits" : "recommendations wait"} for your approval. A version holds only approved recommendations.{" "}
+      <Link href={`${sectionHref("proposal")}?step=approve`} className="font-medium text-navy-700 hover:underline">
+        Approve them in Proposal
+      </Link>
+    </p>
+  );
+}
+
 /**
  * Review of #150: under a version that still matches, newer work in the working proposal (Claude's question, a returned
  * draft, recommendations waiting for approval) is named here, and the version stays as it is until the next is approved.

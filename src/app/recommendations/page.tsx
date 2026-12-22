@@ -7,7 +7,6 @@ import { ImportNotice, IncompleteImportTag } from "@/components/import/ImportNot
 import Link from "next/link";
 import { Ban, Bot, CheckCircle2, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
-import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Embedded } from "@/components/ui/stageContext";
@@ -23,6 +22,7 @@ import { typeLabel } from "@/domain/recommendationTypes";
 import { proposedCashShortfalls } from "@/engines/proposalEngine";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
+import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove } from "@/engines/keepOrMove";
@@ -75,16 +75,10 @@ function Inner() {
   const { holdings: normalized, reportingCurrency } = useNormalizedHoldings();
   const now = useFxNow();
   // Final polish P2: once an approved version matches the workspace, no approval instruction remains on this page.
-  const snapshots = useAtlasStore((s) => s.snapshots);
-  const approvedCurrent = React.useMemo(() => {
-    const latest = [...snapshots].sort((a, b) => b.version - a.version)[0];
-    if (!latest) return null;
-    try {
-      return snapshotStatus(latest, useAtlasStore.getState(), now).kind === "matches" ? latest : null;
-    } catch {
-      return null;
-    }
-  }, [snapshots, recs, now]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Codex review of #181: from the one shared definition (the next action and the pill read it too), which follows
+  // every input the version froze, not only the recommendations.
+  const latestVersion = useLatestVersion();
+  const approvedCurrent = latestVersion?.current ? latestVersion : null;
   const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
   const shortfalls = React.useMemo(
     () => proposedCashShortfalls(normalized, recs.filter((r) => r.approvedByAdvisor), accounts, fx),
