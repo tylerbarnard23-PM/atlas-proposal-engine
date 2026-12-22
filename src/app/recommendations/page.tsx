@@ -268,7 +268,9 @@ function Inner() {
     if (!g || isRejected(r)) return renderCard(r);
     if (g.legs.find((l) => !isRejected(l))?.id !== r.id) return null;
     const refusal = groupRefusal?.groupId === g.groupId ? groupRefusal.reasons.join(" ") : null;
-    const blocked = groupProblem(allMembers.get(g.groupId) ?? g.legs) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
+    // Acceptance run (22 Dec): in the Current draft view the group is also judged against the working proposal, so a group
+    // with a trade outside it (rejected and reopened, or taken out on the desk) says so instead of offering Approve.
+    const blocked = groupProblem(allMembers.get(g.groupId) ?? g.legs, view === "draft" ? inDraft : undefined) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
     return (
       <TradeGroupCard
         key={g.groupId}
