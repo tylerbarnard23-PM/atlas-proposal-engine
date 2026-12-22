@@ -35,6 +35,8 @@ export function groupProblem(members: Recommendation[], workingIds?: ReadonlySet
   const expected = Math.max(0, ...members.map((r) => r.linked?.legs ?? 0));
   if (expected > members.length) return `Its trade group has ${members.length} of its ${expected} trades: the others were deleted. Reject or delete the rest of the group.`;
   if (workingIds) {
+    // Codex review of 74a9fed (P2): with proposal membership known, a group no proposal holds is refused too.
+    if (!members.some((r) => workingIds.has(r.id))) return "Its trade group isn't in any proposal: add the whole group to the working proposal before approving it.";
     const outside = members.find((r) => !workingIds.has(r.id));
     if (outside) return `${quote(outside)} in its trade group isn't in the working proposal: add the whole group or none of it.`;
   }
@@ -42,13 +44,17 @@ export function groupProblem(members: Recommendation[], workingIds?: ReadonlySet
 }
 
 /**
- * Codex review of 0338a02 (P2): the members of the proposal a group belongs to, the first of `drafts` (the working
- * proposal comes first) that holds any of its trades. Undefined when no drafts are given or none holds one (an older
- * workspace saved without proposal membership), so the group is then judged on the complete set alone.
+ * Codex reviews of 0338a02 and 74a9fed (P2): the members of the proposal a group belongs to, the first of `drafts` (the
+ * working proposal comes first) that holds any of its trades; an empty set when the workspace's proposals are known but
+ * none holds one (the group was taken off the desk, or every trade rejected and reopened), which `groupProblem` refuses.
+ * Undefined only without membership data (no drafts given, as from an older backup), so the group is then judged on the
+ * complete set alone.
  */
 export function owningProposalIds(members: Recommendation[], drafts?: readonly WorkingDraft[]): ReadonlySet<string> | undefined {
-  const d = drafts?.find((x) => Array.isArray(x?.memberIds) && members.some((r) => x.memberIds.includes(r.id)));
-  return d ? new Set(d.memberIds) : undefined;
+  const known = (drafts ?? []).filter((x) => Array.isArray(x?.memberIds));
+  if (known.length === 0) return undefined;
+  const d = known.find((x) => members.some((r) => x.memberIds.includes(r.id)));
+  return new Set(d?.memberIds ?? []);
 }
 
 /** Every incomplete group in the complete set, with its reason. */
@@ -84,8 +90,9 @@ export function issuedGroupProblems(recommendations: Recommendation[], drafts?: 
   for (const r of recommendations) if (issued(r) && r.status === "excluded" && !tradeGroupOf(r, recommendations)) out.push(`${quote(r)} was rejected but is still approved.`);
   for (const [, members] of tradeGroupMembers(recommendations)) {
     if (!members.some(issued)) continue;
-    // Codex review of 0338a02 (P2): and wholly in the proposal it belongs to (a version freezes every approved trade).
-    const p = groupProblem(members, owningProposalIds(members, drafts));
+    // Codex reviews of 0338a02 and 74a9fed (P2): and, once a trade of it is approved, wholly in the proposal it belongs
+    // to (a version freezes every approved trade).
+    const p = groupProblem(members, members.some((r) => r.approvedByAdvisor) ? owningProposalIds(members, drafts) : undefined);
     if (p) out.push(p);
   }
   return out;
