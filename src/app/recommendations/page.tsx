@@ -44,6 +44,7 @@ import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSectio
 import { EmptyRecommendations, NEW_RECOMMENDATION_EVENT, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
+import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
@@ -451,7 +452,7 @@ function Inner() {
       <PageHeader
         eyebrow="Proposal"
         title="Recommendations"
-        description="Tick each recommendation you approve and choose which explanations the client sees, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        description="Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
         actions={
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
@@ -469,6 +470,7 @@ function Inner() {
               New recommendation
             </Button>
             {/* Final usability task 3: one action approves the recommendations and the version together. */}
+            {nonSampleCount > 0 && <IncludeAllEligible />}
             {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} />}
           </>
         }

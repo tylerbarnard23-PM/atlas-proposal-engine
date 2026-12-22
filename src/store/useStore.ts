@@ -58,7 +58,7 @@ import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBac
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
-import { approveVersionPlan } from "@/engines/bulkApproval";
+import { approveVersionPlan, includeAllPlan } from "@/engines/bulkApproval";
 import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
@@ -465,6 +465,12 @@ export interface AtlasActions {
    * `shown`: the pending records the advisor saw in the dialog; if the set to approve is different now, nothing changes.
    */
   approveRecommendationsAndVersion: (note?: string, shown?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
+  /**
+   * Final polish P1: "Include all eligible in the client proposal". Re-plans now (includeAllPlan) and, only when the
+   * records to include are exactly those the advisor saw (`shown`), turns on "Show in client proposal" for them. Changes
+   * nothing else: no approval, no status, no version.
+   */
+  includeAllEligible: (shown: string[]) => { ok: true; included: string[] } | { ok: false; reasons: string[] };
 }
 
 function initialProposal(): Proposal {
@@ -654,6 +660,7 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 // PR 6b: an exploratory decision's records are never approved either.
 // PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
 /** Final usability task 3, fix round 1: Approve version refuses when the pending set differs from what the dialog showed. */
+const INCLUDE_CHANGED = "The list changed after you opened this. Nothing was changed: review the updated list and include again.";
 const LIST_CHANGED = "The list changed after you opened this. Nothing was approved: review the updated list and approve again.";
 function sameIds(a: string[], b: string[]): boolean {
   const x = new Set(a);
@@ -1289,6 +1296,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (!built.ok) return { ok: false, reasons: built.failing };
         set({ recommendations: plan.recommendations, snapshots: [...s.snapshots, built.snapshot] });
         return { ok: true, approved: plan.ids, snapshot: built.snapshot };
+      },
+      includeAllEligible: (shown) => {
+        const s = get();
+        const plan = includeAllPlan(s);
+        if (!sameIds(shown, plan.ids)) return { ok: false, reasons: [INCLUDE_CHANGED] };
+        if (plan.ids.length === 0) return { ok: true, included: [] };
+        const at = new Date(fxClock.now()).toISOString();
+        const ids = new Set(plan.ids);
+        set({ recommendations: s.recommendations.map((r) => (ids.has(r.id) ? { ...r, includeInPdf: true, updatedAt: at } : r)) });
+        return { ok: true, included: plan.ids };
       },
       reviewAllocationStrategy: (id, note) => {
         const text = note.trim();

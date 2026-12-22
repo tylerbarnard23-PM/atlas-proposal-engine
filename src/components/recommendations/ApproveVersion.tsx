@@ -5,7 +5,7 @@ import { BadgeCheck } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { Button } from "@/components/ui/Button";
 import { Label, Textarea } from "@/components/ui/Input";
-import { approveVersionPlan } from "@/engines/bulkApproval";
+import { approveVersionPlan, includeAllPlan } from "@/engines/bulkApproval";
 import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { exampleKind } from "@/engines/recommendationOrigin";
 import { useFxNow } from "@/hooks/useFxNow";
@@ -68,6 +68,9 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
   // What confirming would do now (the store checks again when it is confirmed).
   const preview = open ? planOrReason(() => approveVersionPlan(state, now)) : null;
   const reasons = refused ?? (preview && !preview.ok ? preview.reasons : null);
+  // Final polish P1: when nothing is shown in the client proposal yet, the dialog offers "Include all eligible" in place.
+  const includable = open && reasons ? includeAllPlan(state).ids : [];
+  const include = useAtlasStore((s) => s.includeAllEligible);
 
   function close() {
     setOpen(false);
@@ -114,10 +117,27 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
                   <li key={x}>{x}</li>
                 ))}
               </ul>
+              {includable.length > 0 && (
+                <p className="mt-3 text-[13px] text-ink-700">
+                  {includable.length === 1 ? "1 eligible recommendation isn't" : `${includable.length} eligible recommendations aren't`} shown in the client proposal yet.
+                </p>
+              )}
               <div className="mt-5 flex flex-wrap justify-end gap-2">
                 <Button variant="secondary" onClick={close} className="min-h-11 sm:min-h-0" data-testid="approve-version-close">
                   Close
                 </Button>
+                {includable.length > 0 && (
+                  <Button
+                    onClick={() => {
+                      const r = include(includable);
+                      setRefused(r.ok ? null : r.reasons);
+                    }}
+                    className="min-h-11 sm:min-h-0"
+                    data-testid="approve-version-include-all"
+                  >
+                    Include all eligible
+                  </Button>
+                )}
               </div>
             </>
           ) : (
@@ -161,7 +181,7 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
 }
 
 /** A small modal: focus moves in, stays in, Escape and the backdrop close it. */
-function Dialog({ onClose, labelledBy, children }: { onClose: () => void; labelledBy: string; children: React.ReactNode }) {
+export function Dialog({ onClose, labelledBy, children }: { onClose: () => void; labelledBy: string; children: React.ReactNode }) {
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useRef(onClose);
   React.useEffect(() => {

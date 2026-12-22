@@ -80,3 +80,42 @@ export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersio
   if (failing.length) return { ok: false, reasons: failing.map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)) };
   return { ok: true, ids, recommendations };
 }
+
+/** A record's trade group: a desk replacement pair (linked) or one of Claude's implementation groups (allocationLeg). */
+const tradeGroupOf = (r: Recommendation) => r.linked?.groupId ?? r.allocationLeg?.groupId ?? null;
+
+export interface IncludeAllPlan {
+  /** The records whose explanation "Include all eligible" would show in the client proposal. */
+  ids: string[];
+  /** Records of the working proposal it leaves as they are, each with the reason in its row's words. */
+  skipped: { id: string; reason: string }[];
+}
+
+/**
+ * Final polish P1: what "Include all eligible in the client proposal" would do now, changing nothing. Of the working
+ * proposal's records that aren't examples, rejected or excluded, and whose explanation isn't shown yet, it includes those
+ * already approved or eligible for approval (bulkApproval's rule). A trade group is all or nothing: one ineligible leg
+ * leaves the whole group as it is. It only ever turns explanations on, and approves nothing.
+ */
+export function includeAllPlan(ws: Pick<SnapshotSource, "workingDraft" | "recommendations" | "client" | "holdings" | "classifications">): IncludeAllPlan {
+  const members = new Set(ws.workingDraft.memberIds);
+  const inDraft = ws.recommendations.filter((r) => members.has(r.id) && exampleKind(r) == null && r.status !== "excluded");
+  const judged = { recommendations: ws.recommendations, client: ws.client, holdings: ws.holdings, classifications: ws.classifications };
+  const eligible = new Set(bulkApproval(inDraft, judged).eligible.map((r) => r.id));
+  const ok = (r: Recommendation) => r.approvedByAdvisor || eligible.has(r.id);
+  const blockedGroups = new Map<string, string>();
+  for (const r of inDraft) {
+    const g = tradeGroupOf(r);
+    if (g && !ok(r) && !blockedGroups.has(g)) blockedGroups.set(g, `“${r.title.trim() || "Untitled recommendation"}”`);
+  }
+  const ids: string[] = [];
+  const skipped: IncludeAllPlan["skipped"] = [];
+  for (const r of inDraft) {
+    if (r.includeInPdf) continue;
+    const g = tradeGroupOf(r);
+    if (!ok(r)) skipped.push({ id: r.id, reason: blockedReason(r, judged) });
+    else if (g && blockedGroups.has(g)) skipped.push({ id: r.id, reason: `In the same trade group as ${blockedGroups.get(g)}, which can't be included yet.` });
+    else ids.push(r.id);
+  }
+  return { ids, skipped };
+}
