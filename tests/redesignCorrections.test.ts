@@ -12,7 +12,7 @@ import { proposalStep, workFactsOf } from "@/components/copilot/proposalStep";
 
 // Review of #149, #150 and #151 (docs/roadmap/REDESIGN_CORRECTIONS.md). Each block reproduces one finding on b701302.
 
-const none: ProposalFacts = { shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedStale: false, latest: null };
+const none: ProposalFacts = { shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedHidden: 0, retrieved: false, approvedStale: false, latest: null };
 const f = (p: Partial<ProposalFacts>): ProposalFacts => ({ ...none, ...p });
 const ready = { ready: true, count: 0, byStage: { client: [], portfolio: [], proposal: [], deliver: [] } } as unknown as ReadinessView;
 const issued2 = { id: "s2", version: 2, current: true, finalIssued: true };

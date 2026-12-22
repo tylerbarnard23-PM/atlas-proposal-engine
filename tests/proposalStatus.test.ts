@@ -13,6 +13,8 @@ const none: ProposalFacts = {
   draftReturned: false,
   pending: 0,
   approved: 0,
+  approvedHidden: 0,
+  retrieved: false,
   approvedStale: false,
   latest: null,
 };

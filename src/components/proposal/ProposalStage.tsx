@@ -18,7 +18,7 @@ import { useProposalShare, type ProposalShare } from "./ProposalShare";
 import { PrepareInputs } from "./PrepareInputs";
 import { useNextAction } from "@/hooks/useNextAction";
 import { useAtlasStore } from "@/store/useStore";
-import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
+import { proposalStatusLine, proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
 import { sectionHref, stageHref } from "@/lib/legacyRoutes";
 import { useFirmReturn } from "@/hooks/useFirmReturn";
 import RecommendationsPage from "@/app/recommendations/page";
@@ -43,40 +43,6 @@ const TONE: Record<ProposalStatus, "neutral" | "gold" | "warning" | "positive" |
   "Ready to deliver": "positive",
   Delivered: "positive",
 };
-
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** One sentence under the status: what it means and where the advisor goes from here. */
-function statusLine(status: ProposalStatus, f: ProposalFacts): string {
-  // Review of #150: an issued version that still matches stays issued while newer work is under way here.
-  const issued = f.latest?.current && f.latest.finalIssued && status !== "Delivered" ? ` Version ${f.latest.version} stays as issued until you approve version ${f.latest.version + 1}.` : "";
-  return line(status, f) + issued;
-}
-
-function line(status: ProposalStatus, f: ProposalFacts): string {
-  switch (status) {
-    case "Not started":
-      return "Prepare it with Claude, or write the recommendations yourself.";
-    case "Awaiting Claude":
-      return f.unsharedChanges ? "Claude has an earlier update. Share your changes, then continue in Claude." : "Claude has the latest update. Continue in your Claude conversation.";
-    case "Additional information required":
-      return "Claude asked a question. Answer it here, then share your answer.";
-    case "Draft out of date":
-      return "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.";
-    case "Draft ready for review":
-      return "Claude's draft is back. Review it, then add what you accept.";
-    case "Awaiting advisor approval":
-      return `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.`;
-    case "Approved":
-      return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
-    case "Changed since approval":
-      return "The facts changed after you approved. Review the proposal and approve it again.";
-    case "Ready to deliver":
-      return `Version ${f.latest?.version} matches the workspace. Continue to Deliver.`;
-    case "Delivered":
-      return `Version ${f.latest?.version}'s client PDF was issued.`;
-  }
-}
 
 const STEP: Record<StripStep, { label: string; href: string }> = {
   prepare: { label: "Prepare", href: "#prepare" },
@@ -251,7 +217,7 @@ function Inner() {
           </Badge>
         </div>
         <p className="mt-2 max-w-2xl text-[15px] text-ink-700" data-testid="proposal-status-line">
-          {statusLine(status, proposal)}
+          {proposalStatusLine(status, proposal)}
         </p>
         <Strip strip={strip} />
       </header>
@@ -344,6 +310,12 @@ function Inner() {
                 <dt className="text-[12px] text-ink-500">Waiting for your approval</dt>
                 <dd className="font-serif text-[22px] text-ink-900 tabular" data-testid="pending-count">{proposal.pending}</dd>
               </div>
+              {proposal.approvedHidden > 0 && (
+                <div>
+                  <dt className="text-[12px] text-ink-500">Approved, not in the client proposal</dt>
+                  <dd className="font-serif text-[22px] text-warning-700 tabular" data-testid="approved-hidden-count">{proposal.approvedHidden}</dd>
+                </div>
+              )}
               {proposal.approvedStale && (
                 <div className="col-span-2 sm:col-span-1">
                   <dt className="text-[12px] text-ink-500">Since approval</dt>

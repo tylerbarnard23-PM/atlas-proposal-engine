@@ -65,7 +65,7 @@ describe("nextAction", () => {
 
 // Task 7: the proposal's own facts (the share's confirmed state and this browser's waiting update) come before the
 // Proposal stage's generic readiness items. Client and Portfolio items still come first, in stage order.
-const facts = (p: Partial<ProposalFacts>): ProposalFacts => ({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedStale: false, latest: null, ...p });
+const facts = (p: Partial<ProposalFacts>): ProposalFacts => ({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedHidden: 0, retrieved: false, approvedStale: false, latest: null, ...p });
 
 describe("nextAction with the proposal's facts (Task 7)", () => {
   const approvalLeft = view(["approved_recs"]);

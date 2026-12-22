@@ -7,6 +7,7 @@ import { ImportNotice, IncompleteImportTag } from "@/components/import/ImportNot
 import Link from "next/link";
 import { Ban, Bot, CheckCircle2, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
+import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Embedded } from "@/components/ui/stageContext";
@@ -70,6 +71,17 @@ function Inner() {
   const fxRates = useAtlasStore((s) => s.fxRates);
   const { holdings: normalized, reportingCurrency } = useNormalizedHoldings();
   const now = useFxNow();
+  // Final polish P2: once an approved version matches the workspace, no approval instruction remains on this page.
+  const snapshots = useAtlasStore((s) => s.snapshots);
+  const approvedCurrent = React.useMemo(() => {
+    const latest = [...snapshots].sort((a, b) => b.version - a.version)[0];
+    if (!latest) return null;
+    try {
+      return snapshotStatus(latest, useAtlasStore.getState(), now).kind === "matches" ? latest : null;
+    } catch {
+      return null;
+    }
+  }, [snapshots, recs, now]); // eslint-disable-line react-hooks/exhaustive-deps
   const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
   const shortfalls = React.useMemo(
     () => proposedCashShortfalls(normalized, recs.filter((r) => r.approvedByAdvisor), accounts, fx),
@@ -493,7 +505,11 @@ function Inner() {
       <PageHeader
         eyebrow="Proposal"
         title="Recommendations"
-        description="Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        description={
+          approvedCurrent
+            ? `Version ${approvedCurrent.version} is approved and matches these recommendations. A change here starts a new version for you to approve.`
+            : "Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        }
         actions={
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}

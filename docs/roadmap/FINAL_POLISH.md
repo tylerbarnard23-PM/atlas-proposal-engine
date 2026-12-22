@@ -52,3 +52,18 @@ The fictional statement prints the NY State General Obligation 3.5% 2032 bond (C
 - The only place the figures look wrong is the value review row, which prints "200,000 × $98.85" beside $197,700 with no convention.
 
 The finding is therefore a display gap, not a valuation defect. Valuation logic is unchanged. PR B labels the row with its convention.
+
+## PR B: workflow guidance and status (impact note)
+
+What was wrong in the acceptance run, and the rule each fix follows:
+
+- **"Share the update with Claude" after approving.** Approving Claude's trades without showing them in the client proposal left the PDF count at zero, and approving changes the workspace fingerprint. So the step went back to Claude. `ProposalFacts` now counts `approvedHidden`: approved, not shown, not excluded. When it is above zero, the next step is the advisor's ("Show the approved recommendations in the client proposal"), and the status is "Awaiting advisor approval", never "Awaiting Claude".
+- **"Approve…" before any recommendation exists.** The `approved_recs` check keeps its gate and label. It now carries a detail naming its case: no recommendations yet, none approved yet, or approved but none shown. The readiness item words each case: prepare them, approve one, or show them.
+- **"Claude has the latest update" before Claude read it.** `ProposalFacts.retrieved` is true only when the share's server-recorded retrieval names the current revision. Until then, the status line says the update is saved in Stratovell and Claude hasn't retrieved it yet. The status line moved into `proposalStatus.ts` (`proposalStatusLine`) so it is tested beside the status.
+- **Refresh on return from Claude.** The share list is read again on window focus, on a back-forward restore, and when the tab becomes visible (a phone returning from the Claude app). Reads within 1.5 s count as one. No timer or polling. The outbox and storage listeners that protect other tabs are unchanged.
+- **Competing questionnaire counts.** Every live screen outside the questionnaire now shows the questionnaire's own required count ("All 12 required discovery questions complete"), from the same evaluator: the Proposal brief, the Claude start card, the desk's brief line, Analysis inputs and the client profile pointer. Frozen versions' own records and the PDF templates are unchanged.
+- **Approval instructions after approval.** Once an approved version matches the workspace, the Recommendations description says so and gives no approval instruction. The Proposal status line already shows "Ready to deliver" first.
+- **Draft warnings against the working proposal.** On Claude's draft card, what Claude flagged as open is split. Items unchanged since Claude saw them are "Still open in Claude's draft". Items the advisor has since changed or removed are "Updated in your working proposal since the draft", with a prompt to check that the change settles it. The draft is never rewritten. The live working paper (cash, tax) already reflects the working proposal.
+- **Municipal bond display.** The value review shows "200,000 face × $98.85 per 100" when the existing pricing helper (`quotedPer100` and `quantityPriceBasis`, 2%) finds the per-100 convention. This is display only.
+
+Contracts: no persisted field, store version, migration, server route or connector payload changes. `ProposalFacts` (in memory) gains two fields, and every consumer is updated: the next step, the stage rail, the pill, Home and the engagement summary. `ComplianceCheck.detail` for `approved_recs` is new text; the pass and fail result is unchanged, so the final-PDF route refuses and issues exactly as before.
