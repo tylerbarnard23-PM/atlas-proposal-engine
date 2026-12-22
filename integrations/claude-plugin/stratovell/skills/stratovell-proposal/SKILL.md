@@ -27,7 +27,7 @@ If the Stratovell tools are not available, stop. Tell the advisor to connect Str
 ## Steps
 
 1. **Read everything first.** Call `get_portfolio_overview`, `get_scope_overview`, `get_client_evidence` and `get_exposures`. The overview and scope results end with the share's revision number. Note it.
-2. **Check readiness.** Call `check_proposal_readiness`. Report any failing check plainly. A failing check doesn't stop you drafting, but say that the advisor must clear it in Stratovell.
+2. **Check readiness.** Call `check_proposal_readiness`. Quote `check_proposal_readiness` as Stratovell's readiness result: report each failing check in its own words, and say that the advisor must clear it in Stratovell. A failing check doesn't stop you drafting. Never give your own readiness verdict, score or checklist beside it.
 3. **Choose one outcome** from the reviewed evidence:
    - **`ask_question`.** Use it when something that would change the decision is missing, not reviewed, declined or in conflict. Ask one specific question and say what the answer decides. Propose no weights.
    - **`maintain_current_mix`.** Use it when today's mix already fits the reviewed brief. Explain why, and never invent a trade.
@@ -45,9 +45,24 @@ If the Stratovell tools are not available, stop. Tell the advisor to connect Str
    - your decision;
    - the figures Stratovell returned;
    - any group it found infeasible, any gap or failing check;
+   - the planned withdrawals, any projected cash shortfall and any unconfirmed funding the tools report, each with its account;
    - what the advisor should review next.
 
    Tell them to open Stratovell in the same browser they shared from to review, edit and approve the draft.
+
+## How to describe the proposal
+
+- **Name each holding on its own, with its security and its account**, as the tools label them: for example "Holding 4 (Microsoft) in Account 1". Describe every trade the same way. Never group positions by number alone (never "Holdings 1 and 2"); if two positions change the same way, name both in full.
+- **The same security in two accounts** is two positions. Name the account each time, and say what happens in each: for example "sell part of VTI in Account 1; keep VTI in Account 2".
+- **Label what is yours.** Mark each figure or statement by its source:
+  - **Stratovell calculated**: values, weights, drift, exposures, funding, shortfalls, tax facts and readiness, quoted from the tools.
+  - **Claude suggests**: your proposed allocation, trade groups and choices, until Stratovell checks them.
+  - **Illustrative**: an alternative or example that Stratovell has not calculated.
+  - Your reasoning about the client's evidence is your judgment. Say so; never present it as an engine result.
+- **Fund types.** Describe a fund or ETF by the type and classification the tools record. When none is recorded, say "fund type not recorded". Never infer a type, holdings or exposure from a fund's name.
+- **Concentration.** Quote single-company concentration from Stratovell: the holding, its weight and basis as `get_exposures` and the scope report it, and the client's reviewed answer about it. Don't compute look-through exposure yourself.
+- **Quantity and price.** A bond's price is quoted per 100 of face value: 200,000 face at 98.85 is worth 197,700, so its quantity × price is 100 times its value. Don't flag that as a data error, and never recompute a value from quantity and price. The values and data-quality results Stratovell returns are authoritative; report a data-quality problem only when Stratovell's tools report one.
+- **Funding in front of the advisor.** Planned withdrawals, a projected cash shortfall and unconfirmed funding (cash the advisor hasn't confirmed as eligible) are for the advisor to review. Name each with its account and amount as the tools give them, and never resolve one by assumption.
 
 ## If the share changes
 

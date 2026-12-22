@@ -65,6 +65,36 @@ describe("Stratovell plugin package", () => {
     for (const rule of [/Cite only answers the evidence shows as reviewed/, /Do not compute your own portfolio figures/, /cannot place trades, move money, approve a proposal or issue a document/, /Only the advisor approves, in Stratovell/, /Never call it GICS/, /names, account numbers and private notes removed/, /Do not copy Stratovell data into email, CRM, documents, files or any other connector/, /Never propose selling a retained position, buying a restricted one, or spending cash the advisor hasn't made eligible/]) expect(skill).toMatch(rule);
   });
 
+  // Final polish P3 (22 Dec acceptance run): Claude quotes Stratovell's readiness rather than its own, names each holding
+  // with its account, labels its own suggestions and judgments apart from the engines' results, reports fund types and
+  // concentration as recorded, and puts withdrawals, shortfalls and open funding in front of the advisor.
+  it("keeps the 0.1.1 rules in the skill's own words", () => {
+    for (const rule of [
+      /Quote `check_proposal_readiness` as Stratovell's readiness result/,
+      /Never give your own readiness verdict/,
+      /Name each holding on its own, with its security and its account/,
+      /never "Holdings 1 and 2"/,
+      /same security in two accounts/,
+      /Label what is yours/,
+      /\*\*Stratovell calculated\*\*/,
+      /\*\*Claude suggests\*\*/,
+      /\*\*Illustrative\*\*/,
+      /fund type not recorded/,
+      /Quote single-company concentration from Stratovell/,
+      /planned withdrawals/,
+      /projected cash shortfall/,
+      /unconfirmed funding/,
+      /quoted per 100 of face value/,
+      /Don't flag that as a data error/,
+    ]) expect(skill).toMatch(rule);
+  });
+
+  it("is version 0.1.1, and the README points at its zip", () => {
+    const manifest = JSON.parse(readFileSync(join(P.PACKAGE_DIR, ".claude-plugin/plugin.json"), "utf8"));
+    expect(manifest.version).toBe("0.1.1");
+    expect(readFileSync(join(P.PACKAGE_DIR, "README.md"), "utf8")).toContain("stratovell-plugin-0.1.1.zip");
+  });
+
   it.each<[string, (dir: string) => void, RegExp]>([
     ["a tool the connector doesn't have", (d: string) => writeFileSync(join(d, "skills/stratovell-proposal/SKILL.md"), skill + "\nCall `get_tax_lots` first.\n"), /names a tool the connector doesn't have: get_tax_lots/],
     ["a local server", (d: string) => writeFileSync(join(d, ".mcp.json"), JSON.stringify({ mcpServers: { s: { command: "node", args: ["x.js"] } } })), /only type and url/],
@@ -94,12 +124,13 @@ describe("Stratovell plugin package", () => {
   });
 
   it("the committed zip is exactly the package, byte for byte, and unzips to the same files", () => {
+    const ZIP = `stratovell-plugin-${JSON.parse(readFileSync(join(P.PACKAGE_DIR, ".claude-plugin/plugin.json"), "utf8")).version}.zip`;
     const built = P.zip(P.packageEntries());
-    const committed = readFileSync(join(P.PACKAGE_DIR, "..", "upload", "stratovell-plugin-0.1.0.zip"));
+    const committed = readFileSync(join(P.PACKAGE_DIR, "..", "upload", ZIP));
     expect(committed.equals(built)).toBe(true);
-    const listing = execFileSync("unzip", ["-Z1", join(P.PACKAGE_DIR, "..", "upload", "stratovell-plugin-0.1.0.zip")]).toString().trim().split("\n");
+    const listing = execFileSync("unzip", ["-Z1", join(P.PACKAGE_DIR, "..", "upload", ZIP)]).toString().trim().split("\n");
     expect(listing).toEqual(P.listFiles());
-    execFileSync("unzip", ["-tq", join(P.PACKAGE_DIR, "..", "upload", "stratovell-plugin-0.1.0.zip")]);
+    execFileSync("unzip", ["-tq", join(P.PACKAGE_DIR, "..", "upload", ZIP)]);
   });
 
   // Codex P2 on 22363c6: the override is what ships, so it gets the same credential-free URL rule as the package.

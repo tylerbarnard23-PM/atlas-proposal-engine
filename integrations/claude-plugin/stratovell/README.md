@@ -11,7 +11,9 @@ It contains two things:
 
 Claude never calculates the authoritative figures, places trades, approves or issues anything. The advisor reviews and approves the draft in Stratovell.
 
-**Status:** this is a proof of concept for review. It has been tested only with the scripted test client and fictional data, and has not yet been tested with real Claude.
+**Status:** this is a proof of concept for review, used with fictional data only. Version 0.1.0 completed one acceptance run with real Claude and a fictional household on 22 December 2026. Version 0.1.1 adds rules from that run on how Claude describes holdings, accounts, readiness, its own suggestions and funding. It has been checked with the scripted test client only.
+
+If 0.1.0 is installed, remove it before uploading 0.1.1: install only one Stratovell plugin at a time.
 
 ## What you need
 
@@ -23,7 +25,7 @@ Claude never calculates the authoritative figures, places trades, approves or is
 
 ## Install (Claude on the web)
 
-1. Download `stratovell-plugin-0.1.0.zip`.
+1. Download `stratovell-plugin-0.1.1.zip`.
 2. In Claude, open **Customize → Plugins** (claude.ai/customize/plugins).
 3. Choose **Add**, then **Upload plugin**, and select the zip.
 4. Open the Stratovell plugin's page.

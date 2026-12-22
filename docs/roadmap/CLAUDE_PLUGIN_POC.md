@@ -16,7 +16,7 @@ The plugin lives in `integrations/claude-plugin/stratovell/` and follows Anthrop
 | `README.md` | Installation, connection, use and Stop sharing. |
 | `NOTICE.md` | Licensing note. |
 
-The package has no executables, no local servers, no hooks or agents, no client data and no credentials. `package.mjs` enforces each of these, `tests/claudePlugin.test.ts` checks them, and `build-zip.mjs` writes the deterministic upload `integrations/claude-plugin/upload/stratovell-plugin-0.1.0.zip` (5 files).
+The package has no executables, no local servers, no hooks or agents, no client data and no credentials. `package.mjs` enforces each of these, `tests/claudePlugin.test.ts` checks them, and `build-zip.mjs` writes the deterministic upload `integrations/claude-plugin/upload/stratovell-plugin-<version>.zip` (5 files). The current version is 0.1.1. The 0.1.0 zip stays committed as the package used in the 22 December acceptance run.
 
 The skill is independently written. It tells Claude to:
 
@@ -65,7 +65,7 @@ This makes real Claude calls, so it runs only when the owner says so. It needs o
 **Before you start**
 
 1. Choose the site; this is a decision below.
-   - Production: use `stratovell-plugin-0.1.0.zip` as committed.
+   - Production: use the current zip as committed (0.1.1; the 22 December run used 0.1.0).
    - Rehearsal site: I build a separate zip with `node integrations/claude-plugin/build-zip.mjs --url https://<site>/api/mcp` and hand it over.
 2. If Stratovell is already added in Claude as a custom connector (from the 16 December run), disconnect or remove it in Claude's connector settings first. Otherwise Claude has two copies of the same tools.
 
@@ -114,6 +114,20 @@ This makes real Claude calls, so it runs only when the owner says so. It needs o
 - Anything appears approved or issued without your action.
 
 Report what you saw; no troubleshooting in the browser is needed.
+
+## Version 0.1.1 (final polish, 22 December)
+
+The real-Claude acceptance run with 0.1.0 succeeded. It also showed where Claude's description of a proposal could mislead an advisor. 0.1.1 changes the skill text only: the connector, its tools and the package rules are unchanged.
+
+- Readiness is quoted from `check_proposal_readiness`, never as Claude's own verdict or checklist.
+- Each holding is named on its own, with its security and its account ("Holding 4 (Microsoft) in Account 1"), never "Holdings 1 and 2". The same security in two accounts is named per account.
+- Figures and statements are labelled by source: Stratovell calculated, Claude suggests, Illustrative, and Claude's judgment.
+- A fund with no recorded type is reported as "fund type not recorded", never inferred from its name. Single-company concentration is quoted from Stratovell.
+- Planned withdrawals, a projected cash shortfall and unconfirmed funding are listed for the advisor, with their accounts.
+
+Masking, consent, evidence citations, `share_revision` enforcement and Stop sharing are unchanged. 0.1.1 has been checked with the scripted test client only. Repeating the real-Claude run with it needs the owner's approval.
+
+**Municipal bond quantity and price (investigation).** The fictional NY State GO 3.5% 2032 line is 200,000 face at 98.85 per 100 = $197,700. The import values it correctly, and the holding quality check recognises the per-100 convention (`quotedPer100`, `quantityPriceBasis`). The share does give Claude each holding's quantity (200,000) and price (98.85), but not the convention, so Claude's own product (about 19.8 million) looks wrong against the $197,700 value. That is the warning Claude raised. It is a description problem, not a valuation defect. 0.1.1 adds a skill rule that bond prices are quoted per 100 of face value, that Claude must not recompute values from quantity and price, and that Stratovell's data-quality results are authoritative. The value review row ("200,000 × $98.85") had the same gap for the advisor; PR #181 labels it "200,000 face × $98.85 per 100". No valuation logic or connector payload changed. Sending the convention to Claude as a field would change the share payload, so it is left for the owner to decide.
 
 ## Limitations
 
