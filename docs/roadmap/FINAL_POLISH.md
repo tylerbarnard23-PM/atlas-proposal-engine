@@ -52,3 +52,34 @@ The fictional statement prints the NY State General Obligation 3.5% 2032 bond (C
 - In Stratovell, the value review row prints "200,000 × $98.85" beside $197,700 with no convention.
 
 The finding is a description gap, not a valuation defect. Valuation logic is unchanged. PR B labels the row with its convention. Plugin 0.1.1 (PR #179) tells Claude that bond prices are quoted per 100 of face value, and that it must not recompute values from quantity and price. Sending the convention to Claude as a share field would change the connector payload, so it is left for the owner to decide.
+
+## Codex review corrections (22 December): trade-group approval integrity
+
+Codex found that a trade group could be approved or included in part:
+
+- **P1, group approval.** In "All recommendations", the group's Approve wrote `approvedByAdvisor: true` to every leg, a rejected leg included. The rejected leg kept status `excluded`, but everything that selects approved records reads `approvedByAdvisor`, so the rejected trade could count again without being reopened. A filtered view had the opposite problem: Approve wrote only the legs in view.
+- **P2, Include all eligible.** Rejected legs were filtered out before group completeness was judged, so the remaining legs of a group with a rejected leg could still be included.
+
+**Rule (one place, `src/engines/tradeGroupIntegrity.ts`).** A trade group's members are judged on the complete recommendation set, never on a view. The membership rule is `linked.groupId`, or else the allocation group from `allocationLegGroups`. A group is incomplete when:
+
+- a member was rejected or excluded;
+- fewer members exist than its `linked.legs` count;
+- or, where the working proposal is the context, a member isn't in it.
+
+**Where the rule applies:**
+
+- **Store guard (`guardApproval`).** It refuses to approve a rejected record: reopening it is an explicit advisor action. It also refuses to approve any member of an incomplete group.
+- **New store action `setTradeGroupApproval(groupId, approved)`.** It approves or unapproves every member of the group, read from the complete set, in one write, or writes nothing and returns the reasons. The group card calls it instead of writing the legs one by one.
+- **`includeAllPlan` and `approveVersionPlan`.** An incomplete group blocks the whole group.
+- **Readiness.** A new check, `trade_groups_whole` ("Trade groups approved whole"), is listed only when an approved or shown record is rejected or belongs to an incomplete group. It reaches Approve version (`buildSnapshot`) and the final-PDF route through `workspaceReadiness`, the existing shared path.
+
+**Contract impact:**
+
+| Contract | Change | Consumers checked |
+|---|---|---|
+| Persisted store (v13) | None. No field is added. `setTradeGroupApproval` writes the existing `approvedByAdvisor`, `status` and `updatedAt`. | migrations, backup schema, restore |
+| Approval | Stricter. A rejected record and any member of an incomplete group can't be approved. Before, a rejected record was approved only through the new group card, which isn't released. | store guard, group card, record card, Approve version, Include all eligible |
+| Readiness | One conditional check. Normal workspaces list exactly the checks they listed before, so the readiness of existing versions is unchanged. A partly approved linked group already failed `funding_reserves` through the evaluator, so no existing approved version can carry the new failure. | complianceEngine, readinessTasks, final-PDF route, snapshotStatus |
+| Calculation | None. The evaluator still selects records by `approvedByAdvisor`. The guard keeps a rejected record from ever being approved, and the readiness check blocks a version or final PDF if an older backup holds one. | proposalEngine, allocationDesk, approvedSnapshot |
+
+Historical versions and their reprints are unchanged: they keep their own frozen records.
