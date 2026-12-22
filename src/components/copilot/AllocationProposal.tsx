@@ -10,7 +10,7 @@ import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { groupPaper } from "@/engines/groupPaper";
 import { WorkingPaper } from "@/components/recommendations/WorkingPaper";
 import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
-import { citableFactViews, citationStatus, citedFact, citedSource, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
+import { citableFactViews, citationStatus, citedFact, citedSource, splitOpen, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
 import { referenceWarning } from "@/copilot/shareReferences";
@@ -323,7 +323,7 @@ export function AllocationProposal(props: {
                                 ))}
                               </ul>
                               {g.legs.length > 1 && <p className="text-2xs text-ink-500">The sale and the purchase form one funded group: applied together or not at all.</p>}
-                              <WorkingPaper paper={paper} money={money} tradeOff={cites?.tradeOffs ?? null} open={cites && cited && cites.unresolved.length > 0 ? <FactList cites={cites.unresolved} status={cited.status} plain={plain} /> : null} judgment={judgment} />
+                              <WorkingPaper paper={paper} money={money} tradeOff={cites?.tradeOffs ?? null} open={cites && cited && cites.unresolved.length > 0 ? <OpenItems cites={cites.unresolved} status={cited.status} plain={plain} /> : null} judgment={judgment} />
                               {cited && cites && (
                                 <details className="mt-2 text-[13px]" data-testid="group-evidence">
                                   <summary className="cursor-pointer select-none font-medium text-navy-700">Show evidence</summary>
@@ -516,6 +516,36 @@ function FactList({ cites, status, plain, sourceOf }: { cites: CitedRef[]; statu
         </React.Fragment>
       ))}
     </>
+  );
+}
+
+/**
+ * Final polish P2: what Claude flagged as open, split by the working proposal now: still open in Claude's draft, and
+ * what the advisor has since updated (Claude's draft is shown as returned; it is not rewritten).
+ */
+function OpenItems({ cites, status, plain }: { cites: CitedRef[]; status: Map<string, CitationState>; plain: (c: CitedRef) => string }) {
+  const { open, updated } = splitOpen(cites, status);
+  return (
+    <span className="block space-y-0.5">
+      {open.length > 0 && (
+        <span className="block" data-testid="group-open-draft">
+          <span className="font-medium">Still open in Claude&apos;s draft: </span>
+          <FactList cites={open} status={status} plain={plain} />
+        </span>
+      )}
+      {updated.length > 0 && (
+        <span className="block text-ink-700" data-testid="group-open-updated">
+          <span className="font-medium">Updated in your working proposal since the draft: </span>
+          {updated.map((c, i) => (
+            <React.Fragment key={c.ref}>
+              {i > 0 && ", "}
+              {plain(c)}
+            </React.Fragment>
+          ))}
+          . Check that the change settles it.
+        </span>
+      )}
+    </span>
   );
 }
 

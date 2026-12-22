@@ -17,6 +17,7 @@ import { holdingAmountLabels, moneyIn, reportingLine } from "@/engines/holdingCu
 import { cn } from "@/utils/cn";
 import { describeImportIssue, recordedCompleteness } from "@/engines/importCompleteness";
 import { useOtherTabAdoptions } from "@/components/layout/useTabSync";
+import { quantityPriceText } from "./quantityPriceText";
 
 // Line-by-line value check. Every holding is shown with what's needed to
 // compare it against its source (quantity × price, value, as-of date, the
@@ -444,12 +445,8 @@ function ReviewRow({
 
       {/* On phones the numbers sit under the name; on wide screens in columns. */}
       <div className="col-start-2 md:col-start-auto text-[12px] text-ink-600 tabular md:text-right">
-        {h.quantity != null && h.price != null ? (
-          <>
-            {h.quantity.toLocaleString()} × {moneyIn(h.price, h.currency, reportingCurrency)}
-          </>
-        ) : h.quantity != null ? (
-          `${h.quantity.toLocaleString()} units`
+        {h.quantity != null ? (
+          quantityPriceText(h, (n) => moneyIn(n, h.currency, reportingCurrency))
         ) : (
           <span className="text-ink-400 md:inline hidden">—</span>
         )}

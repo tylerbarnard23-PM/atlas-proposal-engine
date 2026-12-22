@@ -56,6 +56,18 @@ export function citationStatus(citations: AllocationCitations, facts: FactViews)
   return out;
 }
 
+/**
+ * Final polish P2: what Claude flagged as still open, against the working proposal now. A fact unchanged since Claude
+ * saw it is still open; one the advisor has since changed or removed is updated in the working proposal (whether the
+ * change settles it is the advisor's call; the draft itself is never rewritten).
+ */
+export function splitOpen(unresolved: readonly CitedRef[], status: ReadonlyMap<string, CitationState>): { open: CitedRef[]; updated: CitedRef[] } {
+  const open: CitedRef[] = [];
+  const updated: CitedRef[] = [];
+  for (const c of unresolved) ((status.get(c.ref) ?? "current") === "current" ? open : updated).push(c);
+  return { open, updated };
+}
+
 /** A current fact about an account or holding, named by the record it is about (Claude saw a place, never a name). */
 export function subjectName(f: Citable, s: { holdings: { id: string; assetName: string }[]; accounts: { id: string; name: string }[] }): string | null {
   if (!f.subject) return null;
