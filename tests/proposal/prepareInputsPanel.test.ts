@@ -75,3 +75,17 @@ describe("Proposal preparation: missing cost basis", () => {
     expect(page()).not.toContain('data-testid="prepare-cost-basis"');
   });
 });
+
+describe("Proposal preparation: tax treatment", () => {
+  it("suggests Taxable for the US joint brokerage and nothing for an account with no basis for one; confirming records it", () => {
+    household(m);
+    const html = page();
+    expect(html).toContain('data-testid="prepare-tax-treatment"');
+    expect(html).toMatch(/Okafor Joint Brokerage<\/span>:[^<]*suggested Taxable/);
+    expect(html).toContain('data-testid="prepare-confirm-tax-suggestions"');
+    const brokerage = store(m).accounts.find((a) => a.type === "brokerage")!;
+    store(m).recordAccountTaxTreatment(brokerage.id, "taxable");
+    expect(m.taxTreatmentStatus(store(m).accounts.find((a) => a.id === brokerage.id)!).value).toBe("taxable");
+    expect(page()).not.toMatch(/Okafor Joint Brokerage<\/span>:[^<]*suggested/);
+  });
+});

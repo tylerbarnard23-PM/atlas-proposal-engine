@@ -16,7 +16,8 @@ export function AccountTaxTreatment({ account }: { account: Account }) {
   const record = useAtlasStore((s) => s.recordAccountTaxTreatment);
   const t = taxTreatmentStatus(account);
   const current = t.status === "recorded" ? t.value! : t.status === "unknown" ? "unknown" : "";
-  const suggestion = taxTreatmentSuggestion(account);
+  const residence = useAtlasStore((s) => s.client.countryOfResidence);
+  const suggestion = taxTreatmentSuggestion(account, residence);
   return (
     <div className="mt-1.5 text-2xs text-ink-600" data-testid="account-tax-treatment" data-account-id={account.id} data-status={t.status}>
       <label className="flex items-center gap-1.5">
@@ -38,7 +39,7 @@ export function AccountTaxTreatment({ account }: { account: Account }) {
       </label>
       {suggestion && (
         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1" data-testid="tax-treatment-suggestion">
-          <span className="font-medium text-ink-800" title="Suggested from the recorded account type; not recorded until you confirm it.">
+          <span className="font-medium text-ink-800" title="Suggested from the recorded account type and country; not recorded until you confirm it.">
             {`Suggested: ${TAX_TREATMENT_LABEL[suggestion]}`}
           </span>
           <Button

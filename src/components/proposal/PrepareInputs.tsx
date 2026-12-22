@@ -8,7 +8,8 @@ import { prepareInputs } from "@/engines/prepareInputs";
 import { eligibleCashFunding } from "@/engines/statementSuggestions";
 import { EligibleCashSuggestion } from "@/components/desk/EligibleCashSuggestion";
 import { sectionHref } from "@/lib/legacyRoutes";
-import { costBasisMissingIds } from "@/engines/taxFacts";
+import { TAX_TREATMENT_LABEL, costBasisMissingIds, taxTreatmentStatus, taxTreatmentSuggestion } from "@/engines/taxFacts";
+import { Button } from "@/components/ui/Button";
 import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
 import { cn } from "@/utils/cn";
 
@@ -24,6 +25,21 @@ export function PrepareInputs({ extra }: { extra?: React.ReactNode }) {
   const rawHoldings = useAtlasStore((s) => s.holdings);
   const missingBasis = React.useMemo(() => costBasisMissingIds({ accounts, holdings: rawHoldings }).length, [accounts, rawHoldings]);
   const p = React.useMemo(() => prepareInputs({ workingDraft: draft, accounts }, holdings), [draft, accounts, holdings]);
+  const residence = useAtlasStore((s) => s.client.countryOfResidence);
+  const recordTax = useAtlasStore((s) => s.recordAccountTaxTreatment);
+  const scope = draft.scopeAccountIds;
+  const untreated = accounts
+    .filter((a) => !a.isLiabilityAccount && (scope == null || scope.includes(a.id)) && taxTreatmentStatus(a).status === "not_recorded")
+    .map((a) => ({ account: a, suggestion: taxTreatmentSuggestion(a, residence) }));
+  const suggested = untreated.filter((u) => u.suggestion);
+  // Each suggestion is confirmed only if it is still the one shown (another tab may have answered meanwhile).
+  function confirmSuggestions() {
+    for (const { account, suggestion } of suggested) {
+      const s = useAtlasStore.getState();
+      const now = s.accounts.find((a) => a.id === account.id);
+      if (now && taxTreatmentSuggestion(now, s.client.countryOfResidence) === suggestion) recordTax(account.id, suggestion!);
+    }
+  }
   if (accounts.filter((a) => !a.isLiabilityAccount).length === 0) return null;
   const offTotal = p.targetTotal != null && Math.abs(p.targetTotal - 100) > 0.05;
   return (
@@ -81,6 +97,31 @@ export function PrepareInputs({ extra }: { extra?: React.ReactNode }) {
                 {missingBasis} {missingBasis === 1 ? "holding" : "holdings"} in taxable accounts {missingBasis === 1 ? "has" : "have"} no cost basis recorded, so a sale can&apos;t show its tax facts.
               </p>
               <RecordMissingCostBasis compact />
+            </dd>
+          </>
+        )}
+        {untreated.length > 0 && (
+          <>
+            <dt className="font-medium text-warning-700">Tax treatment</dt>
+            <dd className="min-w-0 text-ink-700" data-testid="prepare-tax-treatment">
+              <ul className="space-y-0.5">
+                {untreated.map(({ account, suggestion }) => (
+                  <li key={account.id}>
+                    <span className="font-medium text-ink-800">{account.name}</span>:{" "}
+                    {suggestion ? `not recorded; suggested ${TAX_TREATMENT_LABEL[suggestion]} from its account type and country` : "not recorded"}
+                  </li>
+                ))}
+              </ul>
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+                {suggested.length > 0 && (
+                  <Button size="sm" variant="secondary" onClick={confirmSuggestions} data-testid="prepare-confirm-tax-suggestions">
+                    {suggested.length === 1 ? "Confirm the suggestion" : `Confirm ${suggested.length} suggestions`}
+                  </Button>
+                )}
+                <Link href={sectionHref("portfolio", "accounts")} className="font-medium text-navy-700 hover:underline">
+                  Choose in Accounts &amp; Assets
+                </Link>
+              </div>
             </dd>
           </>
         )}
