@@ -15,6 +15,7 @@ import { takePendingQuestion } from "@/components/copilot/pendingQuestion";
 import { focusAnchor } from "@/components/engagement/StageNav";
 import { earlierQuestion } from "@/components/connector/shareStatus";
 import { useProposalShare, type ProposalShare } from "./ProposalShare";
+import { PrepareInputs } from "./PrepareInputs";
 import { useNextAction } from "@/hooks/useNextAction";
 import { useAtlasStore } from "@/store/useStore";
 import { proposalStrip, STRIP_STEPS, type ProposalFacts, type ProposalStatus, type StripState, type StripStep } from "@/engines/proposalStatus";
@@ -287,6 +288,7 @@ function Inner() {
               </div>
             </div>
           )}
+          <PrepareInputs />
           {!hosted && (
             <div className="mb-3">
               <ClientBriefPanel variant="compact" />
