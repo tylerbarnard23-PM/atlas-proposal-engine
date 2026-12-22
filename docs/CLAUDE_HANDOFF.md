@@ -1,6 +1,20 @@
 # Handoff
 
-## 22 December 2026 (latest): final polish, three draft PRs
+## 22 December 2026 (latest): Codex correction round, before release approval
+
+- **Owner's request:** fix Codex's P1 and P2s on #180 and its P2 on #181, test-first; keep plugin 0.1.1 on #179 as reviewed; rerun the integrated acceptance; stop for release approval.
+- **#180, trade-group integrity** (`claude/polish-proposal-approval`): one rule in `src/engines/tradeGroupIntegrity.ts` decides when a group can be approved or included, and every path uses it: the store guard, group approval, Approve all eligible, Include all eligible, Approve version, the `trade_groups_whole` readiness check and the final-PDF route.
+  - A group is approved or included whole or not at all, judged on the complete set and against the proposal it belongs to (`owningProposalIds`).
+  - A rejected trade is approved only after an explicit Reopen.
+- **#181, approved-version status** (`claude/polish-workflow-status`, contains #180):
+  - `useLatestVersion` is the one definition of the latest version's status;
+  - Deliver names pending approvals and links to Approve version in Proposal, with no approval logic of its own.
+- **#179:** plugin 0.1.1 unchanged; `stratovell-plugin-0.1.1.zip` sha256 `ea0b882a…96e9` rebuilds byte-identically.
+- **Acceptance:** the Okafor journey on desktop and phone (scripted connector, fictional data): 28 of 28 checks each, 47 clicks. Covers Microsoft Keep, rejected and incomplete groups, the Deliver route, versions, both PDFs and Stop sharing.
+- **Impact note:** [FINAL_POLISH.md](roadmap/FINAL_POLISH.md), Codex sections. No persisted, store-version or calculation change.
+- **Release order, once approved:** #180, then #181, then the plugin 0.1.1 upload. Nothing is merged or deployed.
+
+## 22 December 2026: final polish, three draft PRs
 
 - **Owner's request:** final product polish after the real-Claude Okafor run, with no new scope.
 - **Draft PRs:**
