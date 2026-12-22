@@ -288,3 +288,84 @@ describe("a group partly outside the proposal it belongs to", () => {
     expect(m.workspaceReadiness(store(m), T0).some((c) => c.code === "trade_groups_whole")).toBe(false);
   });
 });
+
+// Codex review of 74a9fed (P2): a group none of whose trades is in any proposal (every leg rejected and reopened, or the
+// whole group taken off the desk) was judged like a workspace with no membership data at all, and passed. When the
+// workspace's proposals are known, such a group is refused until the advisor adds it back. A workspace without
+// membership data (an old backup sent to the route without drafts) is still judged on the complete set alone.
+describe("a group no proposal holds", () => {
+  const inNoProposal = /trade group isn.t in any proposal: add the whole group to the working proposal before approving it/;
+
+  it("group approval refuses it after every leg was rejected and reopened, and writes nothing", async () => {
+    const { group, groupLegs } = await setup();
+    for (const l of groupLegs) {
+      store(m).rejectRecommendation(l.id);
+      store(m).reopenRecommendation(l.id);
+    }
+    expect(groupLegs.some((l) => store(m).workingDraft.memberIds.includes(l.id))).toBe(false);
+    const before = JSON.stringify(store(m).recommendations);
+    const res = store(m).setTradeGroupApproval(group, true);
+    expect(res.ok).toBe(false);
+    expect(res.ok ? "" : res.reasons.join(" ")).toMatch(inNoProposal);
+    expect(JSON.stringify(store(m).recommendations)).toBe(before);
+  });
+
+  async function approvedThenTakenOff() {
+    const s = await setup();
+    store(m).includeAllEligible(m.includeAllPlan(store(m)).ids);
+    expect(store(m).setTradeGroupApproval(s.group, true).ok).toBe(true);
+    for (const l of s.groupLegs) store(m).setDraftMember(l.id, false);
+    expect(s.groupLegs.every((l) => byId(l.id).approvedByAdvisor && !store(m).workingDraft.memberIds.includes(l.id))).toBe(true);
+    return s;
+  }
+
+  it("an approved group taken off the desk fails Trade groups approved whole", async () => {
+    await approvedThenTakenOff();
+    expect(failing().find((c) => c.code === "trade_groups_whole")?.detail).toMatch(inNoProposal);
+  });
+
+  it("Approve version's gate (buildSnapshot, used by Deliver) refuses it", async () => {
+    await approvedThenTakenOff();
+    const built = m.buildSnapshot(store(m), { now: T0, id: "ver_x" });
+    expect(built.ok).toBe(false);
+    expect(built.ok ? [] : built.failing).toContain("Trade groups approved whole");
+  });
+
+  it("the final-PDF route refuses it", async () => {
+    await approvedThenTakenOff();
+    const s = JSON.parse(JSON.stringify(store(m)));
+    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures, proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ state }) }), { params: Promise.resolve({ id: "p1" }) });
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { failing: string[] }).failing).toContain("Trade groups approved whole");
+  });
+
+  it("without membership data (no drafts given) the group is judged on the complete set alone", async () => {
+    const { groupLegs } = await approvedThenTakenOff();
+    const { issuedGroupProblems } = await import("@/engines/tradeGroupIntegrity");
+    expect(issuedGroupProblems(store(m).recommendations)).toEqual([]);
+    expect(issuedGroupProblems(store(m).recommendations, [])).toEqual([]);
+    expect(issuedGroupProblems(store(m).recommendations, [store(m).workingDraft]).join(" ")).toMatch(inNoProposal);
+    expect(groupLegs.length).toBeGreaterThan(1);
+  });
+
+  it("once the advisor adds the group back, readiness doesn't list the check", async () => {
+    const { groupLegs } = await approvedThenTakenOff();
+    for (const l of groupLegs) store(m).setDraftMember(l.id, true);
+    expect(m.workspaceReadiness(store(m), T0).some((c) => c.code === "trade_groups_whole")).toBe(false);
+  });
+});
+
+describe("membership applies to approved groups only", () => {
+  it("a group only shown in the PDF, in no proposal, isn't newly blocked (an older workspace keeps working)", async () => {
+    const { groupLegs } = await setup();
+    const ids = new Set(groupLegs.map((l) => l.id));
+    m.useAtlasStore.setState({
+      recommendations: store(m).recommendations.map((r) => (ids.has(r.id) ? { ...r, includeInPdf: true, approvedByAdvisor: false } : r)),
+      workingDraft: { ...store(m).workingDraft, memberIds: store(m).workingDraft.memberIds.filter((x) => !ids.has(x)) },
+    });
+    const { issuedGroupProblems } = await import("@/engines/tradeGroupIntegrity");
+    expect(issuedGroupProblems(store(m).recommendations, [store(m).workingDraft, ...store(m).alternatives])).toEqual([]);
+  });
+});

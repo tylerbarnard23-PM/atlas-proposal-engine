@@ -4,7 +4,7 @@
 
 - **Owner's request:** fix Codex's P1 and P2s on #180 and its P2 on #181, test-first; keep plugin 0.1.1 on #179 as reviewed; rerun the integrated acceptance; stop for release approval.
 - **#180, trade-group integrity** (`claude/polish-proposal-approval`): one rule in `src/engines/tradeGroupIntegrity.ts` decides when a group can be approved or included, and every path uses it: the store guard, group approval, Approve all eligible, Include all eligible, Approve version, the `trade_groups_whole` readiness check and the final-PDF route.
-  - A group is approved or included whole or not at all, judged on the complete set and against the proposal it belongs to (`owningProposalIds`).
+  - A group is approved or included whole or not at all, judged on the complete set and against the proposal it belongs to (`owningProposalIds`). A group that no proposal holds is refused until it is added back.
   - A rejected trade is approved only after an explicit Reopen.
 - **#181, approved-version status** (`claude/polish-workflow-status`, contains #180):
   - `useLatestVersion` is the one definition of the latest version's status;
