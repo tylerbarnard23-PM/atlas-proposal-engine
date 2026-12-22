@@ -48,7 +48,7 @@ Historical versions are never rewritten. Approved snapshots keep their own froze
 The fictional statement prints the NY State General Obligation 3.5% 2032 bond (CUSIP 64990FAB1) as 200,000 face at 98.85, with a value of $197,700. It states: "Bond quantity is face value; bond price is per 100 of face value." 200,000 × 98.85 / 100 = 197,700, which matches exactly.
 
 - The import records it as fixed income with a CUSIP. `quotedPer100` treats it as quoted per 100, and neither the holding quality check nor the value review flags it.
-- The connector never sends quantity or price to Claude. The tools give values only.
-- The only place the figures look wrong is the value review row, which prints "200,000 × $98.85" beside $197,700 with no convention.
+- The share gives Claude each holding's quantity and price, but not the per-100 convention. Claude's own product (about 19.8 million) then looks wrong against the $197,700 value. That is the warning Claude raised.
+- In Stratovell, the value review row prints "200,000 × $98.85" beside $197,700 with no convention.
 
-The finding is therefore a display gap, not a valuation defect. Valuation logic is unchanged. PR B labels the row with its convention.
+The finding is a description gap, not a valuation defect. Valuation logic is unchanged. PR B labels the row with its convention. Plugin 0.1.1 (PR #179) tells Claude that bond prices are quoted per 100 of face value, and that it must not recompute values from quantity and price. Sending the convention to Claude as a share field would change the connector payload, so it is left for the owner to decide.
