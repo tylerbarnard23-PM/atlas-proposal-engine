@@ -1,6 +1,37 @@
 # Handoff
 
-## 20 December 2026 (latest): discovery Confirm & next
+## 22 December 2026 (latest): Codex correction round, before release approval
+
+- **Owner's request:** fix Codex's P1 and P2s on #180 and its P2 on #181, test-first; keep plugin 0.1.1 on #179 as reviewed; rerun the integrated acceptance; stop for release approval.
+- **#180, trade-group integrity** (`claude/polish-proposal-approval`): one rule in `src/engines/tradeGroupIntegrity.ts` decides when a group can be approved or included, and every path uses it: the store guard, group approval, Approve all eligible, Include all eligible, Approve version, the `trade_groups_whole` readiness check and the final-PDF route.
+  - A group is approved or included whole or not at all, judged on the complete set and against the proposal it belongs to (`owningProposalIds`). A group that no proposal holds is refused until it is added back.
+  - A rejected trade is approved only after an explicit Reopen.
+- **#181, approved-version status** (`claude/polish-workflow-status`, contains #180):
+  - `useLatestVersion` is the one definition of the latest version's status;
+  - Deliver names pending approvals and links to Approve version in Proposal, with no approval logic of its own.
+- **#179:** plugin 0.1.1 unchanged; `stratovell-plugin-0.1.1.zip` sha256 `ea0b882a…96e9` rebuilds byte-identically.
+- **Acceptance:** the Okafor journey on desktop and phone (scripted connector, fictional data): 28 of 28 checks each, 47 clicks. Covers Microsoft Keep, rejected and incomplete groups, the Deliver route, versions, both PDFs and Stop sharing.
+- **Impact note:** [FINAL_POLISH.md](roadmap/FINAL_POLISH.md), Codex sections. No persisted, store-version or calculation change.
+- **Release order, once approved:** #180, then #181, then the plugin 0.1.1 upload. Nothing is merged or deployed.
+
+## 22 December 2026: final polish, three draft PRs
+
+- **Owner's request:** final product polish after the real-Claude Okafor run, with no new scope.
+- **Draft PRs:**
+  - [#180](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/180) (PR A, `claude/polish-proposal-approval`) covers proposal preparation and approval: Include all eligible, trade groups with evidence, targets and funding on Prepare, cost basis set to Unknown in bulk, and tax-treatment suggestions.
+  - [#181](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/181) (PR B, `claude/polish-workflow-status`, contains #180) covers guidance and status: retrieval confirmed by the server, refresh on return, one questionnaire count, no stale approval instructions, and draft warnings split from the working proposal.
+  - [#179](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/179) carries plugin 0.1.1 skill rules.
+- **Impact note:** [FINAL_POLISH.md](roadmap/FINAL_POLISH.md). The muni quantity and price warning is a description gap, not a valuation defect.
+- **Cloud acceptance:** [evidence](evidence/final-polish-2026-12-22/README.md).
+  - Okafor on desktop and phone, with the scripted connector client: 22 of 22 checks.
+  - Clicks after discovery went from 35 to 29 (approve: 12 to 6).
+  - Three defects found there are fixed on #181: the frozen discovery count, the Claude step after Stop sharing, and the phone filename overflow.
+- **Release order, once approved:** #180, then #181, then the plugin 0.1.1 upload from #179.
+- **Not done:** no merge, deploy, real Claude call or Video 2. Codex review was requested on all three PRs.
+
+## 20 December 2026: discovery Confirm & next
+
+- **Released since:** #178 (Confirm & next) merged at `d8a54ee`. Plugin 0.1.0 completed the owner's real-Claude Okafor run.
 
 - **Released:** the final eight-task usability release, as #176, with #177 on top (main `d47b971`).
 - **Owner's production test:** the questionnaire still looped.
@@ -20,28 +51,6 @@
   - Video 2 stays paused.
 - **Also done:** the Claude for Financial Advisors plugin feasibility study (read-only), reported separately. No plugin was built.
 
-## 15 December 2026: launch configuration on the release candidate
-
-- **Owner's revised launch requirements:** no technical configuration for the advisor. On `claude/release-candidate` ([#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166)), see [LAUNCH_CONFIGURATION.md](roadmap/LAUNCH_CONFIGURATION.md):
-  - SEC EDGAR, SIC and N-PORT kept but never asked by default; no SEC contact needed for launch or rehearsal;
-  - keyless OpenFIGI identifier mapping for new candidates, validated live ([evidence](evidence/openfigi-live-2026-12-15/README.md));
-  - product-completeness walk on desktop and phone with narrow, conditional fixes ([evidence](evidence/launch-walk-2026-12-15/README.md)).
-- **Next:** the isolated real-Claude rehearsal ([REAL_CLAUDE_REHEARSAL.md](roadmap/REAL_CLAUDE_REHEARSAL.md)): a separate Vercel project, an empty database and new keys; then the owner's Claude conversation with the fictional Okafor household.
-
-## 15 December 2026: feature freeze, integrated release candidate
-
-- **Feature freeze (owner, 15 December):** no new roadmap features. The stack [#143](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/143) to [#165](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/165) (23 PRs, linear, head `a04a5c9`) is integrated on `claude/release-candidate`, with three release corrections:
-  - the industry coverage wording;
-  - approved versions stay current when a classification is recorded;
-  - years to first need needs a recorded retirement answer.
-- **Where things are:**
-  - corrections and review results: [RELEASE_READINESS.md](roadmap/RELEASE_READINESS.md);
-  - migration, deployment and rollback: [RELEASE_RUNBOOK.md](roadmap/RELEASE_RUNBOOK.md), with the rehearsal in [evidence](evidence/release-rehearsal-2026-12-15/README.md);
-  - the isolated real-Claude rehearsal, prepared but not run: [REAL_CLAUDE_REHEARSAL.md](roadmap/REAL_CLAUDE_REHEARSAL.md).
-- **Not done:** nothing merged, closed, migrated or deployed. The existing PRs stay open.
-- **Waiting on the owner:** approval of the release and the production migration.
-- **Video 2:** stays paused.
-
 ## Working agreements
 
 - One active implementation branch/coherent task. Preserve other files, the stash and existing work; do not reset or clean. If the previous command already created work, reconcile/reuse it.
@@ -54,6 +63,6 @@
 
 ## Context budget and history
 
-Keep this file to the latest checkpoint, rules and next command (roughly 100 lines or fewer). Move superseded notes to a same-directory history file when needed rather than appending every release forever. Earlier checkpoints are preserved in [CLAUDE_HANDOFF_HISTORY_2026-10-24.md](CLAUDE_HANDOFF_HISTORY_2026-10-24.md), [CLAUDE_HANDOFF_HISTORY_2026-10-28.md](CLAUDE_HANDOFF_HISTORY_2026-10-28.md), [CLAUDE_HANDOFF_HISTORY_2026-11-16.md](CLAUDE_HANDOFF_HISTORY_2026-11-16.md), [CLAUDE_HANDOFF_HISTORY_2026-11-17.md](CLAUDE_HANDOFF_HISTORY_2026-11-17.md) and [CLAUDE_HANDOFF_HISTORY_2026-11-20.md](CLAUDE_HANDOFF_HISTORY_2026-11-20.md), [CLAUDE_HANDOFF_HISTORY_2026-11-23.md](CLAUDE_HANDOFF_HISTORY_2026-11-23.md), [CLAUDE_HANDOFF_HISTORY_2026-12-08.md](CLAUDE_HANDOFF_HISTORY_2026-12-08.md), [CLAUDE_HANDOFF_HISTORY_2026-12-14.md](CLAUDE_HANDOFF_HISTORY_2026-12-14.md), [CLAUDE_HANDOFF_HISTORY_2026-12-15.md](CLAUDE_HANDOFF_HISTORY_2026-12-15.md); the D2 release record is on [PR #75](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/75) and the licensing correction in [LICENSING.md](../LICENSING.md). Do not load them automatically.
+Keep this file to the latest checkpoint, rules and next command (roughly 100 lines or fewer). Move superseded notes to a same-directory history file when needed rather than appending every release forever. Earlier checkpoints are preserved in [CLAUDE_HANDOFF_HISTORY_2026-10-24.md](CLAUDE_HANDOFF_HISTORY_2026-10-24.md), [CLAUDE_HANDOFF_HISTORY_2026-10-28.md](CLAUDE_HANDOFF_HISTORY_2026-10-28.md), [CLAUDE_HANDOFF_HISTORY_2026-11-16.md](CLAUDE_HANDOFF_HISTORY_2026-11-16.md), [CLAUDE_HANDOFF_HISTORY_2026-11-17.md](CLAUDE_HANDOFF_HISTORY_2026-11-17.md) and [CLAUDE_HANDOFF_HISTORY_2026-11-20.md](CLAUDE_HANDOFF_HISTORY_2026-11-20.md), [CLAUDE_HANDOFF_HISTORY_2026-11-23.md](CLAUDE_HANDOFF_HISTORY_2026-11-23.md), [CLAUDE_HANDOFF_HISTORY_2026-12-08.md](CLAUDE_HANDOFF_HISTORY_2026-12-08.md), [CLAUDE_HANDOFF_HISTORY_2026-12-14.md](CLAUDE_HANDOFF_HISTORY_2026-12-14.md), [CLAUDE_HANDOFF_HISTORY_2026-12-15.md](CLAUDE_HANDOFF_HISTORY_2026-12-15.md), [CLAUDE_HANDOFF_HISTORY_2026-12-22.md](CLAUDE_HANDOFF_HISTORY_2026-12-22.md); the D2 release record is on [PR #75](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/75) and the licensing correction in [LICENSING.md](../LICENSING.md). Do not load them automatically.
 
 For the next package read [the delivery plan](roadmap/DEMO_DELIVERY_PLAN.md), [the command playbook](roadmap/CLAUDE_COMMANDS.md), the shared implementation rules and only the needed plan/code contracts. Start from [CLAUDE.md](../CLAUDE.md); for financial or persisted-state changes use the [contract impact checklist](CONTRACT_IMPACT_CHECKLIST.md). All 25 plans remain linked from [ROADMAP.md](../ROADMAP.md), not prerequisites to read in full each session.

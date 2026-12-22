@@ -15,7 +15,7 @@ const f = (p: Partial<FactsInput>) => proposalFactsOf({ ...base, ...p });
 
 describe("proposalFactsOf", () => {
   it("no share and nothing written: nothing to report", () => {
-    expect(f({})).toEqual({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedStale: false, latest: null });
+    expect(f({})).toEqual({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedHidden: 0, retrieved: false, approvedStale: false, claudeDrafted: false, latest: null });
   });
 
   it("Claude's question for the update it has is open; for an earlier update it isn't", () => {

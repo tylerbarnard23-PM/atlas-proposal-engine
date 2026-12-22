@@ -495,7 +495,9 @@ describe("Client objectives has its own page", () => {
     const brief = html.match(/<div[^>]*id="client-brief"[\s\S]*?data-testid="client-brief-sent"/)?.[0] ?? "";
     expect(brief).toContain("Edit client objectives");
     expect(brief).toContain('href="/engagement/client/goals#client-discovery"');
-    expect(brief).toMatch(/10 of 10 answered/);
+    // Final polish P2: the questionnaire's one required count, not the legacy "10 of 10 answered".
+    expect(brief).toMatch(/required discovery questions complete/);
+    expect(brief).not.toMatch(/of 10 answered/);
     expect(brief).toContain("Note for the analysis");
     expect(brief).not.toContain("Recorded answers");
   });

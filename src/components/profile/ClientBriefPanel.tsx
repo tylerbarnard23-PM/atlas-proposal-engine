@@ -5,6 +5,7 @@ import { Label, Textarea } from "@/components/ui/Input";
 import { clientBrief, modelBoundClientBrief } from "@/engines/clientDiscovery";
 import { redactIdentity } from "@/copilot/redaction";
 import { StatusBadge } from "./DiscoveryQuestionnaire";
+import { RequiredDiscoveryCount } from "./RequiredDiscoveryCount";
 import { inAppClaudeApplies, useCopilotMode } from "@/components/copilot/copilotMode";
 
 // #109: the client brief for analysis, before the advisor asks Stratovell AI.
@@ -28,10 +29,11 @@ export function ClientBriefPanel({ variant = "full" }: { variant?: "full" | "com
         <CardTitle>Client brief for analysis</CardTitle>
         <CardSubtitle>
           {/* Discovery guidance: on Client objectives the questionnaire's count is the one progress figure; the brief
-              says only what it is built from. The compact brief (Proposal) keeps its counts, with no count beside it. */}
+              says only what it is built from. The compact brief (Proposal) shows the same required count. */}
           {compact ? (
             <>
-              {b.counts.answered} of {b.counts.total} answered · {b.counts.reviewed} reviewed{b.counts.stale ? ` · ${b.counts.stale} changed since review` : ""}
+              {/* Final polish P2: the questionnaire's required count, not the legacy objectives count beside it. */}
+              <RequiredDiscoveryCount />
               {b.conflicts.length ? ` · ${b.conflicts.length} possible conflict${b.conflicts.length === 1 ? "" : "s"}` : ""}
             </>
           ) : (

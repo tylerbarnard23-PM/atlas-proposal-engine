@@ -1,5 +1,6 @@
 "use client";
 
+import { frozenDiscoveryCountText } from "@/components/profile/discoveryGuidance";
 import * as React from "react";
 import Link from "next/link";
 import { BadgeCheck, ChevronDown, Download, ExternalLink, FileText, Lock } from "lucide-react";
@@ -107,7 +108,9 @@ function Inner() {
         <div
           role="status"
           className={cn(
-            "mb-5 rounded-md px-4 py-3 text-[13px] ring-1 ring-inset",
+            // Acceptance run, 22 Dec: the downloaded file's name is one long word; it wraps here, or on a phone it
+            // widened the whole page (and the Stop sharing dialog with it) past the screen.
+            "mb-5 rounded-md px-4 py-3 text-[13px] ring-1 ring-inset [overflow-wrap:anywhere]",
             message.tone === "positive" ? "bg-positive-50 text-positive-600 ring-positive-500/30" : "bg-negative-50 text-negative-600 ring-negative-500/30"
           )}
         >
@@ -123,6 +126,7 @@ function Inner() {
                 <CardTitle>Approve the working proposal as version {nextVersion}</CardTitle>
               </CardHeader>
               <CardBody className="space-y-3">
+                <PendingApprovals />
                 {latest && latestStatus?.kind === "changed" && (
                   <p className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-warning-600 ring-1 ring-inset ring-warning-500/30" data-testid="changed-after-approval">
                     Changed after approval: {latestStatus.parts.join(", ")}. Version {latest.version} stays exactly as approved; approve version {nextVersion} to deliver these changes.
@@ -308,8 +312,12 @@ function VersionEntry({
       </div>
       <div className="text-[12px] text-ink-600" data-testid={`version-brief-${s.version}`}>
         {s.inputs.clientBrief
-          ? `Client brief frozen in this version: ${s.inputs.clientBrief.counts.answered} of ${s.inputs.clientBrief.counts.total} answered, ${s.inputs.clientBrief.counts.reviewed} reviewed` +
-            (s.inputs.clientBrief.notDiscussed.length ? `; not discussed: ${s.inputs.clientBrief.notDiscussed.map((q) => q.label).join(", ")}` : "") +
+          ? // Final polish P2: one questionnaire count. A version with the discovery questionnaire states its required count,
+            // from the profile it froze; an older one keeps its brief count. The documents are unchanged.
+            (frozenDiscoveryCountText(s)
+              ? `Client discovery frozen in this version: ${frozenDiscoveryCountText(s)!.replace(/^All/, "all")}`
+              : `Client brief frozen in this version: ${s.inputs.clientBrief.counts.answered} of ${s.inputs.clientBrief.counts.total} answered, ${s.inputs.clientBrief.counts.reviewed} reviewed` +
+                (s.inputs.clientBrief.notDiscussed.length ? `; not discussed: ${s.inputs.clientBrief.notDiscussed.map((q) => q.label).join(", ")}` : "")) +
             (s.inputs.clientBrief.conflicts.length ? `; ${s.inputs.clientBrief.conflicts.length} possible conflict${s.inputs.clientBrief.conflicts.length === 1 ? "" : "s"}` : "") +
             "."
           : "Approved before the client brief: its meeting view and PDFs show the client profile as it was then."}
@@ -345,6 +353,23 @@ function VersionEntry({
 }
 
 /** Task 8: while Claude can read this engagement, Deliver says so and offers Stop sharing (with its explanation). */
+/**
+ * Owner's acceptance (22 Dec): recommendations still waiting for approval are named on Deliver, with the way to the one
+ * approval flow, Approve version in Proposal (it approves them together with the version). Deliver approves none.
+ */
+function PendingApprovals() {
+  const { proposal } = useNextAction();
+  if (proposal.pending === 0) return null;
+  return (
+    <p role="note" className="rounded-md bg-warning-50 px-3 py-2 text-[13px] text-ink-800 ring-1 ring-inset ring-warning-500/40" data-testid="deliver-pending-approvals">
+      {proposal.pending} {proposal.pending === 1 ? "recommendation waits" : "recommendations wait"} for your approval. A version holds only approved recommendations.{" "}
+      <Link href={`${sectionHref("proposal")}?step=approve`} className="font-medium text-navy-700 hover:underline">
+        Approve them in Proposal
+      </Link>
+    </p>
+  );
+}
+
 /**
  * Review of #150: under a version that still matches, newer work in the working proposal (Claude's question, a returned
  * draft, recommendations waiting for approval) is named here, and the version stays as it is until the next is approved.

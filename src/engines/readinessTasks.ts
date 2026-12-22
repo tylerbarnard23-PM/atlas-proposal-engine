@@ -2,7 +2,7 @@ import type { ClientProfile, ComplianceCheck, DiscoveryQuestionId } from "@/doma
 import type { NormalizedHolding } from "@/engines/normalizationEngine";
 import type { SecurityClassification } from "@/domain/classification";
 import { clientBrief, discoveryOverview, extendedDiagnostics, type DiscoveryFacts } from "@/engines/clientDiscovery";
-import { discoveryFactsOfNormalized } from "@/engines/complianceEngine";
+import { APPROVED_RECS_DETAIL, discoveryFactsOfNormalized } from "@/engines/complianceEngine";
 
 // Task 2 (docs/roadmap/UNIFIED_READINESS.md): one readiness experience. This module adds no rule. It groups the shared
 // evaluator's checks (evaluateWorkspaceReadiness) by the stage that resolves them, says what to do and why in a few
@@ -97,12 +97,20 @@ const COUNTED: Record<string, (n: number) => string> = {
   client_discovery: (n) => `Complete ${plural(n, "required discovery question")}`,
 };
 
+/** Final polish P2: approved_recs in the words of its case; never "approve" before a recommendation exists. */
+const APPROVED_RECS_STEP: Record<string, Pick<Entry, "todo" | "action"> & Partial<Pick<Entry, "href" | "place">>> = {
+  [APPROVED_RECS_DETAIL.none]: { todo: "Prepare the recommendations with Claude, or write your own", action: "Prepare the proposal", href: "/engagement/proposal#prepare", place: "Proposal › Prepare" },
+  [APPROVED_RECS_DETAIL.noneApproved]: { todo: "Approve a recommendation", action: "Review recommendations" },
+  [APPROVED_RECS_DETAIL.notShown]: { todo: "Show the approved recommendations in the client proposal", action: "Include recommendations" },
+};
+
 function itemOf(c: ComplianceCheck, discovery?: DiscoveryTaskFacts): ReadinessItem {
   const e = READINESS_TABLE[c.code];
   const n = countIn(c);
   if (!e) return { code: c.code, kind: "required", ...FALLBACK, todo: c.label, why: c.detail ?? c.label, ...(c.detail ? { detail: c.detail } : {}) };
   const links = c.code === "client_discovery" && discovery?.blocked.length ? { links: discovery.blocked.map((b) => ({ label: b.label, href: questionHref(b.question), issue: b.issue })) } : {};
-  return { code: c.code, kind: "required", ...e, todo: n != null && COUNTED[c.code] ? COUNTED[c.code](n) : e.todo, ...(c.detail ? { detail: c.detail } : {}), ...links };
+  const byDetail = c.code === "approved_recs" && c.detail ? APPROVED_RECS_STEP[c.detail] : undefined;
+  return { code: c.code, kind: "required", ...e, todo: n != null && COUNTED[c.code] ? COUNTED[c.code](n) : e.todo, ...(c.detail ? { detail: c.detail } : {}), ...links, ...byDetail };
 }
 
 const OBJECTIVES = "/engagement/client/goals";

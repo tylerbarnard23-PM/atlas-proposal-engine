@@ -84,7 +84,7 @@ const checksOf = (m: M, s: W) =>
 const viewOf = (m: M, s: W) => m.readinessTasks(checksOf(m, s), m.briefFactsOf(s.client, m.normalizeHoldings(s.holdings, s.fxRates, s.client.proposalOutputCurrency)));
 /** The same view with only these checks failing (real codes, so real items and links). */
 const only = (m: M, s: W, codes: string[]) => m.readinessTasks(checksOf(m, s).map((c): ComplianceCheck => ({ ...c, passed: !codes.includes(c.code) })), { notDiscussed: 0, unreviewed: 0, conflicts: [] });
-const facts = (p: Partial<ProposalFacts>): ProposalFacts => ({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedStale: false, latest: null, ...p });
+const facts = (p: Partial<ProposalFacts>): ProposalFacts => ({ shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedHidden: 0, retrieved: false, approvedStale: false, latest: null, ...p });
 const textOf = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 
 beforeEach(() => {
@@ -301,19 +301,19 @@ const FAILING: Record<string, string[][]> = {
     ["accounts_present", "At least one account added"],
     ["holdings_present", "At least one holding added"],
     ["client_discovery", "Required discovery reviewed", "11 required discovery questions open: Objectives: not discussed. Time horizon: not discussed. Income needs: not discussed. Liquidity needs: not discussed. Willingness to accept losses: not discussed. Ability to absorb losses: not discussed. Response to a market decline: not discussed. Overall risk assessment: not discussed. Tax sensitivity: not discussed. Securities to retain: not discussed. Restricted investments: not discussed."],
-    ["approved_recs", "At least one approved recommendation included in PDF"],
+    ["approved_recs", "At least one approved recommendation included in PDF", "No recommendations yet"],
   ],
   named: [
     ["advisor_profile", "Advisor profile complete"],
     ["accounts_present", "At least one account added"],
     ["holdings_present", "At least one holding added"],
     ["client_discovery", "Required discovery reviewed", "11 required discovery questions open: Objectives: not discussed. Time horizon: not discussed. Income needs: not discussed. Liquidity needs: not discussed. Willingness to accept losses: not discussed. Ability to absorb losses: not discussed. Response to a market decline: not discussed. Overall risk assessment: not discussed. Tax sensitivity: not discussed. Securities to retain: not discussed. Restricted investments: not discussed."],
-    ["approved_recs", "At least one approved recommendation included in PDF"],
+    ["approved_recs", "At least one approved recommendation included in PDF", "No recommendations yet"],
   ],
   manual: [
     ["advisor_profile", "Advisor profile complete"],
     ["client_discovery", "Required discovery reviewed", "11 required discovery questions open: Objectives: not discussed. Time horizon: not discussed. Income needs: not discussed. Liquidity needs: not discussed. Willingness to accept losses: not discussed. Ability to absorb losses: not discussed. Response to a market decline: not discussed. Overall risk assessment: not discussed. Tax sensitivity: not discussed. Securities to retain: not discussed. Restricted investments: not discussed."],
-    ["approved_recs", "At least one approved recommendation included in PDF"],
+    ["approved_recs", "At least one approved recommendation included in PDF", "No recommendations yet"],
   ],
   manualKeep: [
     ["advisor_profile", "Advisor profile complete"],
@@ -325,7 +325,7 @@ const FAILING: Record<string, string[][]> = {
     ["client_discovery", "Required discovery reviewed", "12 required discovery questions open: Objectives: not discussed. Time horizon: not discussed. Income needs: not discussed. Liquidity needs: not discussed. Willingness to accept losses: not discussed. Ability to absorb losses: not discussed. Response to a market decline: not discussed. Overall risk assessment: not discussed. Tax sensitivity: not discussed. Concentrated positions: not discussed. Securities to retain: not discussed. Restricted investments: not discussed."],
     ["unverified_holdings", "All holding values confirmed", "4 holding value(s) not yet confirmed"],
     ["stale_valuations", "Out-of-date values reviewed", "1 out-of-date value(s) not yet reviewed"],
-    ["approved_recs", "At least one approved recommendation included in PDF"],
+    ["approved_recs", "At least one approved recommendation included in PDF", "No recommendations yet"],
     ["fx_current", "Exchange rates current", "CAD/USD 233 days old (2026-04-30, ECB); CHF/USD 233 days old (2026-04-30, ECB); EUR/USD 233 days old (2026-04-30, ECB); GBP/USD 233 days old (2026-04-30, ECB); JPY/USD 233 days old (2026-04-30, ECB). Refresh in Exchange rates or confirm them (policy: 7 days)."],
   ],
 };

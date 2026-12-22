@@ -32,8 +32,17 @@ export interface ProposalFacts {
   pending: number;
   /** Recommendations the advisor approved for the proposal. */
   approved: number;
+  /** Final polish P2: approved, but not shown in the client proposal (never counted as approved for the PDF). */
+  approvedHidden: number;
+  /** Final polish P2: the server confirmed Claude retrieved the update it has now (never assumed from sharing). */
+  retrieved: boolean;
   /** Approved advice whose facts changed since it was approved. */
   approvedStale: boolean;
+  /**
+   * Final polish P2 (acceptance run, 22 Dec): the open proposal holds a recommendation Claude, or Claude through the
+   * connector, drafted. Display only: it keeps the strip's Claude step done after Stop sharing ends the share.
+   */
+  claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
 }
@@ -47,7 +56,7 @@ export function proposalStatus(f: ProposalFacts): ProposalStatus {
   if (f.approvedStale) return "Changed since approval";
   if (f.questionOpen) return "Additional information required";
   if (f.draftReturned) return f.unsharedChanges ? "Draft out of date" : "Draft ready for review";
-  if (f.pending > 0) return "Awaiting advisor approval";
+  if (f.pending > 0 || (f.approved === 0 && f.approvedHidden > 0)) return "Awaiting advisor approval";
   if (f.latest?.current) return f.latest.finalIssued ? "Delivered" : "Ready to deliver";
   if (f.approved > 0) return "Approved";
   return f.shared ? "Awaiting Claude" : "Not started";
@@ -73,7 +82,7 @@ export function proposalStrip(f: ProposalFacts): Record<StripStep, StripState> {
   const at = current ? STRIP_STEPS.indexOf(current) : STRIP_STEPS.length;
   const out = {} as Record<StripStep, StripState>;
   STRIP_STEPS.forEach((s, i) => {
-    out[s] = i === at ? "current" : i > at ? "todo" : s === "claude" && !f.shared ? "skipped" : "done";
+    out[s] = i === at ? "current" : i > at ? "todo" : s === "claude" && !f.shared && !f.claudeDrafted ? "skipped" : "done";
   });
   return out;
 }
@@ -86,6 +95,8 @@ export interface FactsInput {
     decision: { revision: number; at: string; kind?: "question" | "proposal" } | null;
     draftProvenance?: "verified" | "historical" | null;
     engagement: { inputRevision: string };
+    /** The latest retrieval the server recorded, for whichever revision it was. */
+    retrieved?: { revision: number; at: string } | null;
   } | null;
   /** The workspace's fingerprint now. */
   inputRevision: string;
@@ -122,7 +133,57 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     draftReturned: proposalBack && !added,
     pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
     approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
+    approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
+    retrieved: !!s && s.retrieved?.revision === s.revision,
     approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
+    claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
   };
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * One sentence under the status: what it means and where the advisor goes from here. Final polish P2: Claude "has" an
+ * update only once the server recorded its retrieval; approved-but-hidden recommendations are named; and once an
+ * approved version matches, no approval instruction remains.
+ */
+export function proposalStatusLine(status: ProposalStatus, f: ProposalFacts): string {
+  // Review of #150: an issued version that still matches stays issued while newer work is under way here.
+  const issued = f.latest?.current && f.latest.finalIssued && status !== "Delivered" ? ` Version ${f.latest.version} stays as issued until you approve version ${f.latest.version + 1}.` : "";
+  return line(status, f) + issued;
+}
+
+function line(status: ProposalStatus, f: ProposalFacts): string {
+  switch (status) {
+    case "Not started":
+      return "Prepare it with Claude, or write the recommendations yourself.";
+    case "Awaiting Claude":
+      if (f.unsharedChanges) return "Your latest changes aren't shared with Claude yet. Share them, then continue in Claude.";
+      return f.retrieved
+        ? "Claude retrieved the latest update. Continue in your Claude conversation."
+        : "The latest update is saved in Stratovell. Claude hasn't retrieved it yet: continue in your Claude conversation.";
+    case "Additional information required":
+      return "Claude asked a question. Answer it here, then share your answer.";
+    case "Draft out of date":
+      return "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.";
+    case "Draft ready for review":
+      return "Claude's draft is back. Review it, then add what you accept.";
+    case "Awaiting advisor approval": {
+      const waiting = f.pending > 0 ? `${plural(f.pending, "recommendation")} ${f.pending === 1 ? "waits" : "wait"} for your approval.` : "";
+      const hidden =
+        f.approved === 0 && f.approvedHidden > 0
+          ? `${plural(f.approvedHidden, "approved recommendation")} ${f.approvedHidden === 1 ? "isn't" : "aren't"} shown in the client proposal yet. Include ${f.approvedHidden === 1 ? "it" : "them"} to continue.`
+          : "";
+      return [waiting, hidden].filter(Boolean).join(" ");
+    }
+    case "Approved":
+      return `${plural(f.approved, "recommendation")} approved. Use Approve version to save them as a version.`;
+    case "Changed since approval":
+      return "The facts changed after you approved. Review the proposal and approve it again.";
+    case "Ready to deliver":
+      return `Version ${f.latest?.version} matches the workspace. Continue to Deliver.`;
+    case "Delivered":
+      return `Version ${f.latest?.version}'s client PDF was issued.`;
+  }
 }

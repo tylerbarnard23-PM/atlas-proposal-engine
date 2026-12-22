@@ -22,6 +22,7 @@ import { typeLabel } from "@/domain/recommendationTypes";
 import { proposedCashShortfalls } from "@/engines/proposalEngine";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { useFxNow } from "@/hooks/useFxNow";
+import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
 import { compareKeepAndMove } from "@/engines/keepOrMove";
@@ -73,6 +74,11 @@ function Inner() {
   const fxRates = useAtlasStore((s) => s.fxRates);
   const { holdings: normalized, reportingCurrency } = useNormalizedHoldings();
   const now = useFxNow();
+  // Final polish P2: once an approved version matches the workspace, no approval instruction remains on this page.
+  // Codex review of #181: from the one shared definition (the next action and the pill read it too), which follows
+  // every input the version froze, not only the recommendations.
+  const latestVersion = useLatestVersion();
+  const approvedCurrent = latestVersion?.current ? latestVersion : null;
   const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
   const shortfalls = React.useMemo(
     () => proposedCashShortfalls(normalized, recs.filter((r) => r.approvedByAdvisor), accounts, fx),
@@ -507,7 +513,11 @@ function Inner() {
       <PageHeader
         eyebrow="Proposal"
         title="Recommendations"
-        description="Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        description={
+          approvedCurrent
+            ? `Version ${approvedCurrent.version} is approved and matches these recommendations. A change here starts a new version for you to approve.`
+            : "Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        }
         actions={
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}

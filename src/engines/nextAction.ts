@@ -48,7 +48,8 @@ function proposalStep(p: ProposalFacts): NextAction | null {
   if (p.questionOpen) return at("Answer Claude's question", "question-answers", "Answer the question");
   // Review of #150: a draft prepared before the advisor's latest changes asks for the update first.
   if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Review Claude's draft", "allocation-review", "Review the draft");
-  if (p.shared && p.pending === 0 && p.approved === 0)
+  // Final polish P2: approved-but-hidden recommendations are the advisor's step (readiness names it), not Claude's.
+  if (p.shared && p.pending === 0 && p.approved === 0 && p.approvedHidden === 0)
     return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Continue in Claude", "share-control", "Continue in Claude");
   return null;
 }

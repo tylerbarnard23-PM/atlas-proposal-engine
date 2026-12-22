@@ -77,6 +77,13 @@ export interface ReadinessInputs {
   allocationExecutable?: { checked: number; exploratory: string[] };
 }
 
+/** Final polish P2: why approved_recs fails, as its detail. */
+export const APPROVED_RECS_DETAIL = {
+  none: "No recommendations yet",
+  noneApproved: "None approved yet",
+  notShown: "Approved, but none shown in the client proposal",
+} as const;
+
 export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
   const checks: ComplianceCheck[] = [];
   checks.push({
@@ -149,10 +156,17 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
     passed: inp.marketDataIssuesCount === 0,
     detail: inp.marketDataIssuesCount > 0 ? `${inp.marketDataIssuesCount} placeholder value(s) not yet reviewed` : undefined,
   });
+  // Final polish P2: the detail says which case it is, so guidance never asks for an approval before a recommendation
+  // exists. The gate is unchanged.
+  const recsPassed = inp.recommendations.some((r) => r.approvedByAdvisor && r.includeInPdf);
+  const live = inp.recommendations.filter((r) => r.status !== "excluded");
   checks.push({
     code: "approved_recs",
     label: "At least one approved recommendation included in PDF",
-    passed: inp.recommendations.some((r) => r.approvedByAdvisor && r.includeInPdf),
+    passed: recsPassed,
+    ...(recsPassed
+      ? {}
+      : { detail: live.length === 0 ? APPROVED_RECS_DETAIL.none : live.some((r) => r.approvedByAdvisor) ? APPROVED_RECS_DETAIL.notShown : APPROVED_RECS_DETAIL.noneApproved }),
   });
   // Recommendation builder: a Keep current (a portfolio-wide hold) is issued only with the advisor's reason
   // and with no other approved recommendation changing holdings beside it. Listed only when one is approved.
