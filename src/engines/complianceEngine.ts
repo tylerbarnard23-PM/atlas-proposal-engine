@@ -23,6 +23,7 @@ import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
+import { issuedGroupProblems } from "./tradeGroupIntegrity";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
 import type { NormalizedHolding } from "./normalizationEngine";
@@ -70,6 +71,8 @@ export interface ReadinessInputs {
   execution?: { actions: number; problems: string[] };
   /** #119: approved actions from an allocation proposal, and why any is no longer eligible (approvedLegProblems). */
   allocationLegs?: { checked: number; problems: string[] };
+  /** Codex review of 29264cb: approved or shown records that are rejected or in an incomplete trade group (tradeGroupIntegrity). */
+  tradeGroups?: string[];
   /** PR 6b: approved or in-PDF records of allocation decisions, and the titles of those that are exploratory. */
   allocationExecutable?: { checked: number; exploratory: string[] };
 }
@@ -235,6 +238,17 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
           ].join("; ")
         : undefined,
   });
+  // Codex review of 29264cb (P1, P2): a trade group is issued whole or not at all, and a rejected trade never. Listed only
+  // when there is a problem (the store's guard prevents one; an older backup or a direct write can hold it).
+  const groupProblems = inp.tradeGroups ?? [];
+  if (groupProblems.length > 0) {
+    checks.push({
+      code: "trade_groups_whole",
+      label: "Trade groups approved whole",
+      passed: false,
+      detail: `${groupProblems.join(" ")} Unapprove the group, or reopen the rejected trade and approve the group again.`,
+    });
+  }
   const mixed = inp.approvedAlternatives ?? [];
   checks.push({
     code: "approved_alternative",
@@ -444,6 +458,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
+    tradeGroups: issuedGroupProblems(ws.recommendations),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),
     importIssues: importIssues(ws.sourceDocuments ?? [], ws.holdings),

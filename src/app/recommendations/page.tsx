@@ -46,6 +46,7 @@ import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReview
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
 import { TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
 import { tradeGroups } from "@/engines/recommendationGroups";
+import { groupProblem, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
@@ -67,6 +68,8 @@ function Inner() {
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
+  const setGroupApproval = useAtlasStore((s) => s.setTradeGroupApproval);
+  const [groupRefusal, setGroupRefusal] = React.useState<{ groupId: string; reasons: string[] } | null>(null);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const { holdings: normalized, reportingCurrency } = useNormalizedHoldings();
   const now = useFxNow();
@@ -223,9 +226,15 @@ function Inner() {
   // Final usability task 3: one row per recommendation. The row carries what the advisor decides on (approval, whether
   // its explanation is shown to the client, Edit) and everything that blocks it; the rest is under Details.
   function setApproved(r: Recommendation, approved: boolean) {
-    // A linked replacement is approved (or unapproved) as a whole (D2). Approving never changes what the client sees.
-    const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
-    for (const leg of legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
+    // A trade group is approved (or unapproved) as a whole (D2), read from the complete set in one write (Codex review of
+    // 29264cb). Approving never changes what the client sees.
+    const g = tradeGroupOf(r, recs);
+    if (g) return approveGroup(g, approved);
+    upsert({ ...r, approvedByAdvisor: approved, status: statusAfterApproval(r, approved) });
+  }
+  function approveGroup(groupId: string, approved: boolean) {
+    const res = setGroupApproval(groupId, approved);
+    setGroupRefusal(res.ok ? null : { groupId, reasons: res.reasons });
   }
   /** Why a pending record can't be approved now, in its row's words, or null. */
   function blockedOf(r: Recommendation): string | null {
@@ -239,6 +248,8 @@ function Inner() {
   // Final polish P1: Claude's implementation groups as one decision each, from the shared engines (tradeGroups, groupPaper).
   const groups = React.useMemo(() => tradeGroups(mainShown, { holdings: rawHoldings, accounts }), [mainShown, rawHoldings, accounts]);
   const groupOfRec = React.useMemo(() => new Map(groups.flatMap((g) => g.legs.map((l) => [l.id, g] as const))), [groups]);
+  // Whether a group can be approved is judged on all its trades, whatever this view shows (tradeGroupIntegrity).
+  const allMembers = React.useMemo(() => tradeGroupMembers(recs), [recs]);
   const papers = React.useMemo(() => {
     const inputs = { holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx: { reportingCurrency, rates: fxRates }, client };
     return new Map(
@@ -256,7 +267,8 @@ function Inner() {
     const g = groupOfRec.get(r.id);
     if (!g || isRejected(r)) return renderCard(r);
     if (g.legs.find((l) => !isRejected(l))?.id !== r.id) return null;
-    const blocked = g.legs.map(blockedOf).find(Boolean) ?? null;
+    const refusal = groupRefusal?.groupId === g.groupId ? groupRefusal.reasons.join(" ") : null;
+    const blocked = groupProblem(allMembers.get(g.groupId) ?? g.legs) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
     return (
       <TradeGroupCard
         key={g.groupId}
@@ -265,9 +277,7 @@ function Inner() {
         paper={papers.get(g.groupId) ?? null}
         money={money}
         blocked={blocked}
-        onApprove={(approved) => {
-          for (const leg of g.legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
-        }}
+        onApprove={(approved) => approveGroup(g.groupId, approved)}
         onShow={(shown) => {
           for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
         }}

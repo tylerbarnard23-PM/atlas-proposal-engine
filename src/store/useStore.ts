@@ -58,7 +58,8 @@ import { discoveryProblem, type RestoredWorkspace } from "@/engines/workspaceBac
 import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/engines/strategyProposals";
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
-import { approveVersionPlan, includeAllPlan } from "@/engines/bulkApproval";
+import { approveVersionPlan, includeAllPlan, tradeGroupApprovalPlan, wholeGroupsOnly } from "@/engines/bulkApproval";
+import { approvalIntegrityProblem } from "@/engines/tradeGroupIntegrity";
 import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
@@ -476,6 +477,11 @@ export interface AtlasActions {
    */
   recordMissingCostBasisUnknown: (shown: string[]) => { ok: true; recorded: string[] } | { ok: false; reason: string };
   includeAllEligible: (shown: string[]) => { ok: true; included: string[] } | { ok: false; reasons: string[] };
+  /**
+   * Codex review of 29264cb (P1): approves (or unapproves) every trade of one trade group, read from the complete set, in
+   * one write; refused, with nothing written, while a trade is rejected, deleted or not eligible (tradeGroupApprovalPlan).
+   */
+  setTradeGroupApproval: (groupId: string, approved: boolean) => { ok: true; ids: string[] } | { ok: false; reasons: string[] };
 }
 
 function initialProposal(): Proposal {
@@ -681,7 +687,8 @@ function guardApproval(
 ): Recommendation {
   const approving = next.approvedByAdvisor && !prev?.approvedByAdvisor;
   // Codex review of 7a98738 (P1): nor while it, or its group or decision, would buy what the client now restricts.
-  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws))) return next;
+  // Codex review of 29264cb (P1): nor a rejected record (it is reopened first), nor a trade of an incomplete group.
+  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws) && !approvalIntegrityProblem(prev?.status === "excluded" ? { ...next, status: prev.status } : next, ws.recommendations))) return next;
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
 }
 
@@ -1010,14 +1017,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         // One saved without an amount needs an explicit size first (R07).
         const only = ids ? new Set(ids) : null;
         const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r, get().recommendations, get().client) || approvalRestriction(r, get()) != null;
-        const pending = get().recommendations.filter((r) => !skip(r));
+        // Codex review of 29264cb: a trade group is approved whole or not at all, judged on the complete set.
+        const pending = wholeGroupsOnly(get().recommendations.filter((r) => !skip(r)), get().recommendations);
+        const approve = new Set(pending.map((r) => r.id));
         const now = new Date().toISOString();
         set((s) => ({
-          recommendations: s.recommendations.map((r) =>
-            skip(r)
-              ? r
-              : { ...r, approvedByAdvisor: true, status: "approved", updatedAt: now }
-          ),
+          recommendations: s.recommendations.map((r) => (approve.has(r.id) ? { ...r, approvedByAdvisor: true, status: "approved", updatedAt: now } : r)),
         }));
         return pending.length;
       },
@@ -1322,6 +1327,13 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const ids = new Set(plan.ids);
         set({ recommendations: s.recommendations.map((r) => (ids.has(r.id) ? { ...r, includeInPdf: true, updatedAt: at } : r)) });
         return { ok: true, included: plan.ids };
+      },
+      setTradeGroupApproval: (groupId, approved) => {
+        const s = get();
+        const plan = tradeGroupApprovalPlan(s, groupId, approved, new Date(fxClock.now()).toISOString());
+        if (!plan.ok) return plan;
+        if (plan.ids.length) set({ recommendations: plan.recommendations });
+        return { ok: true, ids: plan.ids };
       },
       reviewAllocationStrategy: (id, note) => {
         const text = note.trim();

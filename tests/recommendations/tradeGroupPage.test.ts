@@ -53,4 +53,20 @@ describe("trade groups on Recommendations", () => {
     const after = page();
     expect(after).toMatch(/data-testid="trade-group" data-approved="true"/);
   });
+
+  it("All recommendations view: a group with a rejected trade can't be approved, and says why", async () => {
+    const { legs } = await addedToProposal(m);
+    const group = legs.filter((x) => x.allocationLeg?.groupId === legs[0].allocationLeg!.groupId);
+    store(m).rejectRecommendation(group[1].id, "Keep this position");
+    (globalThis as { window: { location: { search: string } } }).window.location.search = "?view=all";
+    try {
+      const html = page();
+      const card = html.slice(html.indexOf('data-testid="trade-group"'), html.indexOf('data-testid="trade-group"', html.indexOf('data-testid="trade-group"') + 1));
+      expect(card).toContain('data-testid="trade-group-blocked"');
+      expect(card).toMatch(/was rejected: reopen it/);
+      expect(card).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*data-testid="trade-group-approve"/);
+    } finally {
+      (globalThis as { window: { location: { search: string } } }).window.location.search = "";
+    }
+  });
 });
