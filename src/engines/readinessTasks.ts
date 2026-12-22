@@ -70,6 +70,7 @@ export const READINESS_TABLE: Record<string, Entry> = {
   trades_funded: { stage: "proposal", todo: "Fund proposed purchases", action: "Fund purchases", why: "A purchase larger than its account's cash can't be carried out.", ...RECS },
   recommendation_currency: { stage: "proposal", todo: "Confirm recommendation currencies", action: "Confirm currencies", why: "An older recommendation's currency label differs from the currency of its amounts.", ...RECS },
   recommendation_links: { stage: "proposal", todo: "Relink, reject or delete recommendations for holdings that are gone", action: "Fix recommendations", why: "A recommendation must refer to a holding and account in this engagement.", ...RECS },
+  trade_groups_whole: { stage: "proposal", todo: "Approve each trade group whole", action: "Review trade groups", why: "Part of a trade group, or a rejected trade, would misstate the proposal.", ...RECS },
   funding_reserves: { stage: "proposal", todo: "Apply linked replacements whole and keep cash reserves", action: "Review funding", why: "Part of a linked replacement, or a breached reserve, misstates the proposal.", ...RECS },
   approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", action: "Choose an alternative", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
   actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", action: "Correct actions", why: "Each approved action must be possible as entered, in saved order.", ...RECS },

@@ -171,3 +171,21 @@ describe("a short list with one Approve version action", () => {
     expect(html).not.toMatch(/Recommendation Builder|Include-in-PDF/);
   });
 });
+
+describe("final polish P1: Include all eligible", () => {
+  it("offers one action for the eligible records not yet shown, beside Approve version", async () => {
+    const m = await load();
+    workspace(m);
+    const html = page(m);
+    // The advisor record isn't shown yet; the Claude record already is.
+    expect(html).toContain('data-testid="include-all-eligible"');
+    expect(html).toMatch(/Include all eligible \(<!-- -->1<!-- -->\)|Include all eligible \(1\)/);
+    expect(html.indexOf('data-testid="include-all-eligible"')).toBeLessThan(html.indexOf('data-testid="approve-version"'));
+  });
+  it("is not offered once every eligible record is shown", async () => {
+    const m = await load();
+    const recs = workspace(m);
+    for (const r of recs) store(m).upsertRecommendation({ ...store(m).recommendations.find((x) => x.id === r.id)!, includeInPdf: true });
+    expect(page(m)).not.toContain('data-testid="include-all-eligible"');
+  });
+});

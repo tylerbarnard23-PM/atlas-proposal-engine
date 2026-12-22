@@ -1,4 +1,4 @@
-import type { Account, AccountTaxTreatment, AccountTaxTreatmentAnswer, AccountType, Holding } from "@/domain/types";
+import type { Account, AccountTaxTreatment, AccountTaxTreatmentAnswer, AccountType, CountryCode, Holding } from "@/domain/types";
 import { accountTypeName } from "@/domain/accountTaxonomy";
 import { resolveValuation } from "./valuationEngine";
 
@@ -69,13 +69,25 @@ const SUGGESTED_TAX_TREATMENT: Partial<Record<AccountType, AccountTaxTreatment>>
   ira_traditional: "tax_deferred",
   ira_roth: "tax_exempt",
 };
-export function suggestedTaxTreatment(type: AccountType | string | null | undefined): AccountTaxTreatment | null {
-  return typeof type === "string" && Object.prototype.hasOwnProperty.call(SUGGESTED_TAX_TREATMENT, type) ? SUGGESTED_TAX_TREATMENT[type as AccountType]! : null;
+/**
+ * Final polish P1: in the US an account recorded as one of these is an ordinary taxable registration (retirement and
+ * education accounts have their own types), so Taxable is suggested. Elsewhere these types say nothing on their own.
+ */
+const US_TAXABLE_TYPES: ReadonlySet<string> = new Set<AccountType>(["brokerage", "joint", "individual", "custodial"]);
+
+/** The treatment the recorded account type settles on its own (with its country, for US registrations), or null. */
+export function suggestedTaxTreatment(type: AccountType | string | null | undefined, country?: CountryCode | null): AccountTaxTreatment | null {
+  if (typeof type !== "string") return null;
+  if (Object.prototype.hasOwnProperty.call(SUGGESTED_TAX_TREATMENT, type)) return SUGGESTED_TAX_TREATMENT[type as AccountType]!;
+  return country === "US" && US_TAXABLE_TYPES.has(type) ? "taxable" : null;
 }
 
-/** The suggestion shown for an account: none once the advisor has answered (Unknown included). */
-export function taxTreatmentSuggestion(a: Pick<Account, "type" | "taxTreatment">): AccountTaxTreatment | null {
-  return taxTreatmentStatus(a).status === "not_recorded" ? suggestedTaxTreatment(a.type) : null;
+/**
+ * The suggestion shown for an account: none once the advisor has answered (Unknown included). The account's own
+ * country decides; the client's residence only when the account records none. Never read from the account's name.
+ */
+export function taxTreatmentSuggestion(a: Pick<Account, "type" | "taxTreatment" | "country">, residence?: CountryCode | null): AccountTaxTreatment | null {
+  return taxTreatmentStatus(a).status === "not_recorded" ? suggestedTaxTreatment(a.type, a.country ?? residence ?? null) : null;
 }
 
 /** The account with the advisor's reviewed tax treatment, dated `at`. */
@@ -162,4 +174,21 @@ export const COST_BASIS_INPUT_HELP = "Enter an amount like 312,500 or 312500.50 
 export function accountTypeAndTax(a: Pick<Account, "type" | "taxTreatment">): string {
   const t = taxTreatmentStatus(a);
   return t.status === "recorded" ? `${accountTypeName(a.type)} \u00b7 ${TAX_TREATMENT_LABEL[t.value!]}` : accountTypeName(a.type);
+}
+
+/**
+ * Final polish P1: the holdings in a taxable account whose cost basis isn't recorded at all (no amount and no Unknown),
+ * in the holdings' order. A brokerage account with no recorded treatment counts as taxable, as the share checks count it.
+ * The bulk "record as Unknown" action writes only these, so it never overwrites an amount or an earlier Unknown.
+ */
+export function costBasisMissingIds(ws: { accounts: Account[]; holdings: Holding[] }): string[] {
+  const taxable = new Set(
+    ws.accounts
+      .filter((a) => {
+        const t = taxTreatmentStatus(a);
+        return t.value === "taxable" || (t.status === "not_recorded" && a.type === "brokerage");
+      })
+      .map((a) => a.id)
+  );
+  return ws.holdings.filter((h) => taxable.has(h.accountId) && hasCostBasisQuestion(h) && costBasisStatus(h).status === "not_recorded").map((h) => h.id);
 }

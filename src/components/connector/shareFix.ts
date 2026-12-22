@@ -1,6 +1,6 @@
 import type { AccountTaxTreatmentAnswer, CurrencyCode } from "@/domain/types";
 import { answerValue, type TIMING_LABEL } from "@/engines/clientDiscovery";
-import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
+import { costBasisMissingIds } from "@/engines/taxFacts";
 import { shareChecks, type ShareCheck } from "@/engines/shareChecks";
 import { useAtlasStore } from "@/store/useStore";
 
@@ -15,18 +15,8 @@ export type FixChoice =
   | { taxTreatment: AccountTaxTreatmentAnswer }
   | { costBasisUnknown: true };
 
-/** The taxable accounts' holdings whose cost basis isn't recorded (a brokerage account with no treatment counts as taxable, as in shareChecks). */
-export function costBasisMissing(s: ReturnType<typeof useAtlasStore.getState>): string[] {
-  const taxable = new Set(
-    s.accounts
-      .filter((a) => {
-        const t = taxTreatmentStatus(a);
-        return t.value === "taxable" || (t.status === "not_recorded" && a.type === "brokerage");
-      })
-      .map((a) => a.id)
-  );
-  return s.holdings.filter((h) => taxable.has(h.accountId) && hasCostBasisQuestion(h) && costBasisStatus(h).status === "not_recorded").map((h) => h.id);
-}
+/** The taxable accounts' holdings whose cost basis isn't recorded (one rule, in taxFacts). */
+export const costBasisMissing = (s: ReturnType<typeof useAtlasStore.getState>): string[] => costBasisMissingIds(s);
 
 export function applyFix(c: ShareCheck, choice: FixChoice): void {
   const s = useAtlasStore.getState();

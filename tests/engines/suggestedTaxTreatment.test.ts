@@ -78,3 +78,36 @@ describe("taxTreatmentSuggestion: an account's suggestion", () => {
       expect(taxTreatmentSuggestion(account("ira_traditional", { taxTreatment: { value, reviewedAt: "2026-12-10T10:00:00.000Z" } }))).toBeNull();
   });
 });
+
+// Final polish P1 (docs/roadmap/FINAL_POLISH.md): in the US, an account recorded as brokerage, joint, individual or
+// custodial is an ordinary taxable registration (a retirement account has its own type), so Taxable is suggested for
+// confirmation. Outside the US, or with no country recorded for the account or the client, nothing is suggested.
+describe("final polish: US taxable registrations", () => {
+  const US_TAXABLE = ["brokerage", "joint", "individual", "custodial"] as const;
+  it.each(US_TAXABLE)("%s in the US → taxable", (type) => {
+    expect(suggestedTaxTreatment(type, "US")).toBe("taxable");
+    expect(taxTreatmentSuggestion(account(type, { country: "US" }))).toBe("taxable");
+  });
+
+  it.each(US_TAXABLE)("%s outside the US, or with no country → nothing", (type) => {
+    for (const c of ["CA", "GB", "JP", "CH", undefined]) expect(suggestedTaxTreatment(type, c as never)).toBeNull();
+    expect(taxTreatmentSuggestion(account(type))).toBeNull();
+    expect(taxTreatmentSuggestion(account(type, { country: "CA" }), "US")).toBeNull();
+  });
+
+  it("the account's own country wins; the client's residence is used only when the account has none", () => {
+    expect(taxTreatmentSuggestion(account("brokerage"), "US")).toBe("taxable");
+    expect(taxTreatmentSuggestion(account("brokerage", { country: "GB" }), "US")).toBeNull();
+  });
+
+  it("every other type still suggests nothing in the US; the IRAs keep their suggestion", () => {
+    for (const t of Object.keys(TABLE)) {
+      if ((US_TAXABLE as readonly string[]).includes(t)) continue;
+      expect(suggestedTaxTreatment(t, "US")).toBe(TABLE[t as AccountType]);
+    }
+  });
+
+  it("an answered account gets no suggestion", () => {
+    expect(taxTreatmentSuggestion(account("brokerage", { country: "US", taxTreatment: { value: "unknown", reviewedAt: "2026-12-10T10:00:00.000Z" } }))).toBeNull();
+  });
+});

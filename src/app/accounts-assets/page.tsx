@@ -11,6 +11,7 @@ import { syncWithOtherTabs, useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { useNormalizedHoldings } from "@/hooks/useNormalizedHoldings";
 import { PageHeader, SectionDivider } from "@/components/ui/Section";
+import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Drawer } from "@/components/ui/Drawer";
 import { Badge } from "@/components/ui/Badge";
@@ -123,6 +124,9 @@ function Inner() {
           </>
         }
       />
+      <div className="mb-4 empty:hidden">
+        <RecordMissingCostBasis />
+      </div>
 
       {accounts.length === 0 ? (
         <EmptyState

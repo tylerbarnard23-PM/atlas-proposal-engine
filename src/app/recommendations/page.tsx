@@ -44,6 +44,11 @@ import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSectio
 import { EmptyRecommendations, NEW_RECOMMENDATION_EVENT, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
+import { TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
+import { tradeGroups } from "@/engines/recommendationGroups";
+import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
+import { groupPaper } from "@/engines/groupPaper";
+import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
@@ -63,6 +68,8 @@ function Inner() {
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
+  const setGroupApproval = useAtlasStore((s) => s.setTradeGroupApproval);
+  const [groupRefusal, setGroupRefusal] = React.useState<{ groupId: string; reasons: string[] } | null>(null);
   const fxRates = useAtlasStore((s) => s.fxRates);
   const { holdings: normalized, reportingCurrency } = useNormalizedHoldings();
   const now = useFxNow();
@@ -219,9 +226,68 @@ function Inner() {
   // Final usability task 3: one row per recommendation. The row carries what the advisor decides on (approval, whether
   // its explanation is shown to the client, Edit) and everything that blocks it; the rest is under Details.
   function setApproved(r: Recommendation, approved: boolean) {
-    // A linked replacement is approved (or unapproved) as a whole (D2). Approving never changes what the client sees.
-    const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
-    for (const leg of legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
+    // A trade group is approved (or unapproved) as a whole (D2), read from the complete set in one write (Codex review of
+    // 29264cb). Approving never changes what the client sees.
+    const g = tradeGroupOf(r, recs);
+    if (g) return approveGroup(g, approved);
+    upsert({ ...r, approvedByAdvisor: approved, status: statusAfterApproval(r, approved) });
+  }
+  function approveGroup(groupId: string, approved: boolean) {
+    const res = setGroupApproval(groupId, approved);
+    setGroupRefusal(res.ok ? null : { groupId, reasons: res.reasons });
+  }
+  /** Why a pending record can't be approved now, in its row's words, or null. */
+  function blockedOf(r: Recommendation): string | null {
+    if (r.approvedByAdvisor) return null;
+    if (isExploratory(r, recs, client)) return "Exploratory: it can't be approved as part of a complete proposal";
+    if (restrictionOf(r)) return "Restricted: the client's restrictions don't allow this purchase";
+    if (restatementMessage(r)) return "Enter an explicit amount first";
+    if (isKeepCurrent(r) && !hasReason(r)) return "Add the reason for keeping the current holdings first";
+    return null;
+  }
+  // Final polish P1: Claude's implementation groups as one decision each, from the shared engines (tradeGroups, groupPaper).
+  const groups = React.useMemo(() => tradeGroups(mainShown, { holdings: rawHoldings, accounts }), [mainShown, rawHoldings, accounts]);
+  const groupOfRec = React.useMemo(() => new Map(groups.flatMap((g) => g.legs.map((l) => [l.id, g] as const))), [groups]);
+  // Whether a group can be approved is judged on all its trades, whatever this view shows (tradeGroupIntegrity).
+  const allMembers = React.useMemo(() => tradeGroupMembers(recs), [recs]);
+  const papers = React.useMemo(() => {
+    const inputs = { holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx: { reportingCurrency, rates: fxRates }, client };
+    return new Map(
+      groups.map((g) => {
+        try {
+          return [g.groupId, groupPaper(inputs, g.legs, { classifications })] as const;
+        } catch {
+          return [g.groupId, null] as const;
+        }
+      })
+    );
+  }, [groups, normalized, accounts, recs, activeDraft, reportingCurrency, fxRates, client, classifications]);
+  const money = (n: number | null) => (n == null ? "\u2014" : formatCurrency(n, reportingCurrency, { minimumFractionDigits: 0 }));
+  function renderMain(r: Recommendation) {
+    const g = groupOfRec.get(r.id);
+    if (!g || isRejected(r)) return renderCard(r);
+    if (g.legs.find((l) => !isRejected(l))?.id !== r.id) return null;
+    const refusal = groupRefusal?.groupId === g.groupId ? groupRefusal.reasons.join(" ") : null;
+    // Acceptance run and Codex review of 0338a02: in either view the group is also judged against the proposal it belongs to
+    // (the shared rule), so a group with a trade outside it (rejected and reopened, or taken out on the desk) says so
+    // instead of offering Approve.
+    const members = allMembers.get(g.groupId) ?? g.legs;
+    const blocked = groupProblem(members, owningProposalIds(members, [draft, ...alternatives])) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
+    return (
+      <TradeGroupCard
+        key={g.groupId}
+        index={groups.indexOf(g) + 1}
+        group={g}
+        paper={papers.get(g.groupId) ?? null}
+        money={money}
+        blocked={blocked}
+        onApprove={(approved) => approveGroup(g.groupId, approved)}
+        onShow={(shown) => {
+          for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
+        }}
+        trades={() => g.legs.map(renderCard)}
+      />
+    );
   }
   function renderCard(r: Recommendation) {
     const rejected = isRejected(r);
@@ -231,17 +297,7 @@ function Inner() {
     const justSaved = r.id === saved;
     const exploratory = isExploratory(r, recs, client);
     const restriction = restrictionOf(r);
-    const blocked = !r.approvedByAdvisor
-      ? exploratory
-        ? "Exploratory: it can't be approved as part of a complete proposal"
-        : restriction
-        ? "Restricted: the client's restrictions don't allow this purchase"
-        : restatementMessage(r)
-        ? "Enter an explicit amount first"
-        : isKeepCurrent(r) && !hasReason(r)
-        ? "Add the reason for keeping the current holdings first"
-        : null
-      : null;
+    const blocked = blockedOf(r);
     const title = r.title || "Untitled recommendation";
     return (
       <Card
@@ -451,7 +507,7 @@ function Inner() {
       <PageHeader
         eyebrow="Proposal"
         title="Recommendations"
-        description="Tick each recommendation you approve and choose which explanations the client sees, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
+        description="Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
         actions={
           <>
             {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
@@ -469,6 +525,7 @@ function Inner() {
               New recommendation
             </Button>
             {/* Final usability task 3: one action approves the recommendations and the version together. */}
+            {nonSampleCount > 0 && <IncludeAllEligible />}
             {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} />}
           </>
         }
@@ -617,7 +674,7 @@ function Inner() {
         shown.length > 0 &&
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
-            {mainShown.map(renderCard)}
+            {mainShown.map(renderMain)}
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-ink-200 px-4 py-3 text-[13px] text-ink-600" data-testid="recs-main-empty">
