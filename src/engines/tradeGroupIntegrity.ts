@@ -1,4 +1,4 @@
-import type { Recommendation } from "@/domain/types";
+import type { Recommendation, WorkingDraft } from "@/domain/types";
 import { allocationLegGroups } from "./allocationProposal";
 
 // Codex review of 29264cb (P1 and P2 on #180), docs/roadmap/FINAL_POLISH.md "trade-group approval integrity": a trade
@@ -41,6 +41,16 @@ export function groupProblem(members: Recommendation[], workingIds?: ReadonlySet
   return null;
 }
 
+/**
+ * Codex review of 0338a02 (P2): the members of the proposal a group belongs to, the first of `drafts` (the working
+ * proposal comes first) that holds any of its trades. Undefined when no drafts are given or none holds one (an older
+ * workspace saved without proposal membership), so the group is then judged on the complete set alone.
+ */
+export function owningProposalIds(members: Recommendation[], drafts?: readonly WorkingDraft[]): ReadonlySet<string> | undefined {
+  const d = drafts?.find((x) => Array.isArray(x?.memberIds) && members.some((r) => x.memberIds.includes(r.id)));
+  return d ? new Set(d.memberIds) : undefined;
+}
+
 /** Every incomplete group in the complete set, with its reason. */
 export function incompleteGroups(recommendations: Recommendation[], workingIds?: ReadonlySet<string>): Map<string, string> {
   const out = new Map<string, string>();
@@ -55,24 +65,27 @@ export function incompleteGroups(recommendations: Recommendation[], workingIds?:
  * Why approving `rec` now would approve a rejected trade or part of an incomplete group, or null. Judged on the complete
  * set with `rec` as it would be written.
  */
-export function approvalIntegrityProblem(rec: Recommendation, recommendations: Recommendation[]): string | null {
+export function approvalIntegrityProblem(rec: Recommendation, recommendations: Recommendation[], drafts?: readonly WorkingDraft[]): string | null {
   if (rec.status === "excluded") return `${quote(rec)} was rejected: reopen it before approving it.`;
   const all = recommendations.some((r) => r.id === rec.id) ? recommendations.map((r) => (r.id === rec.id ? rec : r)) : [...recommendations, rec];
   const g = tradeGroupOf(rec, all);
-  return g ? groupProblem(tradeGroupMembers(all).get(g) ?? [rec]) : null;
+  if (!g) return null;
+  const members = tradeGroupMembers(all).get(g) ?? [rec];
+  return groupProblem(members, owningProposalIds(members, drafts));
 }
 
 /**
  * The readiness problems: approved or shown records that are rejected, or that belong to an incomplete group. Empty for
  * any workspace the store's guard produced; an older backup or a direct write can hold them.
  */
-export function issuedGroupProblems(recommendations: Recommendation[]): string[] {
+export function issuedGroupProblems(recommendations: Recommendation[], drafts?: readonly WorkingDraft[]): string[] {
   const issued = (r: Recommendation) => r.approvedByAdvisor || r.includeInPdf;
   const out: string[] = [];
   for (const r of recommendations) if (issued(r) && r.status === "excluded" && !tradeGroupOf(r, recommendations)) out.push(`${quote(r)} was rejected but is still approved.`);
   for (const [, members] of tradeGroupMembers(recommendations)) {
     if (!members.some(issued)) continue;
-    const p = groupProblem(members);
+    // Codex review of 0338a02 (P2): and wholly in the proposal it belongs to (a version freezes every approved trade).
+    const p = groupProblem(members, owningProposalIds(members, drafts));
     if (p) out.push(p);
   }
   return out;

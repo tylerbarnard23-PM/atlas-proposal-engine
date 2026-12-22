@@ -1,11 +1,11 @@
-import type { ClientProfile, Holding, Recommendation } from "@/domain/types";
+import type { ClientProfile, Holding, Recommendation, WorkingDraft } from "@/domain/types";
 import type { SecurityClassification } from "@/domain/classification";
 import { needsIntentRestatement } from "./allocationDesk";
 import { exampleKind, knownOrigin } from "./recommendationOrigin";
 import { snapshotStatus, workspaceReadiness, type SnapshotSource } from "./approvedSnapshot";
 import { approvalRestriction, isExploratory } from "./allocationProposal";
 import { hasReason, isKeepCurrent } from "./keepCurrent";
-import { groupProblem, incompleteGroups, tradeGroupMembers, tradeGroupOf } from "./tradeGroupIntegrity";
+import { groupProblem, incompleteGroups, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "./tradeGroupIntegrity";
 
 /**
  * #113: which records in a view "Approve all eligible" approves. One rule for the button's count, its confirmation
@@ -136,7 +136,7 @@ export type TradeGroupApprovalPlan = { ok: true; ids: string[]; recommendations:
  * editor's rule; whether a trade's explanation is shown stays the advisor's own choice.
  */
 export function tradeGroupApprovalPlan(
-  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications?: SecurityClassification[] },
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications?: SecurityClassification[]; workingDraft?: WorkingDraft; alternatives?: WorkingDraft[] },
   groupId: string,
   approved: boolean,
   at: string
@@ -150,7 +150,8 @@ export function tradeGroupApprovalPlan(
     const set = new Set(ids);
     return { ok: true, ids, recommendations: ws.recommendations.map((r) => (set.has(r.id) ? { ...r, approvedByAdvisor: false, status: status(r), updatedAt: at } : r)) };
   }
-  const problem = groupProblem(members);
+  // Codex review of 0338a02 (P2): judged against the proposal the group belongs to, whichever view the card is in.
+  const problem = groupProblem(members, owningProposalIds(members, ws.workingDraft ? [ws.workingDraft, ...(ws.alternatives ?? [])] : undefined));
   if (problem) return { ok: false, reasons: [problem] };
   const pending = members.filter((r) => !r.approvedByAdvisor);
   const eligible = new Set(bulkApproval(pending, ws).eligible.map((r) => r.id));
@@ -164,13 +165,13 @@ export function tradeGroupApprovalPlan(
  * Codex review of 29264cb: of the records "Approve all eligible" would approve, those it may: a trade group's pending
  * trades only when the group is intact and every pending trade of it is among them.
  */
-export function wholeGroupsOnly(candidates: Recommendation[], recommendations: Recommendation[]): Recommendation[] {
+export function wholeGroupsOnly(candidates: Recommendation[], recommendations: Recommendation[], drafts?: readonly WorkingDraft[]): Recommendation[] {
   const chosen = new Set(candidates.map((r) => r.id));
   const groups = tradeGroupMembers(recommendations);
   return candidates.filter((r) => {
     const g = tradeGroupOf(r, recommendations);
     if (!g) return true;
     const members = groups.get(g) ?? [r];
-    return groupProblem(members) == null && members.every((x) => x.approvedByAdvisor || chosen.has(x.id));
+    return groupProblem(members, owningProposalIds(members, drafts)) == null && members.every((x) => x.approvedByAdvisor || chosen.has(x.id));
   });
 }

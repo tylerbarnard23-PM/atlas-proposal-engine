@@ -85,4 +85,21 @@ describe("trade groups on Recommendations", () => {
     expect(card).toMatch(/isn(?:'|&#x27;)t in the working proposal: add the whole group or none of it/);
     expect(card).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*data-testid="trade-group-approve"/);
   });
+  it("All recommendations view: the same group, partly in the working proposal, can't be approved either (Codex review of 0338a02)", async () => {
+    const { legs } = await addedToProposal(m);
+    const group = legs.filter((x) => x.allocationLeg?.groupId === legs[0].allocationLeg!.groupId);
+    store(m).rejectRecommendation(group[0].id);
+    store(m).reopenRecommendation(group[0].id);
+    (globalThis as { window: { location: { search: string } } }).window.location.search = "?view=all";
+    try {
+      const html = page();
+      const start = html.indexOf('data-testid="trade-group"');
+      const card = html.slice(start, html.indexOf('data-testid="trade-group"', start + 1));
+      expect(card).toContain('data-testid="trade-group-blocked"');
+      expect(card).toMatch(/isn(?:'|&#x27;)t in the working proposal: add the whole group or none of it/);
+      expect(card).toMatch(/<input type="checkbox"[^>]*disabled=""[^>]*data-testid="trade-group-approve"/);
+    } finally {
+      (globalThis as { window: { location: { search: string } } }).window.location.search = "";
+    }
+  });
 });

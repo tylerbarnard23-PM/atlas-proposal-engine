@@ -47,7 +47,7 @@ import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReview
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
 import { TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
 import { tradeGroups } from "@/engines/recommendationGroups";
-import { groupProblem, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
+import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
@@ -274,9 +274,11 @@ function Inner() {
     if (!g || isRejected(r)) return renderCard(r);
     if (g.legs.find((l) => !isRejected(l))?.id !== r.id) return null;
     const refusal = groupRefusal?.groupId === g.groupId ? groupRefusal.reasons.join(" ") : null;
-    // Acceptance run (22 Dec): in the Current draft view the group is also judged against the working proposal, so a group
-    // with a trade outside it (rejected and reopened, or taken out on the desk) says so instead of offering Approve.
-    const blocked = groupProblem(allMembers.get(g.groupId) ?? g.legs, view === "draft" ? inDraft : undefined) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
+    // Acceptance run and Codex review of 0338a02: in either view the group is also judged against the proposal it belongs to
+    // (the shared rule), so a group with a trade outside it (rejected and reopened, or taken out on the desk) says so
+    // instead of offering Approve.
+    const members = allMembers.get(g.groupId) ?? g.legs;
+    const blocked = groupProblem(members, owningProposalIds(members, [draft, ...alternatives])) ?? g.legs.map(blockedOf).find(Boolean) ?? refusal;
     return (
       <TradeGroupCard
         key={g.groupId}

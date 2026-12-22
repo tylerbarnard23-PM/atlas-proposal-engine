@@ -683,12 +683,12 @@ function sameIds(a: string[], b: string[]): boolean {
 function guardApproval(
   prev: Recommendation | undefined,
   next: Recommendation,
-  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications: SecurityClassification[] }
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications: SecurityClassification[]; workingDraft?: WorkingDraft; alternatives?: WorkingDraft[] }
 ): Recommendation {
   const approving = next.approvedByAdvisor && !prev?.approvedByAdvisor;
   // Codex review of 7a98738 (P1): nor while it, or its group or decision, would buy what the client now restricts.
   // Codex review of 29264cb (P1): nor a rejected record (it is reopened first), nor a trade of an incomplete group.
-  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws) && !approvalIntegrityProblem(prev?.status === "excluded" ? { ...next, status: prev.status } : next, ws.recommendations))) return next;
+  if (!approving || (!needsIntentRestatement(next) && !isExploratory(next, ws.recommendations, ws.client) && !approvalRestriction(next, ws) && !approvalIntegrityProblem(prev?.status === "excluded" ? { ...next, status: prev.status } : next, ws.recommendations, ws.workingDraft ? [ws.workingDraft, ...(ws.alternatives ?? [])] : undefined))) return next;
   return { ...next, approvedByAdvisor: false, status: prev?.status ?? "draft", includeInPdf: prev?.includeInPdf ?? false };
 }
 
@@ -1018,7 +1018,7 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         const only = ids ? new Set(ids) : null;
         const skip = (r: Recommendation) => (only != null && !only.has(r.id)) || r.approvedByAdvisor || r.status === "excluded" || needsIntentRestatement(r) || isExploratory(r, get().recommendations, get().client) || approvalRestriction(r, get()) != null;
         // Codex review of 29264cb: a trade group is approved whole or not at all, judged on the complete set.
-        const pending = wholeGroupsOnly(get().recommendations.filter((r) => !skip(r)), get().recommendations);
+        const pending = wholeGroupsOnly(get().recommendations.filter((r) => !skip(r)), get().recommendations, [get().workingDraft, ...get().alternatives]);
         const approve = new Set(pending.map((r) => r.id));
         const now = new Date().toISOString();
         set((s) => ({

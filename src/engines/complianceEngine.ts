@@ -472,7 +472,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
     keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
-    tradeGroups: issuedGroupProblems(ws.recommendations),
+    tradeGroups: issuedGroupProblems(ws.recommendations, ws.drafts),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),
     importIssues: importIssues(ws.sourceDocuments ?? [], ws.holdings),
