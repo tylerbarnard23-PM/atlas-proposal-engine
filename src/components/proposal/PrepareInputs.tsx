@@ -8,6 +8,8 @@ import { prepareInputs } from "@/engines/prepareInputs";
 import { eligibleCashFunding } from "@/engines/statementSuggestions";
 import { EligibleCashSuggestion } from "@/components/desk/EligibleCashSuggestion";
 import { sectionHref } from "@/lib/legacyRoutes";
+import { costBasisMissingIds } from "@/engines/taxFacts";
+import { RecordMissingCostBasis } from "@/components/accounts/RecordMissingCostBasis";
 import { cn } from "@/utils/cn";
 
 // Final polish P1: on Proposal preparation, the inputs Claude will work from and what still needs the advisor's
@@ -19,6 +21,8 @@ export function PrepareInputs({ extra }: { extra?: React.ReactNode }) {
   const accounts = useAtlasStore((s) => s.accounts);
   const setFunding = useAtlasStore((s) => s.setAccountFunding);
   const { holdings } = useNormalizedHoldings();
+  const rawHoldings = useAtlasStore((s) => s.holdings);
+  const missingBasis = React.useMemo(() => costBasisMissingIds({ accounts, holdings: rawHoldings }).length, [accounts, rawHoldings]);
   const p = React.useMemo(() => prepareInputs({ workingDraft: draft, accounts }, holdings), [draft, accounts, holdings]);
   if (accounts.filter((a) => !a.isLiabilityAccount).length === 0) return null;
   const offTotal = p.targetTotal != null && Math.abs(p.targetTotal - 100) > 0.05;
@@ -69,6 +73,17 @@ export function PrepareInputs({ extra }: { extra?: React.ReactNode }) {
             </ul>
           )}
         </dd>
+        {missingBasis > 0 && (
+          <>
+            <dt className="font-medium text-warning-700">Cost basis</dt>
+            <dd className="min-w-0 text-ink-700" data-testid="prepare-cost-basis">
+              <p className="mb-1.5">
+                {missingBasis} {missingBasis === 1 ? "holding" : "holdings"} in taxable accounts {missingBasis === 1 ? "has" : "have"} no cost basis recorded, so a sale can&apos;t show its tax facts.
+              </p>
+              <RecordMissingCostBasis compact />
+            </dd>
+          </>
+        )}
         {extra}
       </dl>
     </div>

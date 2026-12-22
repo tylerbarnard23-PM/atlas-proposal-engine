@@ -29,12 +29,12 @@ vi.hoisted(() => {
   (globalThis as { window?: unknown }).window = { localStorage: s, location: { search: "", href: "http://localhost/", pathname: "/", hash: "" }, history: { pushState() {}, replaceState() {} } };
 });
 
-let m: M & { stage: typeof import("@/components/proposal/ProposalStage") };
+let m: M & typeof import("@/engines/taxFacts") & { stage: typeof import("@/components/proposal/ProposalStage") };
 beforeEach(async () => {
   vi.resetModules();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-22T12:00:00Z"));
-  m = { ...(await loadAll()), stage: await import("@/components/proposal/ProposalStage") };
+  m = { ...(await loadAll()), ...(await import("@/engines/taxFacts")), stage: await import("@/components/proposal/ProposalStage") };
 });
 afterEach(() => vi.useRealTimers());
 const page = () => {
@@ -61,5 +61,17 @@ describe("Proposal preparation inputs", () => {
     const html = page();
     expect(html).toContain("Eligible cash is confirmed for every account in scope.");
     expect(html).not.toContain('data-testid="eligible-cash-suggestion"');
+  });
+});
+
+describe("Proposal preparation: missing cost basis", () => {
+  it("offers to record the brokerage's missing cost bases as Unknown, and the row goes once they're recorded", () => {
+    household(m);
+    const html = page();
+    expect(html).toContain('data-testid="prepare-cost-basis"');
+    expect(html).toMatch(/Record \d+ missing cost bases as Unknown/);
+    const r = store(m).recordMissingCostBasisUnknown(m.costBasisMissingIds(store(m)));
+    expect(r.ok).toBe(true);
+    expect(page()).not.toContain('data-testid="prepare-cost-basis"');
   });
 });

@@ -163,3 +163,20 @@ export function accountTypeAndTax(a: Pick<Account, "type" | "taxTreatment">): st
   const t = taxTreatmentStatus(a);
   return t.status === "recorded" ? `${accountTypeName(a.type)} \u00b7 ${TAX_TREATMENT_LABEL[t.value!]}` : accountTypeName(a.type);
 }
+
+/**
+ * Final polish P1: the holdings in a taxable account whose cost basis isn't recorded at all (no amount and no Unknown),
+ * in the holdings' order. A brokerage account with no recorded treatment counts as taxable, as the share checks count it.
+ * The bulk "record as Unknown" action writes only these, so it never overwrites an amount or an earlier Unknown.
+ */
+export function costBasisMissingIds(ws: { accounts: Account[]; holdings: Holding[] }): string[] {
+  const taxable = new Set(
+    ws.accounts
+      .filter((a) => {
+        const t = taxTreatmentStatus(a);
+        return t.value === "taxable" || (t.status === "not_recorded" && a.type === "brokerage");
+      })
+      .map((a) => a.id)
+  );
+  return ws.holdings.filter((h) => taxable.has(h.accountId) && hasCostBasisQuestion(h) && costBasisStatus(h).status === "not_recorded").map((h) => h.id);
+}

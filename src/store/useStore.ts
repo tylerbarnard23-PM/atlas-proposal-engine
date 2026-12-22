@@ -59,7 +59,7 @@ import { findRevision, modelProblems, nextRevision, strategyProblems } from "@/e
 import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan, includeAllPlan } from "@/engines/bulkApproval";
-import { costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
+import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { SAMPLE_WORKSPACE_KEY, workspaceKeyFor } from "@/engines/sampleSession";
@@ -470,6 +470,11 @@ export interface AtlasActions {
    * records to include are exactly those the advisor saw (`shown`), turns on "Show in client proposal" for them. Changes
    * nothing else: no approval, no status, no version.
    */
+  /**
+   * Final polish P1: records Unknown for the missing cost bases the advisor was shown (costBasisMissingIds), in one
+   * write. Refused, changing nothing, when that list changed since it was shown. Never touches an amount or an Unknown.
+   */
+  recordMissingCostBasisUnknown: (shown: string[]) => { ok: true; recorded: string[] } | { ok: false; reason: string };
   includeAllEligible: (shown: string[]) => { ok: true; included: string[] } | { ok: false; reasons: string[] };
 }
 
@@ -660,6 +665,7 @@ function draftChange(s: AtlasState, patch: Partial<WorkingDraft>): { workingDraf
 // PR 6b: an exploratory decision's records are never approved either.
 // PR 6c-1: with the decision's records and the client, so an unreviewed or restricted candidate keeps it exploratory.
 /** Final usability task 3, fix round 1: Approve version refuses when the pending set differs from what the dialog showed. */
+const COST_BASIS_CHANGED = "The list changed after you opened it. Nothing was recorded: review the updated list and record again.";
 const INCLUDE_CHANGED = "The list changed after you opened this. Nothing was changed: review the updated list and include again.";
 const LIST_CHANGED = "The list changed after you opened this. Nothing was approved: review the updated list and approve again.";
 function sameIds(a: string[], b: string[]): boolean {
@@ -1296,6 +1302,16 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (!built.ok) return { ok: false, reasons: built.failing };
         set({ recommendations: plan.recommendations, snapshots: [...s.snapshots, built.snapshot] });
         return { ok: true, approved: plan.ids, snapshot: built.snapshot };
+      },
+      recordMissingCostBasisUnknown: (shown) => {
+        const s = get();
+        const ids = costBasisMissingIds(s);
+        if (!sameIds(shown, ids)) return { ok: false, reason: COST_BASIS_CHANGED };
+        if (ids.length === 0) return { ok: true, recorded: [] };
+        const at = new Date().toISOString();
+        const todo = new Set(ids);
+        set({ holdings: s.holdings.map((h) => (todo.has(h.id) ? withCostBasis(h, "unknown", at) ?? h : h)) });
+        return { ok: true, recorded: ids };
       },
       includeAllEligible: (shown) => {
         const s = get();
