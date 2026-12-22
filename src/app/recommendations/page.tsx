@@ -44,6 +44,9 @@ import { ActiveExamplesNotice } from "@/components/recommendations/ExampleSectio
 import { EmptyRecommendations, NEW_RECOMMENDATION_EVENT, SampleRecommendationsNotice } from "@/components/recommendations/EmptyRecommendations";
 import { CurrencyReviewPanel } from "@/components/recommendations/CurrencyReviewPanel";
 import { RecForm, statusAfterApproval } from "@/components/recommendations/RecForm";
+import { TradeGroupCard } from "@/components/recommendations/TradeGroupCard";
+import { tradeGroups } from "@/engines/recommendationGroups";
+import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
@@ -224,6 +227,54 @@ function Inner() {
     const legs = r.linked ? recs.filter((x) => x.linked?.groupId === r.linked!.groupId) : [r];
     for (const leg of legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
   }
+  /** Why a pending record can't be approved now, in its row's words, or null. */
+  function blockedOf(r: Recommendation): string | null {
+    if (r.approvedByAdvisor) return null;
+    if (isExploratory(r, recs, client)) return "Exploratory: it can't be approved as part of a complete proposal";
+    if (restrictionOf(r)) return "Restricted: the client's restrictions don't allow this purchase";
+    if (restatementMessage(r)) return "Enter an explicit amount first";
+    if (isKeepCurrent(r) && !hasReason(r)) return "Add the reason for keeping the current holdings first";
+    return null;
+  }
+  // Final polish P1: Claude's implementation groups as one decision each, from the shared engines (tradeGroups, groupPaper).
+  const groups = React.useMemo(() => tradeGroups(mainShown, { holdings: rawHoldings, accounts }), [mainShown, rawHoldings, accounts]);
+  const groupOfRec = React.useMemo(() => new Map(groups.flatMap((g) => g.legs.map((l) => [l.id, g] as const))), [groups]);
+  const papers = React.useMemo(() => {
+    const inputs = { holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx: { reportingCurrency, rates: fxRates }, client };
+    return new Map(
+      groups.map((g) => {
+        try {
+          return [g.groupId, groupPaper(inputs, g.legs, { classifications })] as const;
+        } catch {
+          return [g.groupId, null] as const;
+        }
+      })
+    );
+  }, [groups, normalized, accounts, recs, activeDraft, reportingCurrency, fxRates, client, classifications]);
+  const money = (n: number | null) => (n == null ? "\u2014" : formatCurrency(n, reportingCurrency, { minimumFractionDigits: 0 }));
+  function renderMain(r: Recommendation) {
+    const g = groupOfRec.get(r.id);
+    if (!g || isRejected(r)) return renderCard(r);
+    if (g.legs.find((l) => !isRejected(l))?.id !== r.id) return null;
+    const blocked = g.legs.map(blockedOf).find(Boolean) ?? null;
+    return (
+      <TradeGroupCard
+        key={g.groupId}
+        index={groups.indexOf(g) + 1}
+        group={g}
+        paper={papers.get(g.groupId) ?? null}
+        money={money}
+        blocked={blocked}
+        onApprove={(approved) => {
+          for (const leg of g.legs) upsert({ ...leg, approvedByAdvisor: approved, status: statusAfterApproval(leg, approved) });
+        }}
+        onShow={(shown) => {
+          for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
+        }}
+        trades={() => g.legs.map(renderCard)}
+      />
+    );
+  }
   function renderCard(r: Recommendation) {
     const rejected = isRejected(r);
     const preview = previews[r.id];
@@ -232,17 +283,7 @@ function Inner() {
     const justSaved = r.id === saved;
     const exploratory = isExploratory(r, recs, client);
     const restriction = restrictionOf(r);
-    const blocked = !r.approvedByAdvisor
-      ? exploratory
-        ? "Exploratory: it can't be approved as part of a complete proposal"
-        : restriction
-        ? "Restricted: the client's restrictions don't allow this purchase"
-        : restatementMessage(r)
-        ? "Enter an explicit amount first"
-        : isKeepCurrent(r) && !hasReason(r)
-        ? "Add the reason for keeping the current holdings first"
-        : null
-      : null;
+    const blocked = blockedOf(r);
     const title = r.title || "Untitled recommendation";
     return (
       <Card
@@ -619,7 +660,7 @@ function Inner() {
         shown.length > 0 &&
         (mainShown.length > 0 ? (
           <div className="space-y-3" data-testid="recs-main">
-            {mainShown.map(renderCard)}
+            {mainShown.map(renderMain)}
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-ink-200 px-4 py-3 text-[13px] text-ink-600" data-testid="recs-main-empty">
