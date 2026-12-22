@@ -76,3 +76,33 @@ The scripted Okafor journey (desktop and phone, real connector, isolated databas
 - **After Stop sharing, the strip said Claude was "not used".** `ProposalFacts` gains `claudeDrafted`, which is true when the open proposal holds a recommendation drafted by Claude or through the connector. The Claude step is marked skipped only when there is no share and no such draft. The field is in memory only.
 - **On a phone, Deliver widened past the screen after a download.** The confirmation message begins with the file's name, a single word of about 66 characters. That word widened the page to 438 px on a 390 px screen and pushed the Stop sharing dialog off the right edge. The message now wraps (`overflow-wrap: anywhere`).
 
+## Codex review corrections (22 December): trade-group approval integrity
+
+Codex found that a trade group could be approved or included in part:
+
+- **P1, group approval.** In "All recommendations", the group's Approve wrote `approvedByAdvisor: true` to every leg, a rejected leg included. The rejected leg kept status `excluded`, but everything that selects approved records reads `approvedByAdvisor`, so the rejected trade could count again without being reopened. A filtered view had the opposite problem: Approve wrote only the legs in view.
+- **P2, Include all eligible.** Rejected legs were filtered out before group completeness was judged, so the remaining legs of a group with a rejected leg could still be included.
+
+**Rule (one place, `src/engines/tradeGroupIntegrity.ts`).** A trade group's members are judged on the complete recommendation set, never on a view. The membership rule is `linked.groupId`, or else the allocation group from `allocationLegGroups`. A group is incomplete when:
+
+- a member was rejected or excluded;
+- fewer members exist than its `linked.legs` count;
+- or, where the working proposal is the context, a member isn't in it.
+
+**Where the rule applies:**
+
+- **Store guard (`guardApproval`).** It refuses to approve a rejected record: reopening it is an explicit advisor action. It also refuses to approve any member of an incomplete group.
+- **New store action `setTradeGroupApproval(groupId, approved)`.** It approves or unapproves every member of the group, read from the complete set, in one write, or writes nothing and returns the reasons. The group card calls it instead of writing the legs one by one.
+- **`includeAllPlan` and `approveVersionPlan`.** An incomplete group blocks the whole group.
+- **Readiness.** A new check, `trade_groups_whole` ("Trade groups approved whole"), is listed only when an approved or shown record is rejected or belongs to an incomplete group. It reaches Approve version (`buildSnapshot`) and the final-PDF route through `workspaceReadiness`, the existing shared path.
+
+**Contract impact:**
+
+| Contract | Change | Consumers checked |
+|---|---|---|
+| Persisted store (v13) | None. No field is added. `setTradeGroupApproval` writes the existing `approvedByAdvisor`, `status` and `updatedAt`. | migrations, backup schema, restore |
+| Approval | Stricter. A rejected record and any member of an incomplete group can't be approved. Before, a rejected record was approved only through the new group card, which isn't released. | store guard, group card, record card, Approve version, Include all eligible |
+| Readiness | One conditional check. Normal workspaces list exactly the checks they listed before, so the readiness of existing versions is unchanged. A partly approved linked group already failed `funding_reserves` through the evaluator, so no existing approved version can carry the new failure. | complianceEngine, readinessTasks, final-PDF route, snapshotStatus |
+| Calculation | None. The evaluator still selects records by `approvedByAdvisor`. The guard keeps a rejected record from ever being approved, and the readiness check blocks a version or final PDF if an older backup holds one. | proposalEngine, allocationDesk, approvedSnapshot |
+
+Historical versions and their reprints are unchanged: they keep their own frozen records.

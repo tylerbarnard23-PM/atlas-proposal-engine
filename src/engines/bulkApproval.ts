@@ -5,6 +5,7 @@ import { exampleKind, knownOrigin } from "./recommendationOrigin";
 import { snapshotStatus, workspaceReadiness, type SnapshotSource } from "./approvedSnapshot";
 import { approvalRestriction, isExploratory } from "./allocationProposal";
 import { hasReason, isKeepCurrent } from "./keepCurrent";
+import { groupProblem, incompleteGroups, tradeGroupMembers, tradeGroupOf } from "./tradeGroupIntegrity";
 
 /**
  * #113: which records in a view "Approve all eligible" approves. One rule for the button's count, its confirmation
@@ -68,7 +69,13 @@ export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersio
   const judged = { recommendations: ws.recommendations, client: ws.client, holdings: ws.holdings, classifications: ws.classifications };
   const eligible = new Set(bulkApproval(inDraft, judged).eligible.map((r) => r.id));
   const pending = inDraft.filter((r) => !r.approvedByAdvisor && r.status !== "excluded");
-  const blocked = pending.filter((r) => !eligible.has(r.id)).map((r) => blockedReason(r, judged));
+  // Codex review of 29264cb (P2): a group is judged on the complete set; one rejected, deleted or missing trade blocks it.
+  const broken = incompleteGroups(ws.recommendations, members);
+  const groupsHere = new Set(inDraft.map((r) => tradeGroupOf(r, ws.recommendations)).filter((g): g is string => !!g && broken.has(g)));
+  const blocked = [
+    ...[...groupsHere].map((g) => `A trade group can't be approved in part: ${broken.get(g)}`),
+    ...pending.filter((r) => !eligible.has(r.id)).map((r) => blockedReason(r, judged)),
+  ];
   if (blocked.length) return { ok: false, reasons: blocked };
   const ids = pending.map((r) => r.id);
   const at = now.toISOString();
@@ -80,9 +87,6 @@ export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersio
   if (failing.length) return { ok: false, reasons: failing.map((c) => (c.detail ? `${c.label}: ${c.detail}` : c.label)) };
   return { ok: true, ids, recommendations };
 }
-
-/** A record's trade group: a desk replacement pair (linked) or one of Claude's implementation groups (allocationLeg). */
-const tradeGroupOf = (r: Recommendation) => r.linked?.groupId ?? r.allocationLeg?.groupId ?? null;
 
 export interface IncludeAllPlan {
   /** The records whose explanation "Include all eligible" would show in the client proposal. */
@@ -103,19 +107,70 @@ export function includeAllPlan(ws: Pick<SnapshotSource, "workingDraft" | "recomm
   const judged = { recommendations: ws.recommendations, client: ws.client, holdings: ws.holdings, classifications: ws.classifications };
   const eligible = new Set(bulkApproval(inDraft, judged).eligible.map((r) => r.id));
   const ok = (r: Recommendation) => r.approvedByAdvisor || eligible.has(r.id);
-  const blockedGroups = new Map<string, string>();
+  // Codex review of 29264cb (P2): group completeness is judged on the complete set before any record is selected, so a
+  // rejected, deleted or outside-the-proposal trade keeps its whole group out.
+  const blockedGroups = incompleteGroups(ws.recommendations, members);
   for (const r of inDraft) {
-    const g = tradeGroupOf(r);
-    if (g && !ok(r) && !blockedGroups.has(g)) blockedGroups.set(g, `“${r.title.trim() || "Untitled recommendation"}”`);
+    const g = tradeGroupOf(r, ws.recommendations);
+    if (g && !ok(r) && !blockedGroups.has(g)) blockedGroups.set(g, `In the same trade group as “${r.title.trim() || "Untitled recommendation"}”, which can't be included yet.`);
   }
   const ids: string[] = [];
   const skipped: IncludeAllPlan["skipped"] = [];
   for (const r of inDraft) {
     if (r.includeInPdf) continue;
-    const g = tradeGroupOf(r);
+    const g = tradeGroupOf(r, ws.recommendations);
     if (!ok(r)) skipped.push({ id: r.id, reason: blockedReason(r, judged) });
-    else if (g && blockedGroups.has(g)) skipped.push({ id: r.id, reason: `In the same trade group as ${blockedGroups.get(g)}, which can't be included yet.` });
+    else if (g && blockedGroups.has(g)) skipped.push({ id: r.id, reason: blockedGroups.get(g)! });
     else ids.push(r.id);
   }
   return { ids, skipped };
+}
+
+export type TradeGroupApprovalPlan = { ok: true; ids: string[]; recommendations: Recommendation[] } | { ok: false; reasons: string[] };
+
+/**
+ * Codex review of 29264cb (P1): what approving (or unapproving) one trade group would write, changing nothing. Its
+ * members come from the complete set, whatever view the card was in. Approving needs an intact group (no rejected,
+ * deleted or missing trade) whose pending trades are each eligible (bulkApproval's rule); then every pending trade is
+ * approved together, or none is. Unapproving withdraws the approval of every approved trade. Status follows the record
+ * editor's rule; whether a trade's explanation is shown stays the advisor's own choice.
+ */
+export function tradeGroupApprovalPlan(
+  ws: { recommendations: Recommendation[]; client: ClientProfile; holdings: Holding[]; classifications?: SecurityClassification[] },
+  groupId: string,
+  approved: boolean,
+  at: string
+): TradeGroupApprovalPlan {
+  const members = tradeGroupMembers(ws.recommendations).get(groupId);
+  if (!members?.length) return { ok: false, reasons: ["That trade group no longer exists."] };
+  const status = (r: Recommendation): Recommendation["status"] =>
+    approved ? (r.status === "implemented" ? r.status : "approved") : r.status === "approved" || r.status === "implemented" ? "draft" : r.status;
+  if (!approved) {
+    const ids = members.filter((r) => r.approvedByAdvisor).map((r) => r.id);
+    const set = new Set(ids);
+    return { ok: true, ids, recommendations: ws.recommendations.map((r) => (set.has(r.id) ? { ...r, approvedByAdvisor: false, status: status(r), updatedAt: at } : r)) };
+  }
+  const problem = groupProblem(members);
+  if (problem) return { ok: false, reasons: [problem] };
+  const pending = members.filter((r) => !r.approvedByAdvisor);
+  const eligible = new Set(bulkApproval(pending, ws).eligible.map((r) => r.id));
+  const blocked = pending.filter((r) => !eligible.has(r.id)).map((r) => blockedReason(r, { ...ws, holdings: ws.holdings }));
+  if (blocked.length) return { ok: false, reasons: blocked };
+  const set = new Set(pending.map((r) => r.id));
+  return { ok: true, ids: [...set], recommendations: ws.recommendations.map((r) => (set.has(r.id) ? { ...r, approvedByAdvisor: true, status: status(r), updatedAt: at } : r)) };
+}
+
+/**
+ * Codex review of 29264cb: of the records "Approve all eligible" would approve, those it may: a trade group's pending
+ * trades only when the group is intact and every pending trade of it is among them.
+ */
+export function wholeGroupsOnly(candidates: Recommendation[], recommendations: Recommendation[]): Recommendation[] {
+  const chosen = new Set(candidates.map((r) => r.id));
+  const groups = tradeGroupMembers(recommendations);
+  return candidates.filter((r) => {
+    const g = tradeGroupOf(r, recommendations);
+    if (!g) return true;
+    const members = groups.get(g) ?? [r];
+    return groupProblem(members) == null && members.every((x) => x.approvedByAdvisor || chosen.has(x.id));
+  });
 }
