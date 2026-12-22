@@ -57,4 +57,20 @@ describe("one questionnaire count", () => {
     expect(brief).not.toMatch(/\d+ of \d+ answered/);
     expect(brief).not.toMatch(/objectives reviewed/);
   });
+
+  // Acceptance run, 22 Dec: Deliver still described a version approved with all 12 required questions complete as
+  // "9 of 10 answered". The version freezes the client profile, so its count comes from the same evaluator.
+  it("an approved version's discovery count is the required count, from the profile it froze", async () => {
+    household(m);
+    const g = await import("@/components/profile/discoveryGuidance");
+    const s = m.useAtlasStore.getState();
+    const frozen = { inputs: { client: s.client, holdings: s.holdings, fxRates: s.fxRates, classifications: s.classifications } };
+    const text = g.frozenDiscoveryCountText(frozen);
+    expect(text).toMatch(/^(All \d+|\d+ of \d+) required discovery questions complete$/);
+    // The same count the live screens show for this workspace (the live hook's normalized-holdings path).
+    const live = page().match(/(All \d+|\d+ of \d+) required discovery questions complete/)?.[0];
+    expect(text).toBe(live);
+    // Approved before the discovery questionnaire existed: no count from it, so the older wording stays.
+    expect(g.frozenDiscoveryCountText({ inputs: { ...frozen.inputs, client: { ...s.client, discovery: undefined } } })).toBeNull();
+  });
 });

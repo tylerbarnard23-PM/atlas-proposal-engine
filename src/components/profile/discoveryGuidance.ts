@@ -4,6 +4,7 @@ import {
   answerHash,
   answerState,
   answerValue,
+  discoveryOverview,
   questionLabel,
   questionStatus,
   recordAnswer,
@@ -18,7 +19,9 @@ import {
   type ReviewCheck,
 } from "@/engines/clientDiscovery";
 import { contentHash } from "@/engines/snapshotRecord";
-import type { ClientProfile, DiscoveryQuestionId } from "@/domain/types";
+import type { ClientProfile, DiscoveryQuestionId, FxRate, Holding } from "@/domain/types";
+import type { SecurityClassification } from "@/domain/classification";
+import { discoveryFactsOf } from "@/engines/complianceEngine";
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): what the advisor still has to do, read from the discovery
 // evaluator. Which required questions are open, and how many, is the evaluator's answer (discoveryOverview's issue and
@@ -288,4 +291,18 @@ export function guidedConfirm(args: {
  */
 export function discoveryCountText(g: Pick<DiscoveryGuidance, "ready" | "required" | "complete">): string {
   return g.ready ? `All ${g.required} required discovery questions complete` : `${g.complete} of ${g.required} required discovery questions complete`;
+}
+
+/**
+ * Final polish P2 (acceptance run, 22 Dec): an approved version's discovery count, from the client profile and holdings
+ * it froze, by the same evaluator the live screens use. Null for a version approved before the discovery questionnaire,
+ * which keeps its older wording. Display only: the version and its documents are unchanged.
+ */
+export function frozenDiscoveryCountText(s: {
+  inputs: { client: ClientProfile; holdings: Holding[]; fxRates: FxRate[]; classifications?: readonly SecurityClassification[] };
+}): string | null {
+  const c = s.inputs.client;
+  if (!c.discovery) return null;
+  const facts = discoveryFactsOf(s.inputs.holdings, s.inputs.fxRates, c.proposalOutputCurrency || "USD", s.inputs.classifications ?? []);
+  return discoveryCountText(outstandingDiscovery(c, discoveryOverview(c, facts), facts));
 }

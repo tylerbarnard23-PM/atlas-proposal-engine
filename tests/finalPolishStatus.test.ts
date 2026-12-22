@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextAction } from "@/engines/nextAction";
-import { proposalFactsOf, proposalStatus, proposalStatusLine, type FactsInput, type ProposalFacts } from "@/engines/proposalStatus";
+import { proposalFactsOf, proposalStatus, proposalStatusLine, proposalStrip, type FactsInput, type ProposalFacts } from "@/engines/proposalStatus";
 import { readinessTasks } from "@/engines/readinessTasks";
 import { APPROVED_RECS_DETAIL } from "@/engines/complianceEngine";
 import type { ComplianceCheck } from "@/domain/types";
@@ -107,3 +107,19 @@ const MIN = {
   insightsReviewedCount: 0,
   totalInsightsCount: 0,
 };
+
+// Acceptance run, 22 Dec: after Stop sharing, the strip said Claude was "not used" for a proposal Claude drafted.
+describe("the Claude step after Stop sharing", () => {
+  const claudeRec = (id: string) => ({ ...rec(id, true, true), origin: { kind: "connector" as const, source: "allocation_proposal" } });
+  it("stays done when the proposal holds Claude's drafts, with no share left", () => {
+    const f = proposalFactsOf(base({ share: null, recommendations: ["a", "b"].map(claudeRec) as FactsInput["recommendations"], memberIds: ["a", "b"] }));
+    expect(f.claudeDrafted).toBe(true);
+    expect(proposalStrip(f).claude).toBe("done");
+  });
+  it("is still not used for the advisor's own recommendations", () => {
+    const own = (id: string) => ({ ...rec(id, true, true), origin: { kind: "advisor" as const, source: "manual" } });
+    const f = proposalFactsOf(base({ share: null, recommendations: ["a"].map(own) as FactsInput["recommendations"], memberIds: ["a"] }));
+    expect(f.claudeDrafted).toBe(false);
+    expect(proposalStrip(f).claude).toBe("skipped");
+  });
+});

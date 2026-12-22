@@ -38,6 +38,11 @@ export interface ProposalFacts {
   retrieved: boolean;
   /** Approved advice whose facts changed since it was approved. */
   approvedStale: boolean;
+  /**
+   * Final polish P2 (acceptance run, 22 Dec): the open proposal holds a recommendation Claude, or Claude through the
+   * connector, drafted. Display only: it keeps the strip's Claude step done after Stop sharing ends the share.
+   */
+  claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
 }
@@ -77,7 +82,7 @@ export function proposalStrip(f: ProposalFacts): Record<StripStep, StripState> {
   const at = current ? STRIP_STEPS.indexOf(current) : STRIP_STEPS.length;
   const out = {} as Record<StripStep, StripState>;
   STRIP_STEPS.forEach((s, i) => {
-    out[s] = i === at ? "current" : i > at ? "todo" : s === "claude" && !f.shared ? "skipped" : "done";
+    out[s] = i === at ? "current" : i > at ? "todo" : s === "claude" && !f.shared && !f.claudeDrafted ? "skipped" : "done";
   });
   return out;
 }
@@ -131,6 +136,7 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
     retrieved: !!s && s.retrieved?.revision === s.revision,
     approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
+    claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
   };
 }

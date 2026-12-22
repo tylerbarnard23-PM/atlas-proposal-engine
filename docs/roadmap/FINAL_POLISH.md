@@ -67,3 +67,12 @@ What was wrong in the acceptance run, and the rule each fix follows:
 - **Municipal bond display.** The value review shows "200,000 face × $98.85 per 100" when the existing pricing helper (`quotedPer100` and `quantityPriceBasis`, 2%) finds the per-100 convention. This is display only.
 
 Contracts: no persisted field, store version, migration, server route or connector payload changes. `ProposalFacts` (in memory) gains two fields, and every consumer is updated: the next step, the stage rail, the pill, Home and the engagement summary. `ComplianceCheck.detail` for `approved_recs` is new text; the pass and fail result is unchanged, so the final-PDF route refuses and issues exactly as before.
+
+### Found in the cloud acceptance run (22 December)
+
+The scripted Okafor journey (desktop and phone, real connector, isolated database) found three more defects. Each is also on main.
+
+- **Deliver showed "9 of 10 answered" for a version approved with all 12 required questions complete.** A version that froze the discovery questionnaire now states its required count from the profile it froze, through the same evaluator (`frozenDiscoveryCountText`): "Client discovery frozen in this version: all 12 required discovery questions complete." A version approved before the questionnaire keeps its old wording. This changes display only. The version, its fingerprint and its PDFs are unchanged.
+- **After Stop sharing, the strip said Claude was "not used".** `ProposalFacts` gains `claudeDrafted`, which is true when the open proposal holds a recommendation drafted by Claude or through the connector. The Claude step is marked skipped only when there is no share and no such draft. The field is in memory only.
+- **On a phone, Deliver widened past the screen after a download.** The confirmation message begins with the file's name, a single word of about 66 characters. That word widened the page to 438 px on a 390 px screen and pushed the Stop sharing dialog off the right edge. The message now wraps (`overflow-wrap: anywhere`).
+
