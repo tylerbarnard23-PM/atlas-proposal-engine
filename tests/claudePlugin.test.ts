@@ -1,5 +1,6 @@
 // The Stratovell plugin for Claude (integrations/claude-plugin): its package stays valid, its skill names only what the
 // connector really offers, and the committed zip is exactly the package. No network call.
+import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,10 +90,25 @@ describe("Stratovell plugin package", () => {
     ]) expect(skill).toMatch(rule);
   });
 
-  it("is version 0.1.1, and the README points at its zip", () => {
+  it("is version 0.1.2 on the primary address, and the README points at its zip", () => {
+    // Dual-domain migration: 0.1.2 changes only the connector address. Its skill is 0.1.1's, word for word.
     const manifest = JSON.parse(readFileSync(join(P.PACKAGE_DIR, ".claude-plugin/plugin.json"), "utf8"));
-    expect(manifest.version).toBe("0.1.1");
-    expect(readFileSync(join(P.PACKAGE_DIR, "README.md"), "utf8")).toContain("stratovell-plugin-0.1.1.zip");
+    expect(manifest.version).toBe("0.1.2");
+    expect(P.DEFAULT_URL).toBe("https://stratovell.vercel.app/api/mcp");
+    const readme = readFileSync(join(P.PACKAGE_DIR, "README.md"), "utf8");
+    expect(readme).toContain("stratovell-plugin-0.1.2.zip");
+    expect(readme).toContain("https://stratovell.vercel.app/api/mcp");
+  });
+
+  it("keeps the 0.1.0 and 0.1.1 zips exactly as released, on the original address", () => {
+    const upload = join(P.PACKAGE_DIR, "..", "upload");
+    const sha = (f: string) => createHash("sha256").update(readFileSync(join(upload, f))).digest("hex");
+    expect(sha("stratovell-plugin-0.1.0.zip")).toBe("4c1c95f594bbac261ec62ce79f5498cf8b2192c2889a89202807a355b27049f6");
+    expect(sha("stratovell-plugin-0.1.1.zip")).toBe("ea0b882aae98e2a6556dc9b60ddf9750c96b813111970e998330349b98a296e9");
+    for (const f of ["stratovell-plugin-0.1.0.zip", "stratovell-plugin-0.1.1.zip"]) {
+      const mcp = JSON.parse(execFileSync("unzip", ["-p", join(upload, f), ".mcp.json"]).toString());
+      expect(mcp.mcpServers.stratovell.url, f).toBe("https://atlas-proposal-engine.vercel.app/api/mcp");
+    }
   });
 
   it.each<[string, (dir: string) => void, RegExp]>([

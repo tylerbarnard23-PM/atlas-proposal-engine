@@ -11,12 +11,12 @@ The plugin lives in `integrations/claude-plugin/stratovell/` and follows Anthrop
 | File | Purpose |
 | --- | --- |
 | `.claude-plugin/plugin.json` | Manifest: name, version and description. |
-| `.mcp.json` | One remote `http` server: the existing connector at `https://atlas-proposal-engine.vercel.app/api/mcp`. It has no headers, keys or variables. |
+| `.mcp.json` | One remote `http` server: the connector at Stratovell's primary address, `https://stratovell.vercel.app/api/mcp` (0.1.2; 0.1.0 and 0.1.1 use `https://atlas-proposal-engine.vercel.app/api/mcp`). It has no headers, keys or variables. |
 | `skills/stratovell-proposal/SKILL.md` | One skill for preparing an evidence-based proposal (details below). |
 | `README.md` | Installation, connection, use and Stop sharing. |
 | `NOTICE.md` | Licensing note. |
 
-The package has no executables, no local servers, no hooks or agents, no client data and no credentials. `package.mjs` enforces each of these, `tests/claudePlugin.test.ts` checks them, and `build-zip.mjs` writes the deterministic upload `integrations/claude-plugin/upload/stratovell-plugin-<version>.zip` (5 files). The current version is 0.1.1. The 0.1.0 zip stays committed as the package used in the 22 December acceptance run.
+The package has no executables, no local servers, no hooks or agents, no client data and no credentials. `package.mjs` enforces each of these, `tests/claudePlugin.test.ts` checks them, and `build-zip.mjs` writes the deterministic upload `integrations/claude-plugin/upload/stratovell-plugin-<version>.zip` (5 files). The current version is 0.1.2. The 0.1.0 zip (the 22 December acceptance run) and the 0.1.1 zip stay committed unchanged, and each rebuilds byte for byte from its own commit (22363c6 and ec860e7).
 
 The skill is independently written. It tells Claude to:
 
@@ -65,7 +65,7 @@ This makes real Claude calls, so it runs only when the owner says so. It needs o
 **Before you start**
 
 1. Choose the site; this is a decision below.
-   - Production: use the current zip as committed (0.1.1; the 22 December run used 0.1.0).
+   - Production: use the current zip as committed (0.1.2, once the dual-domain release has made `https://stratovell.vercel.app` a connector address; until then 0.1.1. The 22 December run used 0.1.0).
    - Rehearsal site: I build a separate zip with `node integrations/claude-plugin/build-zip.mjs --url https://<site>/api/mcp` and hand it over.
 2. If Stratovell is already added in Claude as a custom connector (from the 16 December run), disconnect or remove it in Claude's connector settings first. Otherwise Claude has two copies of the same tools.
 
@@ -128,6 +128,18 @@ The real-Claude acceptance run with 0.1.0 succeeded. It also showed where Claude
 Masking, consent, evidence citations, `share_revision` enforcement and Stop sharing are unchanged. 0.1.1 has been checked with the scripted test client only. Repeating the real-Claude run with it needs the owner's approval.
 
 **Municipal bond quantity and price (investigation).** The fictional NY State GO 3.5% 2032 line is 200,000 face at 98.85 per 100 = $197,700. The import values it correctly, and the holding quality check recognises the per-100 convention (`quotedPer100`, `quantityPriceBasis`). The share does give Claude each holding's quantity (200,000) and price (98.85), but not the convention, so Claude's own product (about 19.8 million) looks wrong against the $197,700 value. That is the warning Claude raised. It is a description problem, not a valuation defect. 0.1.1 adds a skill rule that bond prices are quoted per 100 of face value, that Claude must not recompute values from quantity and price, and that Stratovell's data-quality results are authoritative. The value review row ("200,000 × $98.85") had the same gap for the advisor; PR #181 labels it "200,000 face × $98.85 per 100". No valuation logic or connector payload changed. Sending the convention to Claude as a field would change the share payload, so it is left for the owner to decide.
+
+## Version 0.1.2 (dual-domain migration)
+
+0.1.2 changes the connector address only: `.mcp.json` names `https://stratovell.vercel.app/api/mcp`, and the README says so. The skill, the tools and the package rules are 0.1.1's.
+
+| Zip | SHA-256 | Connector address |
+|-----|---------|-------------------|
+| `stratovell-plugin-0.1.0.zip` | `4c1c95f594bbac261ec62ce79f5498cf8b2192c2889a89202807a355b27049f6` | `https://atlas-proposal-engine.vercel.app/api/mcp` |
+| `stratovell-plugin-0.1.1.zip` | `ea0b882aae98e2a6556dc9b60ddf9750c96b813111970e998330349b98a296e9` | `https://atlas-proposal-engine.vercel.app/api/mcp` |
+| `stratovell-plugin-0.1.2.zip` | `d8aeeecf591b07fb0e66a1eb29cb58446b0c4005971104344910018bd00d731d` | `https://stratovell.vercel.app/api/mcp` |
+
+Each address is its own authorization server ([DUAL_DOMAIN_CONNECTOR.md](DUAL_DOMAIN_CONNECTOR.md)). A connection made with 0.1.1 stays on the original address, and 0.1.2 makes a new connection at the primary address: no token or share moves between them. 0.1.2 works only after the release sets `STRATOVELL_PUBLIC_ORIGINS` on production. Until then the primary address still describes the original address as its resource, and Claude would refuse to connect.
 
 ## Limitations
 

@@ -5,7 +5,7 @@ import { join, relative, sep } from "node:path";
 import { crc32 } from "node:zlib";
 
 export const PACKAGE_DIR = new URL("./stratovell/", import.meta.url).pathname;
-export const DEFAULT_URL = "https://atlas-proposal-engine.vercel.app/api/mcp";
+export const DEFAULT_URL = "https://stratovell.vercel.app/api/mcp";
 
 /** Every file in the package, as sorted posix paths relative to the package root. */
 export function listFiles(dir = PACKAGE_DIR) {

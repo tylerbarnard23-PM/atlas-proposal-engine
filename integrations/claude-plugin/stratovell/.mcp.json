@@ -2,7 +2,7 @@
   "mcpServers": {
     "stratovell": {
       "type": "http",
-      "url": "https://atlas-proposal-engine.vercel.app/api/mcp"
+      "url": "https://stratovell.vercel.app/api/mcp"
     }
   }
 }
