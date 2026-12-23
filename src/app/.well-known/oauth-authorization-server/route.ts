@@ -4,8 +4,8 @@ import { handleAuthServerMetadata } from "@/server/connector/connector";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return handleAuthServerMetadata();
+export function GET(req: Request) {
+  return handleAuthServerMetadata(req);
 }
 
 export function OPTIONS() {

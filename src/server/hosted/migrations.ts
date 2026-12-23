@@ -172,8 +172,19 @@ export const MIGRATIONS: Migration[] = [
       "create trigger stratovell_connector_untracked_update before update on stratovell_connector_grants for each row execute function stratovell_connector_untracked_update()",
     ],
   },
+  {
+    // Dual-domain migration (owner's Option A, 23 Dec 2026; docs/roadmap/DUAL_DOMAIN_CONNECTOR.md): the address a share
+    // was approved at. Null: the legacy origin (STRATOVELL_PUBLIC_ORIGIN), as every share made before this migration
+    // and every share the released code makes beside it or after a rollback. Additive and nullable; the released code
+    // never reads it, and its credentials can't be used there anyway (they are hashed with the address).
+    id: "0004_grant_origin",
+    statements: [
+      "alter table stratovell_connector_grants add column origin text check (origin is null or origin ~ '^https?://[a-z0-9.-]+(:[0-9]{1,5})?$')",
+      "create index stratovell_connector_grants_origin on stratovell_connector_grants (origin) where origin is not null",
+    ],
+  },
 ];
 
 /** The migrations each feature needs: the API-key path doesn't wait for the connector's, nor the reverse. */
 export const HOSTED_MIGRATIONS = ["0001_hosted_claude"] as const;
-export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector", "0003_share_revision"] as const;
+export const CONNECTOR_MIGRATIONS = ["0001_hosted_claude", "0002_connector", "0003_share_revision", "0004_grant_origin"] as const;

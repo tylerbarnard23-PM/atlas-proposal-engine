@@ -4,8 +4,8 @@ import { handleConnectorStatus, handleOwner } from "@/server/connector/connector
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return handleConnectorStatus();
+export function GET(req: Request) {
+  return handleConnectorStatus(req);
 }
 
 export function POST(req: Request) {

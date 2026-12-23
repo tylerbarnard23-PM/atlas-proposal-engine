@@ -11,7 +11,7 @@ import type { Env } from "@/server/hosted/config";
 import { keyRingFrom, open as openSealed, randomToken, seal, sha256, type KeyRing, type Sealed } from "@/server/hosted/crypto";
 import { schemaReady, sqlFor, type Sql, type SqlTx } from "@/server/hosted/db";
 import { CONNECTOR_MIGRATIONS } from "@/server/hosted/migrations";
-import { connectorReadiness, isClaudeCallback, redirectAllowed, type ConnectorConfig } from "./config";
+import { clientBelongs, clientIdFor, connectorReadiness, credentialHash, grantOrigin, isClaudeCallback, redirectAllowed, requestOrigin, type ConnectorConfig } from "./config";
 import { CONNECTOR_TOOLS, MAX_CONNECTOR_CALLS, callTool, connectorResult, replay, type Inputs, type RecordedCall } from "./session";
 import { prepareToolCall } from "@/copilot/tools";
 import { candidateResolverFor, type CandidateResolution, type CandidateResolver } from "@/securityData/candidates";
@@ -39,17 +39,23 @@ export const CODE_SECONDS = 300;
 export const SCOPE = "stratovell.allocation";
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const UNAVAILABLE = "Use in Claude isn't available on this site right now.";
+/** Dual-domain migration: a request for a host that isn't on the allowlist (STRATOVELL_PUBLIC_ORIGINS). */
+const NOT_OURS = "This address isn't one of Stratovell's addresses.";
 
 const NO_STORE = { "cache-control": "no-store" };
 const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "authorization, content-type, mcp-protocol-version, mcp-session-id", "access-control-allow-methods": "GET, POST, OPTIONS" };
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => Response.json(body, { status, headers: { ...NO_STORE, ...headers } });
 const oauthError = (error: string, description: string, status = 400) => json({ error, error_description: description }, status, CORS);
 
-type Ctx = { ok: true; cfg: ConnectorConfig; sql: Sql; ring: KeyRing; resolver: CandidateResolver };
+/**
+ * `origin`: the address this request is for (requestOrigin). Every credential, share and link it handles belongs to
+ * that address; `grantOrigin` is what a share made here records (null at the legacy origin).
+ */
+type Ctx = { ok: true; cfg: ConnectorConfig; origin: string; grantOrigin: string | null; sql: Sql; ring: KeyRing; resolver: CandidateResolver };
 type Refusal = { ok: false; status: number; error: string };
 
 const reported = new Set<string>();
-async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
+async function contextOf(deps: ConnectorDeps, req?: Request | null): Promise<Ctx | Refusal> {
   const ready = connectorReadiness(deps.env);
   if (!ready.ok) {
     const key = ready.reasons.join("|");
@@ -59,6 +65,10 @@ async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
     }
     return { ok: false, status: 503, error: UNAVAILABLE };
   }
+  // The address comes from the request's own Host, matched exactly against the allowlist; nothing else is read or
+  // written for a host that isn't on it.
+  const origin = requestOrigin(req, ready.config);
+  if (!origin) return { ok: false, status: 421, error: NOT_OURS };
   try {
     const sql = await deps.openSql(ready.config.databaseUrl);
     if (!(await schemaReady(sql, CONNECTOR_MIGRATIONS))) return { ok: false, status: 503, error: UNAVAILABLE };
@@ -68,13 +78,15 @@ async function contextOf(deps: ConnectorDeps): Promise<Ctx | Refusal> {
     await sql.query("delete from stratovell_connector_grants where expires_at <= $1", [now]);
     await sql.query("delete from stratovell_connector_codes where expires_at <= $1", [now]);
     await sql.query("delete from stratovell_connector_tokens where expires_at <= $1", [now]);
-    return { ok: true, cfg: ready.config, sql, ring, resolver: deps.resolver ?? candidateResolverFor(deps.env) };
+    return { ok: true, cfg: ready.config, origin, grantOrigin: grantOrigin(origin, ready.config), sql, ring, resolver: deps.resolver ?? candidateResolverFor(deps.env) };
   } catch {
     return { ok: false, status: 503, error: UNAVAILABLE };
   }
 }
 
-const mcpUrl = (cfg: ConnectorConfig) => `${cfg.origin}/api/mcp`;
+const mcpUrl = (origin: string) => `${origin}/api/mcp`;
+/** How this address stores a code, token or owner key (credentialHash: plain SHA-256 at the legacy origin only). */
+const hashAt = (c: Ctx, secret: string) => credentialHash(secret, c.origin, c.cfg);
 const aad = (grantId: string) => `connector:${grantId}`;
 type Part = "inputs" | "calls" | "draft" | "engagement";
 const sealJson = (ring: KeyRing, value: unknown, grantId: string, part: Part) => seal(ring, JSON.stringify(value), aad(grantId), part);
@@ -83,7 +95,8 @@ function openJson<T>(ring: KeyRing, s: Sealed | null, grantId: string, part: Par
   const text = openSealed(ring, s, aad(grantId), part);
   return text == null ? null : (JSON.parse(text) as T);
 }
-const sameOrigin = (req: Request, cfg: ConnectorConfig) => req.headers.get("origin") === cfg.origin;
+/** The browser's request comes from this address's own page: never from the other address, or anywhere else. */
+const sameOrigin = (req: Request, c: Ctx) => req.headers.get("origin") === c.origin;
 const parsed = <T>(v: T | string) => (typeof v === "string" ? (JSON.parse(v) as T) : v);
 /** Where the advisor reviews one share's draft (Codex review of #125, finding 4): an opaque share id, checked in their browser. */
 export const reviewUrl = (cfg: Pick<ConnectorConfig, "origin">, grantId: string) => `${cfg.origin}/copilot?share=${encodeURIComponent(grantId)}`;
@@ -171,7 +184,7 @@ function revisionView(g: GrantRevision) {
  */
 export const MCP_MAX_BODY_BYTES = COPILOT_MAX_BODY_BYTES;
 
-const savedNote = (cfg: ConnectorConfig, grantId: string) =>
+const savedNote = (cfg: Pick<ConnectorConfig, "origin">, grantId: string) =>
   `Saved for the advisor's review in Stratovell: ${reviewUrl(cfg, grantId)} (open it in the browser they shared from). Nothing has been added, approved or issued: the advisor reviews the draft there, adds what they choose and approves it before any proposal.`;
 
 /** What Claude is told when a decision names a revision other than the share's current one. */
@@ -194,16 +207,17 @@ const NOTED = [...READS, "get_client_evidence", "get_exposures"] as const;
 // --- Status and metadata -------------------------------------------------------------------------------------------
 
 /** GET /api/connector: whether Use in Claude is available here, and its MCP address. No data, no secret. */
-export async function handleConnectorStatus(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
-  return json(c.ok ? { available: true, mcpUrl: mcpUrl(c.cfg), grantHours: GRANT_HOURS } : { available: false, mcpUrl: null, message: c.error });
+export async function handleConnectorStatus(req: Request | null, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps, req);
+  return json(c.ok ? { available: true, mcpUrl: mcpUrl(c.origin), grantHours: GRANT_HOURS } : { available: false, mcpUrl: null, message: c.error });
 }
 
 /** GET /.well-known/oauth-authorization-server (RFC 8414). */
-export async function handleAuthServerMetadata(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+export async function handleAuthServerMetadata(req: Request | null, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status, CORS);
-  const o = c.cfg.origin;
+  // Each address is its own issuer, with its own endpoints (RFC 8414 §3.3: the issuer is the address it was fetched from).
+  const o = c.origin;
   return json(
     {
       issuer: o,
@@ -223,16 +237,16 @@ export async function handleAuthServerMetadata(deps: ConnectorDeps = defaultConn
 }
 
 /** GET /.well-known/oauth-protected-resource (RFC 9728): the MCP endpoint and its authorization server. */
-export async function handleProtectedResourceMetadata(deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+export async function handleProtectedResourceMetadata(req: Request | null, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status, CORS);
-  return json({ resource: mcpUrl(c.cfg), authorization_servers: [c.cfg.origin], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "Stratovell" }, 200, CORS);
+  return json({ resource: mcpUrl(c.origin), authorization_servers: [c.origin], scopes_supported: [SCOPE], bearer_methods_supported: ["header"], resource_name: "Stratovell" }, 200, CORS);
 }
 
 // --- Dynamic client registration (RFC 7591) ------------------------------------------------------------------------
 
 export async function handleRegister(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status, CORS);
   const read = await readBodyLimited(req, 16_000);
   if (!read.ok) return oauthError("invalid_client_metadata", "Send a small JSON object.");
@@ -246,7 +260,7 @@ export async function handleRegister(req: Request, deps: ConnectorDeps = default
   if (uris.length === 0 || uris.length > 5 || !uris.every((u) => redirectAllowed(u, c.cfg)))
     return oauthError("invalid_redirect_uri", c.cfg.local ? "Redirect URIs must be Claude's connector callbacks or, on this local check, a loopback address." : "Only Claude's connector callbacks can be registered.");
   const name = typeof body.client_name === "string" && body.client_name.trim() ? body.client_name.trim().slice(0, 100) : "An MCP client";
-  const clientId = `mcp_${randomToken().slice(0, 24)}`;
+  const clientId = clientIdFor(randomToken().slice(0, 24), c.origin, c.cfg);
   await c.sql.query("insert into stratovell_connector_clients (client_id, client_name, redirect_uris, created_at) values ($1, $2, $3, $4)", [clientId, name, JSON.stringify(uris), deps.now().toISOString()]);
   return json(
     { client_id: clientId, client_id_issued_at: Math.floor(deps.now().getTime() / 1000), client_name: name, redirect_uris: uris, token_endpoint_auth_method: "none", grant_types: ["authorization_code", "refresh_token"], response_types: ["code"], scope: SCOPE },
@@ -269,22 +283,27 @@ const AuthParams = z.object({
 });
 type AuthParamsT = z.infer<typeof AuthParams>;
 
-async function checkClient(sql: SqlTx, cfg: ConnectorConfig, p: AuthParamsT): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
-  const row = (await sql.query<{ client_name: string; redirect_uris: string[] | string }>("select client_name, redirect_uris from stratovell_connector_clients where client_id = $1", [p.client_id])).rows[0];
+async function checkClient(c: Ctx, p: AuthParamsT): Promise<{ ok: true; name: string } | { ok: false; error: string }> {
+  const cfg = c.cfg;
+  // A client registered at the other address isn't this address's client.
+  const row = clientBelongs(p.client_id, c.origin, cfg)
+    ? (await c.sql.query<{ client_name: string; redirect_uris: string[] | string }>("select client_name, redirect_uris from stratovell_connector_clients where client_id = $1", [p.client_id])).rows[0]
+    : undefined;
   if (!row) return { ok: false, error: "This connection request names an app Stratovell doesn't know. Start again from Claude." };
   const uris = typeof row.redirect_uris === "string" ? (JSON.parse(row.redirect_uris) as string[]) : row.redirect_uris;
   if (!uris.includes(p.redirect_uri) || !redirectAllowed(p.redirect_uri, cfg)) return { ok: false, error: "This connection request's return address isn't registered. Start again from Claude." };
-  if (p.resource && p.resource !== mcpUrl(cfg) && p.resource !== cfg.origin) return { ok: false, error: "This connection request is for another service." };
+  // The audience is this address's own MCP endpoint: the other address's resource is another service's.
+  if (p.resource && p.resource !== mcpUrl(c.origin) && p.resource !== c.origin) return { ok: false, error: "This connection request is for another service." };
   return { ok: true, name: row.client_name };
 }
 
 /** GET /api/oauth/authorize?…: validates a request for the consent page. Reads only: nothing is created or uploaded. */
 export async function handleAuthorizeCheck(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status);
   const parsed = AuthParams.safeParse(Object.fromEntries(new URL(req.url).searchParams));
   if (!parsed.success) return json({ error: "This connection request is incomplete or uses an unsupported method (PKCE S256 is required). Start again from Claude." }, 400);
-  const client = await checkClient(c.sql, c.cfg, parsed.data);
+  const client = await checkClient(c, parsed.data);
   if (!client.ok) return json({ error: client.error }, 400);
   const claude = isClaudeCallback(parsed.data.redirect_uri);
   return json({ client: { name: client.name, claude, returnHost: new URL(parsed.data.redirect_uri).host }, grantHours: GRANT_HOURS });
@@ -326,9 +345,9 @@ function validatedShare(b: ShareBody): { ok: true; inputs: Inputs; engagement: A
  * single-use code. Deny returns Claude's redirect with access_denied. Nothing is stored for a denial.
  */
 export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status);
-  if (!sameOrigin(req, c.cfg)) return json({ error: "Approve the connection from this site's own page." }, 403);
+  if (!sameOrigin(req, c)) return json({ error: "Approve the connection from this site's own page." }, 403);
   const read = await readBodyLimited(req, COPILOT_MAX_BODY_BYTES);
   if (!read.ok) return json({ error: read.tooLarge ? "This engagement is too large to share in one go." : "Send JSON." }, read.tooLarge ? 413 : 400);
   let body: unknown;
@@ -342,7 +361,7 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
   const parsed = Decision.safeParse(body);
   if (!parsed.success) return json({ error: "This connection request is incomplete. Start again from Claude." }, 400);
   const p = parsed.data;
-  const client = await checkClient(c.sql, c.cfg, p);
+  const client = await checkClient(c, p);
   if (!client.ok) return json({ error: client.error }, 400);
   const back = new URL(p.redirect_uri);
   if (p.state !== undefined) back.searchParams.set("state", p.state);
@@ -361,11 +380,13 @@ export async function handleAuthorizeDecision(req: Request, deps: ConnectorDeps 
   await c.sql.transaction(async (tx) => {
     await asRevisionAware(tx);
     await tx.query(
-      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at, revision, revision_mode) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9, 1, 'tracked')",
+      // Dual domains: the share records the address it was approved at (null at the legacy origin), and its owner key is
+      // stored the way this address stores secrets.
+      "insert into stratovell_connector_grants (id, owner_hash, client_id, redirect_uri, engagement, inputs, calls, draft, created_at, expires_at, revision, revision_mode, origin) values ($1, $2, $3, $4, $5, $6, $7, null, $8, $9, 1, 'tracked', $10)",
       // The engagement (with the alternative's own name) is sealed like the inputs: nothing identifying is stored in the clear.
-      [grantId, sha256(p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(sealJson(c.ring, engagement, grantId, "engagement")), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString()]
+      [grantId, hashAt(c, p.owner_key!), p.client_id, p.redirect_uri, JSON.stringify(sealJson(c.ring, engagement, grantId, "engagement")), JSON.stringify(sealJson(c.ring, inputs, grantId, "inputs")), JSON.stringify(sealJson(c.ring, [], grantId, "calls")), now.toISOString(), new Date(now.getTime() + GRANT_HOURS * 3_600_000).toISOString(), c.grantOrigin]
     );
-    await tx.query("insert into stratovell_connector_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, expires_at) values ($1, $2, $3, $4, $5, $6)", [sha256(code), grantId, p.client_id, p.redirect_uri, p.code_challenge, new Date(now.getTime() + CODE_SECONDS * 1000).toISOString()]);
+    await tx.query("insert into stratovell_connector_codes (code_hash, grant_id, client_id, redirect_uri, code_challenge, expires_at) values ($1, $2, $3, $4, $5, $6)", [hashAt(c, code), grantId, p.client_id, p.redirect_uri, p.code_challenge, new Date(now.getTime() + CODE_SECONDS * 1000).toISOString()]);
     await addEvent(tx, grantId, { revision: 1, kind: "shared", at: now, hash: contentHash });
   });
   back.searchParams.set("code", code);
@@ -389,17 +410,17 @@ async function formOrJson(req: Request): Promise<Record<string, string> | null> 
   }
 }
 
-async function issueTokens(tx: SqlTx, grantId: string, grantExpires: Date, now: Date) {
+async function issueTokens(c: Ctx, tx: SqlTx, grantId: string, grantExpires: Date, now: Date) {
   const access = randomToken();
   const refresh = randomToken();
   const accessExpires = new Date(Math.min(now.getTime() + ACCESS_SECONDS * 1000, grantExpires.getTime()));
-  await tx.query("insert into stratovell_connector_tokens (token_hash, grant_id, kind, expires_at) values ($1, $2, 'access', $3), ($4, $2, 'refresh', $5)", [sha256(access), grantId, accessExpires.toISOString(), sha256(refresh), grantExpires.toISOString()]);
+  await tx.query("insert into stratovell_connector_tokens (token_hash, grant_id, kind, expires_at) values ($1, $2, 'access', $3), ($4, $2, 'refresh', $5)", [hashAt(c, access), grantId, accessExpires.toISOString(), hashAt(c, refresh), grantExpires.toISOString()]);
   return { access_token: access, token_type: "Bearer", expires_in: Math.max(1, Math.floor((accessExpires.getTime() - now.getTime()) / 1000)), refresh_token: refresh, scope: SCOPE };
 }
 
 /** POST /api/oauth/token: authorization_code (PKCE S256, single-use code) or refresh_token (rotated). */
 export async function handleToken(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: "temporarily_unavailable", error_description: c.error }, c.status, CORS);
   const p = await formOrJson(req);
   if (!p) return oauthError("invalid_request", "Send the token request as a form.");
@@ -410,13 +431,14 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
     if (!p.client_id || !p.redirect_uri) return oauthError("invalid_request", "client_id and redirect_uri are required.");
     return c.sql.transaction(async (tx) => {
       // Single use: the code is deleted as it is read, whatever happens next.
-      const row = (await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>("delete from stratovell_connector_codes where code_hash = $1 returning grant_id, client_id, redirect_uri, code_challenge, expires_at", [sha256(p.code)])).rows[0];
+      const row = (await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>("delete from stratovell_connector_codes where code_hash = $1 returning grant_id, client_id, redirect_uri, code_challenge, expires_at", [hashAt(c, p.code)])).rows[0];
       if (!row || new Date(row.expires_at) <= now) return oauthError("invalid_grant", "The authorization code is invalid, used or expired.");
       if (p.client_id !== row.client_id || p.redirect_uri !== row.redirect_uri) return oauthError("invalid_grant", "The authorization code was issued to another client or return address.");
       if (s256(p.code_verifier) !== row.code_challenge) return oauthError("invalid_grant", "The PKCE code verifier doesn't match.");
-      const grant = (await tx.query<{ expires_at: string | Date }>("select expires_at from stratovell_connector_grants where id = $1", [row.grant_id])).rows[0];
+      // The code's share must be this address's (defence in depth: the code's hash already binds it to the address).
+      const grant = (await tx.query<{ expires_at: string | Date }>("select expires_at from stratovell_connector_grants where id = $1 and origin is not distinct from $2", [row.grant_id, c.grantOrigin])).rows[0];
       if (!grant) return oauthError("invalid_grant", "This share was stopped or has expired.");
-      return json(await issueTokens(tx, row.grant_id, new Date(grant.expires_at), now), 200, CORS);
+      return json(await issueTokens(c, tx, row.grant_id, new Date(grant.expires_at), now), 200, CORS);
     });
   }
   if (p.grant_type === "refresh_token") {
@@ -424,12 +446,12 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
     return c.sql.transaction(async (tx) => {
       // The originating client only: checked before the token is used, so another client can't spend it.
       const row = (await tx.query<{ grant_id: string; client_id: string; expires_at: string | Date }>(
-        "select t.grant_id, g.client_id, g.expires_at from stratovell_connector_tokens t join stratovell_connector_grants g on g.id = t.grant_id where t.token_hash = $1 and t.kind = 'refresh' and t.expires_at > $2 for update of t",
-        [sha256(p.refresh_token), now.toISOString()]
+        "select t.grant_id, g.client_id, g.expires_at from stratovell_connector_tokens t join stratovell_connector_grants g on g.id = t.grant_id where t.token_hash = $1 and t.kind = 'refresh' and t.expires_at > $2 and g.origin is not distinct from $3 for update of t",
+        [hashAt(c, p.refresh_token), now.toISOString(), c.grantOrigin]
       )).rows[0];
       if (!row || row.client_id !== p.client_id) return oauthError("invalid_grant", "The refresh token is invalid, used, expired, or belongs to another client.");
-      await tx.query("delete from stratovell_connector_tokens where token_hash = $1", [sha256(p.refresh_token)]);
-      return json(await issueTokens(tx, row.grant_id, new Date(row.expires_at), now), 200, CORS);
+      await tx.query("delete from stratovell_connector_tokens where token_hash = $1", [hashAt(c, p.refresh_token)]);
+      return json(await issueTokens(c, tx, row.grant_id, new Date(row.expires_at), now), 200, CORS);
     });
   }
   return oauthError("unsupported_grant_type", "Use authorization_code or refresh_token.");
@@ -437,12 +459,18 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
 
 /** POST /api/oauth/revoke (RFC 7009): a refresh token ends its whole share; an access token only itself. Always 200. */
 export async function handleRevoke(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status, CORS);
   const p = await formOrJson(req);
   if (p?.token) {
-    const row = (await c.sql.query<{ grant_id: string; kind: string }>("delete from stratovell_connector_tokens where token_hash = $1 returning grant_id, kind", [sha256(p.token)])).rows[0];
-    if (row?.kind === "refresh") await c.sql.query("delete from stratovell_connector_grants where id = $1", [row.grant_id]);
+    // Only this address's tokens: a token issued at the other address is unknown here, and stays valid there.
+    const row = (
+      await c.sql.query<{ grant_id: string; kind: string }>(
+        "delete from stratovell_connector_tokens t using stratovell_connector_grants g where t.token_hash = $1 and g.id = t.grant_id and g.origin is not distinct from $2 returning t.grant_id, t.kind",
+        [hashAt(c, p.token), c.grantOrigin]
+      )
+    ).rows[0];
+    if (row?.kind === "refresh") await c.sql.query("delete from stratovell_connector_grants where id = $1 and origin is not distinct from $2", [row.grant_id, c.grantOrigin]);
   }
   return new Response(null, { status: 200, headers: { ...NO_STORE, ...CORS } });
 }
@@ -502,9 +530,9 @@ const OUT_OF_DATE = "This page is out of date. Reload Stratovell and share again
  * or stop sharing. Only the browser holding the owner key sees, changes or ends its shares.
  */
 export async function handleOwner(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return refuse(c.status, "unavailable", c.error);
-  if (!sameOrigin(req, c.cfg)) return json({ error: "Use this from Stratovell itself." }, 403);
+  if (!sameOrigin(req, c)) return json({ error: "Use this from Stratovell itself." }, 403);
   const read = await readBodyLimited(req, COPILOT_MAX_BODY_BYTES);
   if (!read.ok) return read.tooLarge ? json({ error: "This engagement is too large to share in one go.", code: "invalid", retryable: false }, 413) : refuse(400, "invalid", "Send JSON.");
   let body;
@@ -518,13 +546,15 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
   }
   if (!body.success) return refuse(400, "invalid", "Send JSON.");
   const { action, owner_key, grant_id, base_revision, idempotency_key } = body.data;
-  const owner = sha256(owner_key);
+  // Dual domains: a share belongs to the owner key AND the address. Every statement below names both.
+  const owner = hashAt(c, owner_key);
+  const at = c.grantOrigin;
   const now = deps.now();
   if (action === "list") {
     const rows = (
       await c.sql.query<{ id: string; client_name: string; redirect_uri: string; engagement: AgentContext | string; created_at: string | Date; expires_at: string | Date } & GrantRevision>(
-        `select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 order by g.created_at desc`,
-        [owner]
+        `select g.id, c.client_name, g.redirect_uri, g.engagement, g.created_at, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g join stratovell_connector_clients c on c.client_id = g.client_id where g.owner_hash = $1 and g.origin is not distinct from $2 order by g.created_at desc`,
+        [owner, at]
       )
     ).rows;
     const shares: ShareView[] = rows.map((r) => ({
@@ -558,7 +588,7 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
     // revision is refused, so a retry or a stale tab never overwrites newer information.
     return c.sql.transaction(async (tx) => {
       await asRevisionAware(tx);
-      const row = (await tx.query<{ engagement: Sealed | string; revision: number }>("select engagement, revision from stratovell_connector_grants where id = $1 and owner_hash = $2 for update", [grant_id, owner])).rows[0];
+      const row = (await tx.query<{ engagement: Sealed | string; revision: number }>("select engagement, revision from stratovell_connector_grants where id = $1 and owner_hash = $2 and origin is not distinct from $3 for update", [grant_id, owner, at])).rows[0];
       if (!row) return refuse(404, "share_ended", ENDED);
       const latest = Number(row.revision);
       const was = openJson<AgentContext & { fromSample?: boolean; shareSalt?: string }>(c.ring, parsed(row.engagement), grant_id, "engagement");
@@ -571,26 +601,27 @@ export async function handleOwner(req: Request, deps: ConnectorDeps = defaultCon
       if (base_revision !== latest)
         return refuse(409, "stale_base", `This share already has a newer update (update ${latest}) than the one this page was based on. Nothing was changed. Reload the share's latest state, check your changes and share again.`, { revision: latest });
       const revision = latest + 1;
-      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, draft_revision = null, revision = $4 where id = $5 and owner_hash = $6", [
+      await tx.query("update stratovell_connector_grants set inputs = $1, engagement = $2, calls = $3, draft = null, draft_revision = null, revision = $4 where id = $5 and owner_hash = $6 and origin is not distinct from $7", [
         JSON.stringify(sealJson(c.ring, v.inputs, grant_id, "inputs")),
         JSON.stringify(sealJson(c.ring, next, grant_id, "engagement")),
         JSON.stringify(sealJson(c.ring, [], grant_id, "calls")),
         revision,
         grant_id,
         owner,
+        at,
       ]);
       await addEvent(tx, grant_id, { revision, kind: "updated", at: now, key: idempotency_key, hash });
       return json({ updated: true, revision, sharedAt: now.toISOString(), contentHash: hash });
     });
   }
   if (action === "revoke") {
-    const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 returning id", [grant_id, owner])).rows.length;
+    const gone = (await c.sql.query("delete from stratovell_connector_grants where id = $1 and owner_hash = $2 and origin is not distinct from $3 returning id", [grant_id, owner, at])).rows.length;
     return json({ stopped: gone === 1, stoppedAt: gone === 1 ? now.toISOString() : null });
   }
   const row = (
     await c.sql.query<{ draft: Sealed | string | null; engagement: Sealed | string; inputs: Sealed | string; expires_at: string | Date } & GrantRevision>(
-      `select g.draft, g.engagement, g.inputs, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g where g.id = $1 and g.owner_hash = $2`,
-      [grant_id, owner]
+      `select g.draft, g.engagement, g.inputs, g.expires_at, (g.draft is not null) as has_draft, g.revision, g.revision_mode, g.draft_revision, ${EVENTS_OF_G} from stratovell_connector_grants g where g.id = $1 and g.owner_hash = $2 and g.origin is not distinct from $3`,
+      [grant_id, owner, at]
     )
   ).rows[0];
   if (!row) return refuse(404, "share_ended", ENDED);
@@ -620,22 +651,28 @@ function withShareRevision(schema: (typeof CONNECTOR_TOOLS)[number]["input_schem
   return { ...schema, properties, required: [...(schema.required ?? []), "share_revision"] };
 }
 
-function unauthorized(cfg: ConnectorConfig, description: string) {
+function unauthorized(origin: string, description: string) {
   return new Response(JSON.stringify({ error: "invalid_token", error_description: description }), {
     status: 401,
-    headers: { "content-type": "application/json", ...NO_STORE, ...CORS, "www-authenticate": `Bearer resource_metadata="${cfg.origin}/.well-known/oauth-protected-resource", error="invalid_token", error_description="${description}"` },
+    headers: { "content-type": "application/json", ...NO_STORE, ...CORS, "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource", error="invalid_token", error_description="${description}"` },
   });
 }
 
 export async function handleMcp(req: Request, deps: ConnectorDeps = defaultConnectorDeps()): Promise<Response> {
-  const c = await contextOf(deps);
+  const c = await contextOf(deps, req);
   if (!c.ok) return json({ error: c.error }, c.status, CORS);
   const auth = req.headers.get("authorization") ?? "";
   const token = /^Bearer ([A-Za-z0-9_-]{20,200})$/.exec(auth)?.[1];
-  if (!token) return unauthorized(c.cfg, "Connect Stratovell in Claude first.");
+  if (!token) return unauthorized(c.origin, "Connect Stratovell in Claude first.");
   const now = deps.now();
-  const t = (await c.sql.query<{ grant_id: string }>("select grant_id from stratovell_connector_tokens where token_hash = $1 and kind = 'access' and expires_at > $2", [sha256(token), now.toISOString()])).rows[0];
-  if (!t) return unauthorized(c.cfg, "The access token is invalid or expired, or the share was stopped.");
+  // Only an access token issued at this address, for a share of this address.
+  const t = (
+    await c.sql.query<{ grant_id: string }>(
+      "select t.grant_id from stratovell_connector_tokens t join stratovell_connector_grants g on g.id = t.grant_id where t.token_hash = $1 and t.kind = 'access' and t.expires_at > $2 and g.origin is not distinct from $3",
+      [hashAt(c, token), now.toISOString(), c.grantOrigin]
+    )
+  ).rows[0];
+  if (!t) return unauthorized(c.origin, "The access token is invalid or expired, or the share was stopped.");
   const read = await readBodyLimited(req, MCP_MAX_BODY_BYTES);
   if (!read.ok) return json(rpcError(null, -32700, "The request is too large or unreadable."), 400, CORS);
   let body: Rpc | Rpc[];
@@ -715,7 +752,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
             const key = contentHash(args);
             if (calls.some((x) => x.name === "propose_allocation" && x.revision === revision && contentHash(x.arguments) === key)) {
               const again = callTool(inputs, calls, name, args, new Date(g.created_at), { matchedRetry: true });
-              if (!again.isError) return rpcResult(m.id, { content: [{ type: "text", text: again.text }, { type: "text", text: savedNote(c.cfg, grantId) }], isError: false });
+              if (!again.isError) return rpcResult(m.id, { content: [{ type: "text", text: again.text }, { type: "text", text: savedNote(c, grantId) }], isError: false });
             }
           }
           const read = (tool: string) => calls.some((x) => x.name === tool && x.revision === revision);
@@ -754,7 +791,7 @@ async function answer(c: Ctx, grantId: string, m: Rpc, now: Date): Promise<unkno
           await tx.query("update stratovell_connector_grants set draft = $1, draft_revision = $2 where id = $3", [JSON.stringify(sealJson(c.ring, result, grantId, "draft")), revision, grantId]);
           // The review of 47512c3: the event records whether Claude asked a question or returned a proposal.
           await addEvent(tx, grantId, { revision, kind: "decided", at: now, verified: true, detail: result.allocation?.outcome === "ask" ? "question" : "proposal" });
-          content.push({ type: "text", text: savedNote(c.cfg, grantId) });
+          content.push({ type: "text", text: savedNote(c, grantId) });
         }
         return rpcResult(m.id, { content, isError: r.isError });
       });

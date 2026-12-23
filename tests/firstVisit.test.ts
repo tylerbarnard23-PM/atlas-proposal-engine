@@ -86,6 +86,10 @@ describe("the public introduction at /", () => {
     expect(publicOrigin({}).href).toBe("https://atlas-proposal-engine.vercel.app/");
     expect(publicOrigin({ STRATOVELL_PUBLIC_ORIGIN: "https://stratovell.example/path" }).href).toBe("https://stratovell.example/");
     expect(publicOrigin({ STRATOVELL_PUBLIC_ORIGIN: "http://hosted.localhost:3975" }).href).toBe("https://atlas-proposal-engine.vercel.app/");
+    // Dual-domain migration: the allowlist's first address is the primary one (canonical metadata, sitemap, robots).
+    const both = { STRATOVELL_PUBLIC_ORIGIN: "https://atlas-proposal-engine.vercel.app", STRATOVELL_PUBLIC_ORIGINS: "https://stratovell.vercel.app,https://atlas-proposal-engine.vercel.app" };
+    expect(publicOrigin(both).href).toBe("https://stratovell.vercel.app/");
+    expect(publicOrigin({ ...both, STRATOVELL_PUBLIC_ORIGINS: "http://stratovell.vercel.app,https://atlas-proposal-engine.vercel.app" }).href, "an http primary is ignored").toBe("https://atlas-proposal-engine.vercel.app/");
   });
 
   it("the dashboard moved to /dashboard; the introduction and the sample pages sit outside the app shell", async () => {

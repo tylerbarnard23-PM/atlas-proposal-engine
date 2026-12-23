@@ -4,8 +4,8 @@ import { handleProtectedResourceMetadata } from "@/server/connector/connector";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return handleProtectedResourceMetadata();
+export function GET(req: Request) {
+  return handleProtectedResourceMetadata(req);
 }
 
 export function OPTIONS() {
