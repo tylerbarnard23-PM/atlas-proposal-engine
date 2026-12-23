@@ -136,18 +136,9 @@ export function ApproveVersion({ onApproved, onNewProposal }: { onApproved: (v: 
                 <Button variant="secondary" onClick={close} className="min-h-11 sm:min-h-0" data-testid="approve-version-close">
                   Close
                 </Button>
-                {offerHere && (
-                  <StartNewProposalButton
-                    variant={includable.length > 0 ? "secondary" : "primary"}
-                    testId="approve-version-new-proposal"
-                    onStarted={(r) => {
-                      setRefused(null);
-                      onNewProposal?.(r);
-                    }}
-                  />
-                )}
                 {includable.length > 0 && (
                   <Button
+                    variant={offerHere ? "secondary" : "primary"}
                     onClick={() => {
                       const r = include(includable);
                       setRefused(r.ok ? null : r.reasons);
@@ -157,6 +148,16 @@ export function ApproveVersion({ onApproved, onNewProposal }: { onApproved: (v: 
                   >
                     Include all eligible
                   </Button>
+                )}
+                {offerHere && (
+                  <StartNewProposalButton
+                    variant="primary"
+                    testId="approve-version-new-proposal"
+                    onStarted={(r) => {
+                      setRefused(null);
+                      onNewProposal?.(r);
+                    }}
+                  />
                 )}
               </div>
             </>
