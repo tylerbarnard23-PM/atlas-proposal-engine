@@ -1,4 +1,5 @@
 import type Anthropic from "@anthropic-ai/sdk";
+import { proposalBaseline } from "@/engines/proposalScope";
 import { z } from "zod";
 import type { Recommendation, RecommendationType, WorkingDraft } from "@/domain/types";
 import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizationEngine";
@@ -810,6 +811,9 @@ function scopeOverview(ctx: CopilotContext) {
     // #113: targets are the advisor's own goals for this alternative, distinct from anything the model drafts. Final
     // usability task 2: whether they are a valid recorded target mix (the one rule, recordedTargetProblem).
     targets_note: targetsNote(ctx),
+    // REPEAT_PROPOSALS.md: what this proposal already holds, so a decision isn't taken as starting from the holdings
+    // when earlier actions are still in it (their figures are included in "proposed").
+    proposal_baseline: proposalBaseline((ctx.snapshot.recommendations ?? []).filter((r) => ctx.draft.memberIds.includes(r.id))),
     // In-scope positions; only these can be simulated or drafted here.
     positions: d.positions.map((p) => ({
       holding_id: p.id,

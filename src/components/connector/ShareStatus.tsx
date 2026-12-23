@@ -244,6 +244,8 @@ const FIX_LINK: Partial<Record<ShareCheck["fix"]["kind"], (id?: string) => { hre
   imports: () => ({ href: "/engagement/portfolio/statements", label: "Open the import" }),
   fx: () => ({ href: "/market-data", label: "Open exchange rates" }),
   cost_basis: () => ({ href: "/engagement/portfolio/accounts", label: "Enter amounts" }),
+  // REPEAT_PROPOSALS.md: Start a new proposal is on Recommendations, where it states what it changes before it runs.
+  new_proposal: () => ({ href: "/engagement/proposal?step=review", label: "Open Recommendations" }),
 };
 
 function CheckItem({ c }: { c: ShareCheck }) {

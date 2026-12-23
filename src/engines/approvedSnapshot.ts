@@ -82,6 +82,7 @@ export function workspaceReadiness(ws: SnapshotSource, now: Date): ComplianceChe
     now,
     drafts: [ws.workingDraft, ...ws.alternatives],
     classifications: ws.classifications,
+    versions: ws.snapshots,
   });
 }
 

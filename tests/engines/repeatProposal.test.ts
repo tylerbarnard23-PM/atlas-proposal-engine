@@ -168,8 +168,10 @@ describe("the production state: version 1's trades taken off the proposal but st
       return { status: res.status, ...(res.status === 200 ? {} : ((await res.json()) as { failing?: string[] })) };
     };
     const live = await post({ state: { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives }, timeZone: "UTC" });
+    // The route is sent no versions (the browser issues finals from a version), so it can't name one; it still refuses,
+    // because version 1's groups are approved outside every proposal.
     expect(live.status).toBe(422);
-    expect(live.failing).toContain("Approved recommendations are all in the proposal");
+    expect(live.failing).toContain("Trade groups approved whole");
     expect((await post({ snapshot: v1, timeZone: "UTC" })).status).toBe(200);
   });
 
@@ -227,9 +229,9 @@ describe("safeguards kept", () => {
     expect(m.issuedGroupProblems(recs, [draft])).toEqual(["2 trade groups have 2 of their 3 trades: the others were deleted. Reject or delete the rest of each group."]);
   });
 
-  it("approvals in one other alternative still pass; approvals in two alternatives still fail; without draft data the scope check is skipped", async () => {
+  it("approvals in one other alternative still pass; approvals in two alternatives still fail; without draft or version data the scope check is skipped", async () => {
     const { ids } = await versionOne();
-    const scope = (drafts?: unknown[]) => m.evaluateWorkspaceReadiness({ ...store(m), now: T0, ...(drafts ? { drafts } : {}) } as never);
+    const scope = (drafts?: unknown[]) => m.evaluateWorkspaceReadiness({ ...store(m), now: T0, versions: store(m).snapshots, ...(drafts ? { drafts } : {}) } as never);
     const pass = (code: string, drafts?: unknown[]) => scope(drafts).find((c) => c.code === code)?.passed ?? true;
     const reviewed = { ...store(m).workingDraft, id: "draft_b", name: "Alternative B" };
     const empty = { ...store(m).workingDraft, memberIds: [] };
@@ -241,6 +243,18 @@ describe("safeguards kept", () => {
     expect(pass("approved_alternative", split)).toBe(false);
     expect(pass("approved_in_proposal", [empty])).toBe(false);
     expect(scope(undefined).some((c) => c.code === "approved_in_proposal")).toBe(false);
+    expect(m.evaluateWorkspaceReadiness({ ...store(m), now: T0, drafts: [empty] } as never).some((c) => c.code === "approved_in_proposal")).toBe(false);
+  });
+
+  it("an approval no version froze, outside every draft, is treated as before (no new check)", async () => {
+    household(m);
+    const r = await decide(m);
+    const { legs } = addToProposal(m, r);
+    // A one-off record approved on its row without joining the desk: not a version's action.
+    const loose: Recommendation = { ...legs[0], id: "rec_loose", linked: undefined, allocationLeg: undefined, approvedByAdvisor: true, status: "approved" };
+    const recs = [...store(m).recommendations, loose];
+    const checks = m.evaluateWorkspaceReadiness({ ...store(m), recommendations: recs, drafts: [store(m).workingDraft], versions: store(m).snapshots, now: T0 } as never);
+    expect(checks.some((c) => c.code === "approved_in_proposal")).toBe(false);
   });
 
   it("an approved version's own readiness (historical reprint) is unaffected", async () => {
@@ -254,7 +268,7 @@ describe("Claude's share says what the proposal already holds", () => {
 
   it("before: version 1's actions are named as already in the proposal; after Start a new proposal: current recorded holdings", async () => {
     await versionOne();
-    expect(scopeOverview().proposal_baseline).toMatch(/7 actions already in this proposal \(7 approved in version 1\)/);
+    expect(scopeOverview().proposal_baseline).toMatch(/7 actions already in this proposal \(7 approved\)/);
     store(m).startNewProposal();
     expect(scopeOverview().proposal_baseline).toMatch(/^Current recorded holdings; no actions are in this proposal yet/);
   });

@@ -27,11 +27,12 @@ The probe on main showed the same thing. After version 1, the identical decision
 
 ## Decision
 
-**One scope.** The proposal being approved is the one alternative holding the approved actions (`reviewedAlternative`, unchanged). Every approved action must be a member of it.
+**One scope.** The proposal being approved is the one alternative holding the approved actions (`reviewedAlternative`, unchanged). An approved version's own actions belong to that version: they join the next one only if they are in the working proposal.
 
-- A new readiness check, `approved_in_proposal`, fails when an approved action is in no alternative. It is listed only when it fails.
-- With it, the preview, Claude's share, funding, Approve version, the snapshot and the workspace final PDF apply the same set.
-- The final-PDF route needs no change: it calls the same evaluator.
+- A new readiness check, `approved_in_proposal`, fails when an action frozen in an approved version is still approved but is in no alternative. It is listed only when it fails. Every other check then judges the workspace without those actions, so the reason appears once.
+- With it, the preview, Claude's share, funding, Approve version and the snapshot apply the same set.
+- Implementation ruling: the check needs to know which actions a version froze. The browser hooks, Approve version, the snapshot gate and the engagement summary pass the versions. The final-PDF route and the Copilot tool are sent no versions, so they skip the check. The route still refuses such a workspace, because an orphaned approved trade group fails `trade_groups_whole`, and finals are issued from a version in any case.
+- An approval outside every draft that no version froze (a legacy workspace, or a record approved on its row without joining the desk) keeps its existing treatment: the desk's Approved view, the trade-group check and the alternative check. Blocking those too would change every such workspace, which this focused fix does not attempt.
 - Frozen versions are unaffected. `snapshotDraft` makes every frozen action a member, so historical reprints pass as before.
 
 **Start a new proposal.** This is a new store action, `startNewProposal()`, offered once at least one version exists.
@@ -45,8 +46,8 @@ The probe on main showed the same thing. After version 1, the identical decision
 **Messages.**
 
 - The new check gives one sentence: how many approved actions are outside the proposal and which version they come from. It names the recovery: start a new proposal, add them back, or unapprove them.
-- `issuedGroupProblems` no longer repeats this per group: a group that no proposal holds is reported by the new check.
-- The remaining group messages are deduplicated, and the rejected-trade advice appears only when a trade was actually rejected.
+- The version's groups are not reported again by `issuedGroupProblems`: readiness judges the trade groups without them. A group no proposal holds that no version froze is still reported, as before.
+- Group messages are deduplicated (one line per cause, with how many groups), and the rejected-trade advice appears only when a trade was actually rejected.
 - The Approve version dialog offers Start a new proposal in place when that is the fix.
 
 **Claude.**
@@ -62,7 +63,7 @@ The probe on main showed the same thing. After version 1, the identical decision
 | Engine and ordering | N/A for calculations: the evaluator, action order and atomic units are unchanged. The engines are only given a consistent set. |
 | Desk and previews | Evidence: after Start a new proposal the desk previews only the working proposal's actions (60 / 35 / 5 in the Okafor case). The "approved outside this draft" banner now says this blocks approval instead of "the final PDF still includes them". |
 | Store paths | Affected: `src/store/useStore.ts` gains `startNewProposal`. Evidence: one write; snapshots byte-identical; holdings unchanged; a second call changes nothing. Approve, reject, reopen and Unapprove are unchanged. |
-| Readiness | Affected: `src/engines/complianceEngine.ts` (`approved_in_proposal`) and `src/engines/tradeGroupIntegrity.ts` (wording, deduplication). Every browser hook, the Copilot tool and the final-PDF route reach it through `evaluateWorkspaceReadiness`, with the drafts they already pass. Without draft data (an older caller), the check is skipped, as the group check already is. `src/engines/readinessTasks.ts` routes the new code to Recommendations. |
+| Readiness | Affected: `src/engines/complianceEngine.ts` (`approved_in_proposal`, with a new optional `versions` input) and `src/engines/tradeGroupIntegrity.ts` (deduplication; the rejected-trade advice only for a rejection). The browser hooks, Approve version, the snapshot gate and the engagement summary pass the versions. Without drafts or versions (the final-PDF route, the Copilot tool, an older caller) the check is skipped and the trade-group check still refuses orphaned groups. `src/engines/readinessTasks.ts` routes the new code to Recommendations. |
 | Copilot | Affected: the scope overview gains `proposal_baseline` (text). Share checks gain one optional item. Snapshot schema, tool inputs and TOOLS_VERSION are unchanged. Demo mode needs no key. |
 | Backups | N/A: no persisted field is added or changed; STORE_VERSION stays 13. A restored workspace with an issued version (the production case) is tested through the real restore path. |
 | Transitions | N/A: no reference is deleted, redirected or re-approved. Set-aside records stay as unapproved drafts, still linked. |
@@ -72,7 +73,7 @@ The probe on main showed the same thing. After version 1, the identical decision
 
 ## Behaviour change to note in the PR
 
-Until now, an approved action outside every alternative was still issued: the banner said "the final PDF still includes them". This change stops that. Such a workspace (approved actions taken off the proposal without unapproving them, as in the production acceptance) must start a new proposal, add the actions back, or unapprove them before a new version or a workspace final PDF. Approved versions already issued are not affected.
+Until now, an approved action outside every alternative was still issued: the banner said "the final PDF still includes them". This change stops that for an approved version's own actions. Such a workspace (version 1's actions taken off the proposal without unapproving them, as in the production acceptance) must start a new proposal, add the actions back, or unapprove them before the next version. Approvals that no version froze are treated as before. Approved versions already issued are not affected.
 
 ## Tests
 

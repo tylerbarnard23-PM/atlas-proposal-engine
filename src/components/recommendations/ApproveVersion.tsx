@@ -10,6 +10,7 @@ import { snapshotStatus } from "@/engines/approvedSnapshot";
 import { exampleKind } from "@/engines/recommendationOrigin";
 import { useFxNow } from "@/hooks/useFxNow";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
+import { StartNewProposalButton, newProposalConsequence, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
 
 // Final usability task 3: one "Approve version" action on Recommendations. The dialog previews what it would approve
 // (approveVersionPlan on the workspace as it is now) and lists every reason it can't; confirming calls the store, which
@@ -48,7 +49,7 @@ export function confirmApproval(approve: Approve, note: string, shown: string[])
   }
 }
 
-export function ApproveVersion({ onApproved }: { onApproved: (v: { version: number; approved: number }) => void }) {
+export function ApproveVersion({ onApproved, onNewProposal }: { onApproved: (v: { version: number; approved: number }) => void; onNewProposal?: (r: NewProposalStarted) => void }) {
   const state = useAtlasStore();
   const approve = useAtlasStore((s) => s.approveRecommendationsAndVersion);
   const now = useFxNow();
@@ -71,6 +72,10 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
   // Final polish P1: when nothing is shown in the client proposal yet, the dialog offers "Include all eligible" in place.
   const includable = open && reasons ? includeAllPlan(state).ids : [];
   const include = useAtlasStore((s) => s.includeAllEligible);
+  // REPEAT_PROPOSALS.md: when the refusal is a version's recommendations still in (or approved outside) the proposal,
+  // the recovery is offered in place, with what it changes stated beside it.
+  const offer = useNewProposalOffer();
+  const offerHere = !!reasons && !!offer && reasons.some((x) => /Start a new proposal/.test(x));
 
   function close() {
     setOpen(false);
@@ -117,6 +122,11 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
                   <li key={x}>{x}</li>
                 ))}
               </ul>
+              {offerHere && (
+                <p className="mt-3 text-[13px] text-ink-700" data-testid="approve-version-new-proposal-note">
+                  {newProposalConsequence(offer!)}
+                </p>
+              )}
               {includable.length > 0 && (
                 <p className="mt-3 text-[13px] text-ink-700">
                   {includable.length === 1 ? "1 eligible recommendation isn't" : `${includable.length} eligible recommendations aren't`} shown in the client proposal yet.
@@ -126,6 +136,16 @@ export function ApproveVersion({ onApproved }: { onApproved: (v: { version: numb
                 <Button variant="secondary" onClick={close} className="min-h-11 sm:min-h-0" data-testid="approve-version-close">
                   Close
                 </Button>
+                {offerHere && (
+                  <StartNewProposalButton
+                    variant={includable.length > 0 ? "secondary" : "primary"}
+                    testId="approve-version-new-proposal"
+                    onStarted={(r) => {
+                      setRefused(null);
+                      onNewProposal?.(r);
+                    }}
+                  />
+                )}
                 {includable.length > 0 && (
                   <Button
                     onClick={() => {
@@ -188,7 +208,7 @@ export function Dialog({ onClose, labelledBy, children }: { onClose: () => void;
     close.current = onClose;
   });
   React.useEffect(() => {
-    box.current?.querySelector<HTMLElement>("[data-testid=approve-version-confirm], [data-testid=approve-version-close]")?.focus();
+    box.current?.querySelector<HTMLElement>("[data-testid=approve-version-confirm], [data-testid=approve-version-close], [data-autofocus]")?.focus();
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         e.preventDefault();
