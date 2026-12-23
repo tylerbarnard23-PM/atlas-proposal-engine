@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ApprovedSnapshot, Recommendation } from "@/domain/types";
 import { load, snapshotOf, store, type M } from "../support/allocationFixture";
-import { addToProposal, decide, household } from "../support/okaforTwoAccounts";
+import { addToProposal, decide, household, VXUS } from "../support/okaforTwoAccounts";
 
 vi.mock("puppeteer-core", async () => (await import("../support/fakeChromium")).puppeteerModule);
 vi.mock("@/pdf/chromiumPath", async () => (await import("../support/fakeChromium")).chromiumPathModule);
@@ -168,11 +168,44 @@ describe("the production state: version 1's trades taken off the proposal but st
       return { status: res.status, ...(res.status === 200 ? {} : ((await res.json()) as { failing?: string[] })) };
     };
     const live = await post({ state: { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives }, timeZone: "UTC" });
-    // The route is sent no versions (the browser issues finals from a version), so it can't name one; it still refuses,
-    // because version 1's groups are approved outside every proposal.
+    // Sent no versions, the route can't name one; it still refuses, because version 1's groups are approved outside
+    // every proposal.
     expect(live.status).toBe(422);
     expect(live.failing).toContain("Trade groups approved whole");
+    // Sent the versions' membership, the route names the same reason as the browser.
+    const named = await post({ state: { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives, versions: s.snapshots }, timeZone: "UTC" });
+    expect(named.status).toBe(422);
+    expect(named.failing).toContain("Approved recommendations are all in the proposal");
     expect((await post({ snapshot: v1, timeZone: "UTC" })).status).toBe(200);
+  });
+
+  it("Codex P2 on 487fa18: an ungrouped version action left out of the proposal also refuses the workspace final PDF", async () => {
+    household(m);
+    const r = await decide(m);
+    const { legs, strategy } = addToProposal(m, r);
+    show(strategy.id);
+    // An advisor-authored trade in no trade group, in version 1 with Claude's groups.
+    const partial = legs.find((l) => l.relatedHoldingId === VXUS)!;
+    const { allocationLeg: _leg, linked: _linked, proposedValue: _target, ...plain } = partial;
+    const manual: Recommendation = { ...plain, id: "rec_okafor_manual_trim", title: "Advisor trim", actionAmount: 1000, actionAmountUnit: "amount", approvedByAdvisor: false };
+    store(m).upsertRecommendation(manual);
+    store(m).setDraftMember(manual.id, true);
+    const v1 = store(m).approveRecommendationsAndVersion("Fictional first version.");
+    if (!v1.ok) throw new Error(v1.reasons.join(" | "));
+    // Only the ungrouped trade is taken off the proposal; it stays approved. Its groups stay whole, so no group check sees it.
+    store(m).setDraftMember(manual.id, false);
+    const s = store(m);
+    expect(m.readinessOk(m.evaluateWorkspaceReadiness({ ...s, drafts: [s.workingDraft, ...s.alternatives], versions: s.snapshots, now: T0 } as never))).toBe(false);
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const res = await POST(
+      new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", {
+        method: "POST",
+        body: JSON.stringify({ state: { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives, versions: s.snapshots }, timeZone: "UTC" }),
+      }),
+      { params: Promise.resolve({ id: "p1" }) }
+    );
+    expect(res.status).toBe(422);
+    expect(((await res.json()) as { failing: string[] }).failing).toContain("Approved recommendations are all in the proposal");
   });
 
   it("Start a new proposal clears it: version 2 holds only the new decision", async () => {
