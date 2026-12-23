@@ -38,8 +38,9 @@ The browser checks compare the request's `Origin` header with the request's own 
 ChatGPT's concern: older code that ignores the new column must not accept new-origin credentials.
 
 - **Legacy origin:** codes, access tokens and refresh tokens are stored as `sha256(secret)`, exactly as today.
-- **Any other allowlisted origin:** they are stored as `sha256(origin + "\n" + secret)`.
-- The released code (`eadc000`) looks every credential up by `sha256(secret)`. It therefore can't find, redeem, refresh, revoke or accept a code or token issued at the new address. A new-origin connection simply fails with 401 or `invalid_grant` there. This needs no help from the column, so it holds even though old code never reads the column.
+- **Any other allowlisted origin:** codes, tokens and the owner key are stored as `o1:` followed by `sha256(origin + "\n" + secret)`. Origins never contain a newline, so two addresses can never share a stored value.
+- The released code (`eadc000`) looks every credential up by `sha256(input)`, which is always 64 lowercase hex characters. No input it is sent can equal a stored value that starts with `o1:`. It therefore can't find, redeem, refresh, revoke or accept a code or token issued at the new address, even if the sender puts the address and a newline in front of the secret. A new-origin connection simply fails with 401 or `invalid_grant` there. This needs no help from the column, so it holds even though old code never reads the column.
+  - Codex found on fd71ee0 that the first design, `sha256(origin + "\n" + secret)` with no prefix, could be reproduced by sending `origin + "\n" + secret` to the released code. The rehearsal confirmed it: the released build issued tokens for a new-address refresh token sent that way. The `o1:` prefix closes it.
 - **Defence in depth:** the new code also checks that the grant's recorded origin matches the request's address on every code, token, refresh, MCP and revocation lookup.
 - **Shares the old code makes** during a rollback have no recorded origin, so they are legacy shares. They are exactly what that code would have made before.
 - **The other old-code paths are also safe on the new address:**
@@ -113,7 +114,7 @@ ChatGPT's concern: older code that ignores the new column must not accept new-or
   - A client registered elsewhere gets an id bound to that origin (`mcp_<random>.<tag>`, where the tag is derived from the origin and the random part).
   - A client id is accepted only at the origin it was registered at. Clients carry no authority by themselves, so this is a consistency check and is not relied on for security.
 - **Resource.** A `resource` parameter must be this address's MCP URL or this address's origin. The other address's resource is refused: "This connection request is for another service."
-- **Codes.** A code is bound to the address of its consent: its hash, its grant's recorded origin, its client, its redirect URI and its PKCE challenge.
+- **Codes.** A code is bound to the address of its consent: its hash, its grant's recorded origin, its client, its redirect URI and its PKCE challenge. Redemption deletes a code only when its grant belongs to the request's address, so an attempt at the other address never consumes it.
 - **Tokens.** Access and refresh tokens are bound to the grant's address in the same way. A token presented at the other address is invalid there.
 - **Refresh.** A refresh token rotates at its own address only. Presented at the other address, it is `invalid_grant` and is not consumed.
 - **Revocation.** RFC 7009 revocation at an address affects only that address's tokens. It always returns 200.
