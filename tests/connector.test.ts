@@ -200,16 +200,16 @@ describe("availability fails closed", () => {
 
     const c = await C();
     env = envFor(HTTPS, { STRATOVELL_CONNECTOR: undefined });
-    expect(await (await c.handleConnectorStatus(deps())).json()).toMatchObject({ available: false, mcpUrl: null });
-    expect((await c.handleAuthServerMetadata(deps())).status).toBe(503);
+    expect(await (await c.handleConnectorStatus(null, deps())).json()).toMatchObject({ available: false, mcpUrl: null });
+    expect((await c.handleAuthServerMetadata(null, deps())).status).toBe(503);
     expect((await mcp("x".repeat(43), "tools/list")).status).toBe(503);
     env = envFor(HTTPS);
-    expect(await (await c.handleConnectorStatus(deps())).json()).toEqual({ available: true, mcpUrl: `${HTTPS}/api/mcp`, grantHours: 24 });
+    expect(await (await c.handleConnectorStatus(null, deps())).json()).toEqual({ available: true, mcpUrl: `${HTTPS}/api/mcp`, grantHours: 24 });
   });
 
   it("each feature checks only its own migrations: a database without the connector's keeps the API-key path ready and the connector off", async () => {
     expect(HOSTED_MIGRATIONS).toEqual(["0001_hosted_claude"]);
-    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector", "0003_share_revision"]);
+    expect(CONNECTOR_MIGRATIONS).toEqual(["0001_hosted_claude", "0002_connector", "0003_share_revision", "0004_grant_origin"]);
     expect(MIGRATIONS.map((m) => m.id)).toEqual(CONNECTOR_MIGRATIONS);
     await db.close();
     db = new PGlite();
@@ -219,16 +219,16 @@ describe("availability fails closed", () => {
     await sql.query("insert into stratovell_schema_migrations (id) values ('0001_hosted_claude')");
     expect(await schemaReady(sql)).toBe(true);
     expect(await schemaReady(sql, CONNECTOR_MIGRATIONS)).toBe(false);
-    expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: false });
-    expect(await migrate(sql)).toEqual(["0002_connector", "0003_share_revision"]);
-    expect(await (await (await C()).handleConnectorStatus(deps())).json()).toMatchObject({ available: true });
+    expect(await (await (await C()).handleConnectorStatus(null, deps())).json()).toMatchObject({ available: false });
+    expect(await migrate(sql)).toEqual(["0002_connector", "0003_share_revision", "0004_grant_origin"]);
+    expect(await (await (await C()).handleConnectorStatus(null, deps())).json()).toMatchObject({ available: true });
   });
 });
 
 describe("OAuth 2.1 metadata and client registration", () => {
   it("publishes RFC 8414 and RFC 9728 metadata: PKCE S256 only, public clients, one scope, the MCP endpoint as the resource", async () => {
     const c = await C();
-    const as = (await (await c.handleAuthServerMetadata(deps())).json()) as Record<string, unknown>;
+    const as = (await (await c.handleAuthServerMetadata(null, deps())).json()) as Record<string, unknown>;
     expect(as).toMatchObject({
       issuer: HTTPS,
       authorization_endpoint: `${HTTPS}/oauth/authorize`,
@@ -240,7 +240,7 @@ describe("OAuth 2.1 metadata and client registration", () => {
       token_endpoint_auth_methods_supported: ["none"],
       scopes_supported: ["stratovell.allocation"],
     });
-    const pr = (await (await c.handleProtectedResourceMetadata(deps())).json()) as Record<string, unknown>;
+    const pr = (await (await c.handleProtectedResourceMetadata(null, deps())).json()) as Record<string, unknown>;
     expect(pr).toMatchObject({ resource: `${HTTPS}/api/mcp`, authorization_servers: [HTTPS] });
   });
 

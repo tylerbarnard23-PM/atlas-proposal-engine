@@ -744,7 +744,7 @@ describe("on PGlite", () => {
 
       // Until 0003 is applied the connector is unavailable (fails closed), and old data is untouched.
       expect((await owner({ action: "list", owner_key: key })).status).toBe(503);
-      expect(await migrate(sql)).toEqual(["0003_share_revision"]);
+      expect(await migrate(sql)).toEqual(["0003_share_revision", "0004_grant_origin"]);
 
       const s = { key, grantId: gid };
       const v = await view(s);

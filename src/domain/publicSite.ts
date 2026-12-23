@@ -6,13 +6,18 @@ export const PUBLIC_DESCRIPTION =
   "Review a client's goals and holdings, consider the allocation Claude proposes, and issue a proposal only after you approve it. Try a sample proposal with a fictional household.";
 export const PRODUCTION_ORIGIN = "https://atlas-proposal-engine.vercel.app";
 
-/** The site's public origin: STRATOVELL_PUBLIC_ORIGIN when it is a valid https URL, else the production address. */
+/**
+ * The site's public origin: the first address of STRATOVELL_PUBLIC_ORIGINS (the dual-domain migration's primary
+ * address) when it is a valid https URL, else STRATOVELL_PUBLIC_ORIGIN when it is, else the production address.
+ */
 export function publicOrigin(env: Record<string, string | undefined> = process.env): URL {
-  try {
-    const u = new URL(env.STRATOVELL_PUBLIC_ORIGIN ?? "");
-    if (u.protocol === "https:") return new URL(u.origin);
-  } catch {
-    /* not set or not a URL */
+  for (const candidate of [env.STRATOVELL_PUBLIC_ORIGINS?.split(",")[0]?.trim(), env.STRATOVELL_PUBLIC_ORIGIN]) {
+    try {
+      const u = new URL(candidate ?? "");
+      if (u.protocol === "https:") return new URL(u.origin);
+    } catch {
+      /* not set or not a URL */
+    }
   }
   return new URL(PRODUCTION_ORIGIN);
 }
