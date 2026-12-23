@@ -97,10 +97,12 @@ export const grantOrigin = (origin: string, cfg: Pick<ConnectorConfig, "origin">
 
 /**
  * How a code, token or owner key is stored for an address. The legacy origin keeps plain SHA-256, so existing
- * connections are untouched. Any other address binds the secret to it, so the released code (which looks every secret
- * up by its plain SHA-256) can never find, redeem or accept a credential issued there: rollback-safe by construction.
+ * connections are untouched. Any other address binds the secret to it and stores the result behind an `o1:` prefix.
+ * The released code looks every input up by its plain SHA-256, always 64 lowercase hex, so no input it is sent (the
+ * address and a newline put in front of the secret included; Codex P1 on #182) can match a credential issued there:
+ * rollback-safe by construction. Origins never contain a newline, so two addresses never share a stored value.
  */
-export const credentialHash = (secret: string, origin: string, cfg: Pick<ConnectorConfig, "origin">) => (origin === cfg.origin ? sha256(secret) : sha256(`${origin}\n${secret}`));
+export const credentialHash = (secret: string, origin: string, cfg: Pick<ConnectorConfig, "origin">) => (origin === cfg.origin ? sha256(secret) : `o1:${sha256(`${origin}\n${secret}`)}`);
 
 const clientTag = (origin: string, id: string) => sha256(`stratovell-client\n${origin}\n${id}`).slice(0, 12);
 /** A dynamically registered client's id: the legacy form at the legacy origin, bound to the address anywhere else. */

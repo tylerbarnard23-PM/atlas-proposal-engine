@@ -430,8 +430,14 @@ export async function handleToken(req: Request, deps: ConnectorDeps = defaultCon
     if (!p.code || !p.code_verifier || !/^[A-Za-z0-9._~-]{43,128}$/.test(p.code_verifier)) return oauthError("invalid_request", "code and a PKCE code_verifier are required.");
     if (!p.client_id || !p.redirect_uri) return oauthError("invalid_request", "client_id and redirect_uri are required.");
     return c.sql.transaction(async (tx) => {
-      // Single use: the code is deleted as it is read, whatever happens next.
-      const row = (await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>("delete from stratovell_connector_codes where code_hash = $1 returning grant_id, client_id, redirect_uri, code_challenge, expires_at", [hashAt(c, p.code)])).rows[0];
+      // Single use: the code is deleted as it is read, whatever happens next. Only this address's codes: one issued at
+      // another address is never found here, so an attempt here can't consume it.
+      const row = (
+        await tx.query<{ grant_id: string; client_id: string; redirect_uri: string; code_challenge: string; expires_at: string | Date }>(
+          "delete from stratovell_connector_codes k using stratovell_connector_grants g where k.code_hash = $1 and g.id = k.grant_id and g.origin is not distinct from $2 returning k.grant_id, k.client_id, k.redirect_uri, k.code_challenge, k.expires_at",
+          [hashAt(c, p.code), c.grantOrigin]
+        )
+      ).rows[0];
       if (!row || new Date(row.expires_at) <= now) return oauthError("invalid_grant", "The authorization code is invalid, used or expired.");
       if (p.client_id !== row.client_id || p.redirect_uri !== row.redirect_uri) return oauthError("invalid_grant", "The authorization code was issued to another client or return address.");
       if (s256(p.code_verifier) !== row.code_challenge) return oauthError("invalid_grant", "The PKCE code verifier doesn't match.");

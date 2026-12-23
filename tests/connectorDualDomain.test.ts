@@ -157,10 +157,10 @@ function cases() {
     const m = await fictional();
     const s = await connect(NEW, m);
     expect((await mcp(NEW, s.access)).body?.result?.tools?.length).toBeGreaterThan(0);
-    expect(await grantRow(s.grantId)).toMatchObject({ origin: NEW, owner_hash: sha(`${NEW}\n${s.owner}`) });
+    expect(await grantRow(s.grantId)).toMatchObject({ origin: NEW, owner_hash: `o1:${sha(`${NEW}\n${s.owner}`)}` });
     const hashes = await tokenHashes(s.grantId);
-    expect(hashes.find((h) => h.kind === "access")!.token_hash).toBe(sha(`${NEW}\n${s.access}`));
-    expect(hashes.find((h) => h.kind === "refresh")!.token_hash).toBe(sha(`${NEW}\n${s.refresh}`));
+    expect(hashes.find((h) => h.kind === "access")!.token_hash).toBe(`o1:${sha(`${NEW}\n${s.access}`)}`);
+    expect(hashes.find((h) => h.kind === "refresh")!.token_hash).toBe(`o1:${sha(`${NEW}\n${s.refresh}`)}`);
     // The legacy address's shares are stored exactly as before: no origin, plain hashes.
     const l = await connect(LEGACY, m);
     expect(await grantRow(l.grantId)).toMatchObject({ origin: null, owner_hash: sha(l.owner) });
@@ -305,6 +305,35 @@ function cases() {
     expect((await released.refresh(l.refresh)).rows).toHaveLength(1);
     expect((await released.code(lu.code)).rows).toHaveLength(1);
     expect((await released.list(key)).rows.map((r) => (r as { id: string }).id).sort()).toEqual([l.grantId, lu.body.grantId].sort());
+  });
+
+  it("rollback (Codex P1 on #182): no input to the released lookups, the issuing address put in front included, finds a new-address credential", async () => {
+    const m = await fictional();
+    const key = ownerKey();
+    const n = await connect(NEW, m, key);
+    const unused = await consent(NEW, m, { owner: key });
+    // The released code hashes whatever string it is sent; these are the inputs that would reproduce an address-bound hash.
+    for (const x of [`${NEW}\n${n.access}`, `${NEW}\n`]) expect((await released.mcp(x)).rows).toEqual([]);
+    expect((await released.refresh(`${NEW}\n${n.refresh}`)).rows).toEqual([]);
+    expect((await released.code(`${NEW}\n${unused.code}`)).rows).toEqual([]);
+    expect((await released.revoke(`${NEW}\n${n.refresh}`)).rows).toEqual([]);
+    expect((await released.list(`${NEW}\n${key}`)).rows).toEqual([]);
+    // Stored in a form plain SHA-256 (64 lowercase hex) can never produce, whatever it is given.
+    const stored = [
+      (await grantRow(n.grantId)).owner_hash,
+      ...(await tokenHashes(n.grantId)).map((t) => t.token_hash),
+      ...(await sql.query<{ code_hash: string }>("select code_hash from stratovell_connector_codes where grant_id = $1", [unused.body.grantId])).rows.map((r) => r.code_hash),
+    ];
+    expect(stored).toHaveLength(4);
+    for (const h of stored) expect(h).not.toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("a new-address code sent to the legacy address with that address put in front is refused and stays redeemable at its own", async () => {
+    const m = await fictional();
+    const c = await consent(NEW, m);
+    expect(await exchange(LEGACY, { ...c, code: `${NEW}\n${c.code}` })).toMatchObject({ status: 400, body: { error: "invalid_grant" } });
+    expect(await token(LEGACY, { grant_type: "refresh_token", refresh_token: `${NEW}\n${c.code}`, client_id: c.clientId })).toMatchObject({ status: 400 });
+    expect((await exchange(NEW, c)).status).toBe(200);
   });
 
   it("with the allowlist unset, everything is exactly as before: one address, plain hashes, no origin recorded", async () => {
