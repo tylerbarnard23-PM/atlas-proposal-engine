@@ -117,7 +117,8 @@ describe("finding 1: an explicit amount is compared with the evaluator's own FX 
     await eur(m);
     approveAndShow(m, ["rec_pending_buy"]);
     expect(failing(m)).toEqual([]);
-    expect((await postWorkspace(m)).status).toBe(200);
+    // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+    expect(await postWorkspace(m)).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
     const v = approve(m);
     expect((await postVersion(v)).status).toBe(200);
     expect(v.results.proposed.byClass.find((c) => c.assetClass === "equity")!.value).toBeCloseTo(4_000, 2);
@@ -199,7 +200,8 @@ describe("finding 2: the evaluator's per-action amounts and order", () => {
     const m = await restored(["sale_leg", "buy_leg", "big_sale"]);
     expect(equityAfter(m)).toBe(15_000);
     expect(failing(m)).toEqual([]);
-    expect((await postWorkspace(m)).status).toBe(200);
+    // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+    expect(await postWorkspace(m)).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
     expect((await postVersion(approve(m))).status).toBe(200);
   });
 
@@ -286,7 +288,8 @@ describe("finding 3: approved allocation actions are rechecked against the facts
     // Removing the action (a linked group as a whole) resolves it: the strategy alone can be version 2.
     unapprove(m, legIds);
     expect(failing(m)).toEqual([]);
-    expect((await postWorkspace(m)).status).toBe(200);
+    // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+    expect(await postWorkspace(m)).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
     expect((await postVersion(approve(m))).status).toBe(200);
   });
 

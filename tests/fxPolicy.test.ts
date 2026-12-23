@@ -278,10 +278,11 @@ describe("explicit confirmation", () => {
     vi.setSystemTime(NOW);
     chromium.reset();
     const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
-    const post = async (extra: object) => {
+    const post = async (extra: object, variant: "final" | "draft" = "final") => {
       const state = { ...base(), sections: [], proposal: { id: "p1" }, ...extra };
-      const res = await POST(new Request("http://localhost/api/proposals/p1/generate-pdf?variant=final", { method: "POST", body: JSON.stringify({ state }) }), { params: Promise.resolve({ id: "p1" }) });
-      return { status: res.status, failing: res.status === 422 ? ((await res.json()).failing as string[]) : [], type: res.headers.get("content-type") };
+      const res = await POST(new Request(`http://localhost/api/proposals/p1/generate-pdf?variant=${variant}`, { method: "POST", body: JSON.stringify({ state }) }), { params: Promise.resolve({ id: "p1" }) });
+      const json = res.status === 200 ? {} : ((await res.json()) as { failing?: string[]; error?: string });
+      return { status: res.status, failing: json.failing ?? [], type: res.headers.get("content-type"), ...(json.error && res.status !== 422 ? { error: json.error } : {}) };
     };
     const fxOnly = { status: 422, failing: ["Exchange rates current"] };
     const c = confirmStaleRates({ ...stale(), now: NOW })!;
@@ -304,8 +305,11 @@ describe("explicit confirmation", () => {
     });
     expect(await post({ fxConfirmation: c, recommendations: [] })).toMatchObject({ status: 422, failing: ["At least one approved recommendation included in PDF"] });
     expect(chromium.launches).toBe(0); // nothing refused reached the browser
-    // Valid, and every check passes: the route renders the proposal and reaches the browser boundary.
-    expect(await post({ fxConfirmation: c })).toEqual({ status: 200, failing: [], type: "application/pdf" });
+    // Valid, and every check passes. #183: a final client document is then issued only from an approved version
+    // (400, still without launching a browser); the same workspace as a draft renders the confirmation wording.
+    expect(await post({ fxConfirmation: c })).toMatchObject({ status: 400, failing: [], error: expect.stringMatching(/approved version/) });
+    expect(chromium.launches).toBe(0);
+    expect(await post({ fxConfirmation: c }, "draft")).toEqual({ status: 200, failing: [], type: "application/pdf" });
     expect(chromium.launches).toBe(1);
     expect(chromium.closed).toBe(1);
     expect(chromium.html[0]).toContain("Exchange rates used in this proposal");

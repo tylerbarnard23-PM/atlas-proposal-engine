@@ -528,8 +528,9 @@ describe("issuing a final PDF from a version", () => {
     expect(await post({ state: live() })).toMatchObject({ status: 422 });
     completeRequiredDiscovery(() => store(m));
     const state = live();
-    expect(await post({ state })).toMatchObject({ status: 200, filename: "SAMPLE_Managed_Story_Household_Wealth_Proposal_2026-10-26.pdf" });
-    expect(text(m.fake.html[0])).not.toMatch(/approved version/i);
+    // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+    expect(await post({ state })).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
+    expect(m.fake.html).toHaveLength(0);
   });
 });
 

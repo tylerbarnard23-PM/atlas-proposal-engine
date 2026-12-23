@@ -192,6 +192,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         { status: 422 }
       );
     }
+    // Repeat proposals (#183): a final client document is issued only from an approved version, never from the live
+    // workspace, so it can't include an action outside the version being issued (for example when a caller omits
+    // `versions`). The readiness gate above still runs first, so a direct caller learns what blocks the workspace. The
+    // browser has sent finals as a snapshot since D3; workspace drafts are unchanged.
+    return NextResponse.json(
+      { error: "A final client proposal is issued from an approved version: approve the working proposal as a version, then send its snapshot." },
+      { status: 400 }
+    );
   }
 
   // #109: a workspace draft presents the current client brief, computed here from the client (never taken from the request).

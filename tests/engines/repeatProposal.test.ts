@@ -208,6 +208,35 @@ describe("the production state: version 1's trades taken off the proposal but st
     expect(((await res.json()) as { failing: string[] }).failing).toContain("Approved recommendations are all in the proposal");
   });
 
+  it("a final client document needs an approved version: a workspace final without versions is refused, drafts and versions still issue", async () => {
+    household(m);
+    const r = await decide(m);
+    const { legs, strategy } = addToProposal(m, r);
+    show(strategy.id);
+    const partial = legs.find((l) => l.relatedHoldingId === VXUS)!;
+    const { allocationLeg: _leg, linked: _linked, proposedValue: _target, ...plain } = partial;
+    store(m).upsertRecommendation({ ...plain, id: "rec_okafor_manual_trim", title: "Advisor trim", actionAmount: 1000, actionAmountUnit: "amount", approvedByAdvisor: false });
+    store(m).setDraftMember("rec_okafor_manual_trim", true);
+    const v1 = store(m).approveRecommendationsAndVersion("Fictional first version.");
+    if (!v1.ok) throw new Error(v1.reasons.join(" | "));
+    store(m).setDraftMember("rec_okafor_manual_trim", false);
+    const s = store(m);
+    const { POST } = await import("@/app/api/proposals/[id]/generate-pdf/route");
+    const post = (variant: string, body: object, document?: string) =>
+      POST(new Request(`http://localhost/api/proposals/p1/generate-pdf?variant=${variant}${document ? `&document=${document}` : ""}`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id: "p1" }) });
+    const state = { client: s.client, advisor: s.advisor, accounts: s.accounts, holdings: s.holdings, recommendations: s.recommendations, sections: s.proposal.sections, disclosures: s.disclosures.filter((d) => s.proposal.disclosureIds.includes(d.id)), proposal: s.proposal, fxRates: s.fxRates, sourceDocuments: [], fxConfirmation: null, workingDraft: s.workingDraft, alternatives: s.alternatives };
+    // The omission: no versions sent. A final client document is never made from the live workspace.
+    const omitted = await post("final", { state, timeZone: "UTC" });
+    expect(omitted.status).toBe(400);
+    expect(((await omitted.json()) as { error: string }).error).toMatch(/approved version/);
+    // Workspace drafts, the version's client proposal and advisor record, and its draft copy are unchanged.
+    expect((await post("draft", { state, timeZone: "UTC" })).status).toBe(200);
+    expect((await post("final", { snapshot: v1.snapshot, timeZone: "UTC" })).status).toBe(200);
+    expect((await post("final", { snapshot: v1.snapshot, timeZone: "UTC" }, "advisor_record")).status).toBe(200);
+    expect((await post("draft", { snapshot: v1.snapshot, timeZone: "UTC" })).status).toBe(200);
+    expect(store(m).snapshots[0].fingerprint).toBe(v1.snapshot.fingerprint);
+  });
+
   it("Start a new proposal clears it: version 2 holds only the new decision", async () => {
     const { ids, next } = await productionState();
     expect(store(m).startNewProposal()).toEqual({ ok: true, setAside: ids.length, version: 1 });
