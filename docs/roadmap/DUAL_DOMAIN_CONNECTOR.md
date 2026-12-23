@@ -77,7 +77,9 @@ ChatGPT's concern: older code that ignores the new column must not accept new-or
 - To remove such shares sooner, run `scripts/connector-origin-cleanup.mjs` from the new code.
   - It deletes grants with a recorded non-legacy origin; their codes, tokens, events and drafts go with them by cascade.
   - It is a dry run unless `--apply` is given, and it prints counts only.
-  - It runs the way migrations run: inside a production build through the project's build command, or from a cloud shell the owner provides. It is never run from the Gateway, and no connection string is asked for.
+  - The default is to let them expire. Removing them sooner is optional and owner-gated. A promoted older deployment has no build step, so the cleanup runs the way migrations run: in a one-off production build of the new code with `STRATOVELL_PUBLIC_ORIGINS` unset, whose temporary build command runs `npm run connector:origin-cleanup -- --apply` against `DATABASE_URL_UNPOOLED`. That build serves the legacy address only, exactly as the old code does. Then the older deployment is promoted again, or left in place.
+  - It is never run from the Gateway, and no connection string is asked for or printed.
+  - `tests/connectorOriginCleanup.test.ts` covers the dry run, `--origin` and `--apply`, and that a legacy share is never touched.
 
 **Rolling forward again** re-enables any new-origin share that hasn't expired or been stopped. Those shares remain the advisor's own, valid shares.
 
