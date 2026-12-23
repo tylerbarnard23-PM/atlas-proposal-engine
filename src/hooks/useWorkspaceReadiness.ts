@@ -26,13 +26,14 @@ export function useWorkspaceReadiness() {
   const workingDraft = useAtlasStore((s) => s.workingDraft);
   const alternatives = useAtlasStore((s) => s.alternatives);
   const classifications = useAtlasStore((s) => s.classifications);
+  const snapshots = useAtlasStore((s) => s.snapshots);
   const drafts = React.useMemo(() => [workingDraft, ...alternatives], [workingDraft, alternatives]);
   const { holdings } = useNormalizedHoldings();
   const now = useFxNow();
   return useMemo(() => {
-    const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, classifications });
+    const checks = evaluateWorkspaceReadiness({ drafts, client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, classifications, versions: snapshots });
     const failing = checks.filter((c) => !c.passed);
     const view = readinessTasks(checks, briefFactsOf(client, holdings, classifications));
     return { checks, failing, ready: readinessOk(checks), view };
-  }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts, classifications]);
+  }, [client, advisor, accounts, holdings, recommendations, disclosures, fxRates, sourceDocuments, fxConfirmation, now, drafts, classifications, snapshots]);
 }

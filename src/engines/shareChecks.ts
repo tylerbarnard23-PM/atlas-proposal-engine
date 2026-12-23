@@ -4,6 +4,7 @@ import { scopeAccountIds } from "@/engines/allocationDesk";
 import { briefReadiness, MATERIAL_QUESTIONS } from "@/engines/allocationProposal";
 import { answerValue, conflictsOf, missingDetailsOf, questionLabel, questionStatus, QUESTIONS, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
+import { versionActionsInProposal, type VersionMembers } from "@/engines/proposalScope";
 import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
 
 // Task 5 (finding B): what must be settled before an update is shared with Claude. The list is built only from the
@@ -22,7 +23,8 @@ export type ShareFixKind =
   | "cost_basis"
   | "holdings"
   | "imports"
-  | "fx";
+  | "fx"
+  | "new_proposal";
 
 /** One inline resolution: the discovery answers it records, as the questionnaire records them. */
 export interface ShareResolution {
@@ -57,6 +59,8 @@ export interface ShareCheckInputs {
   sourceDocuments?: SourceDocument[];
   fxConfirmation?: FxConfirmation | null;
   workingDraft: WorkingDraft;
+  /** REPEAT_PROPOSALS.md: the approved versions, to notice when the working proposal still holds a version's actions. */
+  snapshots?: readonly VersionMembers[];
 }
 
 export const shareBlocked = (checks: ShareCheck[]) => checks.some((c) => c.level === "required");
@@ -182,6 +186,20 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
   const missingBasis = scope.holdings.filter((h) => taxable.has(h.accountId) && hasCostBasisQuestion(h) && costBasisStatus(h).status === "not_recorded");
   if (missingBasis.length)
     out.push({ id: "basis", level: "unknown_ok", title: `Cost basis missing on ${missingBasis.length} taxable holding${missingBasis.length === 1 ? "" : "s"}`, action: "Enter or record unknown", fix: { kind: "cost_basis" } });
+
+  // REPEAT_PROPOSALS.md: Claude's figures include actions already in the proposal. When they come from an approved
+  // version, a fresh proposal from the current holdings needs Start a new proposal first. Optional: adding to the
+  // earlier proposal is a legitimate choice, and Stratovell never takes the earlier trades as executed.
+  const earlier = versionActionsInProposal(ws.workingDraft.memberIds, ws.snapshots);
+  if (earlier)
+    out.push({
+      id: "new_proposal",
+      level: "optional",
+      title: `The proposal still holds ${earlier.count} ${earlier.count === 1 ? "action" : "actions"} from version ${earlier.version}`,
+      detail: "Claude would add its decision to them. To propose afresh from the current recorded holdings, start a new proposal first; the version stays exactly as approved.",
+      action: "Start a new proposal",
+      fix: { kind: "new_proposal" },
+    });
 
   // Optional answers Claude may ask about.
   for (const q of ["securitiesToRetain", "restrictedInvestments"] as const) {

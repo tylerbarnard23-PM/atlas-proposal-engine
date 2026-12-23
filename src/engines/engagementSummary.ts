@@ -131,6 +131,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
       fxConfirmation: state.fxConfirmation,
       now: opts.now,
       classifications: state.classifications,
+      versions: state.snapshots ?? [],
     });
     const view = readinessTasks(checks, briefFactsOf(state.client, holdings, state.classifications));
     const latest = latestVersionFacts(state.snapshots ?? [], state.pdfHistory ?? [], (v) => snapshotStatus(v, state, opts.now).kind === "matches");

@@ -36,7 +36,7 @@ export function groupProblem(members: Recommendation[], workingIds?: ReadonlySet
   if (expected > members.length) return `Its trade group has ${members.length} of its ${expected} trades: the others were deleted. Reject or delete the rest of the group.`;
   if (workingIds) {
     // Codex review of 74a9fed (P2): with proposal membership known, a group no proposal holds is refused too.
-    if (!members.some((r) => workingIds.has(r.id))) return "Its trade group isn't in any proposal: add the whole group to the working proposal before approving it.";
+    if (!members.some((r) => workingIds.has(r.id))) return NO_PROPOSAL;
     const outside = members.find((r) => !workingIds.has(r.id));
     if (outside) return `${quote(outside)} in its trade group isn't in the working proposal: add the whole group or none of it.`;
   }
@@ -80,9 +80,25 @@ export function approvalIntegrityProblem(rec: Recommendation, recommendations: R
   return groupProblem(members, owningProposalIds(members, drafts));
 }
 
+const NO_PROPOSAL = "Its trade group isn't in any proposal: add the whole group to the working proposal before approving it.";
+const DELETED = /^Its trade group has (\d+) of its (\d+) trades: the others were deleted\. Reject or delete the rest of the group\.$/;
+
+/** REPEAT_PROPOSALS.md: one line per cause. A problem several groups share is reported once, with how many groups. */
+function once(problems: string[]): string[] {
+  const counts = new Map<string, number>();
+  for (const p of problems) counts.set(p, (counts.get(p) ?? 0) + 1);
+  return [...counts].map(([p, n]) => {
+    if (n === 1) return p;
+    const d = DELETED.exec(p);
+    if (d) return `${n} trade groups have ${d[1]} of their ${d[2]} trades: the others were deleted. Reject or delete the rest of each group.`;
+    return `${p} (${n} trade groups)`;
+  });
+}
+
 /**
  * The readiness problems: approved or shown records that are rejected, or that belong to an incomplete group. Empty for
- * any workspace the store's guard produced; an older backup or a direct write can hold them.
+ * any workspace the store's guard produced; an older backup or a direct write can hold them. REPEAT_PROPOSALS.md: a
+ * cause several groups share is reported once (readiness leaves an approved version's own trades to approved_in_proposal).
  */
 export function issuedGroupProblems(recommendations: Recommendation[], drafts?: readonly WorkingDraft[]): string[] {
   const issued = (r: Recommendation) => r.approvedByAdvisor || r.includeInPdf;
@@ -95,5 +111,8 @@ export function issuedGroupProblems(recommendations: Recommendation[], drafts?: 
     const p = groupProblem(members, members.some((r) => r.approvedByAdvisor) ? owningProposalIds(members, drafts) : undefined);
     if (p) out.push(p);
   }
-  return out;
+  return once(out);
 }
+
+/** Whether any of these problems is a rejected trade (the only case where reopening one is the advice). */
+export const mentionsRejection = (problems: string[]) => problems.some((p) => /was rejected/.test(p));

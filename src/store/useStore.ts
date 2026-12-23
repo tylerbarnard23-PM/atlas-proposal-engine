@@ -60,6 +60,7 @@ import { UMA_MODELS, UMA_STRATEGIES } from "@/data/umaStory";
 import { buildSnapshot } from "@/engines/approvedSnapshot";
 import { approveVersionPlan, includeAllPlan, tradeGroupApprovalPlan, wholeGroupsOnly } from "@/engines/bulkApproval";
 import { approvalIntegrityProblem } from "@/engines/tradeGroupIntegrity";
+import { newProposalPlan } from "@/engines/proposalScope";
 import { costBasisMissingIds, costBasisWriteAllowed, withCostBasis, withTaxTreatment } from "@/engines/taxFacts";
 import { answerHash, markNotDiscussed, questionStatus, recordAnswer, recordAnswerState, recordReview, requiredDiscovery, reviewCompletes, setAnalysisNote, setClarification, type DiscoveryValues, type ReviewCheck } from "@/engines/clientDiscovery";
 import { discoveryFactsOf } from "@/engines/complianceEngine";
@@ -374,6 +375,12 @@ export interface AtlasActions {
    * Returns how many records changed.
    */
   withdrawExamplesFromProposal: (ids: string[]) => number;
+  /**
+   * REPEAT_PROPOSALS.md: start the next proposal from the current recorded holdings. Every recommendation frozen in an
+   * approved version is taken off the working proposal, unapproved and left out of the client proposal (newProposalPlan);
+   * other work, scope, targets and funding rules stay. Versions, holdings and documents are never changed.
+   */
+  startNewProposal: () => { ok: true; setAside: number; version: number } | { ok: false; reason: string };
   recordPdfJob: (job: PdfGenerationJob) => void;
   resetSeed: () => void;
   // Clears the client, accounts, holdings and recommendations but keeps the
@@ -1132,6 +1139,14 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           return { recommendations, ...draftChange({ ...st, recommendations }, { memberIds: st.workingDraft.memberIds.filter((x) => !affected.has(x)) }) };
         });
         return changing.length;
+      },
+      startNewProposal: () => {
+        const plan = newProposalPlan(get(), new Date().toISOString());
+        if (!plan.ok) return plan;
+        // Not a content edit: origins are untouched, exactly like Unapprove. The draft's input basis is recorded again,
+        // so a decision Claude made on the earlier proposal no longer matches it.
+        set((st) => ({ recommendations: plan.recommendations, ...draftChange({ ...st, recommendations: plan.recommendations }, { memberIds: plan.memberIds }) }));
+        return { ok: true, setAside: plan.setAside, version: plan.version };
       },
       setDraftTarget: (assetClass, pct) =>
         set((s) => {

@@ -90,7 +90,8 @@ async function issuable(m: M) {
   expect(failing(m)).toEqual([]);
   const v = store(m).approveVersion("Fictional approval.");
   if (!v.ok) throw new Error(v.failing.join("; "));
-  expect(await postWorkspace(m)).toMatchObject({ status: 200 });
+  // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+  expect(await postWorkspace(m)).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
   expect(await postVersion(v.snapshot)).toMatchObject({ status: 200 });
 }
 

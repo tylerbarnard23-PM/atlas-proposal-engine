@@ -127,7 +127,9 @@ describe("a trade-only backup from aa1c1c2, restored", () => {
     expect(failing(m)).toEqual([]);
     const v = store(m).approveVersion("Fictional approval: no longer retained.");
     expect(v.ok).toBe(true);
-    expect(await postWorkspace(m)).toMatchObject({ status: 200 });
+    // #183: once readiness passes, a final client document is issued only from an approved version (400), never the workspace.
+    expect(await postWorkspace(m)).toMatchObject({ status: 400, error: expect.stringMatching(/approved version/) });
+    if (v.ok) expect(await postVersion(v.snapshot)).toMatchObject({ status: 200 });
   });
 
   it("is still recognised after the advisor edits its amount", async () => {

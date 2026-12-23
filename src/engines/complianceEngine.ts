@@ -23,7 +23,8 @@ import { strategiesNeedingReview } from "./allocationBasis";
 import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
-import { issuedGroupProblems } from "./tradeGroupIntegrity";
+import { issuedGroupProblems, mentionsRejection } from "./tradeGroupIntegrity";
+import { approvedOutsideProposals, outsideProposalDetail, type VersionMembers } from "./proposalScope";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
 import type { NormalizedHolding } from "./normalizationEngine";
@@ -75,6 +76,8 @@ export interface ReadinessInputs {
   tradeGroups?: string[];
   /** PR 6b: approved or in-PDF records of allocation decisions, and the titles of those that are exploratory. */
   allocationExecutable?: { checked: number; exploratory: string[] };
+  /** REPEAT_PROPOSALS.md: why approved actions are outside every proposal (outsideProposalDetail), when any are. */
+  outsideProposal?: string;
 }
 
 /** Final polish P2: why approved_recs fails, as its detail. */
@@ -260,8 +263,14 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
       code: "trade_groups_whole",
       label: "Trade groups approved whole",
       passed: false,
-      detail: `${groupProblems.join(" ")} Unapprove the group, or reopen the rejected trade and approve the group again.`,
+      // REPEAT_PROPOSALS.md: reopening is advised only when a trade was actually rejected.
+      detail: mentionsRejection(groupProblems) ? `${groupProblems.join(" ")} Unapprove the group, or reopen the rejected trade and approve the group again.` : groupProblems.join(" "),
     });
+  }
+  // REPEAT_PROPOSALS.md: an approved action outside every proposal is never issued beside the proposal being approved
+  // (the preview and Claude's share don't apply it). Listed only when one is, as one sentence with the way out.
+  if (inp.outsideProposal) {
+    checks.push({ code: "approved_in_proposal", label: "Approved recommendations are all in the proposal", passed: false, detail: inp.outsideProposal });
   }
   const mixed = inp.approvedAlternatives ?? [];
   checks.push({
@@ -436,6 +445,8 @@ export interface WorkspaceReadinessInputs {
    * passed only by Claude's tools on a connector share; every other caller recomputes them from the holdings.
    */
   discoveryFacts?: DiscoveryFacts;
+  /** REPEAT_PROPOSALS.md: the approved versions, only to name the version an action outside every proposal comes from. */
+  versions?: readonly VersionMembers[];
 }
 
 export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): ComplianceCheck[] {
@@ -445,7 +456,12 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
   // and the Copilot then all gate on the same valuation.
   const holdings = normalizeHoldings(ws.holdings, ws.fxRates, fx.reportingCurrency);
   const pending = holdingsNeedingReview(holdings);
-  const approved = ws.recommendations.filter((r) => r.approvedByAdvisor);
+  // REPEAT_PROPOSALS.md: an approved version's actions left outside every proposal fail one check of their own, and every
+  // other check judges the proposal being approved without them (as the preview and Claude's share do).
+  const outside = approvedOutsideProposals(ws.recommendations, ws.drafts, ws.versions) ?? [];
+  const outsideIds = new Set(outside.map((r) => r.id));
+  const recommendations = outside.length ? ws.recommendations.map((r) => (outsideIds.has(r.id) ? { ...r, approvedByAdvisor: false, includeInPdf: false } : r)) : ws.recommendations;
+  const approved = recommendations.filter((r) => r.approvedByAdvisor);
   const proposed = applyRecommendationsToProposed(holdings, approved, ws.accounts, fx);
   const approvedIds = new Set(approved.map((r) => r.id));
   const approvedAlternatives = (ws.drafts ?? []).filter((d) => d.memberIds.some((id) => approvedIds.has(id))).map((d) => d.name);
@@ -459,33 +475,35 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     unreviewedSleeveTerms: unreviewedSleeveTerms(approved),
     allocationReview: {
       approved: approved.filter((r) => r.allocationStrategy).length,
-      stale: strategiesNeedingReview({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: ws.fxRates, reportingCurrency: fx.reportingCurrency, recommendations: ws.recommendations, drafts: ws.drafts ?? [] }, { frozen: ws.frozenVersion }),
+      stale: strategiesNeedingReview({ client: ws.client, accounts: ws.accounts, holdings: ws.holdings, fxRates: ws.fxRates, reportingCurrency: fx.reportingCurrency, recommendations: recommendations, drafts: ws.drafts ?? [] }, { frozen: ws.frozenVersion }),
     },
     execution: {
       actions: approved.filter((r) => r.relatedHoldingId).length,
       problems: executionProblems({ holdings, accounts: ws.accounts, fx, actions: approved }),
     },
-    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: ws.recommendations, drafts: ws.drafts ?? [], classifications: ws.frozenVersion ? null : (ws.classifications ?? []) }),
+    allocationLegs: approvedLegProblems({ holdings, accounts: ws.accounts, client: ws.client, fx, recommendations: recommendations, drafts: ws.drafts ?? [], classifications: ws.frozenVersion ? null : (ws.classifications ?? []) }),
     allocationExecutable: (() => {
-      const issued = ws.recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
-      return { checked: issued.length, exploratory: [...new Set(issued.filter((r) => isExploratory(r, ws.recommendations, ws.client)).map((r) => r.title))] };
+      const issued = recommendations.filter((r) => (r.approvedByAdvisor || r.includeInPdf) && (r.allocationStrategy || r.allocationLeg));
+      return { checked: issued.length, exploratory: [...new Set(issued.filter((r) => isExploratory(r, recommendations, ws.client)).map((r) => r.title))] };
     })(),
     cashShortfalls: cashShortfallsOf(proposed.holdings, ws.accounts, fx),
-    keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: ws.recommendations, fx }),
-    tradeGroups: issuedGroupProblems(ws.recommendations, ws.drafts),
+    keepCurrent: keepCurrentProblems({ holdings, accounts: ws.accounts, recommendations: recommendations, fx }),
+    tradeGroups: issuedGroupProblems(recommendations, ws.drafts),
     unresolvedConversions: proposed.unresolved,
     valuation: valuationSummary(holdings),
     importIssues: importIssues(ws.sourceDocuments ?? [], ws.holdings),
     fxFreshness: fxFreshness({
       holdings: ws.holdings,
       accounts: ws.accounts,
-      recommendations: ws.recommendations,
+      recommendations: recommendations,
       fxRates: ws.fxRates,
       reportingCurrency: fx.reportingCurrency,
       confirmation: ws.fxConfirmation ?? null,
       now: ws.now ?? new Date(),
     }),
     ...ws,
+    recommendations,
+    outsideProposal: outside.length ? outsideProposalDetail(outside, ws.versions) : undefined,
     holdings,
     disclosures: ws.disclosures.filter((d) => d.required),
     unverifiedHoldingsCount: pending.length,

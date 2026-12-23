@@ -24,6 +24,7 @@ import type {
   SourceDocument,
 } from "@/domain/types";
 import { evaluateWorkspaceReadiness, readinessOk } from "@/engines/complianceEngine";
+import type { VersionMembers } from "@/engines/proposalScope";
 import { usableRecords } from "@/engines/securityClassification";
 import { checkLogoDataUrl, isValidAccentColor } from "@/domain/branding";
 import { isValidTimeZone } from "@/utils/formatting";
@@ -69,6 +70,12 @@ interface RequestBody {
     fxConfirmation?: FxConfirmation | null;
     /** Codex review of 7a98738 (P1): the workspace's security classifications (shape-checked before the readiness gate). */
     classifications?: SecurityClassification[];
+    /**
+     * Repeat proposals (Codex P2 on #183): the approved versions' membership (version number and recommendation ids), so
+     * the gate refuses an action a version froze that is approved but in no proposal, as the browser's readiness does.
+     * Only the version and the ids are read; anything else in an entry is ignored.
+     */
+    versions?: unknown;
   };
   // The advisor's time zone (e.g. "America/New_York"), so timestamps such as
   // the prepared date read as in the in-app preview (#28). Calendar dates
@@ -176,6 +183,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       // Codex review of 7a98738 (P1): the workspace's classifications, for restricted categories on approved purchases.
       // Final review F2: only usable records (the client PDF's predicate), so a malformed one is ignored, never a 500.
       classifications: usableRecords(body.state.classifications),
+      versions: versionMembers(body.state.versions),
     });
     if (!readinessOk(checks)) {
       const failing = checks.filter((c) => !c.passed).map((c) => c.label);
@@ -184,6 +192,14 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
         { status: 422 }
       );
     }
+    // Repeat proposals (#183): a final client document is issued only from an approved version, never from the live
+    // workspace, so it can't include an action outside the version being issued (for example when a caller omits
+    // `versions`). The readiness gate above still runs first, so a direct caller learns what blocks the workspace. The
+    // browser has sent finals as a snapshot since D3; workspace drafts are unchanged.
+    return NextResponse.json(
+      { error: "A final client proposal is issued from an approved version: approve the working proposal as a version, then send its snapshot." },
+      { status: 400 }
+    );
   }
 
   // #109: a workspace draft presents the current client brief, computed here from the client (never taken from the request).
@@ -298,4 +314,16 @@ function parseFxConfirmation(v: unknown): FxConfirmation | null {
   if (!["confirmedAt", "expiresAt", "oldestRateDate", "fingerprint", "reportingCurrency"].every(str)) return null;
   if (!Array.isArray(c.pairs) || !c.pairs.every((p) => typeof p === "string")) return null;
   return c as unknown as FxConfirmation;
+}
+
+/** The version membership the readiness gate reads, from a request: entries without a version number or ids are dropped. */
+function versionMembers(raw: unknown): VersionMembers[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((v): VersionMembers[] => {
+    const version = (v as { version?: unknown })?.version;
+    const recs = (v as { inputs?: { recommendations?: unknown } })?.inputs?.recommendations;
+    if (typeof version !== "number" || !Number.isInteger(version) || !Array.isArray(recs)) return [];
+    const ids = recs.map((r) => (r as { id?: unknown })?.id).filter((id): id is string => typeof id === "string");
+    return [{ version, inputs: { recommendations: ids.map((id) => ({ id })) } }];
+  });
 }

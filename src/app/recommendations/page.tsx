@@ -50,6 +50,8 @@ import { tradeGroups } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
+import { versionOfRecommendation } from "@/engines/proposalScope";
+import { NewProposalStartedNotice, StartNewProposal, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
@@ -78,6 +80,7 @@ function Inner() {
   // Codex review of #181: from the one shared definition (the next action and the pill read it too), which follows
   // every input the version froze, not only the recommendations.
   const latestVersion = useLatestVersion();
+  const snapshots = useAtlasStore((s) => s.snapshots);
   const approvedCurrent = latestVersion?.current ? latestVersion : null;
   const fx = React.useMemo(() => ({ reportingCurrency, rates: fxRates, now }), [reportingCurrency, fxRates, now]);
   const shortfalls = React.useMemo(
@@ -106,6 +109,7 @@ function Inner() {
   const [rejecting, setRejecting] = React.useState<string | null>(null);
   // Rejected ones sink to the bottom; otherwise keep the advisor's order.
   const ordered = React.useMemo(() => [...recs.filter((r) => !isRejected(r)), ...recs.filter(isRejected)], [recs]);
+  const [newProposal, setNewProposal] = React.useState<NewProposalStarted | null>(null);
   const [versionNotice, setVersionNotice] = React.useState<{ version: number; approved: number } | null>(null);
 
   const [editing, setEditing] = React.useState<Recommendation | null>(null);
@@ -183,7 +187,12 @@ function Inner() {
     if (first) setTimeout(() => document.getElementById(`rec-${first.id}`)?.scrollIntoView({ block: "center" }), 0);
   }
   const outside = recs.length - membership.current.length;
-  const approvedOutside = recs.filter((r) => r.approvedByAdvisor && !inDraft.has(r.id)).length;
+  // REPEAT_PROPOSALS.md: an approved version's own actions outside the draft block the next version; other approvals
+  // outside it are still issued as before.
+  const frozenIds = React.useMemo(() => versionOfRecommendation(snapshots), [snapshots]);
+  const approvedOutsideAll = recs.filter((r) => r.approvedByAdvisor && !inDraft.has(r.id));
+  const versionOutside = approvedOutsideAll.filter((r) => frozenIds.has(r.id)).length;
+  const approvedOutside = approvedOutsideAll.length - versionOutside;
   const unresolvedOutside = recs.filter((r) => unresolved.has(r.id) && !inDraft.has(r.id)).length;
   React.useEffect(() => {
     const first = recs.find((r) => focus.has(r.id));
@@ -536,7 +545,9 @@ function Inner() {
             </Button>
             {/* Final usability task 3: one action approves the recommendations and the version together. */}
             {nonSampleCount > 0 && <IncludeAllEligible />}
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} />}
+            {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
+            <StartNewProposal onStarted={setNewProposal} />
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} />}
           </>
         }
       />
@@ -548,6 +559,8 @@ function Inner() {
             : `${bulk.unknownPending.length} listed with origin not recorded aren’t approved with the version: approve each on its row if you mean to use it, or reject it.`}
         </p>
       )}
+
+      {newProposal && <NewProposalStartedNotice started={newProposal} onDismiss={() => setNewProposal(null)} />}
 
       {versionNotice && (
         <div role="status" className="mb-4 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-positive-50 ring-1 ring-inset ring-positive-500/40 px-4 py-2.5 text-[13px]" data-testid="approve-version-done">
@@ -631,6 +644,12 @@ function Inner() {
               </>
             )}
             Changing the view changes no recommendation.
+            {view === "draft" && versionOutside > 0 && (
+              <span className="block text-warning-600" data-testid="version-outside-draft">
+                {versionOutside} approved recommendation{versionOutside === 1 ? " from an approved version isn't" : "s from an approved version aren't"} in this draft, so the next version can&apos;t
+                be approved yet: start a new proposal to set {versionOutside === 1 ? "it" : "them"} aside, add {versionOutside === 1 ? "it" : "them"} back, or unapprove {versionOutside === 1 ? "it" : "them"}.
+              </span>
+            )}
             {view === "draft" && approvedOutside > 0 && (
               <span className="block text-warning-600">
                 {approvedOutside} approved recommendation{approvedOutside === 1 ? " isn't" : "s aren't"} in this draft; the final PDF still includes {approvedOutside === 1 ? "it" : "them"}.
