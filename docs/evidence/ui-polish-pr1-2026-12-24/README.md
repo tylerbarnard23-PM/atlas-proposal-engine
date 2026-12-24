@@ -47,3 +47,19 @@ FINAL_UI_UX_POLISH_PLAN.md, PR 1. Desktop (1360x900) and mobile (iPhone 13) runs
   "Approve a recommendation". The notice above it says "Prepare the proposal with Claude or build it yourself". The
   base branch does the same.
 - In the O1 state the header readiness pill says "Ready to approve version 3" while the next step says to share first.
+
+## Codex review of 926f804 (P2): set-aside records that still need a fix stay actionable
+
+Codex found that a version 1 recommendation whose holding was later deleted moved into history, which has no controls,
+while readiness still asked the advisor to relink, reject or delete it. History now leaves out any record the readiness
+link check names (the same `linksNeedingReview`), so its card stays in the working list. Regression test:
+`tests/uiPolish/repeatProposalsHistory.test.ts`, "a set-aside recommendation that still needs a fix for readiness stays
+actionable, not history".
+
+Browser check (`history-fix.cjs`), desktop 8 of 8 and mobile 8 of 8, no page errors:
+1. After Prepare the next proposal, all 7 recommendations are history.
+2. The Vanguard Total Stock Market ETF holding is removed in Accounts & Assets.
+3. That recommendation leaves history (6 remain). Its card is back in the working list with the removed-holding badge,
+   Reject and Delete.
+4. Deleting it clears "Relink, reject or delete recommendations for holdings that are gone" from Still to resolve. The
+   other 6 stay in history.

@@ -106,7 +106,9 @@ export interface VersionHistoryGroup<R> {
 export function versionHistory<R extends Pick<Recommendation, "id" | "approvedByAdvisor">>(
   recommendations: readonly R[],
   drafts: readonly Pick<WorkingDraft, "memberIds">[] | undefined,
-  versions: readonly (VersionMembers & { approvedAt: string })[] | undefined
+  versions: readonly (VersionMembers & { approvedAt: string })[] | undefined,
+  /** Records a readiness check still asks the advisor to fix on their card (e.g. a deleted holding): never history. */
+  actionable?: ReadonlySet<string>
 ): { groups: VersionHistoryGroup<R>[]; ids: Set<string> } {
   const known = (drafts ?? []).filter((d) => Array.isArray(d?.memberIds));
   if (known.length === 0 || !versions?.length) return { groups: [], ids: new Set() };
@@ -115,7 +117,7 @@ export function versionHistory<R extends Pick<Recommendation, "id" | "approvedBy
   const byVersion = new Map<number, R[]>();
   for (const r of recommendations) {
     const v = of.get(r.id);
-    if (v == null || held.has(r.id) || r.approvedByAdvisor) continue;
+    if (v == null || held.has(r.id) || r.approvedByAdvisor || actionable?.has(r.id)) continue;
     byVersion.set(v, [...(byVersion.get(v) ?? []), r]);
   }
   const groups = [...byVersion.entries()]

@@ -3,6 +3,7 @@ import { nextAction, NEXT_PROPOSAL_HREF } from "@/engines/nextAction";
 import { CLAUDE_WORK, claudeWorkLine, proposalFactsOf, type FactsInput, type ProposalFacts } from "@/engines/proposalStatus";
 import { versionHistory, outsideProposalDetail } from "@/engines/proposalScope";
 import { readinessTasks } from "@/engines/readinessTasks";
+import { linksNeedingReview } from "@/engines/recommendationLinks";
 import type { ComplianceCheck, Recommendation } from "@/domain/types";
 
 // FINAL_UI_UX_POLISH_PLAN.md, PR 1 (8j, 8k, 8b, O1): repeat proposals and history. Presentation and next-step rules
@@ -129,6 +130,22 @@ describe("8k: recommendations from issued versions read as history", () => {
 
   it("nothing is history before a version exists", () => {
     expect(versionHistory([rec("a")], [{ memberIds: [] }], []).groups).toEqual([]);
+  });
+
+  // Codex review of 926f804 (P2): a set-aside record whose holding or account was deleted still fails readiness's
+  // "Recommendations linked to current holdings and accounts", which sends the advisor to relink, reject or delete it on
+  // its card. History has no such controls, so the record stays in the working list until that check is satisfied.
+  it("a set-aside recommendation that still needs a fix for readiness stays actionable, not history", () => {
+    const recs = [rec("a", { relatedHoldingId: "h_gone" }), rec("b", { relatedHoldingId: "h_live" }), rec("d", { relatedHoldingId: "h_gone", status: "excluded" })];
+    const ws = { recommendations: recs, holdings: [{ id: "h_live" }], accounts: [] };
+    const needsFix = new Set(linksNeedingReview(ws).map((l) => l.recommendationId));
+    const h = versionHistory(recs, [{ memberIds: [] }], versions, needsFix);
+    expect(needsFix).toEqual(new Set(["a"]));
+    expect([...h.ids].sort()).toEqual(["b", "d"]);
+    expect(h.groups.map((g) => ({ version: g.version, ids: g.recommendations.map((r) => r.id) }))).toEqual([
+      { version: 2, ids: ["d"] },
+      { version: 1, ids: ["b"] },
+    ]);
   });
 });
 

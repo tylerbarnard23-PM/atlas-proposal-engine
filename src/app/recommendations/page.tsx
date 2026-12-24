@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
-import { linkTargets, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
+import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
 import { ImportNotice, IncompleteImportTag } from "@/components/import/ImportNotice";
 import Link from "next/link";
 import { Ban, Bot, CheckCircle2, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -169,7 +169,11 @@ function Inner() {
   const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved) : ordered;
   // FINAL_UI_UX_POLISH_PLAN.md 8k: an approved version's recommendations, once set aside (in no alternative and not
   // approved), are that version's history: listed apart, collapsed, never in the working list or its bulk actions.
-  const history = React.useMemo(() => versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots), [recs, draft, alternatives, snapshots]);
+  // Codex review of 926f804 (P2): a record readiness still sends here to relink, reject or delete stays in the list.
+  const history = React.useMemo(() => {
+    const needsFix = new Set(linksNeedingReview({ recommendations: recs, holdings: rawHoldings, accounts }).map((l) => l.recommendationId));
+    return versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots, needsFix);
+  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots]);
   const historyShown = history.groups;
   // #113: Claude and advisor recommendations (and records whose origin wasn't recorded) fill the list; examples are
   // kept apart: scripted and test examples in their own section, prewritten samples under a collapsed Saved examples.
