@@ -50,7 +50,8 @@ import { tradeGroups } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
-import { versionOfRecommendation } from "@/engines/proposalScope";
+import { versionHistory, versionOfRecommendation } from "@/engines/proposalScope";
+import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { NewProposalStartedNotice, StartNewProposal, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
@@ -166,9 +167,13 @@ function Inner() {
     card?.focus();
   }, [saved]);
   const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved) : ordered;
+  // FINAL_UI_UX_POLISH_PLAN.md 8k: an approved version's recommendations, once set aside (in no alternative and not
+  // approved), are that version's history: listed apart, collapsed, never in the working list or its bulk actions.
+  const history = React.useMemo(() => versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots), [recs, draft, alternatives, snapshots]);
+  const historyShown = history.groups;
   // #113: Claude and advisor recommendations (and records whose origin wasn't recorded) fill the list; examples are
   // kept apart: scripted and test examples in their own section, prewritten samples under a collapsed Saved examples.
-  const mainShown = shown.filter((r) => exampleKind(r) == null);
+  const mainShown = shown.filter((r) => exampleKind(r) == null && (!history.ids.has(r.id) || r.id === saved));
   const runExamplesShown = shown.filter((r) => exampleKind(r) === "scripted" || exampleKind(r) === "test");
   const samplesShown = shown.filter((r) => exampleKind(r) === "sample");
   const examplesInView = runExamplesShown.length + samplesShown.length;
@@ -681,6 +686,8 @@ function Inner() {
         </div>
       )}
 
+      <ClaudeWorkNote className="mb-4" />
+
       <KeepOrMovePanel data={keepOrMove} approvedNow={approvedNow} onKeepCurrent={keepCurrent} />
 
       {activeExamples.length > 0 && <ActiveExamplesNotice examples={activeExamples} onShow={showExamples} onWithdraw={(ids) => setWithdrawnNotice(withdrawExamples(ids))} />}
@@ -707,10 +714,12 @@ function Inner() {
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-ink-200 px-4 py-3 text-[13px] text-ink-600" data-testid="recs-main-empty">
-            No Claude or advisor recommendations {view === "draft" ? "in this draft" : "yet"}. Run an analysis in Stratovell AI and add the drafts you choose, or write your own.
+            No Claude or advisor recommendations {view === "draft" ? "in this draft" : historyShown.length ? "outside earlier versions yet" : "yet"}. Run an analysis in Stratovell AI and add the drafts you choose, or write your own.
           </p>
         ))
       )}
+
+      {historyShown.length > 0 && <VersionHistoryList groups={historyShown} />}
 
       {runExamplesShown.length > 0 && (
         <section className="mt-6 space-y-3" data-testid="run-examples" aria-labelledby="run-examples-heading">
@@ -836,5 +845,42 @@ function StrategyReReview({ id, changes, anchor }: { id: string; changes: string
         Record re-review
       </Button>
     </div>
+  );
+}
+
+/**
+ * 8k: earlier versions' recommendations, set aside from the working proposal. Read-only and collapsed: each version
+ * and its PDFs stay exactly as approved, and nothing here approves, includes or changes a record.
+ */
+function VersionHistoryList({ groups }: { groups: { version: number; approvedAt: string; recommendations: Recommendation[] }[] }) {
+  const n = groups.reduce((t, g) => t + g.recommendations.length, 0);
+  return (
+    <details className="group/history mt-6 rounded-lg border border-ink-100 bg-slatey-50/60" data-testid="version-history">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-ink-700 sm:min-h-0 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="h-4 w-4 transition-transform group-open/history:rotate-90" aria-hidden />
+        From earlier versions ({n})
+        <span className="font-normal text-ink-500">set aside from the working proposal</span>
+      </summary>
+      <div className="space-y-4 border-t border-ink-100 px-4 py-3">
+        <p className="text-[12px] text-ink-500">
+          These belong to versions already approved. Each version and its PDFs stay exactly as approved. To use one again, add it to the proposal on the allocation desk.
+        </p>
+        {groups.map((g) => (
+          <section key={g.version} aria-labelledby={`history-v${g.version}`} data-testid={`version-history-${g.version}`}>
+            <h3 id={`history-v${g.version}`} className="text-[13px] font-semibold text-ink-700">
+              From version {g.version}
+              {g.approvedAt ? <span className="font-normal text-ink-500"> (approved {formatTimestampDate(g.approvedAt)})</span> : null}
+            </h3>
+            <ul className="mt-1.5 divide-y divide-ink-100 rounded-md bg-white ring-1 ring-inset ring-ink-100">
+              {g.recommendations.map((r) => (
+                <li key={r.id} className="px-3 py-2 text-[13px] text-ink-600" data-testid="version-history-rec">
+                  {r.title.trim() || "Untitled recommendation"}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </details>
   );
 }

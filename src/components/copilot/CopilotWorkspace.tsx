@@ -39,6 +39,7 @@ import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, sh
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { connectorBadge, questionHref, workFactsOf } from "./proposalStep";
 import { useNextAction } from "@/hooks/useNextAction";
+import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
 import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
@@ -702,6 +703,7 @@ export function CopilotWorkspace({
 
       {result && (
         <div className="space-y-3">
+          {fromShare && <ClaudeWorkNote />}
           {result.allocation ? (
             <div id="allocation-review" tabIndex={-1} aria-label="Proposal to review" className="scroll-mt-4 outline-none space-y-2" data-testid="allocation-review">
             {fromShare && provenance && (
