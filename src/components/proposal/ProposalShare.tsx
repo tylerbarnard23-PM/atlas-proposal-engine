@@ -5,6 +5,7 @@ import { SAMPLE_MODE, useAtlasStore } from "@/store/useStore";
 import { openShare, useConnectorStatus, useShares, outboxDeps, type ConnectorStatus } from "@/components/connector/useConnector";
 import { unmaskShareResult } from "@/copilot/connectorMask";
 import { copilotRequest } from "@/copilot/request";
+import { returnedDraftOf, type ReturnedDraft } from "@/copilot/context";
 import { OUTBOX_EVENT, hasWaitingCopy } from "@/components/connector/shareStatus";
 import { currentShare, engagementShares } from "@/components/connector/shareState";
 import type { ShareView } from "@/server/connector/connector";
@@ -24,6 +25,8 @@ export interface ProposalShare {
   waitingCopy: boolean;
   /** The record IDs in Claude's returned proposal (held in memory only); null until read or when reading failed. */
   returnedIds: string[] | null;
+  /** Codex review of #188: the same response's trades as returned (held in memory only); null with returnedIds. */
+  returnedDraft: ReturnedDraft | null;
 }
 
 const Ctx = React.createContext<ProposalShare | null>(null);
@@ -54,7 +57,7 @@ export function ProposalShareProvider({ children }: { children: React.ReactNode 
   // A returned proposal (not a question) is read once per response, to tell whether its records are in the open
   // alternative: the same IDs the Add button puts there. Nothing of it is stored.
   const responseKey = current?.hasDraft && current.decision?.kind !== "question" ? `${current.id}:${current.decision?.revision ?? 0}:${current.decision?.at ?? ""}` : null;
-  const [returned, setReturned] = React.useState<{ key: string; ids: string[] } | null>(null);
+  const [returned, setReturned] = React.useState<{ key: string; ids: string[]; draft: ReturnedDraft } | null>(null);
   React.useEffect(() => {
     if (!responseKey || !current) return;
     let live = true;
@@ -62,15 +65,17 @@ export function ProposalShareProvider({ children }: { children: React.ReactNode 
       if (!live || lookup.kind !== "ok" || !lookup.share.result) return;
       const r = lookup.share;
       const mapped = unmaskShareResult(r.result!, r.engagement, copilotRequest(useAtlasStore.getState(), "").snapshot, r.index);
-      if (mapped.ok) setReturned({ key: responseKey, ids: mapped.result.drafts.map((d) => d.id) });
+      if (mapped.ok) setReturned({ key: responseKey, ids: mapped.result.drafts.map((d) => d.id), draft: returnedDraftOf(mapped.result.drafts) });
     });
     return () => {
       live = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- read once per response
   }, [responseKey]);
-  const returnedIds = returned && returned.key === responseKey ? returned.ids : null;
-  const value = React.useMemo(() => ({ connector, list, current, engagement, waitingCopy, returnedIds }), [connector, list, current, engagement, waitingCopy, returnedIds]);
+  const mine = returned && returned.key === responseKey ? returned : null;
+  const returnedIds = mine?.ids ?? null;
+  const returnedDraft = mine?.draft ?? null;
+  const value = React.useMemo(() => ({ connector, list, current, engagement, waitingCopy, returnedIds, returnedDraft }), [connector, list, current, engagement, waitingCopy, returnedIds, returnedDraft]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

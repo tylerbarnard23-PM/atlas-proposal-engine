@@ -105,3 +105,34 @@ check, "after adding Claude's draft, the next step is approval, not another shar
 - With the fix (`result-desktop.json`): 31 of 31. The step reads "Approve a recommendation", and the O1 steps later in
   the journey still lead to the share control and then "Approve version 3".
 - `o1-signedin.cjs` still passes 6 of 6 on the fix.
+
+## Codex review of 358a844 on #188 (P2): the exemption covers only taking up Claude's proposal
+
+Codex found that the exemption above was too wide. It held as long as Claude's proposal came after the latest approval,
+whatever the advisor changed afterwards. An advisor who added Claude's draft and then edited one of its trade amounts, or
+added a recommendation of their own, was led to approval without sharing, so the next version could differ from what
+Claude saw.
+
+The exemption now also needs the workspace to differ from the revision Claude answered only by taking up Claude's
+returned proposal. `takenUpOnly` (`src/copilot/context.ts`) leaves Claude's returned records out of the actions and the
+alternative's members and compares the remaining workspace's revision with the shared one. Each of Claude's records
+still in the workspace must also hold its trade as returned: its type, account, holding, amount, unit, currency,
+destination and group. Adding, approving, rejecting, including and rewording Claude's records counts as taking it up.
+Any other change asks for the share first again. The Proposal share provider keeps the returned trades in memory next
+to the returned IDs, and nothing is stored. Until Claude's response has been read, the proposal's time decides alone, as
+before. Regression tests: `tests/uiPolish/shareFirstTakeUp.test.ts` (2 tests, failing first).
+
+Browser check: the desktop journey ends with a new scene. It undoes the target change, so Claude's second draft is
+Revised again. It adds the draft, and the next step is approval. It then edits one of its amounts on Recommendations, and
+the next step reads "Share the update with Claude, then approve version 3" (`screens/desktop-10-edited-share-first.png`).
+The scene edits Claude's record by its own card (`rec-<id>`). Version 2 holds an approved trade with the same title,
+because Claude proposed the same trades both times. An earlier run that edited version 2's record by title also led
+to the share first, which is correct: it is also a change Claude hasn't seen.
+- With the fix (`result-desktop.json`): 36 of 36. The phone journey (`result-mobile.json`) is 21 of 21 and ends before
+  the connector scenes, as before.
+- The full suite on this branch: 2928 passed, 44 skipped, and 4 failed in `tests/pdfPageNotice.test.ts`. Those 4
+  fail only in this container and pass in CI. Typecheck, eval and build passed.
+
+Observed, left open: the header's readiness badge reads "Ready to approve version 3" while the next step says to
+share first. That was already so on 9b648f1 (`screens/desktop-7-o1.png`), because the badge reports readiness and
+doesn't read `shareFirst`. It belongs with PR 2's one clear next action.
