@@ -131,8 +131,9 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   const w = opts.work;
   const share = opts.connector ? opts.share : null;
   // O1, as the next action reads it: a shared engagement that changed after its last approval is shared first, so
-  // Claude's draft and the next version rest on the same facts. The share control carries that step.
-  if (share?.changed && w?.staleApproval && !h?.user) return { key: "share", label: null, note: "" };
+  // Claude's draft and the next version rest on the same facts. The share control carries that step, for every advisor
+  // with a connector share, signed in here or not (Codex review of 6e5dbf9): the next action doesn't depend on sign-in.
+  if (share?.changed && w?.staleApproval) return { key: "share", label: null, note: "" };
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
     return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };

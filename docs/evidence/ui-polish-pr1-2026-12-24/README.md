@@ -63,3 +63,21 @@ Browser check (`history-fix.cjs`), desktop 8 of 8 and mobile 8 of 8, no page err
    Reject and Delete.
 4. Deleting it clears "Relink, reject or delete recommendations for holdings that are gone" from Still to resolve. The
    other 6 stay in history.
+
+## Codex review of 6e5dbf9 (P2): share first for signed-in advisors too
+
+Codex found that the share-first step (O1) applied only to advisors not signed in here. A signed-in advisor who also
+shared through the connector saw the next step "Share the update with Claude, then approve version N", but the screen
+showed no share control, so the button led nowhere. The next action doesn't depend on sign-in, and now neither does the
+Proposal screen's step: any connector share that changed after the last approval leads to the share control. Regression
+test: `tests/uiPolish/repeatProposalsHistory.test.ts`, "leads to the share control for a signed-in advisor with a
+connector share too".
+
+Browser check (`o1-signedin.cjs`, desktop): hosted mode with the local dev sign-in and the test provider (no model calls),
+a fresh PGlite database and the fictional Okafor backup. The advisor signs in, shares through the scripted connector
+client, then changes the target mix.
+- On 6e5dbf9 (`o1-signed-in-before.json`), the next step reads "Share the update with Claude, then approve version 2" but
+  no share control is on the screen.
+- With the fix (`o1-signed-in-after.json`), 6 of 6 checks pass. The share control is on the screen, sharing works from
+  it, and the next step then reads "Approve version 2". There are no page errors. Screenshot:
+  `screens/desktop-o1-signed-in.png`.

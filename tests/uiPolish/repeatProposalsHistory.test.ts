@@ -161,6 +161,17 @@ describe("O1 on the Proposal screen: its primary step agrees with the next step"
     expect(proposalStep(null, { connector: true, share, work }).key).toBe("share");
   });
 
+  // Codex review of 6e5dbf9 (P2): the next action doesn't depend on a hosted sign-in, so neither does this step. A
+  // signed-in advisor who also shares through the connector gets the same share control.
+  it("leads to the share control for a signed-in advisor with a connector share too", async () => {
+    const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
+    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, approved: 8, latest: v2 }), []);
+    const signedIn = { available: true, message: null, provider: "fake", model: null, signIn: { github: true, dev: false }, user: { login: "advisor", provider: "github" }, connection: null, session: null, ceilings: {}, minimumUsd: 1 } as unknown as Parameters<typeof proposalStep>[0];
+    expect(proposalStep(signedIn, { connector: true, share, work }).key).toBe("share");
+    // Without a connector share there is no share control, and the step is unchanged.
+    expect(proposalStep(signedIn, { connector: true, share: null, work }).key).not.toBe("share");
+  });
+
   it("still leads to approval while recommendations wait, when nothing changed since the share", async () => {
     const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
     const work = workFactsOf(f({ shared: true, approved: 8, latest: { ...v2, current: true } }), []);

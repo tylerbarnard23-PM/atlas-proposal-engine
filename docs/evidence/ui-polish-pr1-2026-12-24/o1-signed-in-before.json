@@ -1,0 +1,42 @@
+{
+ "checks": [
+  {
+   "id": "signed in here (hosted, test provider)",
+   "pass": true,
+   "detail": {
+    "signed": {
+     "login": "test-advisor",
+     "provider": "dev"
+    },
+    "user": {
+     "login": "test-advisor",
+     "provider": "dev"
+    },
+    "provider": "fake"
+   }
+  },
+  {
+   "id": "connector share created (token not kept)",
+   "pass": true
+  },
+  {
+   "id": "next step: Share the update with Claude, then approve version 2",
+   "pass": true,
+   "detail": "Share the update with Claude, then approve version 2"
+  },
+  {
+   "id": "the share control is on the screen for the signed-in advisor",
+   "pass": false
+  },
+  {
+   "id": "no page errors",
+   "pass": false,
+   "detail": [
+    "RUN: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('share-control').getByTestId('proposal-primary')\u001b[22m\n"
+   ]
+  }
+ ],
+ "errors": [
+  "RUN: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByTestId('share-control').getByTestId('proposal-primary')\u001b[22m\n"
+ ]
+}
