@@ -137,7 +137,19 @@ update with Claude first. PR 2 (8m) resolved it before integration:
 - In that state the pill reads "Update to share with Claude" and opens the share step
   (`tests/uiPolish/oneNextActionPage.test.ts`, "8m: the top bar's pill follows the share-first rule").
 
-The integrated journey checks it again in the browser. No readiness or approval safeguard changes.
+The integrated journey found one case PR 2 did not cover:
+- **Case:** after version 1, the advisor changed the client's time horizon.
+- **Result:** the approved strategy then needed re-review (`allocation_current`, a Proposal-stage check). The next step
+  said "Share the update with Claude, then approve version 2", but the pill read "Final PDF: 1 to resolve" and opened
+  the readiness list. The pill and the next step disagreed, which was misleading.
+- **Fix (RED tests first):** the pill now follows the next action's order:
+  - Client and Portfolio checks come before the share-first rule.
+  - Proposal checks come after it.
+  - In the share-first state the pill reads "Update to share with Claude" and opens the share step.
+  - Tests: `tests/uiPolish/oneNextActionPage.test.ts` (three new cases in the 8m pill block).
+- **What stays the same:** only the pill's words and link change. Every readiness check still runs and still counts on
+  Approve & present. Approval, the final PDF and the final-PDF route are unchanged.
+- **Browser check:** the rerun journey shows the pill and the next step agree at status 12, on desktop and on phone.
 
 ## Traceability matrix
 
@@ -159,7 +171,7 @@ re-checks each finding in the integrated browser journey.
 | 8j Prepare the next proposal after an issue | PR 1 (77bdd02) | `repeatProposalsHistory` (8j) | `ui-polish-pr1-2026-12-24` | Done |
 | 8k Issued versions' recommendations read as history | PR 1 (77bdd02) | `repeatProposalsHistory` (8k) | `ui-polish-pr1-2026-12-24` | Done |
 | 8l Approval dialog shows the preview's figures | PR 2 (63a6d10) | `oneNextAction` (8l), `oneNextActionPage` (8l) | `ui-polish-pr2-2026-12-24` | Done |
-| 8m One next action and button per readiness message | PR 2 (63a6d10) | `oneNextAction` (8m), `oneNextActionPage` (8m) | `ui-polish-pr2-2026-12-24` | Done; covers the readiness-badge follow-up (Phase 2 item 3) |
+| 8m One next action and button per readiness message | PR 2 (63a6d10) | `oneNextAction` (8m), `oneNextActionPage` (8m) | `ui-polish-pr2-2026-12-24` | Done; the readiness-badge follow-up (Phase 2 item 3) was completed in integration: with a Proposal check open, the pill now follows the share-first step |
 | 8n Shorter consent presentation | PR 6 (d3169d7) | `consentLists` | `ui-polish-pr6-2026-12-24` | Done |
 | 8o Concentration instruction and retained securities in sync | PR 5 (6788282) | `keepRetainSync` | `ui-polish-pr5-2026-12-24` | Done |
 | 8p The two connector entries explained | PR 6 (d3169d7) | `connectorEntries` | `ui-polish-pr6-2026-12-24` | Done |

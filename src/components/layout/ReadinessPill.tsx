@@ -4,7 +4,7 @@ import Link from "next/link";
 import { CheckCircle2, CircleAlert, FileUp } from "lucide-react";
 import { useNextAction } from "@/hooks/useNextAction";
 import { useStepTarget } from "@/components/engagement/StageNav";
-import { readinessPillState } from "@/engines/deliverState";
+import { readinessPillState, SHARE_FIRST_PILL } from "@/engines/deliverState";
 import { READINESS_LIST, STATEMENT_STEP } from "@/engines/nextAction";
 
 // Always-visible proposal status in the top bar: the one readiness count (Task 2), amber while work remains, green once
@@ -30,8 +30,9 @@ export function ReadinessPill() {
     );
   }
 
-  // Review of #150: ready, with work in the working proposal: amber, and it opens that work (the next action).
-  if (view.ready && pill.tone === "warning") return <WorkPill href={action.href} text={pill.text} />;
+  // Review of #150: ready, with work in the working proposal: amber, and it opens that work (the next action). The
+  // share-first pill opens the share step the next action names, also while a Proposal check is still open.
+  if ((view.ready && pill.tone === "warning") || pill.text === SHARE_FIRST_PILL) return <WorkPill href={action.href} text={pill.text} />;
 
   if (view.ready) {
     return (

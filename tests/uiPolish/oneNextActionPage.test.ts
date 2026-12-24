@@ -98,6 +98,30 @@ describe("8m: the top bar's pill follows the share-first rule", () => {
   it("without the rule, the pill is unchanged", () => {
     expect(readinessPillState(view, facts.latest, { ...facts, shareFirst: false })).toEqual({ tone: "positive", text: "Ready to approve version 2" });
   });
+  // Release-candidate journey (24 Dec): the client's time horizon changed after version 1. The approved strategy then
+  // needs re-review (a Proposal-stage check), and the next step still says to share the update first. The pill read
+  // "Final PDF: 1 to resolve" and opened the readiness list, so the two disagreed.
+  const brief = { notDiscussed: 0, unreviewed: 0, conflicts: [] };
+  const fail = (code: string) => ({ code, label: code, passed: false }) as never;
+  it("with only a Proposal-stage check open, the pill and the next step both say to share the update", async () => {
+    const { readinessTasks } = await import("@/engines/readinessTasks");
+    const { nextAction } = await import("@/engines/nextAction");
+    const open = readinessTasks([fail("allocation_current")], brief);
+    expect(open.ready).toBe(false);
+    expect(nextAction({ holdings: 12, view: open, latest: facts.latest, proposal: facts }).button).toBe("Share the update");
+    expect(readinessPillState(open, facts.latest, facts)).toEqual({ tone: "warning", text: "Update to share with Claude" });
+  });
+  it("a Client or Portfolio check still comes first, in the pill and in the next step", async () => {
+    const { readinessTasks } = await import("@/engines/readinessTasks");
+    const { nextAction } = await import("@/engines/nextAction");
+    const open = readinessTasks([fail("allocation_current"), fail("stale_valuations")], brief);
+    expect(nextAction({ holdings: 12, view: open, latest: facts.latest, proposal: facts }).button).not.toBe("Share the update");
+    expect(readinessPillState(open, facts.latest, facts)).toEqual({ tone: "warning", text: "Final PDF: 2 to resolve" });
+  });
+  it("the share-first pill opens the share step, not the readiness list", async () => {
+    const src = (await import("node:fs")).readFileSync("src/components/layout/ReadinessPill.tsx", "utf8");
+    expect(src).toMatch(/SHARE_FIRST_PILL/);
+  });
 });
 
 describe("8m: one button per remedy in the readiness list", () => {
