@@ -1,0 +1,10 @@
+[desktop/fresh] start: 0 of 12 required questions complete
+[desktop/fresh] PASS fresh completion reaches the summary {"final":"Required discovery complete"}
+[desktop/fresh] PASS the summary lists every required answer {"reviewedRows":12}
+[desktop/fresh] PASS 8c Client goals, guided summary: one Prepare or Continue action {"actions":["Prepare proposal with Claude"]}
+[desktop/fresh] PASS 8c Client goals, full view: one Prepare or Continue action {"actions":["Prepare proposal with Claude"]}
+[desktop/fresh] PASS 8c Client objectives, full view: one Prepare or Continue action {"actions":["Continue to Proposal"]}
+[desktop/fresh] PASS 8c Client objectives, guided summary: one Prepare or Continue action {"actions":["Continue to Proposal"]}
+[desktop/fresh] PASS Continue goes to Proposal {"url":"/engagement/proposal"}
+[desktop/fresh] PASS 8c Proposal: one Prepare with Claude, no link back to it under Still to resolve {"prepare":1,"unresolvedLinks":0}
+[desktop/fresh] clicks=35 fields=5 primary=12 reviews=12 repeatVisits=0 checks=8 failed=0 errors=0

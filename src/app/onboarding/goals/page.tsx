@@ -8,7 +8,7 @@ import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
 import { Card, CardBody, CardHeader, CardSubtitle, CardTitle } from "@/components/ui/Card";
 import { DiscoveryQuestionnaire, useDiscoveryOverview } from "@/components/profile/DiscoveryQuestionnaire";
-import { DiscoveryNextAction } from "@/components/profile/DiscoveryOutstanding";
+import { DiscoveryNextAction, guidedSummaryShown } from "@/components/profile/DiscoveryOutstanding";
 import { useDiscoveryMode } from "@/components/profile/discoveryNavigation";
 import { HouseholdAccounts, householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 
@@ -32,11 +32,14 @@ function Inner() {
   const accounts = useAtlasStore((s) => s.accounts);
   const household = householdNameOf(client) ?? "this household";
   const discovery = useDiscoveryOverview();
-  const { mode, go } = useDiscoveryMode();
+  const { mode, current, go } = useDiscoveryMode();
   const ready = discovery.overview.ready;
-  const next = (
+  // UI polish PR 5 (8c): one Prepare action on the page. The status bar holds it, except while the guided summary shows
+  // its own button.
+  const next = guidedSummaryShown(ready, mode, current) ? null : (
     <div className="flex flex-col items-start gap-1">
       <DiscoveryNextAction
+        current={current}
         ready={ready}
         mode={mode}
         onFinish={() => go("guided", discovery.guide.items[0]?.question)}
@@ -93,8 +96,6 @@ function Inner() {
         </div>
 
         <DiscoveryQuestionnaire continueTo={{ href: "/engagement/proposal", label: "Prepare proposal with Claude" }} />
-
-        <div className="flex justify-end">{next}</div>
       </div>
     </>
   );

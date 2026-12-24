@@ -218,7 +218,7 @@ describe("sections", () => {
     expect(page).toMatch(/data-testid="section-state-A"[^>]*>[\s\S]*?Complete/);
     expect(page).toMatch(/data-testid="section-state-D"[^>]*>[\s\S]*?of \d+ required complete/);
     expect(page).toContain('data-testid="optional-group-E"');
-    expect(page).toContain("these never block progress");
+    expect(page).toContain("Recommended and optional"); // UI polish PR 5 (8d): a short label, no sentence
     expect(page).toContain('data-testid="outstanding-only"');
   });
 });
@@ -231,7 +231,11 @@ describe("guided view", () => {
     const page = questionnaire(m);
     const { guide: g } = guide(m);
     expect(page).toContain('id="discovery-guided"');
-    expect(page).toMatch(new RegExp(`data-testid="guided-position"[^>]*>${g.items.length} required questions left`));
+    // UI polish PR 5 (8d): the step names its section; the header's count is the one figure of what is left.
+    expect(page).toMatch(/data-testid="guided-position"[^>]*>[^<]+<\/p>/);
+    expect(page).not.toMatch(/required questions? left/);
+    expect(page).toMatch(new RegExp(`${g.complete} of ${g.required} required questions complete`));
+    expect(g.required - g.complete).toBe(g.items.length);
     expect(page).toContain(`data-question="${g.items[0].question}"`);
     expect(page).toMatch(/data-testid="guided-missing"/);
     expect(page).toMatch(/data-testid="guided-confirm"[^>]*>[\s\S]*?Confirm &amp; next/);
@@ -250,7 +254,9 @@ describe("guided view", () => {
     expect(page).toContain('data-testid="discovery-guided" data-question="lossAbility"');
     expect(page).toMatch(/data-testid="guided-related"[\s\S]*?Time horizon[\s\S]*?15/);
     // Changing the capacity reopens the overall assessment for review too (the existing re-review rule), so two remain.
-    expect(page).toMatch(/data-testid="guided-position"[^>]*>2 required questions left/);
+    const left = guide(m).guide;
+    expect(left.items).toHaveLength(2);
+    expect(page).toMatch(new RegExp(`${left.complete} of ${left.required} required questions complete`));
     expect(page).toMatch(/data-testid="guided-confirm"[^>]*>Confirm &amp; next/);
     // With one question left, and confirming it would complete required discovery, the button finishes.
     store(m).setDiscoveryClarification("lossAbility", "15-year horizon, no withdrawals (synthetic).");
@@ -278,7 +284,9 @@ describe("the page's one primary action", () => {
     const m = await load();
     fresh(m);
     const page = objectivesPage(m);
-    expect(page).toMatch(/data-testid="finish-required"[^>]*>Finish required questions/);
+    // UI polish PR 5 (8c): the questionnaire's own switch is the page's Finish; no second copy at the page's end.
+    expect(page).toMatch(/data-testid="mode-guided"[^>]*>Finish required questions/);
+    expect(page).not.toContain('data-testid="finish-required"');
     const status = page.match(/data-testid="objectives-status"[\s\S]*?<\/div>\s*<\/div>/)?.[0] ?? "";
     expect(status).not.toContain('data-testid="finish-required"'); // once per screen: the next-step bar has it
     expect(page).not.toMatch(/\d+ of \d+ answered/); // the brief adds no second count

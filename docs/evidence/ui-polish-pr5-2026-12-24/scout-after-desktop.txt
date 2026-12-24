@@ -1,0 +1,57 @@
+== goals (as loaded) {
+ "url": "/onboarding/goals",
+ "acts": [
+  "Finish required questions",
+  "Prepare a preliminary draft with Claude",
+  "Finish required questions"
+ ],
+ "progress": [
+  "household-accounts: ACCOUNT TYPE AS OF HOLDINGS VALUE (USD) Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage Nov 30, 2026 8 $3,454,1",
+  "household-account: Okafor Joint Brokerage (fictional) (•••• 4417) Brokerage Nov 30, 2026 8 $3,454,135.00",
+  "household-account-value: $3,454,135.00",
+  "household-account: Daniel Okafor Rollover IRA (fictional) (•••• 8823) IRA — Traditional Nov 30, 2026 4 $565,000.00",
+  "household-account-value: $565,000.00",
+  "discovery-progress: 0 of 12 required questions complete",
+  "progressbar: "
+ ],
+ "fractions": [
+  "0 of 12 required questions complete",
+  "0 of 4 required complete"
+ ]
+}
+== client-objectives {
+ "url": "/engagement/client/goals",
+ "acts": [
+  "Finish required questions",
+  "Draft a preliminary proposal",
+  "Finish required questions"
+ ],
+ "progress": [
+  "discovery-progress: 0 of 12 required questions complete",
+  "progressbar: "
+ ],
+ "fractions": [
+  "0 of 12 required questions complete",
+  "0 of 4 required complete"
+ ]
+}
+== proposal {
+ "url": "/engagement/proposal",
+ "acts": [
+  "Finish required questions",
+  "1\nPrepare\n(current step)",
+  "Prepare with Claude\nShare this engagement with Claude and review the draft it returns."
+ ],
+ "progress": [
+  "prepare-funding-account: Okafor Joint Brokerage (fictional): eligible cash not confirmed, so purchases there have no funding source. Use this acc",
+  "prepare-funding-account: Daniel Okafor Rollover IRA (fictional): eligible cash not confirmed, so purchases there have no funding source. Use this",
+  "discovery-count: 0 of 12 required discovery questions complete",
+  "discovery-count: 0 of 12 required discovery questions complete",
+  "approved-count: 0",
+  "pending-count: 0"
+ ],
+ "fractions": [
+  "0 of 12 required discovery questions complete"
+ ]
+}
+errors []

@@ -235,8 +235,12 @@ function withState(c: ClientProfile, q: DiscoveryQuestionId, patch: Partial<Disc
 /**
  * Records an answer. Values with an existing profile field are written there;
  * the rest in `discovery`. Changing an answer leaves its review stale.
+ *
+ * Keep under Concentrated positions and an entry in Securities to retain are one fact (UI polish PR 5, 8o): recording
+ * either answer updates the other in the same write. `facts` (the portfolio's concentrated positions) lets an entry in
+ * Securities to retain record Keep for a concentrated position that has no intent yet.
  */
-export function recordAnswer<Q extends DiscoveryQuestionId>(c0: ClientProfile, q: Q, value: DiscoveryValues[Q], now: string): ClientProfile {
+export function recordAnswer<Q extends DiscoveryQuestionId>(c0: ClientProfile, q: Q, value: DiscoveryValues[Q], now: string, facts?: DiscoveryFacts): ClientProfile {
   const v = value as DiscoveryValues[DiscoveryQuestionId];
   // An answer replacing Unknown or Declined: the note explained the missing information, so it doesn't carry over.
   const c = isBeyond(stateOf(c0, q)?.status) ? withoutNote(c0, q) : c0;
@@ -259,8 +263,10 @@ export function recordAnswer<Q extends DiscoveryQuestionId>(c0: ClientProfile, q
       return withState(c, q, s, now, { lossAbility: (v as DiscoveryValues["lossAbility"]).level });
     case "taxSensitivity":
       return withState({ ...c, taxSensitivity: (v as DiscoveryValues["taxSensitivity"]).level }, q, s, now);
-    case "securitiesToRetain":
-      return withState(c, q, s, now, { securitiesToRetain: cleanList((v as DiscoveryValues["securitiesToRetain"]).securities) });
+    case "securitiesToRetain": {
+      const list = cleanList((v as DiscoveryValues["securitiesToRetain"]).securities);
+      return keepFromRetain(withState(c, q, s, now, { securitiesToRetain: list }), list, now, facts);
+    }
     case "restrictedInvestments": {
       const r = v as DiscoveryValues["restrictedInvestments"];
       const next = withState({ ...c, restrictedSecurities: cleanList(r.securities) }, q, s, now);
@@ -278,18 +284,52 @@ export function recordAnswer<Q extends DiscoveryQuestionId>(c0: ClientProfile, q
       return withState(c, q, s, now, { tax: compact(v as DiscoveryTax) });
     case "concentrations": {
       const conc = compact(v as DiscoveryConcentrations);
-      const next = withState(c, q, s, now, { concentrations: conc });
-      // "Keep" puts the position on the one Securities to retain list (never a second list).
-      const kept = conc.positions.filter((x) => x.intent === "keep").map((x) => x.key);
-      const retain = answerValue(next, "securitiesToRetain")?.securities ?? [];
-      const missing = kept.filter((k) => !retain.some((r) => r.trim().toLowerCase() === k.trim().toLowerCase()));
-      return missing.length ? recordAnswer(next, "securitiesToRetain", { securities: [...retain, ...missing] }, now) : next;
+      return retainFromKeep(withState(c, q, s, now, { concentrations: conc }), conc, now);
     }
     default: {
       const key = OWN_FIELD[q]!;
       return withState(c, q, s, now, { [key]: compact(v as object) } as Partial<ClientDiscovery>);
     }
   }
+}
+
+const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** An entry in Securities to retain names a concentrated position when it is the position's key or its label (trimmed, case ignored). */
+export const namesPosition = (entry: string, p: { key: string; label: string }) => sameName(entry, p.key) || sameName(entry, p.label);
+
+/**
+ * Securities to retain after Concentrated positions was recorded: each Keep position is on the list, and no entry names
+ * a position with another intent. Written (through the internal writer, so the sync doesn't run back) only on a change.
+ */
+function retainFromKeep(c: ClientProfile, conc: DiscoveryConcentrations, now: string): ClientProfile {
+  const kept = conc.positions.filter((p) => p.intent === "keep");
+  const other = conc.positions.filter((p) => p.intent !== "keep");
+  const retain = answerValue(c, "securitiesToRetain")?.securities ?? [];
+  const staying = retain.filter((r) => kept.some((p) => namesPosition(r, p)) || !other.some((p) => namesPosition(r, p)));
+  const missing = kept.filter((p) => !retain.some((r) => namesPosition(r, p))).map((p) => p.key);
+  if (!missing.length && staying.length === retain.length) return c;
+  const base = isBeyond(stateOf(c, "securitiesToRetain")?.status) ? withoutNote(c, "securitiesToRetain") : c;
+  return withState(base, "securitiesToRetain", { status: "answered" }, now, { securitiesToRetain: cleanList([...staying, ...missing]) });
+}
+
+/**
+ * Concentrated positions after Securities to retain was recorded: a position the list names is Keep, and a Keep
+ * position it no longer names is Undecided (its earlier intent isn't known). With the portfolio's facts, a concentrated
+ * position the list names that has no intent yet is added as Keep. An Unknown or Declined answer holds no intent and is
+ * left alone. Written only on a change.
+ */
+function keepFromRetain(c: ClientProfile, list: string[], now: string, facts?: DiscoveryFacts): ClientProfile {
+  const state = answerState(c, "concentrations");
+  if (state === "unknown" || state === "declined") return c;
+  const current = state === "answered" ? answerValue(c, "concentrations") : undefined;
+  const positions = current?.positions ?? [];
+  const named = (p: { key: string; label: string }) => list.some((r) => namesPosition(r, p));
+  const updated = positions.map((p) => (named(p) ? (p.intent === "keep" ? p : { ...p, intent: "keep" as const }) : p.intent === "keep" ? { ...p, intent: "undecided" as const } : p));
+  const added = (facts?.concentratedPositions ?? [])
+    .filter((f) => named(f) && !positions.some((p) => sameName(p.key, f.key)))
+    .map((f) => ({ key: f.key, label: f.label, intent: "keep" as const, reasons: [] }));
+  if (!added.length && updated.every((p, i) => p === positions[i])) return c;
+  return withState(c, "concentrations", { status: "answered" }, now, { concentrations: compact({ ...current, positions: [...updated, ...added] }) });
 }
 
 /** Drops undefined keys at every depth, so a stored answer equals its saved and restored form. */

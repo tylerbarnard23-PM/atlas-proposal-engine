@@ -8,6 +8,7 @@ import {
   questionLabel,
   questionStatus,
   recordAnswer,
+  namesPosition,
   recordReview,
   requiredDiscovery,
   reviewBlockers,
@@ -183,17 +184,34 @@ export function staleReason(c: ClientProfile, q: DiscoveryQuestionId, facts?: Di
     if (changed.length)
       return `${list(changed.map(questionLabel))} changed after your review, and your assessment rests on ${changed.length === 1 ? "it" : "them"}. Check the assessment, then confirm it again.`;
   }
-  if (q === "securitiesToRetain") {
-    const retainAt = answers?.securitiesToRetain?.updatedAt;
-    const keptAt = answers?.concentrations?.updatedAt;
-    const retain = (answerValue(c, "securitiesToRetain")?.securities ?? []).map((x) => x.trim().toLowerCase());
-    const kept = (answerValue(c, "concentrations")?.positions ?? []).filter((p) => p.intent === "keep" && retain.includes(p.key.trim().toLowerCase()));
-    if (retainAt && retainAt === keptAt && kept.length) {
+  if (q === "securitiesToRetain" || q === "concentrations") {
+    // Keep and Securities to retain are one fact (UI polish PR 5, 8o): the same timestamp means one write changed both.
+    const other = q === "securitiesToRetain" ? "concentrations" : "securitiesToRetain";
+    const at = answers?.[q]?.updatedAt;
+    if (at && at === answers?.[other]?.updatedAt) {
+      const retain = answerValue(c, "securitiesToRetain")?.securities ?? [];
+      const kept = (answerValue(c, "concentrations")?.positions ?? []).filter((p) => p.intent === "keep" && retain.some((r) => namesPosition(r, p)));
       const names = kept.map((p) => p.label?.trim() || facts?.concentratedPositions.find((f) => f.key.trim().toUpperCase() === p.key.trim().toUpperCase())?.label || p.key);
-      return `Updated when you chose Keep for ${list(names)} in ${questionLabel("concentrations")}. Check the list, then confirm it again.`;
+      const what = q === "securitiesToRetain" ? "Check the list, then confirm it again." : "Check the positions, then confirm them again.";
+      return names.length
+        ? `Changed together with ${questionLabel(other)}: Keep for ${list(names)} is recorded in both. ${what}`
+        : `Changed together with ${questionLabel(other)}. ${what}`;
     }
   }
   return `Changed since your review on ${day(reviewedAt)}. Check the answer, then confirm it again.`;
+}
+
+/**
+ * UI polish PR 5 (8d): the one line of guidance at the top of an open section, from its state: what the advisor does
+ * next in this section. The section header keeps its status; the questionnaire header keeps the one overall count.
+ */
+export function sectionGuidance(s: Pick<OverviewSection, "required" | "requiredDone" | "questions">): string {
+  if (s.required === 0) return "Nothing here is required. Record what the client tells you.";
+  if (s.requiredDone >= s.required)
+    return s.questions.some((q) => q.requirement !== "required") ? "Complete. Any questions below are optional." : "Complete. Every required answer is reviewed.";
+  const required = s.questions.filter((q) => q.requirement === "required");
+  if (required.some((q) => q.status === "not_discussed")) return "Record the client's answer to each required question, then review it.";
+  return "Check each answer, then review the section.";
 }
 
 /** Guided mode's next step: the next open question after this one in questionnaire order, then an earlier one. */
@@ -210,10 +228,11 @@ export function guidedNext(guide: Pick<DiscoveryGuidance, "items">, order: Disco
 export type PendingEdits = Partial<{ [Q in DiscoveryQuestionId]: DiscoveryValues[Q] }>;
 
 /** What the advisor sees: the displayed answers with their own pending edits applied (no other tab's change). */
-export function displayedClient(displayed: ClientProfile, pending: PendingEdits = {}): ClientProfile {
+export function displayedClient(displayed: ClientProfile, pending: PendingEdits = {}, facts?: DiscoveryFacts): ClientProfile {
   let c = displayed;
+  // With the portfolio's facts, as the store records the edit (a Keep added through Securities to retain, PR 5 8o).
   for (const [q, v] of Object.entries(pending) as [DiscoveryQuestionId, DiscoveryValues[DiscoveryQuestionId]][]) {
-    if (v !== undefined) c = recordAnswer(c, q, v, "1970-01-01T00:00:00.000Z");
+    if (v !== undefined) c = recordAnswer(c, q, v, "1970-01-01T00:00:00.000Z", facts);
   }
   return c;
 }
@@ -222,8 +241,8 @@ export function displayedClient(displayed: ClientProfile, pending: PendingEdits 
  * Codex P2 on #178: the fingerprint of each listed answer as the advisor sees it, taken when a review control is pressed
  * and before any commit can adopt another tab's save. A review is dated only if the answer still has this fingerprint.
  */
-export function displayedFingerprints(displayed: ClientProfile, questions: readonly DiscoveryQuestionId[], pending: PendingEdits = {}): Partial<Record<DiscoveryQuestionId, string>> {
-  const c = displayedClient(displayed, pending);
+export function displayedFingerprints(displayed: ClientProfile, questions: readonly DiscoveryQuestionId[], pending: PendingEdits = {}, facts?: DiscoveryFacts): Partial<Record<DiscoveryQuestionId, string>> {
+  const c = displayedClient(displayed, pending, facts);
   return Object.fromEntries(questions.map((q) => [q, answerHash(c, q)]));
 }
 
@@ -273,9 +292,10 @@ export function guidedConfirm(args: {
   commitPending: () => void;
   confirm: (question: DiscoveryQuestionId, shownHash: string) => ReviewCheck;
   current: () => ClientProfile;
+  facts?: DiscoveryFacts;
 }): GuidedConfirmResult {
   const { question: q, displayed, pending } = args;
-  const shownClient = displayedClient(displayed, pending);
+  const shownClient = displayedClient(displayed, pending, args.facts);
   const shown = answerHash(shownClient, q);
   args.commitPending();
   const result = args.confirm(q, shown);
