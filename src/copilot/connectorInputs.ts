@@ -47,7 +47,7 @@ export const CONNECTOR_NEVER_SHARED = [
   "the client's and household's names, and every Stratovell ID",
   "your name, email and firm",
   "institutions, account numbers, account registrations and names",
-  "holding names and identifiers (holdings are labelled Holding 1, Holding 2…)",
+  "holding names and identifiers, unless you name the holding",
   "account and holding notes, and who confirmed a value",
   "accounts outside the proposal's scope and their holdings (a concentrated position there is shared only as \"Position N\" with its kind and whether it is 8% or 12% or more, without its name, identifier, account, amount or percentage), other alternatives and their actions",
   "any position's exact percentage of the household's investible assets, or the household's total",
