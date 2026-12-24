@@ -77,7 +77,7 @@ export function ShareStatus(p: ShareStatusProps) {
           <details className="text-[13px]" data-testid="share-preview-details">
             <summary className="cursor-pointer font-medium text-navy-700">What Claude will receive</summary>
             <div className="mt-3">
-              <SharePreview build={build} recipient="Claude" grantHours={p.grantHours} />
+              <SharePreview build={build} recipient="Claude" grantHours={p.grantHours} heading={false} />
             </div>
           </details>
           {build.preview.emptyScope && (

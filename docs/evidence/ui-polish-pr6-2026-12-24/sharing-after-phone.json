@@ -1,0 +1,87 @@
+{
+ "tag": "after",
+ "viewport": "phone",
+ "origin": "http://pr6a.localhost:3996",
+ "checks": [
+  {
+   "id": "fictional Okafor engagement from PR 5's journey",
+   "pass": true
+  },
+  {
+   "id": "connection steps on this site's own address: no two-entries note",
+   "pass": true,
+   "detail": {
+    "n": 0,
+    "text": ""
+   }
+  },
+  {
+   "id": "as the Stratovell address: the note names both addresses and keeps this one",
+   "pass": true,
+   "detail": "If Claude lists two Stratovell entries While Stratovell moves to its new address, Claude can show both: plugin 0.1.2 at https://stratovell.vercel.app/api/mcp, and plugin 0.1.1 or the connector added before the move at https://atlas-proposal-engine.vercel.app/api/mcp. Keep the one at https://stratove"
+  },
+  {
+   "id": "connection steps fit the phone width",
+   "pass": true
+  },
+  {
+   "id": "consent page measured",
+   "pass": true,
+   "detail": {
+    "words": 401
+   }
+  },
+  {
+   "id": "consent page: three lists",
+   "pass": true,
+   "detail": [
+    "Shared",
+    "Shared under a label",
+    "Never shared"
+   ]
+  },
+  {
+   "id": "consent page fits the phone width",
+   "pass": true
+  },
+  {
+   "id": "shared with the scripted client, which exchanged its code",
+   "pass": true
+  },
+  {
+   "id": "after the change, the next step is to share it with Claude",
+   "pass": true,
+   "detail": "Share the update with Claude"
+  },
+  {
+   "id": "share step shows a change Claude hasn't seen",
+   "pass": true,
+   "detail": "changed"
+  },
+  {
+   "id": "in-app share step: What Claude will receive once",
+   "pass": true,
+   "detail": {
+    "times": 1
+   }
+  },
+  {
+   "id": "in-app share step fits the phone width",
+   "pass": true
+  }
+ ],
+ "measures": {
+  "duplicatesNote": "If Claude lists two Stratovell entries While Stratovell moves to its new address, Claude can show both: plugin 0.1.2 at https://stratovell.vercel.app/api/mcp, and plugin 0.1.1 or the connector added before the move at https://atlas-proposal-engine.vercel.app/api/mcp. Keep the one at https://stratovell.vercel.app/api/mcp: it is this page's address, where this browser keeps your work. Remove the other in Claude: a custom connector under Customize › Connectors, a plugin under Customize › Plugins. Shares made through it stay until they expire or you stop them at its own address.",
+  "consentWords": 401,
+  "consentText": "What Claude will receive Shared The reviewed client brief: 12 reviewed answers. Accounts in this proposal's scope: Account 1 (Taxable Brokerage, USD), Account 2 (IRA — Traditional, USD). Reporting currency USD. 12 holdings in them: asset class, type, value in its currency, date and the kind of source. Concentrated positions: Holding 1 (12% or more); Holding 2 (12% or more); Holding 3 (12% or more). This proposal's targets, its 0 actions (amounts only) and exchange rates. Whether each imported statement was read completely: Statement 1: complete; Statement 2: complete. Free text, shared word for word The only text you wrote that is shared. Stratovell doesn't edit it, so if it mentions names or other personal details, those are shared too. Change it here before sharing if needed. Clarification (Willingness to accept losses): “Accepts a moderate fall; stated in the meeting (fictional).” Clarification (Ability to absorb losses): “Ample assets, no near-term income need (fictional).” Overall risk assessment: rationale: “Moderate willingness and ability; held through a past fall (fictional).” Shared under a label Accounts as “Account 1”, “Account 2”…, holdings as “Holding 1”, “Holding 2”… Concentration as a level: 8% or 12% or more of the household's investible assets. This engagement as share-only IDs and a fingerprint of its contents, stored encrypted, so the draft comes back to it. Never shared your private discovery notes; original statements, file names and source documents; the client's and household's names, and every Stratovell ID; your name, email and firm; institutions, account numbers, account registrations and names; holding names and identifiers, unless you name the holding; account and holding notes, and who confirmed a value; accounts outside the proposal's scope and their holdings (a concentrated position there is shared only as \"Position N\" with its kind and whether it is 8% or 12% or more, without its name, identifier, account, amount or percentage), other alternatives and their actions; any position's exact percentage of the household's investible assets, or the household's total; brief answers not reviewed, or changed since review; outside assets' descriptions, the account a reserve is held in and external profiles' documents; security identifiers (CIK, FIGI) and, unless you name the holding, its issuer and a fund's own holdings. The share lasts 24 hours and covers this browser and this engagement only. Stop it any time from Stratovell AI, under Claude connection. Claude's draft comes back here, and nothing is added, approved or issued without you. ",
+  "consentHeadings": [
+   "Shared",
+   "Shared under a label",
+   "Never shared"
+  ],
+  "nextStepAfterChange": "Share the update with Claude",
+  "inAppHeadingTimes": 1,
+  "inAppWords": 452
+ },
+ "errors": []
+}

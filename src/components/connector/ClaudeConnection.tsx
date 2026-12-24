@@ -10,6 +10,7 @@ import { alternativeOf, localRef } from "@/copilot/connectorMask";
 import type { ShareView } from "@/server/connector/connector";
 import { CLAUDE_CONNECTORS_URL, copyText, type ConnectorStatus } from "./useConnector";
 import { StopSharingButton } from "./StopSharingDialog";
+import { DuplicateEntries } from "./DuplicateEntries";
 import { connectionsLeftOpen } from "./shareState";
 import { shareStatus } from "@/components/connector/shareStatus";
 
@@ -239,6 +240,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
             </li>
             <li>Claude&apos;s reply includes a Review link for this proposal. It opens here, in this browser: review the draft, add what you choose, approve it and issue the PDF.</li>
           </ol>
+          <DuplicateEntries address={address} />
         </div>
       </details>
 
@@ -247,7 +249,7 @@ export function ClaudeConnection(p: ClaudeConnectionProps) {
         <details>
           <summary className="cursor-pointer">Nothing is shared until you approve it, and names stay in Stratovell.</summary>
           <p className="mt-1.5">
-            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…, and which positions across the household are concentrated. <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
+            <strong>Shared only when you approve:</strong> the reviewed client brief and the accounts in the proposal&apos;s scope, with their holdings by asset class and amount, as &ldquo;Account 1&rdquo;, &ldquo;Account 2&rdquo;…, and which positions across the household are concentrated (one outside the scope only as &ldquo;Position N&rdquo;, with its level). <strong>Never shared:</strong> {CONNECTOR_NEVER_SHARED.join("; ")}. A share lasts {p.status.grantHours ?? 24} hours. The conversation takes place in Claude, under your Claude account and plan.
           </p>
         </details>
       </div>

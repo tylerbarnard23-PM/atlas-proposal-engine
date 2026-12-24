@@ -388,7 +388,7 @@ function SharedQuestion({ p, share, q }: { p: QuestionCardProps; share: Question
       <details className="text-[13px]" data-testid="question-preview">
         <summary className="cursor-pointer font-medium text-navy-700">What Claude will receive</summary>
         <div className="mt-3">
-          <SharePreview build={a.build} recipient="Claude" grantHours={share.grantHours} />
+          <SharePreview build={a.build} recipient="Claude" grantHours={share.grantHours} heading={false} />
         </div>
       </details>
 
