@@ -59,7 +59,7 @@ The owner revised the launch requirements: no technical configuration for the ad
 
 ## Codex review of 7a98738: impact note (written before the fix)
 
-Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/166) on `7a98738`. Both are confirmed in the code.
+Codex found two defects in [#166](https://github.com/tylerbarnard23-PM/stratovell/pull/166) on `7a98738`. Both are confirmed in the code.
 
 - **P1. Category restrictions aren't enforced again before approval and issuance.** `legRestriction` runs only when Claude's group is selected (`groupPaper`). The approval guards (`guardApproval`, `approveAllRecommendations`, the Recommendations page and `bulkApproval`) use `isExploratory`. Readiness and issuance use `approvedLegProblems` → `legProblem`. Neither checks category restrictions on a holding already owned. So a purchase added before the advisor recorded a restricted category can still be approved and issued.
 - **P2. Reviewed candidates' classifications are missing from exposure.** A reviewed candidate's classification is kept on `destination.candidate.review.classification`. `evaluateExposure` looks positions up only in the holdings and the classification list, so a proposed-only candidate has no security type and no industry. This affects the working paper, Portfolio › Exposure and the advisor record.

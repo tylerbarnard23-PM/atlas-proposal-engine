@@ -1,6 +1,6 @@
 # PR 7: recommendation experience and documents
 
-Design: [EVIDENCE_BASED_PROPOSALS.md section 6](EVIDENCE_BASED_PROPOSALS.md#6-recommendation-quality-what-the-advisor-sees) and 7.4; plan: [2026-12-13-evidence-based-proposals-plan.md, PR 7](../superpowers/plans/2026-12-13-evidence-based-proposals-plan.md). Stacked on PR 6 ([#163](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/163)). Fictional data only; no Claude call.
+Design: [EVIDENCE_BASED_PROPOSALS.md section 6](EVIDENCE_BASED_PROPOSALS.md#6-recommendation-quality-what-the-advisor-sees) and 7.4; plan: [2026-12-13-evidence-based-proposals-plan.md, PR 7](../superpowers/plans/2026-12-13-evidence-based-proposals-plan.md). Stacked on PR 6 ([#163](https://github.com/tylerbarnard23-PM/stratovell/pull/163)). Fictional data only; no Claude call.
 
 ## What exists (mapped before code)
 

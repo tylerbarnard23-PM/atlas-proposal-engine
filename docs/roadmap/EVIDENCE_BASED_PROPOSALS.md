@@ -5,8 +5,8 @@ Date: 2026-12-13, revised 2026-12-14. Status: **approved by the owner on 14 Dece
 Supersedes: the scored willingness questionnaire and capacity bands in [RISK_PROFILE_DESIGN.md](RISK_PROFILE_DESIGN.md) sections 3.2–3.3. The owner withdrew proprietary risk scoring on 13 December. Its expanded-discovery list (section 4) and its integration points (section 7) are refined here.
 
 Related plans:
-- [MULTI_CLIENT_MANAGEMENT.md](MULTI_CLIENT_MANAGEMENT.md) (draft [#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155))
-- [SAFE_FIXES_2026-12-13.md](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/blob/claude/safe-fixes/docs/roadmap/SAFE_FIXES_2026-12-13.md) (draft [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156))
+- [MULTI_CLIENT_MANAGEMENT.md](MULTI_CLIENT_MANAGEMENT.md) (draft [#155](https://github.com/tylerbarnard23-PM/stratovell/pull/155))
+- [SAFE_FIXES_2026-12-13.md](https://github.com/tylerbarnard23-PM/stratovell/blob/claude/safe-fixes/docs/roadmap/SAFE_FIXES_2026-12-13.md) (draft [#156](https://github.com/tylerbarnard23-PM/stratovell/pull/156))
 - [R12](R12-client-objectives-and-constraints.md), [R14](R14-classification-and-exposure-coverage.md), [R15](R15-transparent-risk-review.md)
 - [REVISION_AWARE_SHARING.md](REVISION_AWARE_SHARING.md), [PII_PROTECTION.md](PII_PROTECTION.md)
 
@@ -30,7 +30,7 @@ High-fidelity screens: [docs/evidence/evidence-proposals-design-2026-12-13/](../
 | Proposal scope (section 8) | **Advisor-directed selection** from an advisor-approved universe or model portfolio, and **research-assisted selection** of new candidates outside the holdings. A new security enters an executable proposal only once it is identified, reviewed and has valuation inputs, currency, classification, funding and restriction checks. Claude never supplies securities that can't be identified, or prices, fees, performance or tax calculations |
 | Trade limits (was T1) | **12 groups, 6 legs per group, 40 legs per decision** as the initial target, subject to payload and performance tests. The whole proposal is validated **atomically**: nothing is truncated, limits can't be bypassed through repeated requests, and no conflicting decision is appended to the same share revision. **The same-revision follow-up in the earlier 8.2 is withdrawn.** An incomplete or unevaluable proposal may be shown as **exploratory**, and can't be approved as a complete executable proposal |
 | Recommendation experience (section 6) | Each recommendation shows what, why, the supporting client answers and portfolio facts, current versus proposed composition, funding and available tax information, trade-offs and uncertainties, restriction conflicts and the advisor's decision. **No hashes, refs or implementation terms in the default view**; evidence opens on demand. Client → Portfolio → Proposal → Deliver stays the workflow. The client PDF explains the strategy in plain language; the advisor record keeps the evidence, sources, calculations, approvals and uncertainties. Approved proposals stay frozen and reproducible |
-| Multiple clients | One client identity per engagement. The engagement #1 restore exception is removed ([#155](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/155), MULTI_CLIENT_MANAGEMENT.md 4.8) |
+| Multiple clients | One client identity per engagement. The engagement #1 restore exception is removed ([#155](https://github.com/tylerbarnard23-PM/stratovell/pull/155), MULTI_CLIENT_MANAGEMENT.md 4.8) |
 
 **Deferred:** proprietary risk scoring; Monte Carlo; historical market-data infrastructure; paid GICS or other paid data; full CRM; trade execution or custody integrations; further statement-import edge-case hardening unless a material calculation, security or data-loss defect is found.
 
@@ -272,7 +272,7 @@ As in RISK_PROFILE_DESIGN section 6:
 
 ### 4.4 F0 and documents
 
-- **F0 is fixed by draft [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156).** Client › Goals shows "Not assessed" instead of the blank-client defaults. New-client PDFs were already correct, because they print the brief, not the default.
+- **F0 is fixed by draft [#156](https://github.com/tylerbarnard23-PM/stratovell/pull/156).** Client › Goals shows "Not assessed" instead of the blank-client defaults. New-client PDFs were already correct, because they print the brief, not the default.
 - **Next (decision R1):**
   - The PDF's risk row shows the **reviewed overall risk assessment** with "documented by your advisor" and its date, or "Not assessed".
   - Approved versions reprint exactly as approved: a version keeps the frozen inputs it was approved with.
@@ -527,7 +527,7 @@ interface Provenance {
 
 ## 8. Tool limits
 
-### 8.1 The aggregate-count defect (fixed in draft [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156))
+### 8.1 The aggregate-count defect (fixed in draft [#156](https://github.com/tylerbarnard23-PM/stratovell/pull/156))
 
 `propose_allocation` now counts records already saved by `draft_recommendation` in the same request. The limits themselves are unchanged.
 
@@ -627,7 +627,7 @@ Resolved on 14 December 2026 (section 0). The table records the original recomme
 - [ ] Claude cannot approve, apply or deliver. Approval controls are unchanged.
 
 **Tool limits**
-- [ ] One request can't exceed the record limit, counting earlier drafts (done in [#156](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/156)).
+- [ ] One request can't exceed the record limit, counting earlier drafts (done in [#156](https://github.com/tylerbarnard23-PM/stratovell/pull/156)).
 - [ ] Boundary tests at 12 groups, 6 legs per group and 40 legs; one over each limit is refused whole, with nothing saved. Payload and timing tests at 40 legs.
 - [ ] A second, different decision on the same share revision is refused; an identical retry returns the first.
 - [ ] An incomplete or unevaluable proposal is exploratory and can't be approved as a complete executable proposal.

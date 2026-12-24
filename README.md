@@ -1,12 +1,12 @@
 # Stratovell Proposal System
 
-> **Formerly Atlas Proposal Engine.** The repository, live-demo URL, package name and browser-storage and backup identifiers keep the `atlas-proposal-engine` name, so existing links, saved workspaces and backups keep working.
+> **Formerly Atlas Proposal Engine.** The repository is now [`tylerbarnard23-PM/stratovell`](https://github.com/tylerbarnard23-PM/stratovell); links to the old repository name redirect. The live demo is served at both https://stratovell.vercel.app and the original https://atlas-proposal-engine.vercel.app. The package name, the browser-storage keys, the backup format identifier and the original connector address keep the `atlas-proposal-engine` name, so saved workspaces, backups and existing Claude connectors keep working.
 
 **A demonstration of AI-assisted wealth-proposal tooling.** Stratovell takes an advisor from a pile of messy client statements to a branded sample PDF proposal gated by a readiness checklist, with Stratovell AI, which uses Claude to review portfolio information against the advisor's client discovery and prepare recommendations for advisor review, leaving every decision to the advisor.
 
-[![CI](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/actions/workflows/ci.yml)
+[![CI](https://github.com/tylerbarnard23-PM/stratovell/actions/workflows/ci.yml/badge.svg)](https://github.com/tylerbarnard23-PM/stratovell/actions/workflows/ci.yml)
 
-**[Live demo →](https://atlas-proposal-engine.vercel.app/)** · runs on a sample family office, no sign-up, no API key needed
+**[Live demo →](https://stratovell.vercel.app/)** (also at the original https://atlas-proposal-engine.vercel.app/) · runs on a sample family office, no sign-up, no API key needed
 
 > **Disclaimer.** Stratovell is a demonstration project. It is not a registered investment adviser or broker-dealer and is not affiliated with, reviewed, or endorsed by the SEC, FINRA, or any regulator. Sample clients and advisors are fictional. Nothing here is investment, tax, or legal advice. Do not upload real client data.
 >
@@ -169,8 +169,8 @@ These technical instructions do not grant a software license. Check the [licensi
 Requires Node 24.
 
 ```bash
-git clone https://github.com/tylerbarnard23-PM/atlas-proposal-engine.git
-cd atlas-proposal-engine
+git clone https://github.com/tylerbarnard23-PM/stratovell.git
+cd stratovell
 npm install
 npm run dev
 ```
@@ -195,7 +195,7 @@ npm run local
 
 Stratovell is white-label: clients see the adviser's firm, logo and colors, not Stratovell. The sample firm, **Harbor & Pine Wealth Partners**, is fictional, and its name is deliberately unrelated to the product. Disclosures refer to the adviser as `[Firm]` until a real firm name is set in Firm & Branding.
 
-Every PDF Stratovell generates is marked as a sample: a SAMPLE watermark on final PDFs (DRAFT on drafts), the complete sample notice on the cover and at the foot of every other physical page, including continuation pages of a long section ([#94](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/94); checked page by page in a real-Chromium test), and a `SAMPLE_` filename prefix. The same disclaimer appears in the app footer. These markings are intentional and stay in this repository.
+Every PDF Stratovell generates is marked as a sample: a SAMPLE watermark on final PDFs (DRAFT on drafts), the complete sample notice on the cover and at the foot of every other physical page, including continuation pages of a long section ([#94](https://github.com/tylerbarnard23-PM/stratovell/issues/94); checked page by page in a real-Chromium test), and a `SAMPLE_` filename prefix. The same disclaimer appears in the app footer. These markings are intentional and stay in this repository.
 
 > **Stratovell on client documents.** The sample notice (`PDF_SAMPLE_NOTICE` in `src/domain/legal.ts`, the SAMPLE watermark and cover label, and the `SAMPLE_` filename prefix) is the Stratovell attribution on the cover and at the foot of every other page of the document. The product name also appears in the approved-version note ("a local Stratovell record") and in the two statements that Stratovell does not reprice securities or use a price feed; the advisor's firm name and branding stay as the advisor set them. An adopter with the necessary rights would need its own reviewed output policy; sample markings are not a licensing permission or a compliance approval.
 
@@ -213,7 +213,7 @@ The **[accepted 25-item advisor roadmap](ROADMAP.md)** has detailed plans, depen
 - Market data, FX and the insight thresholds are illustrative, not calibrated.
 - Stratovell AI doesn't yet read raw statements; the next step is a Claude extraction pass over low-confidence rows, measured with the same eval.
 - Compliance checks are a readiness checklist, not a compliance review.
-- No advisor usability study has been run, and no accessibility conformance is claimed. Known gaps from the walkthrough rehearsal: no navigation below 768 px ([#92](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/92)) and no skip link ([#93](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/93)); both are deferred while the demo targets desktop, and a draft implementation is parked in PR #98.
+- No advisor usability study has been run, and no accessibility conformance is claimed. Known gaps from the walkthrough rehearsal: no navigation below 768 px ([#92](https://github.com/tylerbarnard23-PM/stratovell/issues/92)) and no skip link ([#93](https://github.com/tylerbarnard23-PM/stratovell/issues/93)); both are deferred while the demo targets desktop, and a draft implementation is parked in PR #98.
 - The name is preliminary-screened only: not trademark or legal clearance.
 
 Feedback and issues welcome.

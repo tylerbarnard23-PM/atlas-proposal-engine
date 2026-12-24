@@ -1,6 +1,6 @@
 # PR 6: complete multi-account investment proposals
 
-Implements EVIDENCE_BASED_PROPOSALS.md section 8 (the owner's 14 December decisions: trade limits, exploratory proposals, advisor-directed and research-assisted selection). Stacked on [#162](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/162). Fictional data only; no real Claude call, no paid data, no live SEC or OpenFIGI call (recorded fixtures).
+Implements EVIDENCE_BASED_PROPOSALS.md section 8 (the owner's 14 December decisions: trade limits, exploratory proposals, advisor-directed and research-assisted selection). Stacked on [#162](https://github.com/tylerbarnard23-PM/stratovell/pull/162). Fictional data only; no real Claude call, no paid data, no live SEC or OpenFIGI call (recorded fixtures).
 
 Three reviewable slices:
 

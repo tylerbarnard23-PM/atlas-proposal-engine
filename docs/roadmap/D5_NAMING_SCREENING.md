@@ -2,7 +2,7 @@
 
 ## Selection (17 November 2026)
 
-**Tyler selected Stratovell** on [#35](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/35). The choice was Tyler's; it was not one of the options round 3 screened, and **Plainbrief was not selected**.
+**Tyler selected Stratovell** on [#35](https://github.com/tylerbarnard23-PM/stratovell/issues/35). The choice was Tyler's; it was not one of the options round 3 screened, and **Plainbrief was not selected**.
 
 - **Product name:** Stratovell Proposal System. **Short name:** Stratovell. **Descriptor:** Advisor Proposal Workspace. The former name is Atlas Proposal Engine.
 - The visible rename is made in PR #90 under [the implementation checklist](D5_BRANDING_IMPLEMENTATION_CHECKLIST.md). Technical identities are preserved on purpose (listed in the PR and the handoff).
@@ -240,7 +240,7 @@ Every search and check is dated 17 November 2026. The web-search tool has limite
 
 **Tyler rejected Cartouche** on 17 November 2026. It is recorded here as rejected; nothing in round 2 depends on round 1's shortlist (Cartouche, Theodolite, Scriptorium, Portolan, Plumbline), and none of those is recycled. The round 1 brief leaned on cartography and obscure words; round 2 reset it (above). Round 1 is kept for the record and its method notes still apply.
 
-**Researched 17 November 2026** (about 14:40–15:20 UTC) on branch `docs/35-naming-screening`, from main `569b96f`. This is **preliminary screening from public sources, not trademark clearance, legal advice or a guarantee of availability.** No name has been applied: [#35](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/35) reserves the choice for the owner, and the product still ships as "Atlas Proposal Engine".
+**Researched 17 November 2026** (about 14:40–15:20 UTC) on branch `docs/35-naming-screening`, from main `569b96f`. This is **preliminary screening from public sources, not trademark clearance, legal advice or a guarantee of availability.** No name has been applied: [#35](https://github.com/tylerbarnard23-PM/stratovell/issues/35) reserves the choice for the owner, and the product still ships as "Atlas Proposal Engine".
 
 **Why rename:** the October 2026 check on #35 found close overlap with Telescope Atlas (AI-assisted portfolio construction and draft Statements of Advice), Meotis Finance Atlas (wealth-manager portfolio analysis and human-approved proposals) and Eton Solutions' AtlasFive. Those are the nearest neighbours of what this product is.
 

@@ -14,9 +14,9 @@ The package metadata `"license": "UNLICENSED"` describes the current package's l
 
 The repository previously included an MIT license:
 
-- Added in commit [fc2f6cee2403685e887c5a55ea59762ef41b4e4f](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/commit/fc2f6cee2403685e887c5a55ea59762ef41b4e4f), 20 October 2026.
-- Removed in commit [1d6f0c0a67dac79c2a6a3bbe498fba79793a452c](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/commit/1d6f0c0a67dac79c2a6a3bbe498fba79793a452c), 22 October 2026.
-- [Original license text at the added-license commit](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/blob/fc2f6cee2403685e887c5a55ea59762ef41b4e4f/LICENSE).
+- Added in commit [fc2f6cee2403685e887c5a55ea59762ef41b4e4f](https://github.com/tylerbarnard23-PM/stratovell/commit/fc2f6cee2403685e887c5a55ea59762ef41b4e4f), 20 October 2026.
+- Removed in commit [1d6f0c0a67dac79c2a6a3bbe498fba79793a452c](https://github.com/tylerbarnard23-PM/stratovell/commit/1d6f0c0a67dac79c2a6a3bbe498fba79793a452c), 22 October 2026.
+- [Original license text at the added-license commit](https://github.com/tylerbarnard23-PM/stratovell/blob/fc2f6cee2403685e887c5a55ea59762ef41b4e4f/LICENSE).
 
 The historical MIT text permits use, modification, distribution and sale subject to its terms, including preservation of the required notices. Nothing in this notice purports to withdraw rights previously granted under MIT or another applicable license. Removal of the file is not represented as a retroactive revocation.
 

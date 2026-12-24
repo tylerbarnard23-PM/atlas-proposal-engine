@@ -1,6 +1,6 @@
 # D5: the sample notice on every physical PDF page (#94)
 
-18 November 2026. Branch `fix/pdf-sample-notices`, from `main` at `fe90ae9`. Print output only: no financial logic, persisted state, store or backup version, dependency, model setting, template markup or technical identity changed. Synthetic data; no key, no paid call. Contract-impact note posted before the first edit: [#94](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/94#issuecomment-6983851136).
+18 November 2026. Branch `fix/pdf-sample-notices`, from `main` at `fe90ae9`. Print output only: no financial logic, persisted state, store or backup version, dependency, model setting, template markup or technical identity changed. Synthetic data; no key, no paid call. Contract-impact note posted before the first edit: [#94](https://github.com/tylerbarnard23-PM/stratovell/issues/94#issuecomment-6983851136).
 
 ## The fault (reproduced with real Chromium PDFs)
 

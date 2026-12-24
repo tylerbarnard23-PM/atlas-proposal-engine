@@ -48,7 +48,7 @@ For implementation, also follow repository-required typecheck, full tests, extra
 
 ## Provider support and agent evaluation addition — 22 October 2026
 
-Follow [AGENT_EVALUATION.md](AGENT_EVALUATION.md) as part of R22 / #54. Keep Claude as the first supported live provider behind a small typed adapter; do not require Claude Desktop/Code to install Atlas. Demo mode requires no key. Additional providers are optional, experimental until evaluated, and subject to #59; no paid service or default model change is selected here.
+Follow [AGENT_EVALUATION.md](AGENT_EVALUATION.md) as part of R22 / #54. Keep Claude as the first supported live provider behind a small typed adapter; do not require Claude Desktop/Code to install Stratovell. Demo mode requires no key. Additional providers are optional, experimental until evaluated, and subject to #59; no paid service or default model change is selected here.
 
 Add offline live-loop tests to normal CI, opt-in bounded paid live-model evaluations, and browser acceptance coverage. Tool/demo/parser tests alone do not establish live-agent quality. Foundation tests can be delivered before the later contextual UI work.
 
