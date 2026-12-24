@@ -164,7 +164,7 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     expect(markup).toMatch(/<mark[^>]*data-figure="unmatched"[^>]*>USD 12,345<\/mark>/);
     expect(markup).not.toMatch(/<mark[^>]*>USD 300,000<\/mark>/);
     const flags = textOf(markup.slice(markup.indexOf('data-testid="allocation-figure-flags"')));
-    expect(flags).toMatch(/Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades\. Correct the figure, or confirm its source on Recommendations once you have checked it\. Until then, the sentence prints in the advisor record only\./);
+    expect(flags).toMatch(/Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades\. Correct the figure, or confirm its source once you have checked it\. Until then, the sentence prints in the advisor record only\./);
     expect(flags).toMatch(/restate this draft's own trades/);
     expect(flags).not.toMatch(/not supported[^.]*USD 300,000/);
   });

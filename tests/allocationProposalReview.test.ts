@@ -230,7 +230,7 @@ describe("finding 3: Claude's own output is never evidence for itself", () => {
     expect(r.figures.matched).toBeGreaterThan(0);
     const text = await card(m, r);
     // UI polish PR 4 (8q): named with what to do about it.
-    expect(text).toMatch(/Stratovell can't match USD 77,777 to its results or to this draft's trades\. Edit the sentence/);
+    expect(text).toMatch(/Stratovell can't match USD 77,777 to its results or to this draft's trades\. Correct the figure, or confirm its source/);
   });
 
   it("coincident values: a genuine current 25% still verifies when the proposal also says 25%", async () => {
