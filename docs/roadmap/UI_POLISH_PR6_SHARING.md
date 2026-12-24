@@ -131,4 +131,28 @@ The two addresses come from one module, `src/components/connector/connectorAddre
 
 ## Results
 
-To be filled in after the checks and the browser run.
+Evidence: [docs/evidence/ui-polish-pr6-2026-12-24](../evidence/ui-polish-pr6-2026-12-24/README.md). Same fictional
+Okafor engagement for both builds, desktop and iPhone 13, isolated `*.localhost` origins, scripted OAuth client.
+
+| | Before | After |
+| --- | --- | --- |
+| Consent page, What Claude will receive to Show the exact data (words) | 445 | 401 |
+| In-app share step: "What Claude will receive" shown | twice | once |
+| Two-entries note on a production address | none | both addresses, which to keep, how to remove the other |
+
+What changed beyond the plan, and why:
+
+- **"holding names and identifiers, unless you name the holding".** The Never shared entry used to say "(holdings are
+  labelled Holding 1, Holding 2…)". In a security-specific share that is wrong for the holdings the advisor names, so
+  the entry now says when the exception applies. The list still has 12 entries.
+- **The out-of-scope Position N wording stays on the Never shared list.** The first draft moved it to Shared under a
+  label. `tests/connector/concentrationParity.test.ts` pins it on the Never shared entry, and that test is unchanged,
+  so the wording went back.
+- **Account types in words.** The Shared list printed Stratovell's internal key ("ira_traditional"). It now uses the
+  labels Stratovell shows elsewhere (`ACCOUNT_TYPE_LABELS`): "IRA — Traditional". This was already the case on d833ed4
+  and is display only; the payload still carries the key.
+- **Stratovell AI's privacy summary** now says how a concentrated position outside the scope is shared.
+
+The production-address note was shown by answering `/api/connector` in the browser as the Stratovell address, since a
+local build cannot run on either production address. Its render on both addresses, and its absence elsewhere, are
+also tested (`tests/uiPolish/connectorEntries.test.ts`).
