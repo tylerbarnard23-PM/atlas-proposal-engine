@@ -1,0 +1,20 @@
+PASS [mobile] fictional Okafor backup restored ""
+PASS [mobile] Deliver lists version 2, with version 1 under Previous versions ""
+PASS [mobile] Deliver fits the phone width ""
+PASS [mobile] v2 client PDF: no advisor- or AI-workflow wording []
+PASS [mobile] v2 client PDF: no evidence reference ""
+PASS [mobile] v2 client PDF: strategy title without 'Revised:' ""
+PASS [mobile] v2 client PDF: group 1's reason printed twice in all (once in Why, once under Advisor Recommendations) 2
+PASS [mobile] v2 client PDF: group 2's reason printed twice in all (once in Why, once under Advisor Recommendations) 2
+PASS [mobile] v2 client PDF: group 3's reason printed twice in all (once in Why, once under Advisor Recommendations) 2
+PASS [mobile] v2 client PDF: each trade of a group says what it is carried out with 4
+PASS [mobile] v2 client PDF: no 'Funding: no cash moves.' ""
+PASS [mobile] v2 client PDF: the single trade's proceeds, as the editor words them ""
+PASS [mobile] v2 client PDF: the planned withdrawal stated once, apart from the trades' cash 1
+PASS [mobile] v1 client PDF (approved before PR 3) still prints the words it was approved with {"claude":true,"ref":true}
+PASS [mobile] v2 advisor record keeps Claude's full wording ""
+PASS [mobile] v2 advisor record keeps the fingerprint "1c6b6203b3a029bd"
+PASS [mobile] v2 advisor record keeps Claude's reasoning page ""
+PASS [mobile] client preview: the client's words []
+PASS [mobile] client preview page fits the phone width ""
+PASS [mobile] no page errors []

@@ -115,4 +115,35 @@ STORE_VERSION stays 13: the field is optional inside a snapshot, and no stored s
 
 ## Results
 
-(Recorded after the checks run.)
+Recorded on the branch, 24 December 2026.
+
+- **New tests:** `tests/pdf/clientWording.test.ts`, 13 of 13. They cover:
+  - the rule;
+  - the marker, frozen and fingerprinted;
+  - the Okafor version 2 client PDF;
+  - the advisor record;
+  - the legacy byte-identical reprint, against hashes taken on d833ed4;
+  - the route and page props.
+- **Intended updates to existing tests:**
+  - The older-version helpers in `approvedSnapshot` and `conciseClientPdf` now also remove `clientWording`.
+  - `advisorAnswers` pins the route's new prop.
+
+  Their recorded hashes are unchanged.
+- **Full suite (local):** 2912 passed, 44 skipped and 4 failed, in 211 files.
+  - The 4 failures are `tests/pdfPageNotice.test.ts`'s real-Chromium page-notice checks, which fail in this container
+    on the base commit too and pass in CI.
+  - The two private-PDF tests are among the skips.
+- **Other checks:** typecheck, `TZ=UTC npm run eval` and `npm run build` all passed.
+- **Browser and PDF acceptance:** desktop 18 of 18, mobile 20 of 20 (`docs/evidence/ui-polish-pr3-2026-12-24/`).
+  - Version 2's client PDF has none of the internal phrases or references.
+  - Each group's reason is printed once in Why and once under Advisor Recommendations.
+  - "Funding: no cash moves." is gone, and the withdrawal note is printed once.
+  - Version 1 reprints with its old wording.
+  - The advisor record keeps Claude's wording, its citations and the fingerprint.
+- **Found by the PDF run and fixed:**
+  - **Problem:** the new withdrawal note let the section heading end one page while the first recommendation began
+    the next.
+  - **Fix:** the note is now kept whole and kept with the first item (`break-inside` and `break-after: avoid`), and a
+    test pins it.
+- **Observed, not changed:** the embedded preview on `/pdf-preview` is clipped on a phone. That page is not part of
+  this PR, so the item is added to PR 7.

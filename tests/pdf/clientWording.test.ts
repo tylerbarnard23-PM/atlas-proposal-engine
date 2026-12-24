@@ -248,6 +248,10 @@ describe("PR 3: Okafor version 2's client PDF reads as a client document", () =>
     const note = "Your planned withdrawal (USD 150,000, within 1 year) is a separate need recorded in your profile. The cash shown with each recommendation is the trades' own funding and proceeds, not that withdrawal.";
     expect(count(recs, note)).toBe(1);
     expect(count(text, "separate need recorded in your profile")).toBe(1);
+    // It stays on the page of the first recommendation it explains, as the section heading already does.
+    const tag = markup.match(/<p[^>]*data-testid="pdf-withdrawal-apart"[^>]*>/)?.[0] ?? "";
+    expect(tag).toMatch(/break-after:\s*avoid/);
+    expect(tag).toMatch(/break-inside:\s*avoid/);
   });
 
   it("with no planned withdrawal recorded, no withdrawal note", async () => {

@@ -1652,7 +1652,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         )}
         {/* UI polish PR 3: a planned withdrawal is its own need, stated once beside the trades' cash, never combined with it. */}
         {recsWithdrawal && (
-          <p className="pdf-text" data-testid="pdf-withdrawal-apart">
+          // Kept with the first recommendation it explains, as the section heading is (`.pdf-headerline`).
+          <p className="pdf-text" data-testid="pdf-withdrawal-apart" style={{ breakInside: "avoid", pageBreakInside: "avoid", breakAfter: "avoid", pageBreakAfter: "avoid" }}>
             {recsWithdrawal}
           </p>
         )}
