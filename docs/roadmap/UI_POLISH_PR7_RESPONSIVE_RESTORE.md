@@ -153,4 +153,31 @@ Existing backup, restore and client-list tests run unchanged.
 
 ## Results
 
-To be filled in after the checks and the browser run.
+Implementation: 7b68c08. The evidence is in [docs/evidence/ui-polish-pr7-2026-12-24](../evidence/ui-polish-pr7-2026-12-24/README.md).
+
+**Checks in this container**
+- Typecheck: passed.
+- Full Vitest: 2,919 passed and 44 skipped (the two private-PDF tests are among the skips). The 4 failures are the `tests/pdfPageNotice.test.ts` tests that fail only in this container and pass in CI.
+- The 20 PR 7 tests passed: 9 for the backup list name, 3 for the landing links, 5 for the statement table and 3 for the phone fit.
+- The 51 statement-import integrity tests passed, including the one with its column positions updated on purpose.
+- The discovery, client-list and backup suites: 124 passed.
+- Extraction eval: exit 0.
+- Build: passed.
+
+**Browser checks on the build, before and after**
+
+| | Before | After |
+| --- | --- | --- |
+| Desktop | 6/11 | 11/11 |
+| Phone | 4/11 | 11/11 |
+
+- **A. Landing taps:** all three first actions now act before the page has loaded.
+- **B. Statement table:** 8 → 5 columns.
+  - Desktop: 70 px shorter.
+  - Phone: 215 px narrower, but 38 px taller because of the account detail line.
+- **C. Backups:** both restores keep the backup's list name. The backup's format and version are unchanged.
+- **D. Phone fit:**
+  - The PDF preview now shows 100% of each page's width at scale 0.436, against 43.6% before.
+  - The questionnaire's view switch now stays inside its card. Before, it ran 16 px past it.
+
+No console or page errors were recorded apart from the deliberately blocked script requests in section A.

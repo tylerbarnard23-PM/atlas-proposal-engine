@@ -5,6 +5,8 @@
 //   B. Statement review table: the fictional Okafor brokerage statement, measured (columns, width, row height).
 //   C. Client-list name through a backup: rename the client, download its backup, delete the client, restore the
 //      backup as a new client, then rename again and restore the same backup over it.
+//   D. Phone fit (recorded by PRs 3 and 5), in the fictional sample: how much of the PDF preview's page width is
+//      visible in its frame, and whether the questionnaire's view switch fits the screen.
 // usage: node pr7.cjs <before|after> <desktop|phone> <port> <statementsDir> <outDir>
 const { chromium, devices } = require("playwright");
 const fs = require("node:fs");
@@ -184,11 +186,59 @@ async function importAndBackup(browser) {
   await ctx.close();
 }
 
+async function phoneFit(browser) {
+  const ctx = await context(browser);
+  const page = await ctx.newPage();
+  const origin = host("fit");
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.click("[data-testid=try-sample]");
+  if (page.url().includes("/sample/open")) await page.getByRole("button", { name: /open the sample/i }).click();
+  await page.waitForURL(/engagement\/proposal/, { timeout: 30000 });
+  await page.waitForTimeout(1500);
+
+  await page.goto(origin + "/pdf-preview", { waitUntil: "networkidle" });
+  await page.waitForFunction(() => document.querySelector("iframe[title='PDF Preview']")?.contentDocument?.querySelector(".pdf-page, .pdf-cover"), null, { timeout: 30000 });
+  await page.waitForTimeout(800);
+  const pdf = await page.evaluate(() => {
+    const f = document.querySelector("iframe[title='PDF Preview']");
+    const box = f.getBoundingClientRect();
+    const frame = f.parentElement.getBoundingClientRect();
+    const scale = box.width / f.offsetWidth;
+    const docWidth = f.contentDocument.documentElement.scrollWidth;
+    return { frameWidth: Math.round(frame.width), iframeLayoutWidth: f.offsetWidth, scale: Math.round(scale * 1000) / 1000, docWidth, visibleShare: Math.round(Math.min(1, frame.width / (docWidth * scale)) * 1000) / 1000, pageOverflow: document.documentElement.scrollWidth - window.innerWidth };
+  });
+  M.pdfPreview = pdf;
+  check("D1 the PDF preview shows the page's full width", pdf.visibleShare >= 0.99 && pdf.pageOverflow <= 0, pdf);
+  await page.locator("[data-testid=pdf-preview-frame], iframe[title='PDF Preview']").first().evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 80));
+  await page.waitForTimeout(400);
+  await shot(page, "D-pdf-preview");
+
+  await page.goto(origin + "/client-objectives", { waitUntil: "networkidle" });
+  await page.waitForTimeout(1200);
+  const sw = page.locator("[role=group][aria-label='Questionnaire view']").first();
+  if (await sw.count()) {
+    await sw.scrollIntoViewIfNeeded();
+    const fit = await sw.evaluate((g) => {
+      const card = g.closest("[class*=rounded]")?.parentElement?.closest("section, article, [class*=Card], [class*=card], main") ?? document.body;
+      const r = g.getBoundingClientRect();
+      const buttons = [...g.querySelectorAll("button")].map((b) => { const br = b.getBoundingClientRect(); return { text: b.textContent.trim(), right: Math.round(br.right), height: Math.round(br.height), clipped: b.scrollWidth > b.clientWidth + 1 }; });
+      return { viewport: window.innerWidth, left: Math.round(r.left), right: Math.round(r.right), cardRight: Math.round(card.getBoundingClientRect().right), buttons };
+    });
+    M.viewSwitch = fit;
+    check("D2 the questionnaire's view switch fits inside its card", fit.right <= fit.cardRight && fit.buttons.every((b) => b.right <= fit.cardRight && !b.clipped), fit);
+    await sw.evaluate((el) => window.scrollTo(0, el.closest("#client-discovery").getBoundingClientRect().top + window.scrollY - 80));
+    await page.waitForTimeout(400);
+    await shot(page, "D-view-switch");
+  } else note("D2 the questionnaire's view switch isn't on /client-objectives");
+  await ctx.close();
+}
+
 (async () => {
   const browser = await chromium.launch();
   try {
     await landing(browser);
     await importAndBackup(browser);
+    await phoneFit(browser);
   } catch (err) {
     M.errors.push(`script: ${String(err && err.stack ? err.stack : err).slice(0, 600)}`);
     console.log(err);
