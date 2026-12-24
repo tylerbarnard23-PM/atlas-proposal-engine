@@ -731,8 +731,8 @@ function FigureFlags({ figures }: { figures: CopilotResult["figures"] }) {
       {trades.length > 0 && <p>{trades.length === 1 ? "1 restates" : `${trades.length} restate`} this draft&apos;s own trades.</p>}
       {unsupported.length > 0 && (
         <p data-testid="allocation-unmatched">
-          <strong className="font-medium">Stratovell can&apos;t match {listed(unsupported)} to its results or to this draft&apos;s trades.</strong> Edit the sentence, or check the
-          figure&apos;s source. Until the sentence is edited, it prints in the advisor record only.
+          <strong className="font-medium">Stratovell can&apos;t match {listed(unsupported)} to its results or to this draft&apos;s trades.</strong> Correct the figure, or confirm its
+          source on Recommendations once you have checked it. Until then, the sentence prints in the advisor record only.
         </p>
       )}
       {proposal.length > 0 && <p>Figures that are the proposal itself (a judgment, or a gap measured against it), not engine results: {proposal.join(", ")}.</p>}

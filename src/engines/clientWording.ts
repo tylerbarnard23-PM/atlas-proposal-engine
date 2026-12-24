@@ -1,4 +1,5 @@
 import type { PresentedClientBrief, Recommendation } from "@/domain/types";
+import { parseFigures, type Figure } from "./figures";
 
 // UI polish PR 3 (docs/roadmap/UI_POLISH_PR3_CLIENT_PDF_LANGUAGE.md): the one client-wording rule, read only by the client
 // PDF of a version approved with the `clientWording` marker. The text is what the advisor approved. This removes only
@@ -91,10 +92,12 @@ function unlabelled(s: string): { text: string; revised: boolean } {
  * Approved prose as the client reads it: evidence references, attribution labels and revision clauses removed, and any
  * sentence about the workflow left out. Null when nothing is left.
  */
-export function clientProse(text: string | null | undefined, held?: readonly string[]): string | null {
+export function clientProse(text: string | null | undefined, held?: HeldRecord): string | null {
   if (!text || !text.trim()) return null;
-  // UI polish PR 4 (8g): a sentence still holding a figure Stratovell couldn't match is left out until it is edited.
-  const source = held?.length ? withoutHeld(text, held) : text;
+  // UI polish PR 4 (8g), release candidate: a sentence stating a figure Stratovell couldn't match is left out until the
+  // advisor corrects the figure or confirms its source.
+  const open = openHeld(held);
+  const source = open.length ? withoutHeld(text, open) : text;
   if (!source.trim()) return null;
   const kept: string[] = [];
   for (const { whole, parts } of sentences(withoutRefs(source))) {
@@ -121,9 +124,9 @@ function clientSentence(raw: string): string | null {
 }
 
 /** A title as the client reads it: references, labels and a revision prefix removed. Never dropped. */
-export function clientTitle(text: string, held?: readonly string[], fallback?: string): string {
-  // PR 4 (8g): a title still holding a figure Stratovell couldn't match prints the caller's own heading instead.
-  if (held?.length && fallback && withoutHeld(text, held).trim() !== text.trim()) return fallback;
+export function clientTitle(text: string, held?: HeldRecord, fallback?: string): string {
+  // PR 4 (8g): a title still stating a figure Stratovell couldn't match prints the caller's own heading instead.
+  if (fallback && states(text, openHeld(held))) return fallback;
   const out = capitalised(tidy(unlabelled(withoutRefs(text)).text));
   return out || text;
 }
@@ -170,20 +173,117 @@ export function heldSentencesOf(text: string, unmatched: readonly string[], clea
   return out;
 }
 
-/** UI polish PR 4 (8g): the held sentences still present, unedited, in a record's texts (what the advisor record lists). */
-export function stillHeld(texts: readonly (string | null | undefined)[], held: readonly string[] | undefined): string[] {
-  if (!held?.length) return [];
-  const present = new Set(texts.flatMap((t) => (t ? sentences(t).flatMap(({ whole, parts }) => [whole, ...parts]) : [])));
-  return held.filter((h) => present.has(h.trim()));
+/**
+ * Release candidate (docs/roadmap/RELEASE_CANDIDATE_UI_POLISH.md, Phase 2 item 2): what a record holds back. Claude's
+ * sentences that stated a figure Stratovell couldn't match (kept as written), the figures themselves (stamped with them;
+ * read from the sentences for a record saved before they were) and the ones the advisor confirmed the source of.
+ */
+export type HeldRecord = Pick<Recommendation, "heldSentences" | "heldFigures" | "confirmedFigures">;
+
+/** A text as figures are read for the hold: spacing collapsed, and a space used as a thousands separator read as one. */
+const forFigures = (text: string) => text.replace(/\s+/g, " ").replace(/(\d) (?=\d{3}(?!\d))/g, "$1,");
+const figuresIn = (text: string): Figure[] => parseFigures(forFigures(text));
+const digitsOf = (f: Figure) => f.text.replace(/\D/g, "");
+/**
+ * The same claim: the same value or the same digits (a separator or decimal mark changed), and no other currency (a
+ * symbol for its code is the same currency; a bare number may restate an amount). A percentage is only a percentage.
+ * Erring towards the same claim keeps a figure held; it never releases one.
+ */
+function sameClaim(a: Figure, b: Figure): boolean {
+  if ((a.unit === "percent") !== (b.unit === "percent")) return false;
+  if (a.value !== b.value && digitsOf(a) !== digitsOf(b)) return false;
+  return !(a.currency && b.currency && a.currency !== b.currency);
+}
+/** Whether a text states any of the figures. */
+const states = (text: string, figures: readonly Figure[]) => figures.length > 0 && figuresIn(text).some((f) => figures.some((h) => sameClaim(f, h)));
+
+/** The record's held figures (none without held sentences). */
+function heldFiguresOf(r?: HeldRecord): Figure[] {
+  if (!r?.heldSentences?.length) return [];
+  return (r.heldFigures?.length ? r.heldFigures : r.heldSentences).flatMap(figuresIn);
+}
+const confirmedOf = (r?: HeldRecord): Figure[] => (r?.confirmedFigures ?? []).flatMap(figuresIn);
+/** The held figures whose source the advisor hasn't confirmed: these keep a sentence out of the client proposal. */
+export function openHeld(r?: HeldRecord): Figure[] {
+  const confirmed = confirmedOf(r);
+  return heldFiguresOf(r).filter((f) => !confirmed.some((c) => sameClaim(c, f)));
+}
+/** A held sentence's own held figures. */
+const ownFigures = (sentence: string, figures: readonly Figure[]) => figures.filter((f) => states(sentence, [f]));
+
+/**
+ * UI polish PR 4 (8g), release candidate: the held sentences whose unconfirmed figure a record's texts still state,
+ * wherever it now is (what the held-sentence note and the advisor record report). Punctuation, spacing, case,
+ * separators, a currency symbol for its code, merging or splitting sentences and rewording around the figure don't
+ * release it; removing the figure, changing its value or confirming its source does.
+ */
+export function stillHeld(texts: readonly (string | null | undefined)[], r?: HeldRecord): string[] {
+  const open = openHeld(r);
+  if (!open.length) return [];
+  const all = texts.filter((t): t is string => !!t).join(" ");
+  return (r?.heldSentences ?? []).filter((s) => states(all, ownFigures(s, open)));
 }
 
-/** The text without the sentences (or parts) that are still exactly as held: an edited one is the advisor's wording. */
-function withoutHeld(text: string, held: readonly string[]): string {
-  const h = new Set(held.map((x) => x.trim()));
+/** The figures, as stamped, that keep a record's still-held sentences out (what the note names and a confirmation records). */
+export function stillHeldFigures(texts: readonly (string | null | undefined)[], r?: HeldRecord): string[] {
+  const all = texts.filter((t): t is string => !!t).join(" ");
+  const open = openHeld(r).filter((f) => states(all, [f]));
+  return [...new Set(open.map((f) => f.text))];
+}
+
+export type HeldOutcome = "held" | "corrected" | "confirmed";
+/**
+ * Release candidate: each of Claude's held sentences with what became of it, for the advisor record, which always keeps
+ * the original. Held: its unconfirmed figure is still stated, so the client proposal leaves it out. Confirmed: the
+ * advisor confirmed the figure's source and it prints. Corrected: the advisor removed the figure or changed its value.
+ */
+export function heldOutcomes(texts: readonly (string | null | undefined)[], r?: HeldRecord): { sentence: string; outcome: HeldOutcome }[] {
+  const all = texts.filter((t): t is string => !!t).join(" ");
+  const figures = heldFiguresOf(r);
+  const confirmed = confirmedOf(r);
+  return (r?.heldSentences ?? []).map((sentence) => {
+    const own = ownFigures(sentence, figures);
+    const isConfirmed = (f: Figure) => confirmed.some((c) => sameClaim(c, f));
+    if (states(all, own.filter((f) => !isConfirmed(f)))) return { sentence, outcome: "held" as const };
+    if (states(all, own.filter(isConfirmed))) return { sentence, outcome: "confirmed" as const };
+    return { sentence, outcome: "corrected" as const };
+  });
+}
+
+/**
+ * Release candidate: the advisor's deliberate confirmation of the source of the figures that keep a record's sentences
+ * out of the client proposal. The group's other legs that hold the same figure get the same confirmation, as a reason
+ * edit reaches them (groupReasonEdits). Claude's sentences and figures are kept; only `confirmedFigures` grows. Returns
+ * the records to update (none when nothing is held).
+ */
+export function confirmHeldEdits<T extends Pick<Recommendation, "id" | "linked" | "allocationLeg" | "title" | "rationale" | "clientBenefit" | "riskTradeoff" | "taxNote" | "allocationStrategy"> & HeldRecord>(lead: T, recs: readonly T[]): T[] {
+  const figures = stillHeldFigures(claudeWords(lead), lead);
+  if (!figures.length) return [];
+  const group = lead.linked?.groupId ?? lead.allocationLeg?.groupId;
+  return recs
+    .filter((r) => r.id === lead.id || (!!group && (r.linked?.groupId ?? r.allocationLeg?.groupId) === group))
+    .flatMap((r) => {
+      const add = figures.filter((t) => openHeld(r).some((f) => states(t, [f])));
+      return add.length ? [{ ...r, confirmedFigures: [...new Set([...(r.confirmedFigures ?? []), ...add])] }] : [];
+    });
+}
+
+/** The held figures of several records at once (a section that prints reasons drawn from them all). */
+export function heldAcross(recs: readonly HeldRecord[]): HeldRecord {
+  const open = recs.flatMap((r) => openHeld(r).map((f) => f.text));
+  return open.length ? { heldSentences: recs.flatMap((r) => r.heldSentences ?? []), heldFigures: [...new Set(open)] } : {};
+}
+
+/** The text without the sentences (or the parts, where an abbreviation in fact ended one) that state a held figure. */
+function withoutHeld(text: string, figures: readonly Figure[]): string {
   const kept: string[] = [];
   for (const { whole, parts } of sentences(text)) {
-    if (h.has(whole)) continue;
-    kept.push(parts.length > 1 && parts.some((p) => h.has(p)) ? parts.filter((p) => !h.has(p)).join(" ") : whole);
+    if (!states(whole, figures)) {
+      kept.push(whole);
+      continue;
+    }
+    const rest = parts.length > 1 ? parts.filter((p) => !states(p, figures)) : [];
+    if (rest.length) kept.push(rest.join(" "));
   }
   return kept.join(" ");
 }

@@ -119,6 +119,8 @@ unchanged.
   - Versions approved before PR 3, with no wording marker, print as approved. Holds apply only with the marker, as
     before.
   - The candidate is unreleased, so no production version carries a hold.
+  - Only a version approved on an unreleased PR 4 preview build, after an edit that kept the unmatched figure, would
+    reprint differently: that sentence would now be left out of its client PDF. Previews hold fictional data only.
 - **Copilot and connector:** affected. `withHeldSentences` also stamps `heldFigures`. Neither field is shared with Claude
   (tested).
 - **Final-PDF route:** reads the version's frozen records, so it follows the same rule. No route change.

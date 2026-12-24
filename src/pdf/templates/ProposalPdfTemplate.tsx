@@ -26,7 +26,7 @@ import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
 import { typeLabel } from "@/domain/recommendationTypes";
-import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, joinedTitles, plannedWithdrawal, stillHeld, withdrawalApart } from "@/engines/clientWording";
+import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, heldAcross, heldOutcomes, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
 import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
@@ -427,8 +427,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // couldn't match prints a plain heading. Leg titles are Stratovell's own and never held.
   // A title Claude wrote (a strategy's or a one-off draft's) still holding an unmatched figure prints Stratovell's own
   // heading: the strategy heading, or the action's type. Leg titles are Stratovell's own (Codex review of #188).
-  const clientHeading = (r: Pick<Recommendation, "type" | "title" | "heldSentences" | "allocationStrategy" | "allocationLeg">) =>
-    clientTitle(r.title, r.heldSentences, r.allocationStrategy ? HELD_STRATEGY_HEADING : r.allocationLeg ? undefined : typeLabel(r.type));
+  const clientHeading = (r: Pick<Recommendation, "type" | "title" | "heldSentences" | "heldFigures" | "confirmedFigures" | "allocationStrategy" | "allocationLeg">) =>
+    clientTitle(r.title, r, r.allocationStrategy ? HELD_STRATEGY_HEADING : r.allocationLeg ? undefined : typeLabel(r.type));
   // The trades carried out together: a linked group, or the legs of one allocation group.
   const groupKey = (r: Recommendation) => r.linked?.groupId ?? r.allocationLeg?.groupId ?? null;
   // Branding is re-validated here so an invalid value can never reach the
@@ -710,7 +710,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       const byId = new Map(recommendations.map((r) => [r.id, r] as const));
       for (const r of whyReasons) {
         const rec = byId.get(r.id);
-        const why = clientProse(r.why, rec?.heldSentences);
+        const why = clientProse(r.why, rec);
         const group = rec ? groupKey(rec) : null;
         const title = rec ? clientHeading({ ...rec, title: r.title }) : clientTitle(r.title);
         const same = group ? whyItems.find((x) => x.group === group && x.why === why) : undefined;
@@ -745,7 +745,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
           <div key={r.id} data-testid="story-strategy">
             {wording ? (
               (() => {
-                const why = clientProse(r.rationale, r.heldSentences);
+                const why = clientProse(r.rationale, r);
                 return (
                   <p className="pdf-text">
                     <strong>{`${clientHeading(r)}${why ? ":" : "."}`}</strong>
@@ -830,7 +830,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 {investibleTotal.value != null ? `, ${formatCurrency(investibleTotal.value, reportingCurrency)}${desk ? " in the investment scope" : ""}` : ""}.
               </p>
               <h3 style={h3}>Why</h3>
-              {(wording ? story.keepReasons.map((x) => clientProse(x, approvedRecs.flatMap((r) => r.heldSentences ?? []))).filter((x): x is string => x != null) : story.keepReasons).map((reason, i) => (
+              {(wording ? story.keepReasons.map((x) => clientProse(x, heldAcross(approvedRecs))).filter((x): x is string => x != null) : story.keepReasons).map((reason, i) => (
                 <p className="pdf-text" key={i} data-testid="story-why">{reason}</p>
               ))}
             </>
@@ -990,14 +990,31 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 </p>
                 <p className="pdf-text">Prepared by: {originLabel(r).label}. Prose in the client PDF: {r.includeInPdf ? "yes" : "no (its effect is still shown to the client)"}.</p>
                 <p className="pdf-text">Rationale: {sentence(r.rationale, "none recorded")}</p>
-                {/* UI polish PR 4 (8g): the sentences the client proposal leaves out while they are unedited. */}
+                {/* UI polish PR 4 (8g), release candidate: Claude's held sentences, always as written, with what became of each:
+                    left out of the client proposal while their figure is still stated, corrected by the advisor, or printed
+                    because the advisor confirmed the figure's source. */}
                 {(() => {
-                  const held = stillHeld(claudeWords(r), r.heldSentences);
-                  return held.length > 0 ? (
-                    <p className="pdf-text" data-testid="pdf-held-sentences">
-                      Not in the client proposal (a figure Stratovell couldn&apos;t match): {held.join(" ")}
-                    </p>
-                  ) : null;
+                  const outcomes = heldOutcomes(claudeWords(r), r);
+                  const of = (o: string) => outcomes.filter((x) => x.outcome === o).map((x) => x.sentence).join(" ");
+                  return (
+                    <>
+                      {of("held") && (
+                        <p className="pdf-text" data-testid="pdf-held-sentences">
+                          Not in the client proposal (a figure Stratovell couldn&apos;t match): {of("held")}
+                        </p>
+                      )}
+                      {of("corrected") && (
+                        <p className="pdf-text" data-testid="pdf-held-corrected">
+                          Corrected by the advisor (Claude&apos;s original, with a figure Stratovell couldn&apos;t match): {of("corrected")}
+                        </p>
+                      )}
+                      {of("confirmed") && (
+                        <p className="pdf-text" data-testid="pdf-held-confirmed">
+                          Source confirmed by the advisor (Claude&apos;s original, with a figure Stratovell couldn&apos;t match): {of("confirmed")}
+                        </p>
+                      )}
+                    </>
+                  );
                 })()}
                 {r.clientBenefit && <p className="pdf-text">Client benefit: {sentence(r.clientBenefit, "")}</p>}
                 {r.riskTradeoff && <p className="pdf-text">Risk or tradeoff: {sentence(r.riskTradeoff, "")}</p>}
@@ -1620,9 +1637,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   // UI polish PR 3 (wording marker): a group's reason is printed on its first trade only, each trade of a group says
   // which it is carried out with, and a planned withdrawal recorded in the brief is stated apart from the trades' cash.
   const recReason = (r: Recommendation, idx: number): string | null => {
-    const why = clientProse(r.rationale, r.heldSentences);
+    const why = clientProse(r.rationale, r);
     const group = groupKey(r);
-    if (!why || (group && approvedRecs.slice(0, idx).some((x) => groupKey(x) === group && clientProse(x.rationale, x.heldSentences) === why))) return null;
+    if (!why || (group && approvedRecs.slice(0, idx).some((x) => groupKey(x) === group && clientProse(x.rationale, x) === why))) return null;
     return why;
   };
   const carriedWith = (r: Recommendation): string | null => {
@@ -1655,7 +1672,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               wording ? (
                 <p className="pdf-text" key={r.id}>
                   {(() => {
-                    const why = clientProse(r.rationale, r.heldSentences);
+                    const why = clientProse(r.rationale, r);
                     return why ? `The advisor recommends keeping the current holdings: ${why}` : "The advisor recommends keeping the current holdings.";
                   })()}
                 </p>
@@ -1741,7 +1758,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                             <li key={b.question}>
                               <strong>{questionLabel(b.question)}:</strong> &ldquo;{b.said}&rdquo;
                               {now == null ? <> (when proposed; the client brief now has no recorded answer)</> : now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null}
-                              {wording ? (clientProse(b.supports, r.heldSentences) ? ` — ${clientProse(b.supports, r.heldSentences)}` : "") : <> — {b.supports}</>}
+                              {wording ? (clientProse(b.supports, r) ? ` — ${clientProse(b.supports, r)}` : "") : <> — {b.supports}</>}
                             </li>
                           );
                         })}
@@ -1804,9 +1821,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               return amounts ? <p className="pdf-text" style={{ marginTop: 4 }}>Amount: {amounts}.</p> : null;
             })()}
             <div className="pdf-grid-3" style={{ marginTop: 6 }}>
-              {(wording ? clientProse(r.clientBenefit, r.heldSentences) : r.clientBenefit) && <KvBlock label="Client benefit" value={(wording ? clientProse(r.clientBenefit, r.heldSentences) : r.clientBenefit)!} />}
-              {(wording ? clientProse(r.riskTradeoff, r.heldSentences) : r.riskTradeoff) && <KvBlock label="Risk / tradeoff" value={(wording ? clientProse(r.riskTradeoff, r.heldSentences) : r.riskTradeoff)!} />}
-              {(wording ? clientProse(r.taxNote, r.heldSentences) : r.taxNote) && <KvBlock label="Tax note" value={(wording ? clientProse(r.taxNote, r.heldSentences) : r.taxNote)!} />}
+              {(wording ? clientProse(r.clientBenefit, r) : r.clientBenefit) && <KvBlock label="Client benefit" value={(wording ? clientProse(r.clientBenefit, r) : r.clientBenefit)!} />}
+              {(wording ? clientProse(r.riskTradeoff, r) : r.riskTradeoff) && <KvBlock label="Risk / tradeoff" value={(wording ? clientProse(r.riskTradeoff, r) : r.riskTradeoff)!} />}
+              {(wording ? clientProse(r.taxNote, r) : r.taxNote) && <KvBlock label="Tax note" value={(wording ? clientProse(r.taxNote, r) : r.taxNote)!} />}
             </div>
             <div className="meta">
               <span className="pdf-pill navy">{r.type.replace(/_/g, " ")}</span>

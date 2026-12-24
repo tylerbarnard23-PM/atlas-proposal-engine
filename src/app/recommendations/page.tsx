@@ -56,7 +56,7 @@ import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type N
 import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { HeldNote } from "@/components/recommendations/HeldNote";
-import { groupReasonEdits, stillHeld } from "@/engines/clientWording";
+import { confirmHeldEdits, groupReasonEdits, stillHeld } from "@/engines/clientWording";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
@@ -346,10 +346,14 @@ function Inner() {
           // UI polish PR 4 (8g): the card shows the reason of its first leg that has one (TradeGroupCard), so the note
           // and its Edit follow that leg; once it is edited, the card's reason and the note agree.
           const lead = g.legs.find((l) => l.rationale?.trim());
-          return lead && !isRejected(lead) && stillHeld([lead.rationale], lead.heldSentences).length > 0 ? <HeldNote rec={lead} onEdit={() => setEditing(lead)} /> : null;
+          return lead && !isRejected(lead) && stillHeld([lead.rationale], lead).length > 0 ? <HeldNote rec={lead} onEdit={() => setEditing(lead)} onConfirm={() => confirmHeld(lead)} /> : null;
         })()}
       />
     );
+  }
+  // Release candidate: the advisor's confirmation of a held figure's source reaches the group's other legs that hold it.
+  function confirmHeld(lead: Recommendation) {
+    for (const r of confirmHeldEdits(lead, recs)) upsert({ ...r, updatedAt: todayIso() });
   }
   function renderCard(r: Recommendation) {
     const rejected = isRejected(r);
@@ -449,7 +453,7 @@ function Inner() {
               {!rejected && (
                 <CurrencyReviewPanel rec={r} fx={fx} onResolve={(next) => upsert({ ...next, updatedAt: todayIso() })} onEdit={() => setEditing(r)} />
               )}
-              {!rejected && <HeldNote rec={r} onEdit={() => setEditing(r)} />}
+              {!rejected && <HeldNote rec={r} onEdit={() => setEditing(r)} onConfirm={() => confirmHeld(r)} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:shrink-0 sm:flex-col sm:items-end">
               {!rejected && (

@@ -164,7 +164,7 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     expect(markup).toMatch(/<mark[^>]*data-figure="unmatched"[^>]*>USD 12,345<\/mark>/);
     expect(markup).not.toMatch(/<mark[^>]*>USD 300,000<\/mark>/);
     const flags = textOf(markup.slice(markup.indexOf('data-testid="allocation-figure-flags"')));
-    expect(flags).toMatch(/Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades\. Edit the sentence, or check the figure's source\. Until the sentence is edited, it prints in the advisor record only\./);
+    expect(flags).toMatch(/Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades\. Correct the figure, or confirm its source on Recommendations once you have checked it\. Until then, the sentence prints in the advisor record only\./);
     expect(flags).toMatch(/restate this draft's own trades/);
     expect(flags).not.toMatch(/not supported[^.]*USD 300,000/);
   });
@@ -185,11 +185,13 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     expect(record).toMatch(new RegExp(`Not in the client proposal \\(a figure Stratovell couldn't match\\): ${HELD_GROUP.replace(/[.$]/g, "\\$&")}`));
   });
 
-  it("a sentence the advisor edited is the advisor's wording and prints as edited", async () => {
+  // Release candidate (Phase 2 item 2; tests/uiPolish/heldClaimEdits.test.ts): rewording around the same unmatched
+  // figure no longer releases it; correcting the figure does, and the record keeps Claude's original.
+  it("a sentence the advisor corrected is the advisor's wording and prints as corrected", async () => {
     const m = await load();
     okafor(m);
     const r = await run(m);
-    const edited = "This keeps USD 9,999 more in bonds than the model needs, as the fund statement of 30 Nov shows.";
+    const edited = "This keeps USD 5,000 more in bonds than the model needs, as the fund statement of 30 Nov shows.";
     const v1 = await issued(m, r, (recs) => {
       for (const l of draftsOf(r).apple) {
         const rec = recs.find((x) => x.id === l.id)!;
@@ -199,7 +201,9 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     const client = textOf(html(m, v1, "issued"));
     expect(client).toContain(edited);
     expect(client).not.toContain("USD 12,345");
-    expect(textOf(html(m, v1, "advisor_record"))).not.toMatch(new RegExp(`Not in the client proposal[^.]*${edited.slice(0, 20)}`));
+    const record = textOf(html(m, v1, "advisor_record"));
+    expect(record).not.toMatch(/Not in the client proposal[^:]*: This keeps/);
+    expect(record).toContain(`Corrected by the advisor (Claude's original, with a figure Stratovell couldn't match): ${HELD_GROUP}`);
   });
 
   it("a held strategy title prints Stratovell's own heading in the client PDF", async () => {
@@ -285,14 +289,14 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
 });
 
 describe("8g on Recommendations and the workspace", () => {
-  it("a record still holding a sentence says so, with an Edit action; an edited one says nothing", async () => {
+  it("a record still holding a sentence says so, with Edit and Confirm source; a corrected one says nothing", async () => {
     const { HeldNote } = await import("@/components/recommendations/HeldNote");
     const { renderToStaticMarkup } = await import("react-dom/server");
     const rec = { title: "Reduce Apple Inc.", rationale: `Sell some Apple. ${HELD_GROUP}`, heldSentences: [HELD_GROUP] } as unknown as Recommendation;
-    const html = renderToStaticMarkup(React.createElement(HeldNote, { rec, onEdit: () => {} }));
-    expect(textOf(html)).toContain(`Not in the client proposal until edited: Stratovell can't match a figure in "${HELD_GROUP}" It prints in the advisor record.`);
+    const html = renderToStaticMarkup(React.createElement(HeldNote, { rec, onEdit: () => {}, onConfirm: () => {} }));
+    expect(textOf(html)).toContain(`Not in the client proposal until corrected or confirmed: Stratovell can't match USD 9,999 in "${HELD_GROUP}" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.`);
     expect(html).toMatch(/<button[^>]*>Edit<\/button>/);
-    const edited = renderToStaticMarkup(React.createElement(HeldNote, { rec: { ...rec, rationale: "Sell some Apple. My own words." }, onEdit: () => {} }));
+    const edited = renderToStaticMarkup(React.createElement(HeldNote, { rec: { ...rec, rationale: "Sell some Apple. My own words." }, onEdit: () => {}, onConfirm: () => {} }));
     expect(edited).toBe("");
   });
 

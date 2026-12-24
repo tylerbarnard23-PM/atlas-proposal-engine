@@ -16,7 +16,7 @@ it("the release candidate saves version 1 with the client wording marker and hel
   const m = { ...(await f.load()), ...(await import("@/store/binding")) };
   okafor(m as never);
   const client = f.scripted(m as never, [() => READ, () => ({ tools: [{ name: "propose_allocation", input: DECISION }] }), () => ({ text: "Decision returned." })]);
-  const r = (await m.runAgent(f.snapshotOf(m as never) as never, "Prepare allocation proposal", { client: client as never, mode: "live", provider: "anthropic", now: NOW, task: "allocation_proposal" })) as never as f.Prepared;
+  const r = (await m.runAgent(f.snapshotOf(m as never) as never, "Prepare allocation proposal", { client: client as never, mode: "live", provider: "anthropic", now: NOW, task: "allocation_proposal" })) as never as import("../../../../tests/support/allocationFixture").Prepared;
   expect(r.allocation?.groups.length).toBe(2);
   const s = () => m.useAtlasStore.getState();
   expect(s().acceptAgentDrafts(r.drafts, r.context)).toMatchObject({ ok: true });

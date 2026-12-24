@@ -537,10 +537,19 @@ export interface Recommendation {
   /**
    * UI polish PR 4 (8g): the sentences of Claude's own text in this record (the strategy's title, the rationale, the
    * client-basis reasons) that hold a figure Stratovell couldn't match, exactly as written, stamped by the server when
-   * the run returned. The client document (with the wording marker) leaves out a sentence still identical to one of
-   * them; an edited sentence is the advisor's wording. The advisor record prints and lists them. Absent: none.
+   * the run returned. Kept as Claude wrote them, never rewritten. Release candidate: the client document (with the
+   * wording marker) leaves out any sentence that still states one of their figures, however it was re-punctuated or
+   * reworded, until the advisor corrects the figure or confirms its source. The advisor record always prints them with
+   * what became of each. Absent: none.
    */
   heldSentences?: string[];
+  /**
+   * Release candidate: the figures, as written, that the check couldn't match in `heldSentences`, stamped with them.
+   * Absent on a record stamped before them: every figure the held sentences state is read as held.
+   */
+  heldFigures?: string[];
+  /** Release candidate: the held figures whose source the advisor deliberately confirmed; they print. Absent: none. */
+  confirmedFigures?: string[];
   /**
    * #119: this action implements an allocation proposal (its group, one action or several). Readiness rechecks its
    * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's

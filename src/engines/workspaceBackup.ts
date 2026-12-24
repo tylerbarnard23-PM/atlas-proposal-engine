@@ -512,6 +512,9 @@ function schemas(strict: boolean) {
     destination: recommendation.shape.destination.unwrap().extend({ candidate: candidate.optional() }).optional(),
     // UI polish PR 4 (8g): Claude's sentences held out of the client document (additive within v13; absent: none).
     heldSentences: z.array(text().min(1).max(4000)).max(200).optional(),
+    // Release candidate: their unmatched figures and the ones the advisor confirmed (additive within v13; absent: none).
+    heldFigures: z.array(text().min(1).max(200)).max(200).optional(),
+    confirmedFigures: z.array(text().min(1).max(200)).max(200).optional(),
   });
   const fxRate = obj({
     base: currency,
