@@ -138,3 +138,34 @@ update with Claude first. PR 2 (8m) resolved it before integration:
   (`tests/uiPolish/oneNextActionPage.test.ts`, "8m: the top bar's pill follows the share-first rule").
 
 The integrated journey checks it again in the browser. No readiness or approval safeguard changes.
+
+## Traceability matrix
+
+Every finding in [FINAL_UI_UX_POLISH_PLAN.md](FINAL_UI_UX_POLISH_PLAN.md), with where it was implemented, what tests it,
+and its evidence. Tests are under `tests/uiPolish/` unless a path is given. Evidence is under `docs/evidence/`. Phase 3
+re-checks each finding in the integrated browser journey.
+
+| Finding | Implemented in (merge) | Tests | Evidence | Status |
+|---|---|---|---|---|
+| 8a One next action in review and approval (backlog 1) | PR 2 (63a6d10) | `oneNextActionPage` (8a), `oneNextAction` | `ui-polish-pr2-2026-12-24` | Done |
+| 8b Returned, outdated, shared and revised drafts told apart | PR 1 (77bdd02) | `repeatProposalsHistory` (8b) | `ui-polish-pr1-2026-12-24` | Done |
+| 8c One Prepare with Claude button per screen | PR 5 (6788282) | `preparationScreens` (8c) | `ui-polish-pr5-2026-12-24` | Done |
+| 8d Simpler questionnaire guidance and progress | PR 5 (6788282) | `preparationScreens` (8d), `phoneFit` | `ui-polish-pr5-2026-12-24` | Done |
+| 8e Draft-status wording; no empty agent trace | PR 4 (6529732) | `draftClaims` (8e) | `ui-polish-pr4-2026-12-24` | Done |
+| 8f Client wording apart from advisor and AI wording (backlog 6, 7) | PR 3 (5ddc062) | `tests/pdf/clientWording.test.ts`, `tests/pdf/conciseClientPdf.test.ts` | `ui-polish-pr3-2026-12-24` | Done |
+| 8g Unmatched claims in client proposals; trade funding vs planned withdrawal | PR 3 (wording), PR 4 (claims), release-candidate fix (859743c) | `tests/pdf/clientWording.test.ts`, `draftClaims` (8q and 8g), `heldClaimEdits` | `ui-polish-pr3-…`, `ui-polish-pr4-…`, `rc-rollback-2026-12-24` | Done; hardened here (Phase 2 item 2) |
+| 8h Responsiveness, statement table, list names after restore (backlog 3, 4) | PR 7 (04dfed4) | `landingBeforeLoad`, `statementTableDensity`, `backupListName`, `phoneFit` | `ui-polish-pr7-2026-12-24`, `rc-rollback-2026-12-24` | Done |
+| 8i Shorter LinkedIn demonstration (backlog 9) | Not in this release | None | None | Deferred: after the release, on the owner's instruction |
+| 8j Prepare the next proposal after an issue | PR 1 (77bdd02) | `repeatProposalsHistory` (8j) | `ui-polish-pr1-2026-12-24` | Done |
+| 8k Issued versions' recommendations read as history | PR 1 (77bdd02) | `repeatProposalsHistory` (8k) | `ui-polish-pr1-2026-12-24` | Done |
+| 8l Approval dialog shows the preview's figures | PR 2 (63a6d10) | `oneNextAction` (8l), `oneNextActionPage` (8l) | `ui-polish-pr2-2026-12-24` | Done |
+| 8m One next action and button per readiness message | PR 2 (63a6d10) | `oneNextAction` (8m), `oneNextActionPage` (8m) | `ui-polish-pr2-2026-12-24` | Done; covers the readiness-badge follow-up (Phase 2 item 3) |
+| 8n Shorter consent presentation | PR 6 (d3169d7) | `consentLists` | `ui-polish-pr6-2026-12-24` | Done |
+| 8o Concentration instruction and retained securities in sync | PR 5 (6788282) | `keepRetainSync` | `ui-polish-pr5-2026-12-24` | Done |
+| 8p The two connector entries explained | PR 6 (d3169d7) | `connectorEntries` | `ui-polish-pr6-2026-12-24` | Done |
+| 8q Unsupported claims shown beside the claim, with what to do | PR 4 (6529732), release-candidate fix (859743c) | `draftClaims` (8q and 8g), `heldClaimEdits` | `ui-polish-pr4-2026-12-24` | Done |
+| O1 A shared change after an approval names the share first | PR 1 (77bdd02), Codex fix via PR 4 | `repeatProposalsHistory` (O1), `shareFirstTakeUp` | `ui-polish-pr1-2026-12-24` | Done |
+| O2 Leg amounts in group titles aren't flagged | PR 4 (6529732) | `draftClaims` (O2) | `ui-polish-pr4-2026-12-24` | Done |
+| Backlog 2 Reject and reopen in fewer clicks | PR 2 (63a6d10) | `oneNextActionPage` (8a: Reject is one click) | `ui-polish-pr2-2026-12-24` | Done |
+| Backlog 5 Workspaces live in one browser | Not in this release | None | None | A known product limit, not a defect. Backups are the way to move a workspace. |
+| Persisted additions across rollback | Phase 2 item 1 | `rc-rollback-2026-12-24/scripts` | `rc-rollback-2026-12-24` | Verified |
