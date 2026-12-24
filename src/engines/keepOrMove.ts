@@ -2,6 +2,7 @@ import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
 import type { NormalizedHolding } from "./normalizationEngine";
 import type { CashShortfall, FxContext, ReserveStatus } from "./proposalEngine";
 import { evaluateDesk, type DeskResult } from "./allocationDesk";
+import { reviewedAlternative } from "./approvedSnapshot";
 import { linkTargets, unresolvedRecommendationLinks, type UnresolvedLink } from "./recommendationLinks";
 import { formatCurrencyCode } from "@/utils/formatting";
 
@@ -163,4 +164,20 @@ export function compareKeepAndMove(input: {
     keep: sideOf(keep, false, kind, titles, links),
     move: sideOf(move, true, kind, titles, links),
   };
+}
+
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8l (Codex review of a719e27): what an approved version will hold. `recommendations` is the
+ * approval plan's result (approveVersionPlan), so Move applies only the actions it approves, as the snapshot's approved
+ * view does: never an example, never a rejected record. Scope, targets and model are those of the alternative the
+ * version will save (reviewedAlternative over the planned records, as the snapshot's capture picks it; Codex review of
+ * c248dfc), which need not be the active working draft. That alternative's order is kept.
+ */
+export function versionFigures(input: Parameters<typeof compareKeepAndMove>[0] & { alternatives: WorkingDraft[] }): KeepOrMove {
+  const { alternatives, ...rest } = input;
+  const saved = reviewedAlternative({ recommendations: input.recommendations, workingDraft: input.draft, alternatives });
+  const approved = input.recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id);
+  const inOrder = new Set(saved.memberIds);
+  const memberIds = [...saved.memberIds.filter((id) => approved.includes(id)), ...approved.filter((id) => !inOrder.has(id))];
+  return compareKeepAndMove({ ...rest, draft: { ...saved, memberIds } });
 }

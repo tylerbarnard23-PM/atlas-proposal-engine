@@ -53,7 +53,7 @@ export function StartNewProposalButton({ onStarted, variant = "secondary", testI
 }
 
 /** The toolbar action: opens a confirmation that states exactly what changes and what doesn't. */
-export function StartNewProposal({ onStarted }: { onStarted: (r: NewProposalStarted) => void }) {
+export function StartNewProposal({ onStarted, variant = "secondary" }: { onStarted: (r: NewProposalStarted) => void; variant?: "primary" | "secondary" }) {
   const offer = useNewProposalOffer();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
@@ -76,7 +76,7 @@ export function StartNewProposal({ onStarted }: { onStarted: (r: NewProposalStar
   };
   return (
     <>
-      <Button ref={trigger} variant="secondary" onClick={() => setOpen(true)} iconLeft={<FilePlus2 className="h-4 w-4" />} data-testid="start-new-proposal-open">
+      <Button ref={trigger} variant={variant} onClick={() => setOpen(true)} iconLeft={<FilePlus2 className="h-4 w-4" />} data-testid="start-new-proposal-open">
         Prepare the next proposal
       </Button>
       {open && (

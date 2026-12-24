@@ -25,7 +25,7 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
-import { compareKeepAndMove } from "@/engines/keepOrMove";
+import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
@@ -52,7 +52,8 @@ import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
 import { versionHistory, versionOfRecommendation } from "@/engines/proposalScope";
 import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
-import { NewProposalStartedNotice, StartNewProposal, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
@@ -69,6 +70,7 @@ export default function RecommendationsPage() {
 
 function Inner() {
   const embedded = React.useContext(Embedded);
+  const newProposalOffer = useNewProposalOffer();
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
@@ -108,6 +110,26 @@ function Inner() {
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
   const [rejecting, setRejecting] = React.useState<string | null>(null);
+  // FINAL_UI_UX_POLISH_PLAN.md 8a: recommendations rejected on this visit, with the alternative they were rejected from
+  // and the place each held in it (-1 if none). They stay in view, marked rejected, so Reopen is one click and puts each
+  // back where it was (Codex review of 856a175: only while that alternative is still the working draft).
+  const [rejectedHere, setRejectedHere] = React.useState<ReadonlyMap<string, { draftId: string; at: number }>>(() => new Map());
+  function rejectOnCard(id: string) {
+    const { workingDraft } = useAtlasStore.getState();
+    const place = { draftId: workingDraft.id, at: workingDraft.memberIds.indexOf(id) };
+    rejectRec(id);
+    setRejectedHere((m) => new Map(m).set(id, place));
+  }
+  function reopenOnCard(id: string) {
+    const place = rejectedHere.get(id);
+    reopenRec(id, place && place.at >= 0 ? { intoWorkingProposal: { draftId: place.draftId, at: place.at } } : undefined);
+    setRejectedHere((m) => {
+      const next = new Map(m);
+      next.delete(id);
+      return next;
+    });
+    if (rejecting === id) setRejecting(null);
+  }
   // Rejected ones sink to the bottom; otherwise keep the advisor's order.
   const ordered = React.useMemo(() => [...recs.filter((r) => !isRejected(r)), ...recs.filter(isRejected)], [recs]);
   const [newProposal, setNewProposal] = React.useState<NewProposalStarted | null>(null);
@@ -166,14 +188,16 @@ function Inner() {
     card?.scrollIntoView({ block: "center" });
     card?.focus();
   }, [saved]);
-  const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved) : ordered;
+  const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved || rejectedHere.has(r.id)) : ordered;
   // FINAL_UI_UX_POLISH_PLAN.md 8k: an approved version's recommendations, once set aside (in no alternative and not
   // approved), are that version's history: listed apart, collapsed, never in the working list or its bulk actions.
   // Codex review of 926f804 (P2): a record readiness still sends here to relink, reject or delete stays in the list.
   const history = React.useMemo(() => {
     const needsFix = new Set(linksNeedingReview({ recommendations: recs, holdings: rawHoldings, accounts }).map((l) => l.recommendationId));
+    // Codex review of a719e27 (P2): a version's recommendation rejected on this visit keeps its card (Reopen, Add a reason).
+    for (const id of rejectedHere.keys()) needsFix.add(id);
     return versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots, needsFix);
-  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots]);
+  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots, rejectedHere]);
   const historyShown = history.groups;
   // #113: Claude and advisor recommendations (and records whose origin wasn't recorded) fill the list; examples are
   // kept apart: scripted and test examples in their own section, prewritten samples under a collapsed Saved examples.
@@ -233,6 +257,12 @@ function Inner() {
   const keepOrMove = React.useMemo(
     () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
     [normalized, accounts, recs, activeDraft, fx]
+  );
+  // 8l (Codex reviews of a719e27 and c248dfc): the approval dialog's figures, over the records its approval plan
+  // approves, on the alternative the version will save.
+  const figuresFor = React.useCallback(
+    (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
+    [normalized, accounts, activeDraft, alternatives, fx]
   );
   const approvedNow = React.useMemo(() => {
     const approved = recs.filter((r) => r.approvedByAdvisor);
@@ -420,13 +450,33 @@ function Inner() {
                 </label>
               )}
               {rejected ? (
-                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenRec(r.id)}>
-                  Reopen
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenOnCard(r.id)} data-testid="rec-reopen">
+                    Reopen
+                  </Button>
+                  {!r.rejectionReason && rejecting !== r.id && (
+                    <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-0" onClick={() => setRejecting(r.id)} data-testid="rec-reject-reason">
+                      Add a reason
+                    </Button>
+                  )}
+                </>
               ) : (
-                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setEditing(r)} aria-label={`Edit “${title}”`}>
-                  Edit
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setEditing(r)} aria-label={`Edit “${title}”`}>
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="min-h-11 text-negative-600 hover:bg-negative-50 sm:min-h-0"
+                    aria-label={`Reject ${r.title}`}
+                    iconLeft={<Ban className="h-3.5 w-3.5" />}
+                    onClick={() => rejectOnCard(r.id)}
+                    data-testid="rec-reject"
+                  >
+                    Reject
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -489,31 +539,19 @@ function Inner() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2 pt-1">
-                {!rejected && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-11 text-negative-600 hover:bg-negative-50 sm:min-h-0"
-                    aria-label={`Reject ${r.title}`}
-                    iconLeft={<Ban className="h-3.5 w-3.5" />}
-                    onClick={() => setRejecting(rejecting === r.id ? null : r.id)}
-                  >
-                    Reject
-                  </Button>
-                )}
                 <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-0" aria-label={`Delete ${r.title}`} iconLeft={<Trash2 className="h-3.5 w-3.5" />} onClick={() => deleteRec(r)}>
                   Delete
                 </Button>
               </div>
             </div>
           </details>
-          {rejecting === r.id && !rejected && (
+          {rejecting === r.id && rejected && (
             <ReasonPicker
               className="mt-3"
               tone="negative"
-              prompt="Why reject this recommendation? (optional, kept for the record)"
+              prompt="Why was this recommendation rejected? (optional, kept for the record)"
               reasons={REJECT_REASONS}
-              confirmLabel="Reject recommendation"
+              confirmLabel="Save the reason"
               onConfirm={(reason) => {
                 rejectRec(r.id, reason);
                 setRejecting(null);
@@ -537,27 +575,30 @@ function Inner() {
             : "Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
         }
         actions={
-          <>
-            {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
-            {!embedded && (
-              <Link href="/engagement/proposal">
-                <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
+          // FINAL_UI_UX_POLISH_PLAN.md 8a: one primary action in view. Approve version, or Start a new proposal while the
+          // working proposal still holds an approved version's recommendations; the other ways to change the proposal are
+          // under More actions.
+          <div className="flex flex-wrap items-center gap-2" data-testid="rec-header-actions">
+            <MoreActions>
+              {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
+              {!embedded && (
+                <MoreActionsItem href="/engagement/proposal" icon={<Bot className="h-4 w-4" aria-hidden />}>
                   Analyze with Stratovell AI
-                </Button>
-              </Link>
-            )}
-            <Button variant="secondary" onClick={keepCurrent} data-testid="keep-current">
-              Keep current holdings
-            </Button>
-            <Button variant="secondary" onClick={newRec} iconLeft={<Plus className="h-4 w-4" />}>
-              New recommendation
-            </Button>
-            {/* Final usability task 3: one action approves the recommendations and the version together. */}
+                </MoreActionsItem>
+              )}
+              <MoreActionsItem onClick={keepCurrent} testId="keep-current">
+                Keep current holdings
+              </MoreActionsItem>
+              <MoreActionsItem onClick={newRec} icon={<Plus className="h-4 w-4" aria-hidden />} testId="new-recommendation">
+                New recommendation
+              </MoreActionsItem>
+            </MoreActions>
+            {/* Final polish P1: shows the eligible explanations without approving (the approval dialog offers the same in place). */}
             {nonSampleCount > 0 && <IncludeAllEligible />}
             {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
-            <StartNewProposal onStarted={setNewProposal} />
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} />}
-          </>
+            <StartNewProposal onStarted={setNewProposal} variant={newProposalOffer ? "primary" : "secondary"} />
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} variant={newProposalOffer ? "secondary" : "primary"} />}
+          </div>
         }
       />
 

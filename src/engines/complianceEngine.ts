@@ -24,7 +24,7 @@ import { executionProblems } from "./allocationDesk";
 import { approvedLegProblems, isExploratory } from "./allocationProposal";
 import { keepCurrentProblems, type KeepCurrentProblems } from "./keepCurrent";
 import { issuedGroupProblems, mentionsRejection } from "./tradeGroupIntegrity";
-import { approvedOutsideProposals, outsideProposalDetail, type VersionMembers } from "./proposalScope";
+import { approvedOutsideProposals, outsideProposalDetail, versionHistory, type VersionMembers } from "./proposalScope";
 import { requiredDiscovery, type DiscoveryFacts } from "./clientDiscovery";
 import { concentratedPositions } from "./insightEngine";
 import type { NormalizedHolding } from "./normalizationEngine";
@@ -78,6 +78,12 @@ export interface ReadinessInputs {
   allocationExecutable?: { checked: number; exploratory: string[] };
   /** REPEAT_PROPOSALS.md: why approved actions are outside every proposal (outsideProposalDetail), when any are. */
   outsideProposal?: string;
+  /**
+   * FINAL_UI_UX_POLISH_PLAN.md 8m: recommendations that are only an approved version's history (versionHistory). They
+   * don't count as the working list in approved_recs' detail, so guidance after Prepare the next proposal says to prepare
+   * the recommendations, not to approve one. The check's pass or fail is unchanged.
+   */
+  historyIds?: ReadonlySet<string>;
 }
 
 /** Final polish P2: why approved_recs fails, as its detail. */
@@ -162,7 +168,7 @@ export function evaluateReadiness(inp: ReadinessInputs): ComplianceCheck[] {
   // Final polish P2: the detail says which case it is, so guidance never asks for an approval before a recommendation
   // exists. The gate is unchanged.
   const recsPassed = inp.recommendations.some((r) => r.approvedByAdvisor && r.includeInPdf);
-  const live = inp.recommendations.filter((r) => r.status !== "excluded");
+  const live = inp.recommendations.filter((r) => r.status !== "excluded" && !inp.historyIds?.has(r.id));
   checks.push({
     code: "approved_recs",
     label: "At least one approved recommendation included in PDF",
@@ -504,6 +510,7 @@ export function evaluateWorkspaceReadiness(ws: WorkspaceReadinessInputs): Compli
     ...ws,
     recommendations,
     outsideProposal: outside.length ? outsideProposalDetail(outside, ws.versions) : undefined,
+    historyIds: versionHistory(recommendations, ws.drafts, ws.versions?.map((v) => ({ ...v, approvedAt: "" }))).ids,
     holdings,
     disclosures: ws.disclosures.filter((d) => d.required),
     unverifiedHoldingsCount: pending.length,

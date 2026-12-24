@@ -287,7 +287,7 @@ describe("what is preserved", () => {
     const m = await load();
     const item = viewOf(m, manual(m)).required.find((i) => i.code === "advisor_profile")!;
     expect(m.withReturn(item.href, "/engagement/deliver/review", "eng_aaaaaaaaaaaaaaa1")).toMatch(/^\/firm-branding\?return=%2Fengagement%2Fdeliver%2Freview&for=eng_aaaaaaaaaaaaaaa1$/);
-    expect(fs.readFileSync("src/components/proposal/ReadinessPanel.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(item\.href\)\)/);
+    expect(fs.readFileSync("src/components/proposal/ReadinessPanel.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(first\.href\)\)/);
     expect(fs.readFileSync("src/components/proposal/ProposalStage.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(i\.href\)\)/);
     expect(fs.readFileSync("src/hooks/useNextAction.ts", "utf8")).toMatch(/href: firmReturn\(action\.href\)/);
   });

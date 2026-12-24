@@ -50,6 +50,8 @@ interface Entry {
 
 const ACCOUNTS = { href: "/engagement/portfolio/accounts?review=1#holdings-review", place: "Portfolio › Accounts" };
 const RECS = { href: "/engagement/proposal?step=review", place: "Proposal" };
+/** 8j: opens the existing Start-a-new-proposal confirmation on the Proposal screen's review step (also the next action's). */
+export const NEXT_PROPOSAL_HREF = "/engagement/proposal?step=review&next=1";
 const FX = { href: "/market-data", place: "Firm › Exchange rates" };
 
 export const READINESS_TABLE: Record<string, Entry> = {
@@ -72,7 +74,8 @@ export const READINESS_TABLE: Record<string, Entry> = {
   recommendation_links: { stage: "proposal", todo: "Relink, reject or delete recommendations for holdings that are gone", action: "Fix recommendations", why: "A recommendation must refer to a holding and account in this engagement.", ...RECS },
   trade_groups_whole: { stage: "proposal", todo: "Approve each trade group whole", action: "Review trade groups", why: "Part of a trade group, or a rejected trade, would misstate the proposal.", ...RECS },
   funding_reserves: { stage: "proposal", todo: "Apply linked replacements whole and keep cash reserves", action: "Review funding", why: "Part of a linked replacement, or a breached reserve, misstates the proposal.", ...RECS },
-  approved_in_proposal: { stage: "proposal", todo: "Prepare the next proposal, or bring approved recommendations into it", action: "Review recommendations", why: "An approved recommendation outside the proposal would be issued with figures the preview never showed.", ...RECS },
+  // FINAL_UI_UX_POLISH_PLAN.md 8m: the button performs the remedy the message names first.
+  approved_in_proposal: { stage: "proposal", todo: "Prepare the next proposal, or bring approved recommendations into it", action: "Prepare the next proposal", why: "An approved recommendation outside the proposal would be issued with figures the preview never showed.", ...RECS, href: NEXT_PROPOSAL_HREF },
   approved_alternative: { stage: "proposal", todo: "Approve one alternative's actions", action: "Choose an alternative", why: "The proposal presents one alternative, not a mix of two.", ...RECS },
   actions_executable: { stage: "proposal", todo: "Correct approved actions that can't be carried out", action: "Correct actions", why: "Each approved action must be possible as entered, in saved order.", ...RECS },
   allocation_eligible: { stage: "proposal", todo: "Unapprove or correct allocation actions no longer eligible", action: "Review actions", why: "An allocation action must still fit the facts being issued.", ...RECS },
@@ -152,6 +155,19 @@ export interface BriefFacts {
 
 const BRIEF = { href: "/engagement/client/goals#client-discovery", place: "Client › Goals" };
 
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8m: items that share a remedy (the same action and target) as one row with one button, in
+ * the order the first of each appears. Display only: the count and the items are unchanged.
+ */
+export function foldReadiness(items: readonly ReadinessItem[]): ReadinessItem[][] {
+  const rows = new Map<string, ReadinessItem[]>();
+  for (const i of items) {
+    const key = `${i.action}\u0000${i.href}`;
+    rows.set(key, [...(rows.get(key) ?? []), i]);
+  }
+  return [...rows.values()];
+}
+
 export interface ReadinessView {
   /** Failing readiness checks: the only items that gate the final PDF. */
   required: ReadinessItem[];
@@ -181,19 +197,19 @@ export function readinessTasks(checks: ComplianceCheck[], brief: BriefFacts): Re
   const links = (qs: { question: DiscoveryQuestionId; label: string }[], issue: string) => qs.map((q) => ({ label: q.label, href: questionHref(q.question), issue }));
   if (dq) {
     if (dq.recommendedOpen.length)
-      optional.push({ code: "discovery_recommended", kind: "optional", stage: "client", todo: `Discuss ${plural(dq.recommendedOpen.length, "recommended question")}`, why: "They improve the analysis. Until then they are unknown, never assumed; they don't block.", ...BRIEF, links: links(dq.recommendedOpen, "Not discussed.") });
+      optional.push({ code: "discovery_recommended", kind: "optional", stage: "client", todo: `Discuss ${plural(dq.recommendedOpen.length, "recommended question")}`, action: "Discuss the questions", why: "They improve the analysis. Until then they are unknown, never assumed; they don't block.", ...BRIEF, links: links(dq.recommendedOpen, "Not discussed.") });
     if (dq.unreviewed.length)
-      optional.push({ code: "discovery_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(dq.unreviewed.length, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF, links: links(dq.unreviewed, "Recorded but not reviewed.") });
+      optional.push({ code: "discovery_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(dq.unreviewed.length, "answer")}`, action: "Review the answers", why: "Claude receives reviewed answers only.", ...BRIEF, links: links(dq.unreviewed, "Recorded but not reviewed.") });
   }
   // Without discovery's items (an older caller), the brief's counts stand in for them.
   if (!dq && brief.notDiscussed > 0)
-    optional.push({ code: "brief_not_discussed", kind: "optional", stage: "client", todo: `Discuss ${plural(brief.notDiscussed, "open discovery question")}`, why: "Claude and the proposal can rely only on what the client told you.", ...BRIEF });
+    optional.push({ code: "brief_not_discussed", kind: "optional", stage: "client", todo: `Discuss ${plural(brief.notDiscussed, "open discovery question")}`, action: "Discuss the questions", why: "Claude and the proposal can rely only on what the client told you.", ...BRIEF });
   if (!dq && brief.unreviewed > 0)
-    optional.push({ code: "brief_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(brief.unreviewed, "answer")}`, why: "Claude receives reviewed answers only.", ...BRIEF });
+    optional.push({ code: "brief_unreviewed", kind: "optional", stage: "client", todo: `Review ${plural(brief.unreviewed, "answer")}`, action: "Review the answers", why: "Claude receives reviewed answers only.", ...BRIEF });
   const info: ReadinessItem[] = brief.conflicts.length
-    ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/engagement/client/goals#client-brief", place: "Client › Goals" }]
+    ? [{ code: "brief_conflicts", kind: "info", stage: "client", todo: `${plural(brief.conflicts.length, "possible conflict")} in the client's answers`, action: "See the conflicts", why: "The proposal lists them for discussion with the client.", detail: brief.conflicts.join("; "), href: "/engagement/client/goals#client-brief", place: "Client › Goals" }]
     : [];
   if (dq?.notes.length)
-    info.push({ code: "discovery_notes", kind: "info", stage: "client", todo: `${plural(dq.notes.length, "note")} on the recommended answers`, why: "Information for your discussion with the client; nothing is blocked.", detail: dq.notes.join("; "), ...BRIEF });
+    info.push({ code: "discovery_notes", kind: "info", stage: "client", todo: `${plural(dq.notes.length, "note")} on the recommended answers`, action: "See the notes", why: "Information for your discussion with the client; nothing is blocked.", detail: dq.notes.join("; "), ...BRIEF });
   return { required, optional, info, byStage, count: required.length, ready: required.length === 0 };
 }
