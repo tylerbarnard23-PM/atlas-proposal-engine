@@ -214,6 +214,30 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     expect(textOf(html(m, v1, "advisor_record"))).toContain("Save USD 4,444 a year by moving into bonds");
   });
 
+  it("a one-off draft's title is Claude's: a figure in it is checked, held and replaced by the type in the client PDF (Codex review of #188)", async () => {
+    for (const rationale of ["This saves USD 9,999 each year.", "Review the fee arrangement with the client at the next meeting."]) {
+      const m = await load();
+      okafor(m);
+      const title = "Save USD 9,999 each year";
+      const draft = { type: "replace_high_fee_fund", priority: "medium", title, rationale };
+      const client = scripted(m, [() => READ, () => ({ tools: [{ name: "draft_recommendation", input: draft }] }), () => ({ text: "Draft saved." })]);
+      const { snapshotOf } = await import("../support/allocationFixture");
+      const r = (await m.runAgent(snapshotOf(m) as never, "Draft a fee review", { client: client as never, mode: "live", provider: "anthropic", now: NOW })) as Prepared;
+      expect(r.drafts, JSON.stringify(r.answer)).toHaveLength(1);
+      expect(r.figures.unsupported).toEqual(["USD 9,999"]);
+      const [d] = r.drafts;
+      expect(d.heldSentences).toEqual(expect.arrayContaining([title]));
+      expect(store(m).acceptAgentDrafts([d], r.context)).toMatchObject({ ok: true });
+      approveAndShow(m, [d.id]);
+      const a = store(m).approveVersion("Fictional approval: version 1.");
+      if (!a.ok) throw new Error(a.failing.join("; "));
+      const issued = textOf(html(m, a.snapshot, "issued"));
+      expect(issued).not.toContain("USD 9,999");
+      expect(issued).toContain("Replace a high-fee fund");
+      expect(textOf(html(m, a.snapshot, "advisor_record"))).toContain(title);
+    }
+  });
+
   it("held sentences survive a backup and are never shared with Claude", async () => {
     const m = await load();
     okafor(m);

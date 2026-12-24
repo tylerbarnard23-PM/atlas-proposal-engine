@@ -240,6 +240,19 @@ export function checkFigures(texts: string[], evidence: EvidenceValue[][]): Figu
 }
 
 /**
+ * A draft's title as Claude wrote it: a strategy's (its headline) or a one-off draft's (draft_recommendation). The
+ * legs of a decision's groups are titled by Stratovell's allocation engine, so they have none (Codex review of #188).
+ */
+export const claudeTitle = (d: Pick<Recommendation, "title" | "allocationLeg">): string => (d.allocationLeg ? "" : d.title);
+
+/**
+ * The texts of Claude's drafts the figure check reads: each reason, and a one-off draft's title. A strategy's title is
+ * the decision's headline, which the check reads with the proposal card's texts.
+ */
+export const draftClaimTexts = (drafts: readonly Recommendation[]): string[] =>
+  drafts.flatMap((d) => [d.rationale, d.allocationStrategy ? "" : claudeTitle(d)]);
+
+/**
  * UI polish PR 4 (8g): each draft with the sentences of Claude's own text that hold a figure the check left unsupported
  * (`heldSentences`), so the client document can leave them out until the advisor edits them. Leg titles are
  * Stratovell's own and never held; a draft holding nothing is returned unchanged.
@@ -247,7 +260,7 @@ export function checkFigures(texts: string[], evidence: EvidenceValue[][]): Figu
 export function withHeldSentences<D extends Recommendation>(drafts: D[], unsupported: readonly string[], clean: (s: string) => string): D[] {
   if (unsupported.length === 0) return drafts;
   return drafts.map((d) => {
-    const texts = [d.allocationStrategy ? d.title : "", d.rationale ?? "", ...(d.allocationStrategy?.clientBasis ?? []).map((b) => b.supports)];
+    const texts = [claudeTitle(d), d.rationale ?? "", ...(d.allocationStrategy?.clientBasis ?? []).map((b) => b.supports)];
     const held = [...new Set(texts.flatMap((t) => heldSentencesOf(t, unsupported, clean, parseFigures)))];
     return held.length ? { ...d, heldSentences: held } : d;
   });

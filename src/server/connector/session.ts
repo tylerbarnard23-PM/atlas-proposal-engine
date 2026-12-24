@@ -1,6 +1,6 @@
 import { ALLOCATION_TASK_VERSION, PROMPT_VERSION, TOOLS_VERSION, type CopilotResult } from "@/copilot/agent";
 import type { AgentContext } from "@/copilot/context";
-import { checkFigures, tradeEvidence, withHeldSentences } from "@/copilot/evidence";
+import { checkFigures, draftClaimTexts, tradeEvidence, withHeldSentences } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
 import { citationTexts, CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
@@ -98,7 +98,7 @@ export function connectorResult(ctx: CopilotContext, o: { claude: boolean; engag
   const cardTexts = a ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? "", ...citationTexts(a.citations)] : [];
   // UI polish PR 4: the decision's own trades support the figures that restate them (O2); a sentence still holding an
   // unmatched figure is stamped on its draft, so the client document leaves it out until the advisor edits it (8g).
-  const figures = checkFigures([...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts, ctx.fxContext)]);
+  const figures = checkFigures([...draftClaimTexts(drafts), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts, ctx.fxContext)]);
   return {
     mode: o.claude ? "live" : "test",
     status: "completed",

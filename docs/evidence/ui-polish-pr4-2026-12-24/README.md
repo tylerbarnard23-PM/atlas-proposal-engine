@@ -48,3 +48,31 @@ mobile (iPhone 13) runs on the built branch, 24 December 2026.
   - The Apple group's reason prints as often as in version 2 (twice: once in Why, once under the recommendations).
     The first desktop run found 4. That is the defect the group-reason rule fixes; see the design note, decision 6.
   - Version 2's snapshot was unchanged at the end, and no page errors occurred.
+
+## Codex review of 64f1410 (P2): one-off draft titles are Claude's
+
+A one-off draft's title comes from Claude (`draft_recommendation`), so it is treated like a strategy's headline.
+
+- **The check reads it.** The figure check now reads each one-off draft's title with the draft's reason, on the
+  web and connector paths (`draftClaimTexts`, `src/copilot/evidence.ts`). The demo's titles are Stratovell's own.
+- **It is held.** A title holding an unmatched figure joins the draft's held sentences (`claudeTitle`). A leg's title
+  comes from Stratovell's allocation engine and is still never held.
+- **The client PDF prints Stratovell's heading.** In place of that title, it prints the action's type, such as
+  "Replace a high-fee fund". A strategy still prints "Proposed strategy". The advisor record prints the title as
+  Claude wrote it.
+
+The new test failed before the fix:
+`tests/uiPolish/draftClaims.test.ts`, "a one-off draft's title is Claude's…". It runs a scripted one-off draft through
+the real agent loop twice: once with the figure in the title and the reason, once in the title only. Each time it
+approves version 1 and renders the client and advisor documents from the frozen snapshot.
+
+The browser journeys were not rerun. They don't create a one-off draft, and the test renders the same PDF template
+the PDF route uses.
+
+**Checks:**
+
+- typecheck: 0.
+- Full suite: 2981 passed and 44 skipped. 4 failed, all in `tests/pdfPageNotice.test.ts`; those 4 fail only in this
+  container and pass in CI.
+- eval: 0.
+- build: 0.

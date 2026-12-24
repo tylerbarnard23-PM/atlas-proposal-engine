@@ -25,6 +25,7 @@ import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
+import { typeLabel } from "@/domain/recommendationTypes";
 import { HELD_STRATEGY_HEADING, clientProse, clientTitle, joinedTitles, plannedWithdrawal, stillHeld, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
@@ -424,7 +425,10 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const wording = !isRecord && !!props.clientWording;
   // UI polish PR 4 (8g): a record's title as the client reads it; a strategy title still holding a figure Stratovell
   // couldn't match prints a plain heading. Leg titles are Stratovell's own and never held.
-  const clientHeading = (r: Pick<Recommendation, "title" | "heldSentences" | "allocationStrategy">) => clientTitle(r.title, r.heldSentences, r.allocationStrategy ? HELD_STRATEGY_HEADING : undefined);
+  // A title Claude wrote (a strategy's or a one-off draft's) still holding an unmatched figure prints Stratovell's own
+  // heading: the strategy heading, or the action's type. Leg titles are Stratovell's own (Codex review of #188).
+  const clientHeading = (r: Pick<Recommendation, "type" | "title" | "heldSentences" | "allocationStrategy" | "allocationLeg">) =>
+    clientTitle(r.title, r.heldSentences, r.allocationStrategy ? HELD_STRATEGY_HEADING : r.allocationLeg ? undefined : typeLabel(r.type));
   // The trades carried out together: a linked group, or the legs of one allocation group.
   const groupKey = (r: Recommendation) => r.linked?.groupId ?? r.allocationLeg?.groupId ?? null;
   // Branding is re-validated here so an invalid value can never reach the
