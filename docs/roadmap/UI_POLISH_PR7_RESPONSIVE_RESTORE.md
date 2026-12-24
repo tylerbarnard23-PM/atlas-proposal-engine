@@ -181,3 +181,9 @@ Implementation: 7b68c08. The evidence is in [docs/evidence/ui-polish-pr7-2026-12
   - The questionnaire's view switch now stays inside its card. Before, it ran 16 px past it.
 
 No console or page errors were recorded apart from the deliberately blocked script requests in section A.
+
+**Backup rehearsal across the two builds: 8/8 checks passed.**
+- A backup made before this change restores on the new build as it does today.
+- A named backup made on the new build restores its name there.
+- An unnamed backup made on the new build restores on the old build.
+- A named backup made on the new build is refused by the old build. The message is `Unrecognized key: "listName"`, and nothing changes. This is the rollback cost described above.

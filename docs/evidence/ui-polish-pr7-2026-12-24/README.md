@@ -78,6 +78,21 @@ The template, the issued PDF and print are unchanged.
 
 From `sm` up it is the same inline switch as before.
 
+## Backup rehearsal across the two builds
+
+`scripts/rehearsal.cjs <oldPort> <newPort> <statementsDir> <outDir>`, desktop, with each step on its own origin. The old build is the one before PR 7, and the new build is PR 7's. Results are in `pr7-rehearsal.json`: **8/8 checks passed** with no console or page errors.
+
+| Backup | Restored on | Result |
+| --- | --- | --- |
+| Made on the old build (renamed in the list, but the old build writes no name) | New build | Restores as today. The list shows the household's name. |
+| Made on the new build with a list name | New build | Restores with the name ("Name in your client list" is shown in the preview). |
+| Made on the new build without a list name (no `listName` key, the same keys as the old build's) | Old build | Restores as today. |
+| Made on the new build with a list name | Old build | Refused with the old build's usual strict-check message, `Unrecognized key: "listName"`, and the list is unchanged (`shots/rehearsal-4-new-named-on-old.png`). |
+
+All three backups keep `atlas-workspace-backup`, version 13.
+
+The last row is the rollback cost. If this change were rolled back, a backup that carries a list name would not restore on the old build until the field was removed. Backups without one restore on either build.
+
 ## Screenshots
 
 | Area | Files in `shots/` |
