@@ -100,6 +100,11 @@ describe("a trivial edit doesn't release an unmatched figure into the client PDF
     ["capitals", (t) => t.replace(HELD_GROUP, HELD_GROUP.toUpperCase())],
     ["thousands separator removed", (t) => t.replace("USD 9,999", "USD 9999")],
     ["currency symbol for its code", (t) => t.replace("USD 9,999", "$9,999")],
+    // Codex review of #192: the shared parser reads only uppercase codes and no ungrouped bare integer.
+    ["currency code lowercased", (t) => t.replace("USD 9,999", "usd 9,999")],
+    ["currency code lowercased and separator removed", (t) => t.replace("USD 9,999", "usd 9999")],
+    ["currency code in mixed case", (t) => t.replace("USD 9,999", "Usd 9,999")],
+    ["currency code and separator removed", (t) => t.replace("USD 9,999", "9999")],
     ["merged into the sentence before", (t) => t.replace("account. This keeps", "account, this keeps")],
     ["reworded around the same figure", (t) => t.replace(HELD_GROUP, "The bond fund ends up USD 9,999 above what the model needs, as the fund statement of 30 Nov shows.")],
   ];
@@ -213,5 +218,18 @@ describe("the hold's figures are stamped, kept and never shared", () => {
     expect(clientProse(text, rec)).toBe(SELL);
     expect(stillHeld([text], rec)).toEqual([HELD_GROUP]);
     expect(stillHeld([`${SELL} This keeps more in bonds than the model needs.`], rec)).toEqual([]);
+  });
+
+  it("an ungrouped held figure stays held when its currency code is lowercased (Codex review of #192)", async () => {
+    const { clientProse, stillHeld, heldOutcomes } = await import("@/engines/clientWording");
+    const rec = { heldSentences: ["This saves USD 9999 per year."], heldFigures: ["USD 9999"] };
+    for (const edited of ["This saves usd 9999 per year.", "This saves Usd 9999 per year!", "This saves 9,999 per year."]) {
+      expect(clientProse(edited, rec), edited).toBeNull();
+      expect(stillHeld([edited], rec), edited).toEqual(["This saves USD 9999 per year."]);
+      expect(heldOutcomes([edited], rec), edited).toEqual([{ sentence: "This saves USD 9999 per year.", outcome: "held" }]);
+    }
+    // A changed value is still a correction, and a decimal part is never read as a separate group.
+    expect(heldOutcomes(["This saves usd 8500 per year."], rec)).toEqual([{ sentence: "This saves USD 9999 per year.", outcome: "corrected" }]);
+    expect(stillHeld(["The fee falls by 0.9999 percent."], rec)).toEqual([]);
   });
 });

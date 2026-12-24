@@ -180,8 +180,20 @@ export function heldSentencesOf(text: string, unmatched: readonly string[], clea
  */
 export type HeldRecord = Pick<Recommendation, "heldSentences" | "heldFigures" | "confirmedFigures">;
 
-/** A text as figures are read for the hold: spacing collapsed, and a space used as a thousands separator read as one. */
-const forFigures = (text: string) => text.replace(/\s+/g, " ").replace(/(\d) (?=\d{3}(?!\d))/g, "$1,");
+/**
+ * A text as figures are read for the hold: spacing collapsed, a space used as a thousands separator read as one, a
+ * currency code in any case read as the code, and a whole number of four or more digits read with its separators.
+ * Codex review of #192: the shared parser reads uppercase codes and grouped numbers only, so "usd 9999" for
+ * "USD 9999" was no figure at all and released the sentence. A decimal part is never grouped. Only the hold reads
+ * text this way; the figure check keeps its own reading.
+ */
+const CODE = /\b(?:usd|eur|gbp|chf|jpy|cad|aud|nok|sek|dkk)(?=\s?[+\-−]?\d)/gi;
+const forFigures = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/(\d) (?=\d{3}(?!\d))/g, "$1,")
+    .replace(CODE, (c) => c.toUpperCase())
+    .replace(/(?<![\d.,])\d{4,}(?![\d,])/g, (n) => n.replace(/\B(?=(\d{3})+$)/g, ","));
 const figuresIn = (text: string): Figure[] => parseFigures(forFigures(text));
 const digitsOf = (f: Figure) => f.text.replace(/\D/g, "");
 /**

@@ -95,6 +95,10 @@ unchanged.
   - **A deliberate confirmation of its source:** the advisor confirms it from the held-sentence note.
 - Punctuation, spacing, case, a currency symbol for its code ("$9,999" for "USD 9,999") and thousands separators are
   not corrections. Neither is rewording around the same figure.
+- Codex review of #192: a currency code in any case ("usd 9999" for "USD 9999") and an amount written without its
+  separators are read as the same figure too. Before this, an ungrouped amount with a lowercased code wasn't read as a
+  figure, so it released the sentence. Only the hold reads text this way; the Copilot's figure check is unchanged.
+  Tests: `tests/uiPolish/heldClaimEdits.test.ts`, written first and seen to fail.
 - Holds are matched by the figure, in any sentence of the record's Claude-written text. Merging or splitting sentences
   doesn't release a figure.
 - The advisor record always prints Claude's original sentence, with what happened to it:
