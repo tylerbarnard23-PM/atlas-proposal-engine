@@ -6,6 +6,7 @@ import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
+import { CLIENT_WORDING } from "@/domain/clientWording";
 import { strategyRecordProblems } from "./allocationBasis";
 import { normalizeHoldings } from "./normalizationEngine";
 import { valuationSummary } from "./valuationTotals";
@@ -865,6 +866,7 @@ function schemas(strict: boolean) {
       recommendations: z.array(recommendationV13),
       recordLayout: z.literal(RECORD_LAYOUT).optional(),
       clientSections: z.literal(CLIENT_SECTIONS).optional(),
+      clientWording: z.literal(CLIENT_WORDING).optional(),
     }),
   });
   // PR 6c-3 (v13 only, unreleased, optional): the advisor's approved list, with the review rules of a candidate.

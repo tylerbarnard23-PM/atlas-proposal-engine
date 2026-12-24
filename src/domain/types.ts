@@ -1599,6 +1599,13 @@ export interface SnapshotInputs {
    * section set exactly as approved. Read only by the client PDF. Covered by the fingerprint.
    */
   clientSections?: "applicable-v1";
+  /**
+   * UI polish PR 3: the client PDF's wording, frozen at approval (domain/clientWording). Present: the client PDF prints no
+   * advisor- or AI-workflow wording, a trade group's rationale once, no "no cash moves" boilerplate, and its trades' cash
+   * apart from a planned withdrawal. Absent (a version approved before it): it reprints its words exactly as approved.
+   * Read only by the client PDF. Covered by the fingerprint.
+   */
+  clientWording?: "plain-v1";
 }
 
 /** The client brief as a proposal presents it: what was recorded and reviewed, and what wasn't discussed. Never the private notes or the advisor's note for the analysis. */

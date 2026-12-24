@@ -162,3 +162,12 @@ export function describeFunding(f: RecommendationFunding, currency: string, styl
       return "Funding: no cash moves.";
   }
 }
+
+/**
+ * UI polish PR 3: the funding sentence a client document prints (a version approved with `clientWording`). It is the
+ * editor's and the card's own sentence (describeFunding), so they keep saying the same; only "no cash moves", which
+ * doesn't apply to the client, is left out.
+ */
+export function describeClientFunding(f: RecommendationFunding, currency: string, style: DirectionStyle = "arrow"): string | null {
+  return f.status === "none" ? null : describeFunding(f, currency, style);
+}

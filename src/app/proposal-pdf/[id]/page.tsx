@@ -8,6 +8,7 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { presentedClientBrief, presentedRiskAssessment } from "@/engines/clientDiscovery";
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
+import { CLIENT_WORDING } from "@/domain/clientWording";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
 import { RECORD_LAYOUT } from "@/domain/recordLayout";
@@ -72,6 +73,7 @@ function Inner() {
       holdingCurrencyLabels={HOLDING_CURRENCY_LABELS}
       recordLayout={RECORD_LAYOUT}
       clientSections={CLIENT_SECTIONS}
+      clientWording={CLIENT_WORDING}
       classifications={classifications}
       now={now.toISOString()}
       variant={variant}

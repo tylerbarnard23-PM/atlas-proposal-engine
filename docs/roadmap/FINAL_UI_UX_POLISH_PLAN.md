@@ -179,6 +179,7 @@ Each PR is a focused draft PR from `feat/final-ui-ux-polish`. Each runs typechec
 - The landing page's first actions respond before hydration completes: progressive enhancement, or a visible pending state instead of a dead tap.
 - The statement table has a compact density.
 - Backups carry the client-list display name, and restore applies it.
+- On a phone, the client preview on `/pdf-preview` fits its frame. Today the letter-width document is clipped at the frame's right edge. Observed during PR 3's acceptance: `docs/evidence/ui-polish-pr3-2026-12-24/screens/mobile-3-client-preview-recommendations.png`.
 
 **Acceptance:**
 - A tap within the first second on the landing page either acts or shows that it is pending.
