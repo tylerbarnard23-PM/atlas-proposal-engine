@@ -1,12 +1,12 @@
 # Claude Code Desktop command playbook
 
-Approved workflow: 24 October 2026. Use with [DEMO_DELIVERY_PLAN.md](DEMO_DELIVERY_PLAN.md). This file is guidance/templates, not evidence that a command ran. Claude Code Desktop is the developer tool; Atlas's live API configuration remains separate and unchanged.
+Approved workflow: 24 October 2026. Use with [DEMO_DELIVERY_PLAN.md](DEMO_DELIVERY_PLAN.md). This file is guidance/templates, not evidence that a command ran. Claude Code Desktop is the developer tool; Stratovell's live API configuration remains separate and unchanged.
 
 ## Model and effort
 
 Development models: **Sonnet 5.5** is fine for routine work (documentation, release and merge steps, bounded UI and wording fixes, mechanical updates, checking CI and evidence). Use **Opus 5.5 at High effort** for financial/domain contracts, state migrations and backup compatibility, security and privacy, readiness/approval semantics and difficult defect review. Effort (Low/Medium/High) still applies within a model. Never assume a terminal client is required.
 
-This is development guidance only. It never changes Atlas's runtime model, providers, API settings or live-AI configuration.
+This is development guidance only. It never changes Stratovell's runtime model, providers, API settings or live-AI configuration.
 
 | Work | Effort | Guidance |
 |---|---|---|
@@ -82,7 +82,7 @@ Saved on 23 November 2026. PR #112 (#111) is released as `1f17770afafaf177aae2bb
 5. **Update the recorder, refresh the free rehearsal,** then **obtain separate approval** for the one-run live take. The USD 5 estimated guard is still **unapproved**.
 6. **Record, assemble and review the cut,** then replace the temporary Windows voice. Preserve every recording and voiceover package.
 
-Keep [#114](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/114) (PDF pagination) and the owner's restriction-confirmation finding as separate follow-ups. Keep mobile work parked. Preserve all originals, recordings, the stash, worktrees, `launch.json` and browser data.
+Keep [#114](https://github.com/tylerbarnard23-PM/stratovell/issues/114) (PDF pagination) and the owner's restriction-confirmation finding as separate follow-ups. Keep mobile work parked. Preserve all originals, recordings, the stash, worktrees, `launch.json` and browser data.
 
 ### Previous task (done 23 November 2026; PR #112 merged as `1f17770`, released and production-verified, don't rerun): Codex re-review of PR #112, then the owner's merge decision and the analysis-led take
 
@@ -101,7 +101,7 @@ Keep mobile work parked. Preserve all originals, recordings, the stash, worktree
 
 ### Previous task (done 23 November 2026; PR #110 merged as `58deeb0`, released and production-verified, don't rerun): the owner's merge decision for PR #110, then the demo pickup order
 
-Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) on `feat/client-discovery-stratovell-ai`. Codex re-reviewed head **`85adf1b9654cb9ab8b83f3587b0166e1848eabe6`** (application fix `1c98ae5ae78bb5aa9ecf96c3a715d5494ed6e5c9`) and found no remaining blocker in the three fixes; its 197 focused tests and four regression probes passed, and all reported CI and Vercel checks passed on `85adf1b`. `main` is `7aab3f4bee62446a82d1d917946ae28cede72c5e`. A docs-only checkpoint may sit on top of the reviewed head. The v3 rehearsal predates the fixes; Codex did no new browser or video review. **Merge authorization and paid-run authorization are separate and neither has been given.** Verify heads, tree and stash first, and preserve newer work.
+Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) on `feat/client-discovery-stratovell-ai`. Codex re-reviewed head **`85adf1b9654cb9ab8b83f3587b0166e1848eabe6`** (application fix `1c98ae5ae78bb5aa9ecf96c3a715d5494ed6e5c9`) and found no remaining blocker in the three fixes; its 197 focused tests and four regression probes passed, and all reported CI and Vercel checks passed on `85adf1b`. `main` is `7aab3f4bee62446a82d1d917946ae28cede72c5e`. A docs-only checkpoint may sit on top of the reviewed head. The v3 rehearsal predates the fixes; Codex did no new browser or video review. **Merge authorization and paid-run authorization are separate and neither has been given.** Verify heads, tree and stash first, and preserve newer work.
 
 1. **Tyler decides whether to authorize merging PR #110.** Before any authorized merge, verify the exact final head, its documentation-only difference from the reviewed head `85adf1b9654cb9ab8b83f3587b0166e1848eabe6`, mergeability and successful checks; pin the merge to that full SHA (`gh pr merge 110 --merge --match-head-commit <full SHA>`).
 2. **After merging:** verify main CI and the deployment, then run bounded synthetic, keyless production checks of discovery, Portfolio checks, recommendation origins, saved-workspace compatibility and the frozen brief in approved proposals.
@@ -114,7 +114,7 @@ Keep mobile work parked. Preserve all originals, recordings, the stash, worktree
 
 ### Previous task (done 21 November 2026; Codex found no remaining blocker at `85adf1b`, don't rerun): re-review PR #110 (the fixes for Codex's findings at 527407e)
 
-Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) on `feat/client-discovery-stratovell-ai`, `main` at `7aab3f4`. Codex reviewed `527407e` and held the merge for three findings; they are fixed at code **`1c98ae5`** (impact note: [comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110#issuecomment-7070187330)), with a docs-only checkpoint on top. Nothing on the branch is approved yet. Verify heads, tree and stash first, and preserve newer work.
+Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) on `feat/client-discovery-stratovell-ai`, `main` at `7aab3f4`. Codex reviewed `527407e` and held the merge for three findings; they are fixed at code **`1c98ae5`** (impact note: [comment](https://github.com/tylerbarnard23-PM/stratovell/pull/110#issuecomment-7070187330)), with a docs-only checkpoint on top. Nothing on the branch is approved yet. Verify heads, tree and stash first, and preserve newer work.
 
 1. **Codex** re-reviews `1c98ae5` against the findings:
    - **The conversation across views:** both views stay mounted (`hidden`), no remount key; a prefill replaces only the question; the answer shows its own question and flags an unrun one; the tab follows the URL (`useSearchParams`, pushState). Check: a request in flight survives a switch; stale-context protection, Cancel and Stop unchanged.
@@ -126,10 +126,10 @@ Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-
 
 ### Previous task (done 21 November 2026, don't rerun): re-review PR #110 (review fixes, proposal brief and the Claude-led workflow)
 
-Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) on `feat/client-discovery-stratovell-ai`, `main` at `7aab3f4`. Two batches await independent Codex review; **neither is approved**. Verify heads, tree and stash first, and preserve newer work.
+Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) on `feat/client-discovery-stratovell-ai`, `main` at `7aab3f4`. Two batches await independent Codex review; **neither is approved**. Verify heads, tree and stash first, and preserve newer work.
 
-1. **Codex** re-reviews the review fixes and the proposal brief (`59430bf`, `034fe50`, `c9a5153`; see the previous task below and the [impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110#issuecomment-7064058137)).
-2. **Codex** reviews the Claude-led workflow ([impact note](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110#issuecomment-7066165327)):
+1. **Codex** re-reviews the review fixes and the proposal brief (`59430bf`, `034fe50`, `c9a5153`; see the previous task below and the [impact note](https://github.com/tylerbarnard23-PM/stratovell/pull/110#issuecomment-7064058137)).
+2. **Codex** reviews the Claude-led workflow ([impact note](https://github.com/tylerbarnard23-PM/stratovell/pull/110#issuecomment-7066165327)):
    - **`eaf56a2`, Portfolio checks:** the template generator (`recommendationFromInsight`, "Convert to recommendation") is gone; Insights left the navigation and is the Portfolio checks view in Stratovell AI (`/insights` redirects to `/copilot?view=checks`); each check has a basis (rule, observed figure, product-default threshold, scope, valuation dates, limits); thresholds unchanged; trade-prescribing wording removed; "Analyze this finding" only prefills.
    - **`808c1e7`, Claude as the only AI source and recommendation origins:** request `runAs` and the server's 409 `run_mode_mismatch` before engines or live admission; hosted demo offers only a separately chosen scripted example; server-stamped `Recommendation.origin` (claude with models, example: scripted/test/sample, advisor, unrecorded); edits keep the source and record `editedByAdvisorAt`; older records labelled only from reliable evidence; v11 backup and snapshot schemas carry it (older envelopes strict); historical versions byte-identical; prompt and tools `claude-led-2026-11-21`.
    - **`288f3fd`:** readable basis text. **`6630392`:** an edited prewritten sample record stays labelled as the sample's.
@@ -143,9 +143,9 @@ Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-
 
 ### Previous task (done 21 November 2026, don't rerun): re-review checkpoint for the review fixes
 
-Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) on `feat/client-discovery-stratovell-ai`: the review fixes and the proposal brief are at code `c9a5153` (on top of the reviewed `c9a4ac6`), followed by a docs-only checkpoint. `main` is at `7aab3f4`. Verify heads, tree and stash first, and preserve newer work.
+Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) on `feat/client-discovery-stratovell-ai`: the review fixes and the proposal brief are at code `c9a5153` (on top of the reviewed `c9a4ac6`), followed by a docs-only checkpoint. `main` is at `7aab3f4`. Verify heads, tree and stash first, and preserve newer work.
 
-1. **Codex** re-reviews from `c9a4ac6` (impact note: [comment](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110#issuecomment-7064058137)):
+1. **Codex** re-reviews from `c9a4ac6` (impact note: [comment](https://github.com/tylerbarnard23-PM/stratovell/pull/110#issuecomment-7064058137)):
    - **`59430bf`, finding 1:** every discovery free-text field excluded from evidence; the brief's figures tagged as client-brief evidence and reported in `FigureCheck.clientStated`, never matched; engine figures still match. **Finding 2:** per-100 only for a bond type, or for fixed income identified by a CUSIP or ISIN with no instrument type; ETFs, funds and shares per unit. **Finding 3:** `numberFieldEdit` and `NumberField`: an invalid or negative edit shows an error (`aria-invalid`, `role="alert"`) and records no value (amount removed, or time horizon Not discussed), so no older reviewed answer stands behind it.
    - **`034fe50`, the proposal brief:** `inputs.clientBrief` frozen for new versions (fingerprinted, strict v11 schema, no private notes or analysis note); the template presents it instead of the older levels; historical versions byte-identical (seeded fingerprint and markup hashes from the reviewed code); `snapshotStatus` ignores the field for versions without it; the route refuses a tampered or unknown brief; workspace drafts compute the brief on the server.
    - **`c9a5153`:** the number-field error text.
@@ -156,7 +156,7 @@ Saved on 21 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-
 
 ### Previous task (done 21 November 2026, don't rerun): fix the PR #110 review findings
 
-Saved on 20 November 2026. **Opus 5.5 · High effort.** [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) was reviewed at `c9a4ac67502d7c64c9d59d3cb4627919faf70cff` (`main` at `7aab3f4`); every reported check passed, but the merge is on hold for three findings ([record](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110#issuecomment-7055631506)). Verify heads, tree and stash first; the branch head may be a later docs-only checkpoint on top of `c9a4ac6`. Preserve all work and recordings. No amend or force-push.
+Saved on 20 November 2026. **Opus 5.5 · High effort.** [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) was reviewed at `c9a4ac67502d7c64c9d59d3cb4627919faf70cff` (`main` at `7aab3f4`); every reported check passed, but the merge is on hold for three findings ([record](https://github.com/tylerbarnard23-PM/stratovell/pull/110#issuecomment-7055631506)). Verify heads, tree and stash first; the branch head may be a later docs-only checkpoint on top of `c9a4ac6`. Preserve all work and recordings. No amend or force-push.
 
 ```text
 Fix the three PR #110 review findings in one batch on feat/client-discovery-stratovell-ai, and resolve the PDF presentation decision. Do not run a live take.
@@ -183,7 +183,7 @@ No merge, paid request, live take, recording retry, settings change, publication
 
 ### Previous task (reviewed 20 November 2026 at `c9a4ac6`; merge on hold for three findings, don't rerun): review client discovery and Stratovell AI (PR #110)
 
-Saved on 20 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/110) is on branch `feat/client-discovery-stratovell-ai`, from `main` at `7aab3f4` (PR #108, released and verified). Impact notes: [#109](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/109) and [#46](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/46#issuecomment-7052076612). Verify heads, tree and stash first, and preserve newer work.
+Saved on 20 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/stratovell/pull/110) is on branch `feat/client-discovery-stratovell-ai`, from `main` at `7aab3f4` (PR #108, released and verified). Impact notes: [#109](https://github.com/tylerbarnard23-PM/stratovell/issues/109) and [#46](https://github.com/tylerbarnard23-PM/stratovell/issues/46#issuecomment-7052076612). Verify heads, tree and stash first, and preserve newer work.
 
 1. **Codex** reviews PR #110 at its head, commit by commit:
    - **#46 (partial):** `engines/quantityPrice.ts` gives one convention to the import warning, the import's classification and the holding check; per 100 is accepted in the holding check only for fixed income or a bond type; a share that matches only per 100, and every genuine mismatch, still warn. The sample's insight list loses exactly one false note.
@@ -196,7 +196,7 @@ Saved on 20 November 2026. [PR #110](https://github.com/tylerbarnard23-PM/atlas-
 
 ### Previous task (done 20 November 2026; PR #108 merged as `7aab3f4` and verified, don't rerun): review the statement-import fixes (PR #108)
 
-Saved on 20 November 2026. [PR #108](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/108) is on branch `fix/import-statement-dates-bond-class`, from `main` at `bb1ff9f`.
+Saved on 20 November 2026. [PR #108](https://github.com/tylerbarnard23-PM/stratovell/pull/108) is on branch `fix/import-statement-dates-bond-class`, from `main` at `bb1ff9f`.
 - Application commit `5a02b8d`, then docs.
 - **Review follow-up `03c2344`**, from the reviewed head `0664b40`:
   - a zero or out-of-range numeric date gives an unknown date with a reason, not a crash;
@@ -204,8 +204,8 @@ Saved on 20 November 2026. [PR #108](https://github.com/tylerbarnard23-PM/atlas-
   - bare headers are still ignored.
 
 Re-review the diff from `0664b40`. It fixes the two defects that stopped the demo's statement-import chapter:
-- [#104](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/104): the statement date was ignored, so holdings were dated the import day.
-- [#105](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/105): a municipal bond was imported as equity.
+- [#104](https://github.com/tylerbarnard23-PM/stratovell/issues/104): the statement date was ignored, so holdings were dated the import day.
+- [#105](https://github.com/tylerbarnard23-PM/stratovell/issues/105): a municipal bond was imported as equity.
 
 Verify heads, tree and stash first, and preserve newer work. The recording stays paused.
 
@@ -228,7 +228,7 @@ Verify heads, tree and stash first, and preserve newer work. The recording stays
 
 ### Previous task (done 19 November 2026; PR #103 merged as `bb1ff9f`, don't rerun): review the Copilot live-demo fixes (PR #103)
 
-Saved on 19 November 2026. [PR #103](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/103) (branch `fix/d5-copilot-live-findings`, from `main` at `6660a61`; application commit `de19df5`, review follow-up `0fd4555` for spaced and capitalised multipliers, then docs commits) fixes what the private live-Claude recording found: [#102](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/102) the figure check dropping lowercase multipliers ("$250k" read as $250, with a false-pass risk), [#84](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/84) answer tables shown as raw pipes, [#101](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/101) a stopped other-provider session blocking Start (plus arming during an in-flight run), the live-mode figure copy, and the owner-approved model-facing name (Atlas → Stratovell, prompt/tools `d5-2026-11-19`). Verify heads, tree and stash first, and preserve newer work.
+Saved on 19 November 2026. [PR #103](https://github.com/tylerbarnard23-PM/stratovell/pull/103) (branch `fix/d5-copilot-live-findings`, from `main` at `6660a61`; application commit `de19df5`, review follow-up `0fd4555` for spaced and capitalised multipliers, then docs commits) fixes what the private live-Claude recording found: [#102](https://github.com/tylerbarnard23-PM/stratovell/issues/102) the figure check dropping lowercase multipliers ("$250k" read as $250, with a false-pass risk), [#84](https://github.com/tylerbarnard23-PM/stratovell/issues/84) answer tables shown as raw pipes, [#101](https://github.com/tylerbarnard23-PM/stratovell/issues/101) a stopped other-provider session blocking Start (plus arming during an in-flight run), the live-mode figure copy, and the owner-approved model-facing name (Atlas → Stratovell, prompt/tools `d5-2026-11-19`). Verify heads, tree and stash first, and preserve newer work.
 
 1. **Codex** reviews PR #103 at its head: the parser rule (multipliers kept in any case, glued or as a separate word after spaces on the same line; ordinary words after a space stay prose; unknown glued suffix → unchecked, never matched) and its tests, including the review cases "$250 k", "$2.5 MILLION", "$1 bn", "$3 mm" and "$250  K"; the table renderer stays React-text-only; only product names changed in model-facing text (tool names, schemas, authority rules and settings identical); `viewOf`/`armSession` keep provider and credential binding at arming, admission and every request; the impact note on #102.
 2. **The owner** decides on merge (pinned: `gh pr merge 103 --merge --match-head-commit <reviewed head>`). No deployment, publication or paid call is part of this step.
@@ -236,10 +236,10 @@ Saved on 19 November 2026. [PR #103](https://github.com/tylerbarnard23-PM/atlas-
 
 ### Previous task (recorded 19 November 2026, privately and outside Git): record and edit the desktop demo video
 
-Saved on 18 November 2026. Desktop implementation, production verification and rehearsal are complete: PR #99 (`1f5a856`, the sample notice on every PDF page, [#94](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/94)) is production-verified page by page, and the recording package (PR #100, docs and synthetic captures) holds the evidence, narration outline and capture checklist ([D5_RECORDING_PACKAGE.md](D5_RECORDING_PACKAGE.md)). **Mobile stays deferred:** draft [PR #98](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/98) is parked unchanged at `59f6a9b`; do not merge, revert, delete or continue it, and keep #92, #93 and #97 deferred. Verify heads, tree and stash first, and preserve newer work.
+Saved on 18 November 2026. Desktop implementation, production verification and rehearsal are complete: PR #99 (`1f5a856`, the sample notice on every PDF page, [#94](https://github.com/tylerbarnard23-PM/stratovell/issues/94)) is production-verified page by page, and the recording package (PR #100, docs and synthetic captures) holds the evidence, narration outline and capture checklist ([D5_RECORDING_PACKAGE.md](D5_RECORDING_PACKAGE.md)). **Mobile stays deferred:** draft [PR #98](https://github.com/tylerbarnard23-PM/stratovell/pull/98) is parked unchanged at `59f6a9b`; do not merge, revert, delete or continue it, and keep #92, #93 and #97 deferred. Verify heads, tree and stash first, and preserve newer work.
 
 1. **The owner** records and edits the video of the scripted, synthetic demo using the narration outline and capture checklist (fresh browser profile, "Scripted demo · no model" and the sample notice visible, limits read aloud, nothing about advisors tested, time saved, security or competitors). Nothing here records it.
-2. **Publication decisions, separate from recording and still open:** counsel's clearance of the Stratovell name ([#35](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/35)) and the announcement gate; [#85](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/85) secret scanning and push protection; [#87](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/87) public PDF-route exposure; Vercel settings (unread; the Vercel API is unreadable from this account); closing PR #80. Nothing is published or announced before these are decided.
+2. **Publication decisions, separate from recording and still open:** counsel's clearance of the Stratovell name ([#35](https://github.com/tylerbarnard23-PM/stratovell/issues/35)) and the announcement gate; [#85](https://github.com/tylerbarnard23-PM/stratovell/issues/85) secret scanning and push protection; [#87](https://github.com/tylerbarnard23-PM/stratovell/issues/87) public PDF-route exposure; Vercel settings (unread; the Vercel API is unreadable from this account); closing PR #80. Nothing is published or announced before these are decided.
 3. **Later, separate work (not prerequisites for recording):** the R25 advisor study when consented advisors are available (the scorecard stays empty until real sessions); the 27-trial paid-agent evaluation (budget unapproved). Known print limitations, out of scope: the section footer counts sections, and the watermark is clipped at page breaks.
 
 ### Previous command (completed 18 November 2026): review the PDF sample notices
@@ -248,13 +248,13 @@ PR #99 was merged pinned to `300b57c` as `1f5a856` and production-verified (18 N
 
 ### Previous command (completed 18 November 2026): review the D5 demo package
 
-Saved on 17 November 2026. PR #91 (meeting-view fit; reset not reproduced) is released and production-verified (`b2eb2de`; [evidence](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/91#issuecomment-6959423945)). The D5 demo package is on branch `docs/d5-demo-package`, docs only. Verify heads, tree and stash first, and preserve newer work.
+Saved on 17 November 2026. PR #91 (meeting-view fit; reset not reproduced) is released and production-verified (`b2eb2de`; [evidence](https://github.com/tylerbarnard23-PM/stratovell/pull/91#issuecomment-6959423945)). The D5 demo package is on branch `docs/d5-demo-package`, docs only. Verify heads, tree and stash first, and preserve newer work.
 
 1. **Codex** reviews the package PR: the walkthrough ([D5_DEMO_WALKTHROUGH.md](D5_DEMO_WALKTHROUGH.md)) matches what the rehearsal showed and claims no more; the R25 protocol ([R25_USABILITY_PROTOCOL.md](R25_USABILITY_PROTOCOL.md)) is usable and sends nothing; the scorecard ([R25_SCORECARD.md](R25_SCORECARD.md)) is empty and invents no result; the README distinguishes the one real-Claude run from the evaluations not performed; no runtime code, dependency, model setting or technical identity changed.
 2. **The owner** decides on merge (pinned: `gh pr merge <N> --merge --match-head-commit <reviewed head>`), counsel's clearance of Stratovell, and the announcement gate. Nothing is announced before then.
-3. **Claude, as separate bounded tasks (one issue each, tests first where code changes):** [#92](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/92) navigation below 768 px; [#93](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/93) skip link; [#94](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/94) whether every PDF page must carry the sample notice (a PDF-output change: contract-impact note and fixed-input before/after comparison first). Then re-run the walkthrough's keyboard and viewport checks.
+3. **Claude, as separate bounded tasks (one issue each, tests first where code changes):** [#92](https://github.com/tylerbarnard23-PM/stratovell/issues/92) navigation below 768 px; [#93](https://github.com/tylerbarnard23-PM/stratovell/issues/93) skip link; [#94](https://github.com/tylerbarnard23-PM/stratovell/issues/94) whether every PDF page must carry the sample notice (a PDF-output change: contract-impact note and fixed-input before/after comparison first). Then re-run the walkthrough's keyboard and viewport checks.
 4. **When advisors are available (owner-led, consented):** run the R25 protocol and fill the scorecard only from real sessions.
-5. **Separate owner decisions:** the 27-trial agent evaluation budget, [#85](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/85), [#87](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/87), Vercel access (the Vercel API was not readable from this account), closing PR #80, (the Next.js 16.4.5 patch, [PR #96](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/96), has since merged).
+5. **Separate owner decisions:** the 27-trial agent evaluation budget, [#85](https://github.com/tylerbarnard23-PM/stratovell/issues/85), [#87](https://github.com/tylerbarnard23-PM/stratovell/issues/87), Vercel access (the Vercel API was not readable from this account), closing PR #80, (the Next.js 16.4.5 patch, [PR #96](https://github.com/tylerbarnard23-PM/stratovell/pull/96), has since merged).
 
 Until the owner says otherwise: no merge, announcement or LinkedIn publication, purchase, settings change or paid call.
 
@@ -274,13 +274,13 @@ Superseded by the one above: the name is chosen and the rename is in PR #90.
 
 Saved on 16 November 2026. PR #88 (the D5 security and dependency gate) is merged as `ba5f6ce`. Branch `fix/86-request-resource-limits`; the handoff names the PR and head. Verify heads, tree and stash first, and preserve any newer work.
 
-1. **Codex** reviews the fix against [#86](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/86) and its impact note:
+1. **Codex** reviews the fix against [#86](https://github.com/tylerbarnard23-PM/stratovell/issues/86) and its impact note:
    - `src/server/requestLimits.ts`: the body reader, the shape guard and its limits, and the bounded error text;
    - its use on both PDF paths and in the Copilot handler before any schema, engine, readiness, Chromium or provider call;
    - the Copilot's nested-list limits;
    - `tests/requestLimits.test.ts`.
 2. **Claude** fixes confirmed findings in one batch, failing regressions first, then runs the full checks and the browser check, and stops.
-3. **Owner decisions remain separate:** merging the fix (pinned to the reviewed head); [#85](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/85); [#87](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/87); Vercel access; closing PR #80.
+3. **Owner decisions remain separate:** merging the fix (pinned to the reviewed head); [#85](https://github.com/tylerbarnard23-PM/stratovell/issues/85); [#87](https://github.com/tylerbarnard23-PM/stratovell/issues/87); Vercel access; closing PR #80.
 4. **After merge:** the D5 package — golden-path, keyboard and viewport evidence; the R25 protocol and empty scorecard; the README and demo narrative; the #35 name decision.
 
 Until the owner says otherwise: no paid testing, no real key, no model call, no dependency change, no pairing-policy change, no repository or Vercel setting change, no merge, no deployment.
@@ -291,8 +291,8 @@ Saved on 16 November 2026. Branch `feat/d5-security-dependency-gate` (from main 
 
 1. **Codex** reviews the batch against [D5_SECURITY_DEPENDENCY_GATE.md](D5_SECURITY_DEPENDENCY_GATE.md): the Zod 4.6.7 upgrade and its compatibility changes (`z.partialRecord` for the asset-class maps, the `snapshot.ts` record key, the export-allowlist walker), `tests/dependencySecurity.test.ts`, the coverage matrix and the findings' severities.
 2. **Claude** fixes confirmed review findings in one batch, failing regressions first; then typecheck, full tests, extraction eval, build and the browser round trip; then stops.
-3. **The owner** decides separately: enabling secret scanning and push protection ([#85](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/85)); PDF-route abuse controls ([#87](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/87)); whether to grant Vercel access so its configuration can be covered; closing PR #80 as superseded; merging this PR (pinned to the reviewed head).
-4. **After merge:** the bounded fix for [#86](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/86) (limits on arrays parsed by public routes), then the D5 package: golden-path/keyboard/viewport evidence, the R25 protocol and empty scorecard, the README and demo narrative, and the #35 name decision.
+3. **The owner** decides separately: enabling secret scanning and push protection ([#85](https://github.com/tylerbarnard23-PM/stratovell/issues/85)); PDF-route abuse controls ([#87](https://github.com/tylerbarnard23-PM/stratovell/issues/87)); whether to grant Vercel access so its configuration can be covered; closing PR #80 as superseded; merging this PR (pinned to the reviewed head).
+4. **After merge:** the bounded fix for [#86](https://github.com/tylerbarnard23-PM/stratovell/issues/86) (limits on arrays parsed by public routes), then the D5 package: golden-path/keyboard/viewport evidence, the R25 protocol and empty scorecard, the README and demo narrative, and the #35 name decision.
 
 Until the owner says otherwise: no paid testing (the 27-trial evaluation budget is unapproved), no real key, no model call, no further dependency change, no pairing-policy change, no merge, no deployment.
 
@@ -301,7 +301,7 @@ Until the owner says otherwise: no paid testing (the 27-trial evaluation budget 
 Saved on 16 November 2026. The owner-operated verification (Part A fake rehearsal, then Part B, one real run) is **done and passed**; the result is in the handoff and in [LOCAL_CLAUDE_SETUP.md](LOCAL_CLAUDE_SETUP.md). Branch `feat/d4-contextual-agent`, PR #82. Verify heads, tree and stash first, and preserve any newer work. Don't rerun Part B.
 
 1. **Owner/Codex** review the result: one run, 4 requests, USD 0.0658 estimated, matching figures, an unapproved draft only on explicit Add. Confirm the actual charge in the Console if you want it checked (Atlas's figure is an estimate).
-2. **The owner decides**, separately and explicitly: whether any further paid run is wanted (none is approved); finding 3's pairing policy; whether to triage [#84](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/84) (a markdown table in the answer possibly shown raw) and [#83](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/83); and when to merge.
+2. **The owner decides**, separately and explicitly: whether any further paid run is wanted (none is approved); finding 3's pairing policy; whether to triage [#84](https://github.com/tylerbarnard23-PM/stratovell/issues/84) (a markdown table in the answer possibly shown raw) and [#83](https://github.com/tylerbarnard23-PM/stratovell/issues/83); and when to merge.
 3. **Still unperformed and required before any broader claim:** the full 27-trial agent evaluation and the real-model browser checks (budget unapproved). One run is not a pass of either.
 4. **Not part of this:** the PR #80 reconciliation, the zod fix, D5 beyond the usability slice. Merge and deployment only on the owner's explicit authorization, pinned to the reviewed head.
 

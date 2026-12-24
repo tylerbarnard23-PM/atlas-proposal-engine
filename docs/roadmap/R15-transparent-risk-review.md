@@ -11,7 +11,7 @@ Canonical plan: [R15-transparent-risk-review.md](R15-transparent-risk-review.md)
 
 
 ## Advisor problem
-A proprietary-looking score can suggest precision or suitability unsupported by Atlas's inputs and methodology.
+A proprietary-looking score can suggest precision or suitability unsupported by Stratovell's inputs and methodology.
 
 ## Outcome
 Advisors can explain the recorded client preference, portfolio evidence, limits and the proposed trade-off.

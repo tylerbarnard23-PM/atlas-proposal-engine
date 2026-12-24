@@ -1,6 +1,6 @@
 # Accepted valuation scope: verified inputs before optional security pricing
 
-Approved by Tyler Barnard on **22 October 2026** after reconsidering the competitor evidence and the cost of the existing valuation scope. Tracking: parent [#36](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/36), core scope/retirement [R18 / #51](R18-valuation-and-fx-review.md). This is a roadmap decision, not an implemented change. R01–R25 IDs remain unchanged.
+Approved by Tyler Barnard on **22 October 2026** after reconsidering the competitor evidence and the cost of the existing valuation scope. Tracking: parent [#36](https://github.com/tylerbarnard23-PM/stratovell/issues/36), core scope/retirement [R18 / #51](R18-valuation-and-fx-review.md). This is a roadmap decision, not an implemented change. R01–R25 IDs remain unchanged.
 
 ## Delivery update — 24 October 2026
 
@@ -8,7 +8,7 @@ Approved by Tyler Barnard on **22 October 2026** after reconsidering the competi
 
 ## Product boundary
 
-Atlas turns verified client holdings into a funded, explainable, advisor-reviewed proposal. Its core workflow accepts statement values, imported custodian/accounting-system values, or explicit advisor-approved valuations, with source, currency and date. It does not need a broad security-pricing or research platform to complete that workflow.
+Stratovell turns verified client holdings into a funded, explainable, advisor-reviewed proposal. Its core workflow accepts statement values, imported custodian/accounting-system values, or explicit advisor-approved valuations, with source, currency and date. It does not need a broad security-pricing or research platform to complete that workflow.
 
 A statement is an observation as of its own date. Repricing its old quantities at today's prices produces an indicative estimate, not proof of today's actual account holdings. Keep source dates and mixed-date limitations visible; never silently call an old portfolio current. New custodian integrations are not selected by this decision: an imported file or documented manual input is enough for the initial workflow.
 

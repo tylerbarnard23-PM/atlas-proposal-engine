@@ -40,7 +40,7 @@ Read [PII_PROTECTION.md](PII_PROTECTION.md), issue #59, before changing a data s
 
 Authentication/authorization, encrypted persistence with managed keys, safe logs/exports, approved vendor retention and demonstrated boundary tests are required before a real-client pilot. Database encryption alone does not stop an authorized but compromised application session from reading data. Browser encryption with an automatically available same-origin key does not solve XSS. Preserve data intentionally during migrations and do not silently erase existing saved work.
 
-Direct uploads into Claude Desktop/Code are outside Atlas's redaction boundary and follow the actual Claude account/organization policy. No-training defaults must not be described as zero retention. No API/provider setting is changed by this documentation update.
+Direct uploads into Claude Desktop/Code are outside Stratovell's redaction boundary and follow the actual Claude account/organization policy. No-training defaults must not be described as zero retention. No API/provider setting is changed by this documentation update.
 
 ## Coordinate the domain contracts
 

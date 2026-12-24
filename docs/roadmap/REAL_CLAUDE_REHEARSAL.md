@@ -13,7 +13,7 @@ This rehearsal tests the release candidate end to end with the owner's actual Cl
 
 Claude reaches Stratovell through a custom connector at `https://<site>/api/mcp`, from Anthropic's servers. That rules out a preview deployment of the production project:
 
-- Preview deployments of the production project (`atlas-proposal-engine`) are behind Vercel Authentication (`ssoProtection: all_except_custom_domains`, read on 15 Dec). Claude's connector can't sign in to Vercel and can't send a bypass header, so a preview's `/api/mcp` is unreachable for Claude.
+- Preview deployments of the production project (`stratovell`, named `atlas-proposal-engine` until 24 Dec 2026) are behind Vercel Authentication (`ssoProtection: all_except_custom_domains`, read on 15 Dec). Claude's connector can't sign in to Vercel and can't send a bypass header, so a preview's `/api/mcp` is unreachable for Claude.
 - Turning that protection off would expose every preview of the production project.
 - Previews have no database or connector variables, and they must not get production ones.
 

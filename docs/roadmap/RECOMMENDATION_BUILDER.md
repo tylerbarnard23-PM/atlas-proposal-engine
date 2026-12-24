@@ -1,6 +1,6 @@
 # Recommendation builder: show what changes as the advisor edits
 
-This is the second of the three advisor-workflow priorities queued on 7 December 2026 ([draft PR #128](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/pull/128); the acceptance checks are in `docs/roadmap/ADVISOR_UX_PHASES.md` on that branch).
+This is the second of the three advisor-workflow priorities queued on 7 December 2026 ([draft PR #128](https://github.com/tylerbarnard23-PM/stratovell/pull/128); the acceptance checks are in `docs/roadmap/ADVISOR_UX_PHASES.md` on that branch).
 - The owner decided to build before recording.
 - Order: 1. Import review (in review, draft PR #129), 2. Recommendation builder (this), 3. Proposal delivery (queued).
 

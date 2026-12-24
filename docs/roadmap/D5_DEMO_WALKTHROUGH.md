@@ -40,7 +40,7 @@ Each run used a new browser profile and host (`walk-N.localhost`) on the local p
 | Meeting view: version, fingerprint, action, firm, no "Atlas" | all | all | all |
 | Final PDF (Chromium) | 200, 561 KB | 200, 561 KB | 200, 561 KB |
 
-PDFs from runs 2 and 3, read as extracted text: 23 pages; the issue line and fingerprint; the approved action at USD 200,000.00; "Investment scope" for the two chosen accounts and "Household context outside the investment scope" for the others; the Stratovell sample notice on the cover and on 19 of 23 pages (continuation pages carried none at the time, see [#94](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/94); fixed afterwards, every page now carries it: [D5_PDF_SAMPLE_NOTICES.md](D5_PDF_SAMPLE_NOTICES.md)); no "Atlas".
+PDFs from runs 2 and 3, read as extracted text: 23 pages; the issue line and fingerprint; the approved action at USD 200,000.00; "Investment scope" for the two chosen accounts and "Household context outside the investment scope" for the others; the Stratovell sample notice on the cover and on 19 of 23 pages (continuation pages carried none at the time, see [#94](https://github.com/tylerbarnard23-PM/stratovell/issues/94); fixed afterwards, every page now carries it: [D5_PDF_SAMPLE_NOTICES.md](D5_PDF_SAMPLE_NOTICES.md)); no "Atlas".
 
 ## Keyboard evidence (1360 px, synthetic sample)
 
@@ -54,7 +54,7 @@ Readiness was cleared with the mouse in setup; the steps below were done with th
 | Recommendations: Enter on "Approve" | approves (1 approved) |
 | Review: Enter on "Approve version" | version 1 created |
 | Review: after approving, "Open meeting view" and "Issue final PDF" | each one Tab stop further on |
-| Tab stops to the page's own first control | 20 (Approve version), 23 (Edit accounts), 26 (first Approve): the whole sidebar comes first, with no skip link ([#93](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/93)) |
+| Tab stops to the page's own first control | 20 (Approve version), 23 (Edit accounts), 26 (first Approve): the whole sidebar comes first, with no skip link ([#93](https://github.com/tylerbarnard23-PM/stratovell/issues/93)) |
 
 Not tested: screen readers, high-zoom or high-contrast modes, colour-only cues, error announcements, touch. No accessibility conformance or certification is claimed.
 
@@ -63,7 +63,7 @@ Not tested: screen readers, high-zoom or high-contrast modes, colour-only cues, 
 Twelve routes (dashboard, client profile, accounts, exchange rates, allocation desk, recommendations, Copilot, proposal builder, PDF preview, review, settings, meeting view) at 375, 768 and 1360 px:
 
 - **No page-level horizontal scroll** and no off-screen elements outside scrollable regions at any width.
-- **Navigation is missing below 768 px.** The sidebar is hidden and there is no menu control, so at 375 px no page shows navigation links ([#92](https://github.com/tylerbarnard23-PM/atlas-proposal-engine/issues/92)). In-page buttons still link onward.
+- **Navigation is missing below 768 px.** The sidebar is hidden and there is no menu control, so at 375 px no page shows navigation links ([#92](https://github.com/tylerbarnard23-PM/stratovell/issues/92)). In-page buttons still link onward.
 - The meeting view fits the screen at 375 and 768 px (PR #91); the Review page's controls and the PDF Preview page were not re-measured in detail.
 - Not tested: a physical phone, Safari, Firefox, landscape, browser zoom beyond the default.
 

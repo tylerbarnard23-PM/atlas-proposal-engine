@@ -17,7 +17,7 @@ Expert inspection cannot establish ease-of-use parity or reveal all advisor comp
 Product decisions and release claims are grounded in observed task performance and usable controls.
 
 ## Advisor workflow
-1. Recruit 3–5 advisors, including one unfamiliar with Atlas, using synthetic examples.
+1. Recruit 3–5 advisors, including one unfamiliar with Stratovell, using synthetic examples.
 2. Run consistent tasks: reconcile import, preserve reserve, replace a fund, compare alternatives and present an approved version.
 3. Record assistance/errors/comprehension, prioritize findings and repeat on the improved workflow.
 
