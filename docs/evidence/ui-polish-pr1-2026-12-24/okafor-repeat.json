@@ -1,0 +1,2705 @@
+{
+  "format": "atlas-workspace-backup",
+  "schemaVersion": 1,
+  "workspaceVersion": 13,
+  "exportedAt": "2026-12-23T19:03:46.047Z",
+  "notice": "Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first.",
+  "omitted": [
+    "Original source files (PDF, CSV and other uploads) are not included: Stratovell never stores them. Each document's name, dates, completeness and reconciliation are kept.",
+    "Extracted rows and raw text of imported documents (Statement Workbench row review) are not included. The imported holdings, with their own source trace, are.",
+    "The legacy security-quote cache is not included; Stratovell no longer uses it. Each holding keeps its own recorded value source and date.",
+    "Generated insights are not included; they're recalculated.",
+    "The disclosure library comes from the app, not the file; the proposal's selected disclosures are kept.",
+    "Credentials and API keys are never part of a workspace or a backup."
+  ],
+  "engagement": {
+    "client": {
+      "id": "cli_pj8z830v",
+      "fullName": "Daniel & Priya Okafor (fictional)",
+      "householdName": "Okafor Household",
+      "countryOfResidence": "US",
+      "taxResidency": "US",
+      "reportingCountry": "US",
+      "baseCurrency": "USD",
+      "proposalOutputCurrency": "USD",
+      "locale": "en-US",
+      "riskTolerance": "moderate",
+      "investmentObjective": "",
+      "timeHorizonYears": 15,
+      "liquidityNeeds": "moderate",
+      "incomeNeeds": "modest",
+      "taxSensitivity": "high",
+      "restrictedSecurities": [],
+      "discovery": {
+        "answers": {
+          "objectives": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.963Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "dbbdf03570f76713"
+            }
+          },
+          "timeHorizon": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.970Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "e55bf84699ee97a8"
+            }
+          },
+          "liquidity": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.971Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "48fbd224fff6d546"
+            }
+          },
+          "income": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.972Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "19d8c8270ea07cb1"
+            }
+          },
+          "lossWillingness": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.972Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "bfdc1bb952845077"
+            }
+          },
+          "lossAbility": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.973Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "ef0b6f75d53d46bb"
+            }
+          },
+          "taxSensitivity": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.973Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "ac99f01ce964be6e"
+            }
+          },
+          "securitiesToRetain": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.973Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "f20ca71a9e78d138"
+            }
+          },
+          "restrictedInvestments": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.974Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "94371aad56dfd52f"
+            }
+          },
+          "otherConstraints": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.974Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "6d69d98b7826bbfd"
+            }
+          },
+          "behaviour": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.975Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "a904b33d49341a37"
+            }
+          },
+          "riskAssessment": {
+            "status": "answered",
+            "updatedAt": "2026-12-23T19:03:45.976Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "b9d2abe8c85b056e"
+            }
+          },
+          "concentrations": {
+            "status": "unknown",
+            "note": "Fixture: concentration intent not part of this test.",
+            "updatedAt": "2026-12-23T19:03:45.977Z",
+            "review": {
+              "reviewedAt": "2026-12-23T19:03:45.977Z",
+              "answerHash": "e8b4e168a684bf92"
+            }
+          }
+        },
+        "objectives": {
+          "primary": "grow_wealth",
+          "secondary": []
+        },
+        "liquidity": {
+          "need": "none"
+        },
+        "income": {
+          "need": "none"
+        },
+        "lossWillingness": "moderate",
+        "lossAbility": "high",
+        "securitiesToRetain": [],
+        "otherConstraints": "",
+        "behaviour": {
+          "declineResponse": "wait",
+          "feeling": "balance",
+          "tolerableFall": "10_20",
+          "pastDecline": "held"
+        },
+        "riskAssessment": {
+          "level": "moderate",
+          "rationale": "Fixture: the advisor's documented assessment for this test.",
+          "reconciliation": "Fixture: willingness and capacity were discussed and reconciled with the client."
+        }
+      }
+    },
+    "accounts": [
+      {
+        "id": "acc_okafor_joint",
+        "name": "Okafor Joint Brokerage",
+        "type": "brokerage",
+        "institution": "Harborview Sample Custody",
+        "accountNumberMasked": "•••• 4417",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-10-31",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "acc_okafor_ira",
+        "name": "Okafor Rollover IRA",
+        "type": "ira_traditional",
+        "baseCurrency": "USD",
+        "country": "US",
+        "asOf": "2026-11-30",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "holdings": [
+      {
+        "id": "h_okafor_aapl",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Apple Inc.",
+        "identifier": {
+          "type": "ticker",
+          "value": "AAPL"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 879320,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_nvda",
+        "accountId": "acc_okafor_joint",
+        "assetName": "NVIDIA Corporation",
+        "identifier": {
+          "type": "ticker",
+          "value": "NVDA"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 741780,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_msft",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Microsoft Corporation",
+        "identifier": {
+          "type": "ticker",
+          "value": "MSFT"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 655480,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_vti",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Vanguard Total Stock Market ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VTI"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 567625,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_vxus",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Vanguard Total Intl Stock ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VXUS"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 167180,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_agg",
+        "accountId": "acc_okafor_joint",
+        "assetName": "iShares Core U.S. Aggregate Bond ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "AGG"
+        },
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 148650,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_nygo",
+        "accountId": "acc_okafor_joint",
+        "assetName": "NY State General Obligation 3.5% 2032",
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 197700,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_okafor_cash",
+        "accountId": "acc_okafor_joint",
+        "assetName": "Cash & Money Market",
+        "assetType": "cash",
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 96400,
+        "liquidity": "cash",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_vti",
+        "accountId": "acc_okafor_ira",
+        "assetName": "Vanguard Total Stock Market ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VTI"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 272460,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor IRA statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_vxus",
+        "accountId": "acc_okafor_ira",
+        "assetName": "Vanguard Total Intl Stock ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "VXUS"
+        },
+        "assetType": "etf",
+        "assetClass": "equity",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 96450,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor IRA statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_agg",
+        "accountId": "acc_okafor_ira",
+        "assetName": "iShares Core U.S. Aggregate Bond ETF",
+        "identifier": {
+          "type": "ticker",
+          "value": "AGG"
+        },
+        "assetType": "etf",
+        "assetClass": "fixed_income",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 99100,
+        "liquidity": "daily",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor IRA statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      },
+      {
+        "id": "h_ira_cash",
+        "accountId": "acc_okafor_ira",
+        "assetName": "Cash & Money Market",
+        "assetType": "cash",
+        "assetClass": "cash",
+        "country": "US",
+        "currency": "USD",
+        "nativeMarketValue": 96990,
+        "liquidity": "cash",
+        "valuationDate": "2026-11-30",
+        "valuationSource": {
+          "kind": "statement",
+          "asOf": "2026-11-30",
+          "confidence": "high",
+          "note": "From the fictional Okafor IRA statement"
+        },
+        "quoteType": "manual",
+        "priceFreshness": "manual",
+        "dataQuality": [],
+        "advisorVerification": "advisor_reviewed",
+        "createdAt": "2026-10-01T12:00:00Z",
+        "updatedAt": "2026-10-01T12:00:00Z"
+      }
+    ],
+    "recommendations": [
+      {
+        "id": "rec_ai_7066e56fe7b2a4b9",
+        "title": "Follow the advisor's 60 / 35 / 5 targets",
+        "type": "rebalance",
+        "currency": "USD",
+        "rationale": "The reviewed brief doesn't contradict the advisor's target mix.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": true,
+        "approvedByAdvisor": true,
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationStrategy": {
+          "outcome": "propose",
+          "proposedWeights": [
+            {
+              "assetClass": "equity",
+              "pct": 60
+            },
+            {
+              "assetClass": "fixed_income",
+              "pct": 35
+            },
+            {
+              "assetClass": "cash",
+              "pct": 5
+            }
+          ],
+          "currentWeights": [
+            {
+              "assetClass": "equity",
+              "pct": 84.1050375267315
+            },
+            {
+              "assetClass": "fixed_income",
+              "pct": 11.083230595638117
+            },
+            {
+              "assetClass": "cash",
+              "pct": 4.811731877630385
+            }
+          ],
+          "objectiveRefs": [
+            "objectives"
+          ],
+          "clientBasis": [
+            {
+              "question": "objectives",
+              "said": "Primary: Grow wealth",
+              "supports": "Long-term growth with a moderate loss tolerance fits the target mix."
+            }
+          ],
+          "alternative": {
+            "summary": "Keep more equity; not chosen because the targets reflect the reviewed brief."
+          },
+          "groupIds": [
+            "grp_ai_9f668bbe09817e88",
+            "grp_ai_5614fa9612ada7c8"
+          ],
+          "basis": {
+            "inputRevision": "7f8cceba6ef6fa18",
+            "scopeAccountIds": [
+              "acc_okafor_joint",
+              "acc_okafor_ira"
+            ],
+            "reportingCurrency": "USD",
+            "scopeTotal": 4019135,
+            "material": {
+              "recipe": 2,
+              "scope": "d2a17e251aae2a53",
+              "brief": "6208faaf8b36e78d",
+              "holdings": "0fae88a772e8bb81",
+              "fx": "821e7d8957339c93",
+              "funding": "436c85eb1070f009",
+              "tax": "c33741ed547bafff"
+            }
+          },
+          "citations": {
+            "schema": "stratovell-evidence-v1",
+            "basis": [
+              {
+                "ref": "client.objectives",
+                "hash": "dbbdf035",
+                "supports": "Long-term growth with a moderate loss tolerance fits the target mix."
+              }
+            ],
+            "groups": [
+              {
+                "groupId": "grp_ai_9f668bbe09817e88",
+                "evidence": [
+                  {
+                    "ref": "client.objectives",
+                    "hash": "dbbdf035"
+                  }
+                ],
+                "assumptions": [],
+                "unresolved": []
+              },
+              {
+                "groupId": "grp_ai_5614fa9612ada7c8",
+                "evidence": [
+                  {
+                    "ref": "client.objectives",
+                    "hash": "dbbdf035"
+                  }
+                ],
+                "assumptions": [],
+                "unresolved": []
+              }
+            ],
+            "uncertainties": []
+          }
+        }
+      },
+      {
+        "id": "rec_ai_a8c2576172d9c3bb",
+        "title": "Reduce Vanguard Total Stock Market ETF by USD 567,625",
+        "type": "reduce",
+        "relatedAccountId": "acc_okafor_joint",
+        "relatedHoldingId": "h_okafor_vti",
+        "actionAmount": 567625,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_9f668bbe09817e88",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_9f668bbe09817e88"
+        }
+      },
+      {
+        "id": "rec_ai_a4c48fac76dc089e",
+        "title": "Reduce Vanguard Total Intl Stock ETF by USD 41,250",
+        "type": "reduce",
+        "relatedAccountId": "acc_okafor_joint",
+        "relatedHoldingId": "h_okafor_vxus",
+        "actionAmount": 41250,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_9f668bbe09817e88",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_9f668bbe09817e88"
+        }
+      },
+      {
+        "id": "rec_ai_a4bdd3e776de4735",
+        "title": "Increase iShares Core U.S. Aggregate Bond ETF by USD 608,875",
+        "type": "increase",
+        "relatedAccountId": "acc_okafor_joint",
+        "relatedHoldingId": "h_okafor_agg",
+        "actionAmount": 608875,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_9f668bbe09817e88",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_9f668bbe09817e88"
+        }
+      },
+      {
+        "id": "rec_ai_f79b07cc5ea84ca6",
+        "title": "Reduce Vanguard Total Stock Market ETF by USD 272,460",
+        "type": "reduce",
+        "relatedAccountId": "acc_okafor_ira",
+        "relatedHoldingId": "h_ira_vti",
+        "actionAmount": 272460,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales and existing cash.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_5614fa9612ada7c8",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_5614fa9612ada7c8"
+        }
+      },
+      {
+        "id": "rec_ai_fb98cf815aa607c3",
+        "title": "Reduce Vanguard Total Intl Stock ETF by USD 96,450",
+        "type": "reduce",
+        "relatedAccountId": "acc_okafor_ira",
+        "relatedHoldingId": "h_ira_vxus",
+        "actionAmount": 96450,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales and existing cash.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_5614fa9612ada7c8",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_5614fa9612ada7c8"
+        }
+      },
+      {
+        "id": "rec_ai_fb9690ea5aae5688",
+        "title": "Increase iShares Core U.S. Aggregate Bond ETF by USD 369,872",
+        "type": "increase",
+        "relatedAccountId": "acc_okafor_ira",
+        "relatedHoldingId": "h_ira_agg",
+        "actionAmount": 369872,
+        "actionAmountUnit": "amount",
+        "currency": "USD",
+        "rationale": "Funded by the group's own sales and existing cash.",
+        "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+        "priority": "medium",
+        "status": "approved",
+        "includeInPdf": false,
+        "approvedByAdvisor": true,
+        "linked": {
+          "groupId": "grp_ai_5614fa9612ada7c8",
+          "legs": 3
+        },
+        "createdAt": "2026-11-27T12:00:00.000Z",
+        "updatedAt": "2026-12-23T19:03:46.035Z",
+        "origin": {
+          "kind": "claude",
+          "models": [
+            "claude-opus-5-5"
+          ],
+          "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+        },
+        "allocationLeg": {
+          "groupId": "grp_ai_5614fa9612ada7c8"
+        }
+      }
+    ],
+    "fxRates": [],
+    "fxRefresh": null,
+    "fxConfirmation": null,
+    "sourceDocuments": [],
+    "proposal": {
+      "id": "prop_czqfztex",
+      "clientId": "cli_pj8z830v",
+      "advisorId": "adv_atlas_01",
+      "title": "Wealth Proposal",
+      "createdAt": "2026-12-23T19:03:45.954Z",
+      "updatedAt": "2026-12-23T19:03:45.954Z",
+      "approvalStatus": "draft",
+      "sections": [
+        {
+          "key": "executive_summary",
+          "label": "Executive Summary",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "client_profile",
+          "label": "Client Profile",
+          "enabled": true
+        },
+        {
+          "key": "current_portfolio",
+          "label": "Current Portfolio",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "proposed_portfolio",
+          "label": "Proposed Portfolio",
+          "enabled": true
+        },
+        {
+          "key": "recommendations",
+          "label": "Advisor Recommendations",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "before_after_allocation",
+          "label": "Before / After Allocation",
+          "enabled": true
+        },
+        {
+          "key": "currency_exposure",
+          "label": "Currency Exposure",
+          "enabled": true
+        },
+        {
+          "key": "country_exposure",
+          "label": "Country Exposure",
+          "enabled": true
+        },
+        {
+          "key": "risk_review",
+          "label": "Risk Review",
+          "enabled": true
+        },
+        {
+          "key": "liquidity",
+          "label": "Liquidity Profile",
+          "enabled": true
+        },
+        {
+          "key": "fee_analysis",
+          "label": "Fee Analysis",
+          "enabled": true
+        },
+        {
+          "key": "income_analysis",
+          "label": "Income Analysis",
+          "enabled": true
+        },
+        {
+          "key": "tax_considerations",
+          "label": "Tax Considerations",
+          "enabled": true
+        },
+        {
+          "key": "implementation",
+          "label": "Implementation Plan",
+          "enabled": true
+        },
+        {
+          "key": "data_sources",
+          "label": "Data Sources & Quality",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "market_data_sources",
+          "label": "Valuation Sources & Dates",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "assumptions",
+          "label": "Assumptions",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "disclosures",
+          "label": "Disclosures",
+          "enabled": true,
+          "required": true
+        },
+        {
+          "key": "appendix_holdings",
+          "label": "Appendix — Holdings",
+          "enabled": true
+        },
+        {
+          "key": "appendix_accounts",
+          "label": "Appendix — Accounts",
+          "enabled": true
+        },
+        {
+          "key": "appendix_market_data",
+          "label": "Appendix — Valuation & Exchange-Rate Sources",
+          "enabled": true
+        },
+        {
+          "key": "appendix_compliance",
+          "label": "Appendix — Compliance Checklist",
+          "enabled": false
+        }
+      ],
+      "recommendationIds": [],
+      "assumptionIds": [],
+      "disclosureIds": [
+        "general_risk",
+        "no_guarantee",
+        "tax_legal",
+        "data_source",
+        "valuation_disclaimer",
+        "market_data_disclaimer",
+        "fx_disclaimer",
+        "advisor_approval",
+        "fees_expenses",
+        "conflicts_of_interest",
+        "not_an_offer"
+      ]
+    },
+    "proposalSections": [
+      {
+        "key": "executive_summary",
+        "label": "Executive Summary",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "client_profile",
+        "label": "Client Profile",
+        "enabled": true
+      },
+      {
+        "key": "current_portfolio",
+        "label": "Current Portfolio",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "proposed_portfolio",
+        "label": "Proposed Portfolio",
+        "enabled": true
+      },
+      {
+        "key": "recommendations",
+        "label": "Advisor Recommendations",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "before_after_allocation",
+        "label": "Before / After Allocation",
+        "enabled": true
+      },
+      {
+        "key": "currency_exposure",
+        "label": "Currency Exposure",
+        "enabled": true
+      },
+      {
+        "key": "country_exposure",
+        "label": "Country Exposure",
+        "enabled": true
+      },
+      {
+        "key": "risk_review",
+        "label": "Risk Review",
+        "enabled": true
+      },
+      {
+        "key": "liquidity",
+        "label": "Liquidity Profile",
+        "enabled": true
+      },
+      {
+        "key": "fee_analysis",
+        "label": "Fee Analysis",
+        "enabled": true
+      },
+      {
+        "key": "income_analysis",
+        "label": "Income Analysis",
+        "enabled": true
+      },
+      {
+        "key": "tax_considerations",
+        "label": "Tax Considerations",
+        "enabled": true
+      },
+      {
+        "key": "implementation",
+        "label": "Implementation Plan",
+        "enabled": true
+      },
+      {
+        "key": "data_sources",
+        "label": "Data Sources & Quality",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "market_data_sources",
+        "label": "Valuation Sources & Dates",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "assumptions",
+        "label": "Assumptions",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "disclosures",
+        "label": "Disclosures",
+        "enabled": true,
+        "required": true
+      },
+      {
+        "key": "appendix_holdings",
+        "label": "Appendix — Holdings",
+        "enabled": true
+      },
+      {
+        "key": "appendix_accounts",
+        "label": "Appendix — Accounts",
+        "enabled": true
+      },
+      {
+        "key": "appendix_market_data",
+        "label": "Appendix — Valuation & Exchange-Rate Sources",
+        "enabled": true
+      },
+      {
+        "key": "appendix_compliance",
+        "label": "Appendix — Compliance Checklist",
+        "enabled": false
+      }
+    ],
+    "dismissedInsights": [],
+    "pdfHistory": [],
+    "unresolvedLinks": [],
+    "workingDraft": {
+      "id": "draft_working",
+      "name": "Working draft",
+      "scopeAccountIds": [
+        "acc_okafor_joint",
+        "acc_okafor_ira"
+      ],
+      "memberIds": [
+        "rec_ai_7066e56fe7b2a4b9",
+        "rec_ai_a8c2576172d9c3bb",
+        "rec_ai_a4c48fac76dc089e",
+        "rec_ai_a4bdd3e776de4735",
+        "rec_ai_f79b07cc5ea84ca6",
+        "rec_ai_fb98cf815aa607c3",
+        "rec_ai_fb9690ea5aae5688"
+      ],
+      "targets": {
+        "equity": 60,
+        "fixed_income": 35,
+        "cash": 5
+      },
+      "inputBasis": {
+        "recordedAt": "2026-12-23T19:03:46.035Z",
+        "reportingCurrency": "USD",
+        "fingerprint": "939f01b3",
+        "values": [
+          {
+            "holdingId": "h_ira_agg",
+            "accountId": "acc_okafor_ira",
+            "amount": 99100,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_ira_cash",
+            "accountId": "acc_okafor_ira",
+            "amount": 96990,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_ira_vti",
+            "accountId": "acc_okafor_ira",
+            "amount": 272460,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_ira_vxus",
+            "accountId": "acc_okafor_ira",
+            "amount": 96450,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_aapl",
+            "accountId": "acc_okafor_joint",
+            "amount": 879320,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_agg",
+            "accountId": "acc_okafor_joint",
+            "amount": 148650,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_cash",
+            "accountId": "acc_okafor_joint",
+            "amount": 96400,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_msft",
+            "accountId": "acc_okafor_joint",
+            "amount": 655480,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_nvda",
+            "accountId": "acc_okafor_joint",
+            "amount": 741780,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_nygo",
+            "accountId": "acc_okafor_joint",
+            "amount": 197700,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_vti",
+            "accountId": "acc_okafor_joint",
+            "amount": 567625,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          },
+          {
+            "holdingId": "h_okafor_vxus",
+            "accountId": "acc_okafor_joint",
+            "amount": 167180,
+            "currency": "USD",
+            "sourceKind": "statement",
+            "date": "2026-11-30"
+          }
+        ],
+        "rates": []
+      },
+      "createdAt": "2026-12-23T19:03:45.954Z",
+      "updatedAt": "2026-12-23T19:03:46.035Z"
+    },
+    "alternatives": [],
+    "unresolvedFunding": [],
+    "strategies": [],
+    "models": [],
+    "snapshots": [
+      {
+        "id": "ver_qig1pw5e3xiw",
+        "version": 1,
+        "approvedAt": "2026-12-23T19:03:46.035Z",
+        "approvedBy": {
+          "advisorId": "adv_atlas_01",
+          "name": "Margaret S. Whitfield"
+        },
+        "note": "Fictional first version.",
+        "alternative": {
+          "id": "draft_working",
+          "name": "Working draft",
+          "scopeAccountIds": [
+            "acc_okafor_joint",
+            "acc_okafor_ira"
+          ],
+          "targets": {
+            "equity": 60,
+            "fixed_income": 35,
+            "cash": 5
+          },
+          "model": null,
+          "inputBasis": {
+            "recordedAt": "2026-12-23T19:03:46.035Z",
+            "reportingCurrency": "USD",
+            "fingerprint": "939f01b3",
+            "values": [
+              {
+                "holdingId": "h_ira_agg",
+                "accountId": "acc_okafor_ira",
+                "amount": 99100,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_ira_cash",
+                "accountId": "acc_okafor_ira",
+                "amount": 96990,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_ira_vti",
+                "accountId": "acc_okafor_ira",
+                "amount": 272460,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_ira_vxus",
+                "accountId": "acc_okafor_ira",
+                "amount": 96450,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_aapl",
+                "accountId": "acc_okafor_joint",
+                "amount": 879320,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_agg",
+                "accountId": "acc_okafor_joint",
+                "amount": 148650,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_cash",
+                "accountId": "acc_okafor_joint",
+                "amount": 96400,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_msft",
+                "accountId": "acc_okafor_joint",
+                "amount": 655480,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_nvda",
+                "accountId": "acc_okafor_joint",
+                "amount": 741780,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_nygo",
+                "accountId": "acc_okafor_joint",
+                "amount": 197700,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_vti",
+                "accountId": "acc_okafor_joint",
+                "amount": 567625,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              },
+              {
+                "holdingId": "h_okafor_vxus",
+                "accountId": "acc_okafor_joint",
+                "amount": 167180,
+                "currency": "USD",
+                "sourceKind": "statement",
+                "date": "2026-11-30"
+              }
+            ],
+            "rates": []
+          }
+        },
+        "inputs": {
+          "client": {
+            "id": "cli_pj8z830v",
+            "fullName": "Daniel & Priya Okafor (fictional)",
+            "householdName": "Okafor Household",
+            "countryOfResidence": "US",
+            "taxResidency": "US",
+            "reportingCountry": "US",
+            "baseCurrency": "USD",
+            "proposalOutputCurrency": "USD",
+            "locale": "en-US",
+            "riskTolerance": "moderate",
+            "investmentObjective": "",
+            "timeHorizonYears": 15,
+            "liquidityNeeds": "moderate",
+            "incomeNeeds": "modest",
+            "taxSensitivity": "high",
+            "restrictedSecurities": [],
+            "discovery": {
+              "answers": {
+                "objectives": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.963Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "dbbdf03570f76713"
+                  }
+                },
+                "timeHorizon": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.970Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "e55bf84699ee97a8"
+                  }
+                },
+                "liquidity": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.971Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "48fbd224fff6d546"
+                  }
+                },
+                "income": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.972Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "19d8c8270ea07cb1"
+                  }
+                },
+                "lossWillingness": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.972Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "bfdc1bb952845077"
+                  }
+                },
+                "lossAbility": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.973Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "ef0b6f75d53d46bb"
+                  }
+                },
+                "taxSensitivity": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.973Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "ac99f01ce964be6e"
+                  }
+                },
+                "securitiesToRetain": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.973Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "f20ca71a9e78d138"
+                  }
+                },
+                "restrictedInvestments": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.974Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "94371aad56dfd52f"
+                  }
+                },
+                "otherConstraints": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.974Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "6d69d98b7826bbfd"
+                  }
+                },
+                "behaviour": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.975Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "a904b33d49341a37"
+                  }
+                },
+                "riskAssessment": {
+                  "status": "answered",
+                  "updatedAt": "2026-12-23T19:03:45.976Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "b9d2abe8c85b056e"
+                  }
+                },
+                "concentrations": {
+                  "status": "unknown",
+                  "note": "Fixture: concentration intent not part of this test.",
+                  "updatedAt": "2026-12-23T19:03:45.977Z",
+                  "review": {
+                    "reviewedAt": "2026-12-23T19:03:45.977Z",
+                    "answerHash": "e8b4e168a684bf92"
+                  }
+                }
+              },
+              "objectives": {
+                "primary": "grow_wealth",
+                "secondary": []
+              },
+              "liquidity": {
+                "need": "none"
+              },
+              "income": {
+                "need": "none"
+              },
+              "lossWillingness": "moderate",
+              "lossAbility": "high",
+              "securitiesToRetain": [],
+              "otherConstraints": "",
+              "behaviour": {
+                "declineResponse": "wait",
+                "feeling": "balance",
+                "tolerableFall": "10_20",
+                "pastDecline": "held"
+              },
+              "riskAssessment": {
+                "level": "moderate",
+                "rationale": "Fixture: the advisor's documented assessment for this test.",
+                "reconciliation": "Fixture: willingness and capacity were discussed and reconciled with the client."
+              }
+            }
+          },
+          "advisor": {
+            "id": "adv_atlas_01",
+            "name": "Margaret S. Whitfield",
+            "email": "mwhitfield@harborandpine.example",
+            "firmName": "Harbor & Pine Wealth Partners",
+            "phone": "+1 415 555 0117",
+            "jurisdictions": [
+              "US",
+              "GB",
+              "CH"
+            ]
+          },
+          "accounts": [
+            {
+              "id": "acc_okafor_joint",
+              "name": "Okafor Joint Brokerage",
+              "type": "brokerage",
+              "institution": "Harborview Sample Custody",
+              "accountNumberMasked": "•••• 4417",
+              "baseCurrency": "USD",
+              "country": "US",
+              "asOf": "2026-10-31",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "acc_okafor_ira",
+              "name": "Okafor Rollover IRA",
+              "type": "ira_traditional",
+              "baseCurrency": "USD",
+              "country": "US",
+              "asOf": "2026-11-30",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            }
+          ],
+          "holdings": [
+            {
+              "id": "h_okafor_aapl",
+              "accountId": "acc_okafor_joint",
+              "assetName": "Apple Inc.",
+              "identifier": {
+                "type": "ticker",
+                "value": "AAPL"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 879320,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_nvda",
+              "accountId": "acc_okafor_joint",
+              "assetName": "NVIDIA Corporation",
+              "identifier": {
+                "type": "ticker",
+                "value": "NVDA"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 741780,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_msft",
+              "accountId": "acc_okafor_joint",
+              "assetName": "Microsoft Corporation",
+              "identifier": {
+                "type": "ticker",
+                "value": "MSFT"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 655480,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_vti",
+              "accountId": "acc_okafor_joint",
+              "assetName": "Vanguard Total Stock Market ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "VTI"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 567625,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_vxus",
+              "accountId": "acc_okafor_joint",
+              "assetName": "Vanguard Total Intl Stock ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "VXUS"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 167180,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_agg",
+              "accountId": "acc_okafor_joint",
+              "assetName": "iShares Core U.S. Aggregate Bond ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "AGG"
+              },
+              "assetType": "etf",
+              "assetClass": "fixed_income",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 148650,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_nygo",
+              "accountId": "acc_okafor_joint",
+              "assetName": "NY State General Obligation 3.5% 2032",
+              "assetType": "etf",
+              "assetClass": "fixed_income",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 197700,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_okafor_cash",
+              "accountId": "acc_okafor_joint",
+              "assetName": "Cash & Money Market",
+              "assetType": "cash",
+              "assetClass": "cash",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 96400,
+              "liquidity": "cash",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_ira_vti",
+              "accountId": "acc_okafor_ira",
+              "assetName": "Vanguard Total Stock Market ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "VTI"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 272460,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor IRA statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_ira_vxus",
+              "accountId": "acc_okafor_ira",
+              "assetName": "Vanguard Total Intl Stock ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "VXUS"
+              },
+              "assetType": "etf",
+              "assetClass": "equity",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 96450,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor IRA statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_ira_agg",
+              "accountId": "acc_okafor_ira",
+              "assetName": "iShares Core U.S. Aggregate Bond ETF",
+              "identifier": {
+                "type": "ticker",
+                "value": "AGG"
+              },
+              "assetType": "etf",
+              "assetClass": "fixed_income",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 99100,
+              "liquidity": "daily",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor IRA statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            },
+            {
+              "id": "h_ira_cash",
+              "accountId": "acc_okafor_ira",
+              "assetName": "Cash & Money Market",
+              "assetType": "cash",
+              "assetClass": "cash",
+              "country": "US",
+              "currency": "USD",
+              "nativeMarketValue": 96990,
+              "liquidity": "cash",
+              "valuationDate": "2026-11-30",
+              "valuationSource": {
+                "kind": "statement",
+                "asOf": "2026-11-30",
+                "confidence": "high",
+                "note": "From the fictional Okafor IRA statement"
+              },
+              "quoteType": "manual",
+              "priceFreshness": "manual",
+              "dataQuality": [],
+              "advisorVerification": "advisor_reviewed",
+              "createdAt": "2026-10-01T12:00:00Z",
+              "updatedAt": "2026-10-01T12:00:00Z"
+            }
+          ],
+          "recommendations": [
+            {
+              "id": "rec_ai_7066e56fe7b2a4b9",
+              "title": "Follow the advisor's 60 / 35 / 5 targets",
+              "type": "rebalance",
+              "currency": "USD",
+              "rationale": "The reviewed brief doesn't contradict the advisor's target mix.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": true,
+              "approvedByAdvisor": true,
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationStrategy": {
+                "outcome": "propose",
+                "proposedWeights": [
+                  {
+                    "assetClass": "equity",
+                    "pct": 60
+                  },
+                  {
+                    "assetClass": "fixed_income",
+                    "pct": 35
+                  },
+                  {
+                    "assetClass": "cash",
+                    "pct": 5
+                  }
+                ],
+                "currentWeights": [
+                  {
+                    "assetClass": "equity",
+                    "pct": 84.1050375267315
+                  },
+                  {
+                    "assetClass": "fixed_income",
+                    "pct": 11.083230595638117
+                  },
+                  {
+                    "assetClass": "cash",
+                    "pct": 4.811731877630385
+                  }
+                ],
+                "objectiveRefs": [
+                  "objectives"
+                ],
+                "clientBasis": [
+                  {
+                    "question": "objectives",
+                    "said": "Primary: Grow wealth",
+                    "supports": "Long-term growth with a moderate loss tolerance fits the target mix."
+                  }
+                ],
+                "alternative": {
+                  "summary": "Keep more equity; not chosen because the targets reflect the reviewed brief."
+                },
+                "groupIds": [
+                  "grp_ai_9f668bbe09817e88",
+                  "grp_ai_5614fa9612ada7c8"
+                ],
+                "basis": {
+                  "inputRevision": "7f8cceba6ef6fa18",
+                  "scopeAccountIds": [
+                    "acc_okafor_joint",
+                    "acc_okafor_ira"
+                  ],
+                  "reportingCurrency": "USD",
+                  "scopeTotal": 4019135,
+                  "material": {
+                    "recipe": 2,
+                    "scope": "d2a17e251aae2a53",
+                    "brief": "6208faaf8b36e78d",
+                    "holdings": "0fae88a772e8bb81",
+                    "fx": "821e7d8957339c93",
+                    "funding": "436c85eb1070f009",
+                    "tax": "c33741ed547bafff"
+                  }
+                },
+                "citations": {
+                  "schema": "stratovell-evidence-v1",
+                  "basis": [
+                    {
+                      "ref": "client.objectives",
+                      "hash": "dbbdf035",
+                      "supports": "Long-term growth with a moderate loss tolerance fits the target mix."
+                    }
+                  ],
+                  "groups": [
+                    {
+                      "groupId": "grp_ai_9f668bbe09817e88",
+                      "evidence": [
+                        {
+                          "ref": "client.objectives",
+                          "hash": "dbbdf035"
+                        }
+                      ],
+                      "assumptions": [],
+                      "unresolved": []
+                    },
+                    {
+                      "groupId": "grp_ai_5614fa9612ada7c8",
+                      "evidence": [
+                        {
+                          "ref": "client.objectives",
+                          "hash": "dbbdf035"
+                        }
+                      ],
+                      "assumptions": [],
+                      "unresolved": []
+                    }
+                  ],
+                  "uncertainties": []
+                }
+              }
+            },
+            {
+              "id": "rec_ai_a8c2576172d9c3bb",
+              "title": "Reduce Vanguard Total Stock Market ETF by USD 567,625",
+              "type": "reduce",
+              "relatedAccountId": "acc_okafor_joint",
+              "relatedHoldingId": "h_okafor_vti",
+              "actionAmount": 567625,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_9f668bbe09817e88",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_9f668bbe09817e88"
+              }
+            },
+            {
+              "id": "rec_ai_a4c48fac76dc089e",
+              "title": "Reduce Vanguard Total Intl Stock ETF by USD 41,250",
+              "type": "reduce",
+              "relatedAccountId": "acc_okafor_joint",
+              "relatedHoldingId": "h_okafor_vxus",
+              "actionAmount": 41250,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_9f668bbe09817e88",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_9f668bbe09817e88"
+              }
+            },
+            {
+              "id": "rec_ai_a4bdd3e776de4735",
+              "title": "Increase iShares Core U.S. Aggregate Bond ETF by USD 608,875",
+              "type": "increase",
+              "relatedAccountId": "acc_okafor_joint",
+              "relatedHoldingId": "h_okafor_agg",
+              "actionAmount": 608875,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_9f668bbe09817e88",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_9f668bbe09817e88"
+              }
+            },
+            {
+              "id": "rec_ai_f79b07cc5ea84ca6",
+              "title": "Reduce Vanguard Total Stock Market ETF by USD 272,460",
+              "type": "reduce",
+              "relatedAccountId": "acc_okafor_ira",
+              "relatedHoldingId": "h_ira_vti",
+              "actionAmount": 272460,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales and existing cash.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_5614fa9612ada7c8",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_5614fa9612ada7c8"
+              }
+            },
+            {
+              "id": "rec_ai_fb98cf815aa607c3",
+              "title": "Reduce Vanguard Total Intl Stock ETF by USD 96,450",
+              "type": "reduce",
+              "relatedAccountId": "acc_okafor_ira",
+              "relatedHoldingId": "h_ira_vxus",
+              "actionAmount": 96450,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales and existing cash.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_5614fa9612ada7c8",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_5614fa9612ada7c8"
+              }
+            },
+            {
+              "id": "rec_ai_fb9690ea5aae5688",
+              "title": "Increase iShares Core U.S. Aggregate Bond ETF by USD 369,872",
+              "type": "increase",
+              "relatedAccountId": "acc_okafor_ira",
+              "relatedHoldingId": "h_ira_agg",
+              "actionAmount": 369872,
+              "actionAmountUnit": "amount",
+              "currency": "USD",
+              "rationale": "Funded by the group's own sales and existing cash.",
+              "complianceNote": "Prepared by Stratovell AI for \"Working draft\" (input revision 7f8cceba6ef6fa18). Requires advisor review and approval before client use.",
+              "priority": "medium",
+              "status": "approved",
+              "includeInPdf": false,
+              "approvedByAdvisor": true,
+              "linked": {
+                "groupId": "grp_ai_5614fa9612ada7c8",
+                "legs": 3
+              },
+              "createdAt": "2026-11-27T12:00:00.000Z",
+              "updatedAt": "2026-12-23T19:03:46.035Z",
+              "origin": {
+                "kind": "claude",
+                "models": [
+                  "claude-opus-5-5"
+                ],
+                "promptVersion": "claude-led-2026-11-21+allocation-task-2026-12-16"
+              },
+              "allocationLeg": {
+                "groupId": "grp_ai_5614fa9612ada7c8"
+              }
+            }
+          ],
+          "proposal": {
+            "id": "prop_czqfztex",
+            "clientId": "cli_pj8z830v",
+            "advisorId": "adv_atlas_01",
+            "title": "Wealth Proposal",
+            "createdAt": "2026-12-23T19:03:45.954Z",
+            "updatedAt": "2026-12-23T19:03:45.954Z",
+            "approvalStatus": "draft",
+            "sections": [
+              {
+                "key": "executive_summary",
+                "label": "Executive Summary",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "client_profile",
+                "label": "Client Profile",
+                "enabled": true
+              },
+              {
+                "key": "current_portfolio",
+                "label": "Current Portfolio",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "proposed_portfolio",
+                "label": "Proposed Portfolio",
+                "enabled": true
+              },
+              {
+                "key": "recommendations",
+                "label": "Advisor Recommendations",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "before_after_allocation",
+                "label": "Before / After Allocation",
+                "enabled": true
+              },
+              {
+                "key": "currency_exposure",
+                "label": "Currency Exposure",
+                "enabled": true
+              },
+              {
+                "key": "country_exposure",
+                "label": "Country Exposure",
+                "enabled": true
+              },
+              {
+                "key": "risk_review",
+                "label": "Risk Review",
+                "enabled": true
+              },
+              {
+                "key": "liquidity",
+                "label": "Liquidity Profile",
+                "enabled": true
+              },
+              {
+                "key": "fee_analysis",
+                "label": "Fee Analysis",
+                "enabled": true
+              },
+              {
+                "key": "income_analysis",
+                "label": "Income Analysis",
+                "enabled": true
+              },
+              {
+                "key": "tax_considerations",
+                "label": "Tax Considerations",
+                "enabled": true
+              },
+              {
+                "key": "implementation",
+                "label": "Implementation Plan",
+                "enabled": true
+              },
+              {
+                "key": "data_sources",
+                "label": "Data Sources & Quality",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "market_data_sources",
+                "label": "Valuation Sources & Dates",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "assumptions",
+                "label": "Assumptions",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "disclosures",
+                "label": "Disclosures",
+                "enabled": true,
+                "required": true
+              },
+              {
+                "key": "appendix_holdings",
+                "label": "Appendix — Holdings",
+                "enabled": true
+              },
+              {
+                "key": "appendix_accounts",
+                "label": "Appendix — Accounts",
+                "enabled": true
+              },
+              {
+                "key": "appendix_market_data",
+                "label": "Appendix — Valuation & Exchange-Rate Sources",
+                "enabled": true
+              },
+              {
+                "key": "appendix_compliance",
+                "label": "Appendix — Compliance Checklist",
+                "enabled": false
+              }
+            ],
+            "recommendationIds": [],
+            "assumptionIds": [],
+            "disclosureIds": [
+              "general_risk",
+              "no_guarantee",
+              "tax_legal",
+              "data_source",
+              "valuation_disclaimer",
+              "market_data_disclaimer",
+              "fx_disclaimer",
+              "advisor_approval",
+              "fees_expenses",
+              "conflicts_of_interest",
+              "not_an_offer"
+            ]
+          },
+          "sections": [
+            {
+              "key": "executive_summary",
+              "label": "Executive Summary",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "client_profile",
+              "label": "Client Profile",
+              "enabled": true
+            },
+            {
+              "key": "current_portfolio",
+              "label": "Current Portfolio",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "proposed_portfolio",
+              "label": "Proposed Portfolio",
+              "enabled": true
+            },
+            {
+              "key": "recommendations",
+              "label": "Advisor Recommendations",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "before_after_allocation",
+              "label": "Before / After Allocation",
+              "enabled": true
+            },
+            {
+              "key": "currency_exposure",
+              "label": "Currency Exposure",
+              "enabled": true
+            },
+            {
+              "key": "country_exposure",
+              "label": "Country Exposure",
+              "enabled": true
+            },
+            {
+              "key": "risk_review",
+              "label": "Risk Review",
+              "enabled": true
+            },
+            {
+              "key": "liquidity",
+              "label": "Liquidity Profile",
+              "enabled": true
+            },
+            {
+              "key": "fee_analysis",
+              "label": "Fee Analysis",
+              "enabled": true
+            },
+            {
+              "key": "income_analysis",
+              "label": "Income Analysis",
+              "enabled": true
+            },
+            {
+              "key": "tax_considerations",
+              "label": "Tax Considerations",
+              "enabled": true
+            },
+            {
+              "key": "implementation",
+              "label": "Implementation Plan",
+              "enabled": true
+            },
+            {
+              "key": "data_sources",
+              "label": "Data Sources & Quality",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "market_data_sources",
+              "label": "Valuation Sources & Dates",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "assumptions",
+              "label": "Assumptions",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "disclosures",
+              "label": "Disclosures",
+              "enabled": true,
+              "required": true
+            },
+            {
+              "key": "appendix_holdings",
+              "label": "Appendix — Holdings",
+              "enabled": true
+            },
+            {
+              "key": "appendix_accounts",
+              "label": "Appendix — Accounts",
+              "enabled": true
+            },
+            {
+              "key": "appendix_market_data",
+              "label": "Appendix — Valuation & Exchange-Rate Sources",
+              "enabled": true
+            },
+            {
+              "key": "appendix_compliance",
+              "label": "Appendix — Compliance Checklist",
+              "enabled": false
+            }
+          ],
+          "disclosures": [
+            {
+              "id": "general_risk",
+              "jurisdiction": "GLOBAL",
+              "category": "general",
+              "title": "General Investment Risk",
+              "body": "All investments involve risk, including potential loss of principal. Diversification does not guarantee a profit or protect against loss in declining markets. Past performance is not indicative of future results.",
+              "required": true
+            },
+            {
+              "id": "no_guarantee",
+              "jurisdiction": "GLOBAL",
+              "category": "no_guarantee",
+              "title": "No Guarantee of Outcomes",
+              "body": "Recommendations contained in this proposal reflect the advisor's professional judgment based on currently available information. No outcome, return, or tax result is guaranteed.",
+              "required": true
+            },
+            {
+              "id": "tax_legal",
+              "jurisdiction": "GLOBAL",
+              "category": "tax_legal",
+              "title": "Not Tax, Legal, or Accounting Advice",
+              "body": "This proposal does not constitute tax, legal, or accounting advice. Clients should consult qualified tax, legal, and accounting professionals before implementing any strategy.",
+              "required": true
+            },
+            {
+              "id": "data_source",
+              "jurisdiction": "GLOBAL",
+              "category": "data_source",
+              "title": "Data Sources",
+              "body": "Holdings information was sourced from client-provided statements, advisor entry, document extraction and optical character recognition, and some values may be carried over from earlier market-data records. Each value's source and recorded date are listed in this proposal. Information obtained from third-party sources is believed to be reliable, but its accuracy and completeness are not guaranteed.",
+              "required": true
+            },
+            {
+              "id": "valuation_disclaimer",
+              "jurisdiction": "GLOBAL",
+              "category": "valuation",
+              "title": "Valuation",
+              "body": "Privately held, illiquid, or alternative investments are valued using advisor-entered, sponsor-provided, or manually estimated figures. Such values are not market-derived and may not reflect realizable values upon sale.",
+              "required": true
+            },
+            {
+              "id": "market_data_disclaimer",
+              "jurisdiction": "GLOBAL",
+              "category": "market_data",
+              "title": "Market Prices",
+              "body": "Security values in this proposal come from statements, advisor entry or advisor-approved values; they are not live market prices, and they may differ from current prices. A value carried over from an earlier market-data record is shown with the provider and date recorded at the time, and any mock or placeholder values are labeled as such.",
+              "required": true
+            },
+            {
+              "id": "fx_disclaimer",
+              "jurisdiction": "GLOBAL",
+              "category": "fx",
+              "title": "FX Rates",
+              "body": "Foreign exchange rates used to convert holdings to the proposal's reporting currency are reference rates obtained from public sources such as the European Central Bank or equivalent. These are not transaction rates and do not reflect bid/ask spreads or execution costs.",
+              "required": true
+            },
+            {
+              "id": "advisor_approval",
+              "jurisdiction": "GLOBAL",
+              "category": "advisor_approval",
+              "title": "Advisor Approval",
+              "body": "Recommendations included in this proposal have been reviewed and approved by the advisor of record. The advisor remains responsible for implementation, suitability, and ongoing monitoring.",
+              "required": true
+            },
+            {
+              "id": "fees_expenses",
+              "jurisdiction": "GLOBAL",
+              "category": "fees",
+              "title": "Fees and Expenses",
+              "body": "Advisory fees, fund expenses, transaction costs and other charges reduce investment returns and are not deducted from the values shown in this proposal. [Firm]'s advisory fees and how they are charged are described in its Form ADV Part 2A brochure and Form CRS, available on request and at adviserinfo.sec.gov.",
+              "required": true
+            },
+            {
+              "id": "conflicts_of_interest",
+              "jurisdiction": "GLOBAL",
+              "category": "conflicts",
+              "title": "Conflicts of Interest",
+              "body": "[Firm] and its representatives are compensated for advisory services, which creates conflicts of interest, including an incentive to recommend placing more assets under [Firm]'s management. [Firm]'s material conflicts and how it addresses them are described in its Form ADV Part 2A brochure and Form CRS.",
+              "required": true
+            },
+            {
+              "id": "not_an_offer",
+              "jurisdiction": "GLOBAL",
+              "category": "not_an_offer",
+              "title": "Not an Offer or Agreement",
+              "body": "This proposal is provided for discussion only. It is not an offer to buy or sell any security and is not an investment advisory agreement. An advisory relationship with [Firm] begins only when both parties have signed an investment advisory agreement.",
+              "required": true
+            }
+          ],
+          "fxRates": [],
+          "fxConfirmation": null,
+          "sourceDocuments": [],
+          "models": [],
+          "strategies": [],
+          "clientBrief": {
+            "format": "discovery-brief-v1",
+            "answers": [
+              {
+                "question": "objectives",
+                "label": "Objectives",
+                "status": "reviewed",
+                "answer": "Primary: Grow wealth",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "timeHorizon",
+                "label": "Time horizon",
+                "status": "reviewed",
+                "answer": "15 years",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "liquidity",
+                "label": "Liquidity needs",
+                "status": "reviewed",
+                "answer": "No planned withdrawals",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "income",
+                "label": "Income needs",
+                "status": "reviewed",
+                "answer": "No income needed from the portfolio",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "lossWillingness",
+                "label": "Willingness to accept losses",
+                "status": "reviewed",
+                "answer": "Moderate",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "lossAbility",
+                "label": "Ability to absorb losses",
+                "status": "reviewed",
+                "answer": "High",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "taxSensitivity",
+                "label": "Tax sensitivity",
+                "status": "reviewed",
+                "answer": "High",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "securitiesToRetain",
+                "label": "Securities to retain",
+                "status": "reviewed",
+                "answer": "None",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "restrictedInvestments",
+                "label": "Restricted investments",
+                "status": "reviewed",
+                "answer": "None",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              },
+              {
+                "question": "otherConstraints",
+                "label": "Other constraints",
+                "status": "reviewed",
+                "answer": "None",
+                "reviewedAt": "2026-12-23T19:03:45.977Z"
+              }
+            ],
+            "notDiscussed": [],
+            "conflicts": [],
+            "missingDetails": [],
+            "restrictionsOnFile": [],
+            "counts": {
+              "answered": 10,
+              "reviewed": 10,
+              "stale": 0,
+              "total": 10
+            },
+            "lastReviewedAt": "2026-12-23T19:03:45.977Z"
+          },
+          "accountWording": "type-and-tax-v1",
+          "deliveryLayout": "client-story-v1",
+          "holdingCurrencyLabels": "original-approved-reporting-v1",
+          "riskAssessment": {
+            "level": "moderate",
+            "reviewedAt": "2026-12-23T19:03:45.977Z"
+          },
+          "recordLayout": "evidence-v1",
+          "clientSections": "applicable-v1"
+        },
+        "results": {
+          "reportingCurrency": "USD",
+          "current": {
+            "total": 4019135,
+            "byClass": [
+              {
+                "assetClass": "cash",
+                "value": 193390
+              },
+              {
+                "assetClass": "equity",
+                "value": 3380295
+              },
+              {
+                "assetClass": "fixed_income",
+                "value": 445450
+              }
+            ]
+          },
+          "proposed": {
+            "total": 4019135,
+            "byClass": [
+              {
+                "assetClass": "cash",
+                "value": 192428
+              },
+              {
+                "assetClass": "equity",
+                "value": 2402510
+              },
+              {
+                "assetClass": "fixed_income",
+                "value": 1424197
+              }
+            ]
+          },
+          "blocked": 0,
+          "unresolved": 0
+        },
+        "fingerprint": "bbc48329d199190f"
+      }
+    ],
+    "classifications": []
+  },
+  "firm": {
+    "advisor": {
+      "id": "adv_atlas_01",
+      "name": "Margaret S. Whitfield",
+      "email": "mwhitfield@harborandpine.example",
+      "firmName": "Harbor & Pine Wealth Partners",
+      "phone": "+1 415 555 0117",
+      "jurisdictions": [
+        "US",
+        "GB",
+        "CH"
+      ]
+    }
+  }
+}

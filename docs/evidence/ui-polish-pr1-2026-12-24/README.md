@@ -1,0 +1,49 @@
+# PR 1 acceptance: repeat proposals and history (8j, 8k, 8b, O1)
+
+FINAL_UI_UX_POLISH_PLAN.md, PR 1. Desktop (1360x900) and mobile (iPhone 13) runs on the built branch, 24 December 2026.
+
+## How it ran
+
+- **Data:** the fictional Okafor household backup (`okafor-repeat.json`, used for the #183 acceptance). Version 1 is
+  approved there but not issued. The run issues it on screen first.
+- **Server and browser:** the built app runs on an isolated origin, `http://pr1.localhost:3990`, with a fresh PGlite
+  database prepared by `docs/evidence/claude-plugin-poc-2026-12-21/prepare-db.mjs`. The connector is on and
+  `COPILOT_MODE=test` is set. There is no `ANTHROPIC_*` variable and the credential key is a throwaway. Each run uses a
+  fresh browser context, so no saved workspace is touched.
+- **Claude:** a scripted connector client stands in for Claude (`mcp.cjs`, `gen.py`, `claude-gate.sh`), so no model
+  calls are made. At each gate it reads the share, builds one decision at the revision Stratovell reports, and returns
+  it with `propose_allocation`. It releases the browser run only once Stratovell has saved the decision.
+- **Consent and token:** the advisor's consent goes through the real OAuth screen (register, authorize with PKCE,
+  consent, token). The token is kept in a mode-600 file outside the repository and never printed.
+- **Name resolution:** `localhost-dns.cjs` resolves `*.localhost` for the node client. Chromium already does.
+
+## Results
+
+- **Desktop:** 30 of 30 checks passed (`result-desktop.json`).
+- **Mobile:** 21 of 21 checks passed (`result-mobile.json`). Mobile stops after the history screen; the share steps
+  are desktop only.
+- **Page errors:** none on either device.
+
+| Item | What the run showed |
+|---|---|
+| 8j | Before issue, the next step is still "Download the client proposal for version 1". After issue, Deliver shows "Prepare the next proposal" as the primary step, and download, advisor record and Present version 1 stay available as secondary. The client home and the next-step bar say the same. One click opens the confirmation (`?next=1`, removed from the address at once), and the second click confirms. A reload doesn't reopen it. |
+| 8k | Version 1's 7 recommendations sit under a collapsed "From earlier versions (7)" group, with "From version 1 (approved Dec 23, 2026)". None of them is in the working list (All recommendations view) or in Include all eligible. Version 2 was approved with the 8 new recommendations only. |
+| 8b | The same label and words appear wherever Claude's work is shown. "Update shared" shows after the share. "Draft returned" shows on the draft card and Recommendations, while the share panel gives way to Review. After the next update it is "Update shared" again, then "Revised" for Claude's second draft, then "Out of date" once the targets changed after it. |
+| O1 | After version 2 was approved and the targets changed, the next step reads "Share the update with Claude, then approve version 3". Its button opens the share control, and after sharing the step reads "Approve version 3". |
+| Integrity | Version 1's snapshot, including its fingerprint `bbc48329d199190f` and its issue record, is unchanged after Prepare the next proposal, after version 2, and at the end. |
+
+## Defects found and fixed during the run (commit 8db10c0)
+
+- **The share button had nothing to open.** The Proposal screen offered "Approve the version and issue the PDF" while
+  the next step said "Share the update", and showed no share control. The screen now applies the same share-first
+  rule as the next action. Regression test: `tests/uiPolish/repeatProposalsHistory.test.ts`, "O1 on the Proposal
+  screen".
+- **The confirmation could miss `?next=1`.** The flag was read only when the page loaded, but the next-step bar
+  updates the address in place on that screen. It is now read from the search params whenever the address changes.
+
+## Observed, left for PR 2 (recommendation review around one clear next action)
+
+- Right after Prepare the next proposal, the working list is empty, but the next step is the readiness to-do
+  "Approve a recommendation". The notice above it says "Prepare the proposal with Claude or build it yourself". The
+  base branch does the same.
+- In the O1 state the header readiness pill says "Ready to approve version 3" while the next step says to share first.
