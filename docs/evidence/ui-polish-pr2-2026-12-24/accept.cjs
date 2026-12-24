@@ -194,7 +194,7 @@ async function gate(name, info) {
     check("8l: the dialog's after-approval rows equal the Keep or move preview's Move rows", figs.length > 0 && JSON.stringify(figs) === JSON.stringify(panel), { figs, panel });
     check("8l: Okafor version 2 holds 60.0 / 35.0 / 5.0", ["60.0", "35.0", "5.0"].every((p) => figs.some((r) => r[1]?.startsWith(p))), figs.map((r) => r[1]));
     note(`dialog text: ${dtext.slice(0, 600)}`);
-    check("8l: the dialog shows the trade count", /After approval: \d+ trades?, as the Keep or move preview shows/.test(dtext), (dtext.match(/After approval:[^.]*\./) ?? [""])[0]);
+    check("8l: the dialog shows the trade count", /After approval: \d+ trades?\./.test(dtext) && !/as the Keep or move preview shows/.test(dtext), (dtext.match(/After approval:[^.]*\./) ?? [""])[0]);
     check("include step: Also show these N explanations is offered and ticked (approval would otherwise be refused)", ticked === true && /Also show these \d+ explanations in the client proposal/.test(dtext), { ticked });
     // Count as the advisor would do it: reopen and approve (the inspection above is not part of the path).
     await page.getByTestId("approve-version").first().click(); await sleep(1000);
@@ -205,6 +205,29 @@ async function gate(name, info) {
     w = await ws();
     const v2 = w.state.snapshots.find((s) => s.version === 2);
     check("version 2 approved with only the new recommendations, each shown in the client proposal; version 1 unchanged", !!v2 && v2.inputs.recommendations.every((r) => !v1Ids.includes(r.id)) && v2.inputs.recommendations.every((r) => r.includeInPdf !== false) && JSON.stringify(w.state.snapshots.find((s) => s.version === 1)) === v1Issued, { v2: v2?.inputs.recommendations.length });
+    const cards = () => page.locator("#review [id^=rec-]").evaluateAll((els) => els.filter((e) => !e.closest("[data-testid=version-history]") && /^rec-[A-Za-z0-9_-]+$/.test(e.id)).map((e) => e.id.slice(4)));
+    // Codex review of a719e27 (P2): rejecting a recommendation frozen in version 2 keeps its card, Reopen and Add a reason.
+    w = await ws();
+    const v2ids = new Set((w.state.snapshots.find((x) => x.version === 2)?.inputs.recommendations ?? []).map((r) => r.id));
+    await go("/engagement/proposal?step=review");
+    const now2 = await cards();
+    const vTarget = now2.find((id) => v2ids.has(id) && w.state.recommendations.find((r) => r.id === id)?.approvedByAdvisor);
+    const vAt = (w.state.workingDraft?.memberIds ?? []).indexOf(vTarget);
+    note(`version 2 member to reject: ${vTarget} at ${vAt}`);
+    await page.locator(`[id="rec-${vTarget}"]`).getByTestId("rec-reject").click(); await sleep(1200);
+    const vCard = page.locator(`[id="rec-${vTarget}"]`);
+    const inHistory = await page.locator(`[data-testid=version-history] [id="rec-${vTarget}"]`).count();
+    check("a version 2 recommendation rejected on its card stays a card, not history", !!vTarget && (await cards()).includes(vTarget) && inHistory === 0, { inHistory });
+    check("its card offers Reopen and Add a reason", (await vCard.getByTestId("rec-reopen").count()) === 1 && (await vCard.getByTestId("rec-reject-reason").count()) === 1);
+    await vCard.scrollIntoViewIfNeeded(); await shot("9-rejected-version-member");
+    await vCard.getByTestId("rec-reopen").click(); await sleep(1200);
+    w = await ws();
+    check("Reopen returns it to its place in the working proposal", (w.state.workingDraft?.memberIds ?? []).indexOf(vTarget) === vAt, { at: (w.state.workingDraft?.memberIds ?? []).indexOf(vTarget), vAt });
+    // Rejecting removed its approval, so it is a draft again: the advisor approves it on its card, as before.
+    check("after Reopen it waits for approval again (next step names it)", w.state.recommendations.find((r) => r.id === vTarget)?.approvedByAdvisor !== true);
+    await page.locator(`[id="rec-${vTarget}"]`).getByTestId("rec-approve").locator("input").check(); await sleep(1200);
+    w = await ws();
+    check("approving it again on its card restores the version 2 working proposal", w.state.recommendations.find((r) => r.id === vTarget)?.approvedByAdvisor === true);
     await go("/engagement/deliver/review");
     await shot("5-version-2-approved");
 
@@ -235,7 +258,6 @@ async function gate(name, info) {
     await recheck();
     await page.getByTestId("allocation-add").first().click(); await sleep(1500);
     await go("/engagement/proposal?step=review");
-    const cards = () => page.locator("#review [id^=rec-]").evaluateAll((els) => els.filter((e) => !e.closest("[data-testid=version-history]") && /^rec-[A-Za-z0-9_-]+$/.test(e.id)).map((e) => e.id.slice(4)));
     const before = await cards();
     w = await ws();
     const members0 = w.state.workingDraft?.memberIds ?? [];
@@ -259,6 +281,7 @@ async function gate(name, info) {
     await shot("8-reopened-card");
     if (DEVICE === "mobile") check("cards fit the phone width", await fits());
     await auditReadiness("revised draft");
+
 
     w = await ws();
     check("version 1 snapshot unchanged at the end", JSON.stringify(w.state.snapshots.find((s) => s.version === 1)) === v1Issued);

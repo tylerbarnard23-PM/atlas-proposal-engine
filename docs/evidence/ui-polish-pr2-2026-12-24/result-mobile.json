@@ -189,7 +189,7 @@
   {
    "id": "8l: the dialog shows the trade count",
    "pass": true,
-   "detail": "After approval: 8 trades, as the Keep or move preview shows."
+   "detail": "After approval: 8 trades."
   },
   {
    "id": "include step: Also show these N explanations is offered and ticked (approval would otherwise be refused)",
@@ -209,6 +209,33 @@
    "detail": {
     "v2": 8
    }
+  },
+  {
+   "id": "a version 2 recommendation rejected on its card stays a card, not history",
+   "pass": true,
+   "detail": {
+    "inHistory": 0
+   }
+  },
+  {
+   "id": "its card offers Reopen and Add a reason",
+   "pass": true
+  },
+  {
+   "id": "Reopen returns it to its place in the working proposal",
+   "pass": true,
+   "detail": {
+    "at": 0,
+    "vAt": 0
+   }
+  },
+  {
+   "id": "after Reopen it waits for approval again (next step names it)",
+   "pass": true
+  },
+  {
+   "id": "approving it again on its card restores the version 2 working proposal",
+   "pass": true
   },
   {
    "id": "O1: next step reads Share the update with Claude, then approve version 3",
@@ -244,8 +271,8 @@
    "id": "the rejected card stays where it was, with Reopen and Add a reason",
    "pass": true,
    "detail": [
-    "rec_ai_887f7c520c5f9364",
-    "rec_ai_449e183fda750161"
+    "rec_ai_01b66f579cd876f1",
+    "rec_ai_82a324f90738fcfb"
    ]
   },
   {
@@ -289,7 +316,8 @@
  "notes": [
   "dialog rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]; preview rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]",
   "dialog text: Approve version 2? Approves these 8 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. New proposal from current holdings: reach the advisor's 60/35/5 target Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 272,460 Shown in client proposal Reduce Vanguard Total Intl Stock ETF by USD 96,450 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 368,910 Shown in client proposal Reduce Apple Inc. by USD 325,000 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 325,000",
-  "cards 2; rejecting rec_ai_449e183fda750161 at working-proposal index 8"
+  "version 2 member to reject: rec_ai_01b66f579cd876f1 at 0",
+  "cards 2; rejecting rec_ai_82a324f90738fcfb at working-proposal index 8"
  ],
  "clicks": {
   "draftReturnedToApproved": 3,

@@ -27,8 +27,12 @@ optional arguments (below). They write only what the existing actions already wr
    Stratovell AI move into a **More actions** menu (`MoreActions.tsx`: a button with `aria-expanded` and a plain list,
    closed by Escape or a click outside; no dependency added).
 2. **The approval dialog shows what the version will hold (8l).** `VersionFigures` shows the after-approval rows,
-   the funding line and the trade count from the same `compareKeepAndMove(...)` result the Keep or move preview shows.
-   The page computes it once and passes it to the dialog. The formatting helpers (`pct`, `money`, `fundingText`,
+   the funding line and the trade count. They come from `versionFigures(...)` in `keepOrMove.ts`: the same
+   `compareKeepAndMove` evaluator, applied to the actions the successful approval plan approves
+   (`approveVersionPlan(...).recommendations`), in the working proposal's order. The snapshot's approved view applies
+   the same set, so an example kept in the working proposal moves the Keep or move preview but not the dialog or the
+   version (Codex review of a719e27). The page passes `figuresFor`, and the dialog shows figures only when the plan
+   succeeds. The line reads "After approval: N trades." and no longer claims the preview's figures. The formatting helpers (`pct`, `money`, `fundingText`,
    `offModelText`, `targetText`) move out of `KeepOrMovePanel` into `keepOrMoveText.ts`, so both use the same rounding
    and words.
 3. **Including explanations can be part of approving.** The dialog offers "Also show these N explanations in the
@@ -37,9 +41,12 @@ optional arguments (below). They write only what the existing actions already wr
    `includeInPdf` on those ids and approves in one store write (`approveVersionPlan(..., { include })`). If the
    eligible list changed since the dialog opened, the store refuses with `INCLUDE_CHANGED` and writes nothing.
 4. **Reject and Reopen on the card.** Each card's right column has Reject next to Edit; one click rejects. A card
-   rejected during this visit stays where it was, marked rejected, with Reopen and "Add a reason". Reopen puts it back
-   at its old position in the working proposal (`reopenRecommendation(id, { intoWorkingProposalAt })`), unless another
-   alternative now holds it.
+   rejected during this visit stays where it was, marked rejected, with Reopen and "Add a reason". That includes a
+   recommendation frozen in an approved version: rejecting it removes its approval, which would otherwise move it
+   into "From earlier versions", so the page passes the records rejected on this visit to `versionHistory` as
+   exempt (Codex review of a719e27). Reopen puts it back at its old position in the working proposal
+   (`reopenRecommendation(id, { intoWorkingProposalAt })`), unless another alternative now holds it. A reopened
+   record is a draft again and needs approval, as before.
 5. **Every readiness message names the action its button performs (8m).**
    - Each row's button reads the engine's action words ("Review values", "Add your details"), not "Fix".
    - Checks with the same action and target are one row with one button (`foldReadiness`). The count and the list of
@@ -164,12 +171,17 @@ Next steps (`nextAction.ts`), in precedence order:
 Desktop (1360 × 900) and phone (iPhone 13) journeys on an isolated `pr2.localhost` server with its own new PGlite
 database for each run, the recorded security data and the test Claude provider (`docs/evidence/ui-polish-pr2-2026-12-24/`):
 
-- Desktop 36 of 36 checks passed; phone 40 of 40 (the phone run adds four width checks).
+- Desktop 41 of 41 checks passed; phone 45 of 45 (the phone run adds four width checks).
 - Draft returned → version 2 approved: **3 clicks** (Add, Approve version 2, Approve). PR 1's journey took 5; the
   shortest path on 9b648f1 took 4.
 - The dialog's rows equal the Keep or move preview's Move rows: Equity 60.0, Fixed Income 35.0, Cash 5.0, with
-  "After approval: 8 trades".
+  "After approval: 8 trades." Okafor's working proposal holds no example, so the dialog and the preview agree here.
+- A version 2 recommendation rejected on its card keeps its card, Reopen and "Add a reason"; Reopen returns it to
+  its place, and approving it again restores the version 2 working proposal.
 - Each readiness target the journey shows was opened and matched its path and anchor.
 - Defects the first runs found, each fixed test-first: an optional row's button read "Open"; the dialog was taller
   than the 900 px window, so Approve could not be reached; the More actions menu opened past the column's left edge.
+- Codex's review of a719e27 found two more, each reproduced first (a unit test, and on the a719e27 build the browser
+  run: the rejected version 2 card vanished, and the dialog claimed the preview's figures) and then fixed: the dialog's
+  figures included an example the version leaves out, and a rejected version member lost its card.
 

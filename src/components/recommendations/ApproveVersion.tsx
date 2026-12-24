@@ -52,9 +52,9 @@ export function confirmApproval(approve: Approve, note: string, shown: string[],
 }
 
 /**
- * FINAL_UI_UX_POLISH_PLAN.md 8l: what the version will hold, from the same evaluator result as the Keep or move preview
- * (the page passes it down) and in the same words and rounding (keepOrMoveText), so the advisor approves the figures
- * they reviewed.
+ * FINAL_UI_UX_POLISH_PLAN.md 8l: what the version will hold, from the shared evaluator over the actions the approval plan
+ * approves (versionFigures; Codex review of a719e27: an example in the working proposal isn't in the version), in the
+ * Keep or move preview's words and rounding (keepOrMoveText).
  */
 export function VersionFigures({ data }: { data: KeepOrMove }) {
   const side = data.move;
@@ -62,7 +62,7 @@ export function VersionFigures({ data }: { data: KeepOrMove }) {
   return (
     <div className="mt-3 space-y-1.5 rounded-md bg-slatey-50 p-3 ring-1 ring-inset ring-ink-100" data-testid="version-figures">
       <div className="text-[13px] text-ink-700">
-        <span className="font-medium text-ink-900">After approval</span>: {n} {n === 1 ? "trade" : "trades"}, as the Keep or move preview shows.
+        <span className="font-medium text-ink-900">After approval</span>: {n} {n === 1 ? "trade" : "trades"}.
       </div>
       <table className="w-full text-[12px] tabular">
         <thead>
@@ -95,12 +95,13 @@ export function VersionFigures({ data }: { data: KeepOrMove }) {
 export function ApproveVersion({
   onApproved,
   onNewProposal,
-  figures,
+  figuresFor,
   variant = "primary",
 }: {
   onApproved: (v: { version: number; approved: number }) => void;
   onNewProposal?: (r: NewProposalStarted) => void;
-  figures?: KeepOrMove;
+  /** The version's figures for an approval plan's records (the page's versionFigures over its holdings and rates). */
+  figuresFor?: (recommendations: Recommendation[]) => KeepOrMove;
   variant?: "primary" | "secondary";
 }) {
   const state = useAtlasStore();
@@ -131,6 +132,7 @@ export function ApproveVersion({
   // What confirming would do now (the store checks again when it is confirmed).
   const preview = withInclude ? withAll : alone;
   const reasons = refused ?? (preview && !preview.ok ? preview.reasons : null);
+  const figures = preview?.ok && figuresFor ? figuresFor(preview.recommendations) : null;
   const includeSet = new Set(withInclude ? includable : []);
   const shownAfter = (r: Recommendation) => r.includeInPdf || includeSet.has(r.id);
   // REPEAT_PROPOSALS.md: when the refusal is a version's recommendations still in (or approved outside) the proposal,

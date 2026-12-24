@@ -25,7 +25,7 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
-import { compareKeepAndMove } from "@/engines/keepOrMove";
+import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
@@ -192,8 +192,10 @@ function Inner() {
   // Codex review of 926f804 (P2): a record readiness still sends here to relink, reject or delete stays in the list.
   const history = React.useMemo(() => {
     const needsFix = new Set(linksNeedingReview({ recommendations: recs, holdings: rawHoldings, accounts }).map((l) => l.recommendationId));
+    // Codex review of a719e27 (P2): a version's recommendation rejected on this visit keeps its card (Reopen, Add a reason).
+    for (const id of rejectedHere.keys()) needsFix.add(id);
     return versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots, needsFix);
-  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots]);
+  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots, rejectedHere]);
   const historyShown = history.groups;
   // #113: Claude and advisor recommendations (and records whose origin wasn't recorded) fill the list; examples are
   // kept apart: scripted and test examples in their own section, prewritten samples under a collapsed Saved examples.
@@ -253,6 +255,11 @@ function Inner() {
   const keepOrMove = React.useMemo(
     () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
     [normalized, accounts, recs, activeDraft, fx]
+  );
+  // 8l (Codex review of a719e27): the approval dialog's figures, over the records its approval plan approves.
+  const figuresFor = React.useCallback(
+    (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, fx }),
+    [normalized, accounts, activeDraft, fx]
   );
   const approvedNow = React.useMemo(() => {
     const approved = recs.filter((r) => r.approvedByAdvisor);
@@ -587,7 +594,7 @@ function Inner() {
             {nonSampleCount > 0 && <IncludeAllEligible />}
             {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
             <StartNewProposal onStarted={setNewProposal} variant={newProposalOffer ? "primary" : "secondary"} />
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figures={keepOrMove} variant={newProposalOffer ? "secondary" : "primary"} />}
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} variant={newProposalOffer ? "secondary" : "primary"} />}
           </div>
         }
       />

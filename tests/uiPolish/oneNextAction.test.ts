@@ -114,6 +114,34 @@ describe("8l: the approval dialog shows the preview's own figures", () => {
   });
 });
 
+describe("Codex review of a719e27 (P2): the dialog's figures are what the version will hold", () => {
+  it("an example in the working proposal is left out of the figures, as approval and the snapshot leave it out", async () => {
+    const { legs } = await claudeDraftAdded();
+    const EXAMPLE = "rec_pr2_example_trade";
+    store(m).upsertRecommendation({ ...byId(legs[0].id), id: EXAMPLE, title: "Example trade (fictional)", origin: { kind: "example", source: "test_client" }, linked: undefined, approvedByAdvisor: false, status: "draft", includeInPdf: false });
+    store(m).setDraftMember(EXAMPLE, true);
+    // The draft preview applies the example's trade; the version won't.
+    expect(keepOrMove().move.actions.map((a) => a.id)).toContain(EXAMPLE);
+    const include = m.includeAllPlan(store(m)).ids;
+    const plan = m.approveVersionPlan(store(m), T0, { include });
+    if (!plan.ok) throw new Error(plan.reasons.join(" | "));
+    const s = store(m);
+    const figures = m.versionFigures({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: plan.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates } });
+    expect(figures.move.actions.map((a) => a.id)).not.toContain(EXAMPLE);
+    expect(figures.move.actions.map((a) => a.id).sort()).toEqual(plan.recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id).sort());
+    const done = store(m).approveRecommendationsAndVersion(undefined, pendingIds().filter((id) => id !== EXAMPLE), include);
+    if (!done.ok) throw new Error(done.reasons.join(" | "));
+    const saved = done.snapshot.results.proposed;
+    const savedPct = new Map(saved.byClass.map((c) => [c.assetClass, ((c.value / saved.total!) * 100).toFixed(1)] as const));
+    const shownPct = new Map(figures.move.rows.filter((r) => r.pct != null && Math.abs(r.pct) > 1e-9).map((r) => [r.assetClass, r.pct!.toFixed(1)] as const));
+    expect(shownPct).toEqual(savedPct);
+    // The dialog states the count without claiming it is the preview's.
+    const dialog = m.renderToStaticMarkup(React.createElement(m.VersionFigures, { data: figures }));
+    expect(text(dialog)).toMatch(new RegExp(`After approval ?: ${figures.move.actions.length} trades\\.`));
+    expect(text(dialog)).not.toMatch(/as the Keep or move preview shows/);
+  });
+});
+
 describe("8m: approved_recs after Prepare the next proposal", () => {
   it("says to prepare the recommendations, not to approve one, while only version history is left (the gate is unchanged)", async () => {
     await claudeDraftAdded();
@@ -139,6 +167,24 @@ describe("8a: reject and reopen are one click each", () => {
     store(m).reopenRecommendation(id, { intoWorkingProposalAt: at });
     expect(store(m).workingDraft.memberIds).toEqual(order);
     expect(byId(id)).toMatchObject({ status: "draft", rejectionReason: undefined });
+  });
+
+  it("Codex review of a719e27 (P2): a version's recommendation rejected on the card would become history, unless exempt", async () => {
+    const { legs } = await claudeDraftAdded();
+    const include = m.includeAllPlan(store(m)).ids;
+    expect(store(m).approveRecommendationsAndVersion(undefined, pendingIds(), include)).toMatchObject({ ok: true });
+    const id = legs[0].id;
+    store(m).rejectRecommendation(id);
+    const { versionHistory } = await import("@/engines/proposalScope");
+    const s = store(m);
+    expect(versionHistory(s.recommendations, [s.workingDraft, ...s.alternatives], s.snapshots).ids.has(id)).toBe(true);
+    // The page passes the records rejected on this visit as exempt, so the card keeps Reopen and Add a reason.
+    expect(versionHistory(s.recommendations, [s.workingDraft, ...s.alternatives], s.snapshots, new Set([id])).ids.has(id)).toBe(false);
+    const fs = await import("node:fs");
+    const page = fs.readFileSync("src/app/recommendations/page.tsx", "utf8");
+    const memo = page.slice(page.indexOf("const history = React.useMemo"), page.indexOf("const historyShown"));
+    expect(memo).toMatch(/rejectedHere\.keys\(\)/);
+    expect(memo).toMatch(/rejectedHere\]/);
   });
 
   it("reopening without a position leaves the working proposal as it is (as before)", async () => {

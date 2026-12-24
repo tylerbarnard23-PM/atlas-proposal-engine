@@ -164,3 +164,15 @@ export function compareKeepAndMove(input: {
     move: sideOf(move, true, kind, titles, links),
   };
 }
+
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8l (Codex review of a719e27): what an approved version will hold. `recommendations` is the
+ * approval plan's result (approveVersionPlan), so Move applies only the actions it approves, as the snapshot's approved
+ * view does: never an example, never a rejected record. The working proposal's order is kept.
+ */
+export function versionFigures(input: Parameters<typeof compareKeepAndMove>[0]): KeepOrMove {
+  const approved = input.recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id);
+  const inOrder = new Set(input.draft.memberIds);
+  const memberIds = [...input.draft.memberIds.filter((id) => approved.includes(id)), ...approved.filter((id) => !inOrder.has(id))];
+  return compareKeepAndMove({ ...input, draft: { ...input.draft, memberIds } });
+}
