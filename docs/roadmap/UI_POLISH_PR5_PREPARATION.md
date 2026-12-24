@@ -142,4 +142,35 @@ would simply stop mirroring.
 
 ## Results
 
-To be filled in when the checks have run.
+Evidence: [docs/evidence/ui-polish-pr5-2026-12-24](../evidence/ui-polish-pr5-2026-12-24/README.md).
+
+- **8c.** Once discovery is complete, every screen offers one Prepare or Continue action, on desktop and phone. That
+  covers Client goals (guided summary and full view), Client objectives (both views) and Proposal. While discovery is
+  open, Client goals shows Prepare once instead of twice. Proposal's Still to resolve names the Prepare step without
+  linking back to it.
+- **8d.** The card header's count is the questionnaire's only overall count. Each section (A to E) opens with one line
+  of guidance. The optional group is labelled **Recommended and optional**, and the review help is for screen readers
+  only.
+- **8o.** Both directions pass in the browser on desktop and phone (Microsoft, five steps). They also pass in
+  `tests/uiPolish/keepRetainSync.test.ts` (15 tests). Those tests cover:
+  - the store passing the statement facts;
+  - the share projection carrying one instruction;
+  - `keep_conflict` on older data, with both resolutions;
+  - a backup round trip.
+- **Checks.**
+  - `npm run typecheck` passed.
+  - `TZ=UTC npx vitest run`: 2923 passed, 44 skipped, and 4 failed. The 4 failures are the `tests/pdfPageNotice.test.ts`
+    real-Chromium cases, which fail only in this container and pass in CI.
+  - `TZ=UTC npm run eval`: 2 passed. `npm run build` passed.
+- **Existing tests changed.** Five assertions in `discoveryGuidanceUi`, one in `discoveryScreens` and one in
+  `clientObjectivesEmptyRecommendations` changed. Each change follows the removed count, sentence or page-end copy. No
+  other suite changed.
+- **Ruling.** I dropped a guard I had planned on `keep_conflict` for an Unknown Securities to retain answer.
+  `securitiesToRetain` has no Unknown or Declined state (`states: []`), so the guard could never run.
+- **Noticed, left for later.**
+  - **"Finish required questions" appears twice while discovery is open.** It is the status bar's primary action and
+    one side of the questionnaire's view switch, as decided in the earlier discovery work. This PR doesn't change it.
+  - **The Proposal screen repeats the brief's count.** "0 of 12 required discovery questions complete" appears in
+    Client brief for analysis and again in Analysis inputs. This PR's 8d covers the questionnaire only.
+  - **The view switch is clipped on the phone.** On a 390 px phone, "View full questionnaire" runs past the card's
+    right edge. This belongs to PR 7 (responsiveness).
