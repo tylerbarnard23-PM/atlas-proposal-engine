@@ -110,17 +110,19 @@ function Inner() {
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
   const [rejecting, setRejecting] = React.useState<string | null>(null);
-  // FINAL_UI_UX_POLISH_PLAN.md 8a: recommendations rejected on this visit, with the place each held in the working proposal
-  // (-1 if none). They stay in view, marked rejected, so Reopen is one click and puts each back where it was.
-  const [rejectedHere, setRejectedHere] = React.useState<ReadonlyMap<string, number>>(() => new Map());
+  // FINAL_UI_UX_POLISH_PLAN.md 8a: recommendations rejected on this visit, with the alternative they were rejected from
+  // and the place each held in it (-1 if none). They stay in view, marked rejected, so Reopen is one click and puts each
+  // back where it was (Codex review of 856a175: only while that alternative is still the working draft).
+  const [rejectedHere, setRejectedHere] = React.useState<ReadonlyMap<string, { draftId: string; at: number }>>(() => new Map());
   function rejectOnCard(id: string) {
-    const at = useAtlasStore.getState().workingDraft.memberIds.indexOf(id);
+    const { workingDraft } = useAtlasStore.getState();
+    const place = { draftId: workingDraft.id, at: workingDraft.memberIds.indexOf(id) };
     rejectRec(id);
-    setRejectedHere((m) => new Map(m).set(id, at));
+    setRejectedHere((m) => new Map(m).set(id, place));
   }
   function reopenOnCard(id: string) {
-    const at = rejectedHere.get(id);
-    reopenRec(id, at != null && at >= 0 ? { intoWorkingProposalAt: at } : undefined);
+    const place = rejectedHere.get(id);
+    reopenRec(id, place && place.at >= 0 ? { intoWorkingProposal: { draftId: place.draftId, at: place.at } } : undefined);
     setRejectedHere((m) => {
       const next = new Map(m);
       next.delete(id);

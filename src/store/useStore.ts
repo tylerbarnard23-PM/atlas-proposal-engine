@@ -339,8 +339,11 @@ export interface AtlasActions {
   restoreInsight: (key: string) => void;
   /** Records the advisor's decision not to propose it (status "excluded"). */
   rejectRecommendation: (id: string, reason?: string) => void;
-  /** Brings a rejected recommendation back as a draft. */
-  reopenRecommendation: (id: string, opts?: { intoWorkingProposalAt?: number }) => void;
+  /**
+   * Brings a rejected recommendation back as a draft. With `intoWorkingProposal`, it also returns to the place it held
+   * in that alternative, but only while that alternative is still the working draft.
+   */
+  reopenRecommendation: (id: string, opts?: { intoWorkingProposal?: { draftId: string; at: number } }) => void;
   addSourceDocument: (doc: SourceDocument) => void;
   updateSourceDocument: (id: string, patch: Partial<SourceDocument>) => void;
   setMarketData: (identifierKey: string, result: MarketDataResult) => void;
@@ -954,9 +957,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
           );
           // FINAL_UI_UX_POLISH_PLAN.md 8a: Reopen on the card returns a recommendation rejected from the working proposal to
           // the place it held there (saved order is the evaluation order), unless another alternative holds it meanwhile.
-          const at = opts?.intoWorkingProposalAt;
+          // Codex review of 856a175: only into the alternative it was rejected from, so switching alternatives (another
+          // screen, another tab) before Reopen never adds it to a different one.
+          const into = opts?.intoWorkingProposal;
+          const at = into && into.draftId === s.workingDraft.id ? into.at : null;
           const elsewhere = s.alternatives.some((d) => d.memberIds.includes(id));
-          if (at == null || elsewhere || s.workingDraft.memberIds.includes(id) || !recommendations.some((r) => r.id === id)) return { recommendations };
+          if (at == null || at < 0 || elsewhere || s.workingDraft.memberIds.includes(id) || !recommendations.some((r) => r.id === id)) return { recommendations };
           const memberIds = [...s.workingDraft.memberIds];
           memberIds.splice(Math.max(0, Math.min(at, memberIds.length)), 0, id);
           return { recommendations, ...draftChange({ ...s, recommendations }, { memberIds }) };

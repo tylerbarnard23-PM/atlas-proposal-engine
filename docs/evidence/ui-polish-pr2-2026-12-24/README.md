@@ -69,6 +69,10 @@ The harness is PR 1's (`docs/evidence/ui-polish-pr1-2026-12-24/README.md`), with
   with `reviewedAlternative`, as the snapshot does. Test: "approved records held by another alternative are evaluated
   on that alternative's model, as the snapshot is" (60% shown before the fix, 50% after). Okafor has one alternative,
   so the browser runs (rerun on the fixed build, 41/41 and 45/45) show the same figures.
+- **Codex review of 856a175.** Reopen remembered only a position, so after switching alternatives it could add the
+  record to the new working draft. The page now remembers the alternative too, and the store restores the place only
+  in that alternative. Test: "Reopen restores the place only in the alternative it was rejected from". Browser runs on
+  the fixed build: 41/41 and 45/45.
 - **The harness, not the app:** after the new reject-and-reopen step, the next step read "Approve 1 recommendation",
   because a reopened record needs approval again. The run now approves it on its card, as an advisor would.
 - **The harness, not the app:** the first reject check expected a status `rejected`. Stratovell's rejected status

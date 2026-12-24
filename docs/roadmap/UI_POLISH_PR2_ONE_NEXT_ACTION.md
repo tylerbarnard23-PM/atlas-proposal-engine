@@ -47,7 +47,10 @@ optional arguments (below). They write only what the existing actions already wr
    recommendation frozen in an approved version: rejecting it removes its approval, which would otherwise move it
    into "From earlier versions", so the page passes the records rejected on this visit to `versionHistory` as
    exempt (Codex review of a719e27). Reopen puts it back at its old position in the working proposal
-   (`reopenRecommendation(id, { intoWorkingProposalAt })`), unless another alternative now holds it. A reopened
+   (`reopenRecommendation(id, { intoWorkingProposal: { draftId, at } })`), unless another alternative now holds it.
+   The page remembers the alternative each record was rejected from, and the store restores the place only while
+   that alternative is still the working draft (Codex review of 856a175). After a switch, Reopen brings the record
+   back as a draft without adding it to the other alternative. A reopened
    record is a draft again and needs approval, as before.
 5. **Every readiness message names the action its button performs (8m).**
    - Each row's button reads the engine's action words ("Review values", "Add your details"), not "Fix".
@@ -188,4 +191,6 @@ database for each run, the recorded security data and the test Claude provider (
   figures included an example the version leaves out, and a rejected version member lost its card.
 - Codex's review of c248dfc found that the figures used the active draft's scope and model even when the approved
   records belong to another alternative. A unit test reproduced it (60% equity target shown, 50% saved) before the fix.
+- Codex's review of 856a175 found that Reopen could add a record to a different alternative if the advisor switched
+  alternatives between Reject and Reopen. The place is now bound to the alternative it was rejected from.
 

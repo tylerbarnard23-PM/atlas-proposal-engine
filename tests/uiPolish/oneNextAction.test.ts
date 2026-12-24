@@ -186,9 +186,32 @@ describe("8a: reject and reopen are one click each", () => {
     const at = order.indexOf(id);
     store(m).rejectRecommendation(id);
     expect(store(m).workingDraft.memberIds).not.toContain(id);
-    store(m).reopenRecommendation(id, { intoWorkingProposalAt: at });
+    store(m).reopenRecommendation(id, { intoWorkingProposal: { draftId: store(m).workingDraft.id, at } });
     expect(store(m).workingDraft.memberIds).toEqual(order);
     expect(byId(id)).toMatchObject({ status: "draft", rejectionReason: undefined });
+  });
+
+  it("Codex review of 856a175 (P2): Reopen restores the place only in the alternative it was rejected from", async () => {
+    const { legs } = await claudeDraftAdded();
+    const fromA = store(m).workingDraft.id;
+    const id = legs[1].id;
+    const at = store(m).workingDraft.memberIds.indexOf(id);
+    store(m).rejectRecommendation(id);
+    // The advisor switches to another alternative before clicking Reopen (another screen, or another tab).
+    store(m).duplicateDraft("Alternative B");
+    const b = store(m).workingDraft;
+    expect(b.id).not.toBe(fromA);
+    const bMembers = [...b.memberIds];
+    store(m).reopenRecommendation(id, { intoWorkingProposal: { draftId: fromA, at } });
+    expect(store(m).workingDraft.memberIds).toEqual(bMembers);
+    expect(store(m).workingDraft.memberIds).not.toContain(id);
+    expect(byId(id)).toMatchObject({ status: "draft" });
+    // The page remembers which alternative each record was rejected from.
+    const fs = await import("node:fs");
+    const page = fs.readFileSync("src/app/recommendations/page.tsx", "utf8");
+    const body = page.slice(page.indexOf("function rejectOnCard"), page.indexOf("// Rejected ones sink to the bottom"));
+    expect(body).toMatch(/workingDraft\.id/);
+    expect(body).toMatch(/intoWorkingProposal: \{ draftId/);
   });
 
   it("Codex review of a719e27 (P2): a version's recommendation rejected on the card would become history, unless exempt", async () => {
