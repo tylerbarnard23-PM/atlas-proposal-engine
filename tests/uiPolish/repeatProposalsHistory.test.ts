@@ -44,7 +44,7 @@ describe("O1: a shared change after an approval names the share before the next 
   const v2 = { id: "s2", version: 2, current: false, finalIssued: true };
 
   it("says to share the update, then approve version 3", () => {
-    const a = nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ shared: true, unsharedChanges: true, approved: 8, approvedStale: true, latest: v2 }) });
+    const a = nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ shared: true, unsharedChanges: true, approved: 8, approvedStale: true, shareFirst: true, latest: v2 }) });
     expect(a).toEqual({ label: "Share the update with Claude, then approve version 3", href: "/engagement/proposal#share-control", stage: "proposal", button: "Share the update" });
   });
 
@@ -54,7 +54,7 @@ describe("O1: a shared change after an approval names the share before the next 
   });
 
   it("Claude's open question and a waiting retry still come first", () => {
-    const base = { shared: true, unsharedChanges: true, approved: 8, approvedStale: true, latest: v2 };
+    const base = { shared: true, unsharedChanges: true, approved: 8, approvedStale: true, shareFirst: true, latest: v2 };
     expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ ...base, shareFailed: true }) }).label).toBe("Retry sharing the update");
     expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ ...base, unsharedChanges: false, questionOpen: true }) }).label).toBe("Answer Claude's question");
   });
@@ -157,7 +157,7 @@ describe("O1 on the Proposal screen: its primary step agrees with the next step"
 
   it("leads to the share control when a shared engagement changed after its last approval", async () => {
     const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
-    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, approved: 8, latest: v2 }), []);
+    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, shareFirst: true, approved: 8, latest: v2 }), []);
     expect(proposalStep(null, { connector: true, share, work }).key).toBe("share");
   });
 
@@ -165,7 +165,7 @@ describe("O1 on the Proposal screen: its primary step agrees with the next step"
   // signed-in advisor who also shares through the connector gets the same share control.
   it("leads to the share control for a signed-in advisor with a connector share too", async () => {
     const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
-    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, approved: 8, latest: v2 }), []);
+    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, shareFirst: true, approved: 8, latest: v2 }), []);
     const signedIn = { available: true, message: null, provider: "fake", model: null, signIn: { github: true, dev: false }, user: { login: "advisor", provider: "github" }, connection: null, session: null, ceilings: {}, minimumUsd: 1 } as unknown as Parameters<typeof proposalStep>[0];
     expect(proposalStep(signedIn, { connector: true, share, work }).key).toBe("share");
     // Without a connector share there is no share control, and the step is unchanged.
@@ -176,5 +176,70 @@ describe("O1 on the Proposal screen: its primary step agrees with the next step"
     const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
     const work = workFactsOf(f({ shared: true, approved: 8, latest: { ...v2, current: true } }), []);
     expect(proposalStep(null, { connector: true, share: { ...share, changed: false }, work }).key).toBe("issue");
+  });
+});
+
+// Codex review of f8db097 (P2): the share-first rule is one fact, read from the share and the versions, and both the next
+// action and the Proposal screen's step follow it. It asks for a share only when the change since the last approval is
+// one Claude hasn't answered: an approval after Claude's latest proposal for the shared revision, or no proposal at all.
+// Taking up Claude's own proposal (adding its actions, approving them) is not a change to share back to Claude.
+describe("Share first: one rule from the share and the versions", () => {
+  const T1 = "2026-12-24T10:00:00.000Z";
+  const T2 = "2026-12-24T11:00:00.000Z";
+  const T3 = "2026-12-24T12:00:00.000Z";
+  const rec = (id: string, p: Partial<FactsInput["recommendations"][number]> = {}) => ({ id, status: "needs_review", approvedByAdvisor: false, includeInPdf: false, updatedAt: T2, origin: { kind: "connector" }, ...p });
+  const share = (p: Partial<NonNullable<FactsInput["share"]>> = {}): NonNullable<FactsInput["share"]> => ({ revision: 2, hasDraft: false, decision: null, draftProvenance: null, engagement: { inputRevision: "shared" }, ...p });
+  const claudeAt = (at: string) => share({ hasDraft: true, draftProvenance: "verified", decision: { revision: 2, at, kind: "proposal" } });
+  const base: FactsInput = { share: null, inputRevision: "now", waitingCopy: false, recommendations: [], memberIds: [], approvedNeedsReview: false, latest: null };
+  const facts = (p: Partial<FactsInput>) => proposalFactsOf({ ...base, ...p });
+  const ids = ["n1", "n2", "n3"];
+
+  it("after an approval that took up Claude's proposal, a later change is shared first (O1)", () => {
+    const v2 = { id: "s2", version: 2, current: false, finalIssued: false, approvedAt: T3 };
+    const p = facts({ share: claudeAt(T2), recommendations: ids.map((id) => rec(id, { approvedByAdvisor: true, includeInPdf: true })), memberIds: ids, returnedIds: ids, latest: v2 });
+    expect(p.shareFirst).toBe(true);
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: p }).label).toBe("Share the update with Claude, then approve version 3");
+  });
+
+  it("with no proposal from Claude for the shared revision, a change after the approval is shared first", () => {
+    const v1 = { id: "s1", version: 1, current: false, finalIssued: true, approvedAt: T1 };
+    expect(facts({ share: share(), latest: v1 }).shareFirst).toBe(true);
+  });
+
+  it("adding Claude's proposal after the last approval leads to approving it, on both surfaces", async () => {
+    const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
+    const v1 = { id: "s1", version: 1, current: false, finalIssued: true, approvedAt: T1 };
+    // Claude's proposal (T2) came after version 1 (T1). Adding it changed the workspace, so the share reads as changed.
+    const p = facts({ share: claudeAt(T2), recommendations: ids.map((id) => rec(id)), memberIds: ids, returnedIds: ids, latest: v1 });
+    expect(p.unsharedChanges && p.approvedStale).toBe(true);
+    expect(p.shareFirst).toBe(false);
+    expect(nextAction({ holdings: 8, view: ready, latest: v1, proposal: p }).label).toBe("Approve 3 recommendations");
+    const view = { id: "g1", hasDraft: true, changed: true, expiresAt: "2099-01-01T00:00:00Z" };
+    expect(proposalStep(null, { connector: true, share: view, work: workFactsOf(p, ids), added: { pending: 3 } }).key).toBe("approve");
+  });
+
+  it("once those are approved one by one, the next step is the version, not another share", () => {
+    const v1 = { id: "s1", version: 1, current: false, finalIssued: true, approvedAt: T1 };
+    const p = facts({ share: claudeAt(T2), recommendations: ids.map((id) => rec(id, { approvedByAdvisor: true, includeInPdf: true })), memberIds: ids, returnedIds: ids, latest: v1 });
+    expect(p.shareFirst).toBe(false);
+    expect(nextAction({ holdings: 8, view: ready, latest: v1, proposal: p }).label).toBe("Approve version 2");
+  });
+
+  it("when the rule holds, the Proposal screen leads to the share control even with added actions waiting", async () => {
+    const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
+    const v2 = { id: "s2", version: 2, current: false, finalIssued: false, approvedAt: T3 };
+    const p = facts({ share: claudeAt(T2), recommendations: [...ids.map((id) => rec(id, { approvedByAdvisor: true, includeInPdf: true })), rec("h1")], memberIds: [...ids, "h1"], returnedIds: ids, latest: v2 });
+    expect(p.shareFirst).toBe(true);
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: p }).href).toBe("/engagement/proposal#share-control");
+    const view = { id: "g1", hasDraft: true, changed: true, expiresAt: "2099-01-01T00:00:00Z" };
+    expect(proposalStep(null, { connector: true, share: view, work: workFactsOf(p, ["h1"]), added: { pending: 1 } }).key).toBe("share");
+    // Claude's draft waiting for review and Claude's question still come first, as in the next action.
+    expect(proposalStep(null, { connector: true, share: view, work: workFactsOf(p, ["h1"]), review: true }).key).toBe("review");
+  });
+
+  it("is false without a share or without a change", () => {
+    const v1 = { id: "s1", version: 1, current: false, finalIssued: true, approvedAt: T1 };
+    expect(facts({ latest: v1 }).shareFirst).toBe(false);
+    expect(facts({ share: share(), inputRevision: "shared", latest: v1 }).shareFirst).toBe(false);
   });
 });

@@ -55,8 +55,9 @@ function proposalStep(p: ProposalFacts): NextAction | null {
   // Review of #150: a draft prepared before the advisor's latest changes asks for the update first.
   if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Review Claude's draft", "allocation-review", "Review the draft");
   // O1 (production run, 23 Dec): after an approval, a change Claude hasn't seen is shared before the next version, so
-  // Claude's draft and the version agree. Approving directly stays possible; this only orders the guidance.
-  if (p.shared && p.unsharedChanges && p.approvedStale) {
+  // Claude's draft and the version agree. Approving directly stays possible; this only orders the guidance. The rule is
+  // the facts' one `shareFirst` (Codex review of f8db097), so the Proposal screen's step follows the same rule.
+  if (p.shareFirst) {
     const next = (p.latest?.version ?? 0) + 1;
     return at(`Share the update with Claude, then approve version ${next}`, "share-control", "Share the update");
   }

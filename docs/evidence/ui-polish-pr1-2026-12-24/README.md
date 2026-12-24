@@ -19,7 +19,7 @@ FINAL_UI_UX_POLISH_PLAN.md, PR 1. Desktop (1360x900) and mobile (iPhone 13) runs
 
 ## Results
 
-- **Desktop:** 30 of 30 checks passed (`result-desktop.json`).
+- **Desktop:** 31 of 31 checks passed (`result-desktop.json`, rerun on the fix for Codex's review of f8db097, which added one check).
 - **Mobile:** 21 of 21 checks passed (`result-mobile.json`). Mobile stops after the history screen; the share steps
   are desktop only.
 - **Page errors:** none on either device.
@@ -81,3 +81,27 @@ client, then changes the target mix.
 - With the fix (`o1-signed-in-after.json`), 6 of 6 checks pass. The share control is on the screen, sharing works from
   it, and the next step then reads "Approve version 2". There are no page errors. Screenshot:
   `screens/desktop-o1-signed-in.png`.
+
+## Codex review of f8db097 (P2): one share-first rule, and adding Claude's proposal isn't a change to share back
+
+Codex found a second path where the two surfaces disagreed. After Claude's revised draft was added, the Proposal screen
+offered approval, while the next step said "Share the update with Claude, then approve version N" and pointed at a share
+control the screen didn't show. The cause was the rule itself: adding Claude's actions changes the workspace, so the
+share read as changed and the rule asked the advisor to share Claude's own proposal back to Claude.
+
+The rule is now one fact, `shareFirst`, worked out once in `proposalFactsOf` from the share and the versions. Both the
+next action and the Proposal screen's step read it. It holds when a shared engagement changed after its last approval
+and there was no later proposal from Claude for the shared revision: either Claude hasn't proposed, or its proposal
+came before the latest approval (O1). A proposal that came after the latest approval is still being taken up, so adding
+or approving it leads to approval. On the Proposal screen the rule comes after Claude's draft to review and its question,
+and before actions added there, the same order as the next action. The latest version now carries its `approvedAt`
+from the snapshot. Nothing is stored. Regression tests: `tests/uiPolish/repeatProposalsHistory.test.ts`, "Share first:
+one rule from the share and the versions" (6 tests, failing first).
+
+Browser check: the desktop journey (`accept.cjs`, with `gates.sh` answering the scripted Claude steps) has one more
+check, "after adding Claude's draft, the next step is approval, not another share".
+- On f8db097 (`result-desktop-on-f8db097.json`): 30 of 31. That check fails with "Share the update with Claude, then
+  approve version 2".
+- With the fix (`result-desktop.json`): 31 of 31. The step reads "Approve a recommendation", and the O1 steps later in
+  the journey still lead to the share control and then "Approve version 3".
+- `o1-signedin.cjs` still passes 6 of 6 on the fix.

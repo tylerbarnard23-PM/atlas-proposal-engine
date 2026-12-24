@@ -43,7 +43,7 @@
   {
    "id": "client home: next step reads Prepare the next proposal",
    "pass": true,
-   "detail": "t opened Okafor Household Okafor Joint Brokerage, Okafor Rollover IRA Delivered Prepare the next proposal Version 1 issued Today, 03:06 AM Fictio"
+   "detail": "t opened Okafor Household Okafor Joint Brokerage, Okafor Rollover IRA Delivered Prepare the next proposal Version 1 issued Today, 04:09 AM Fictio"
   },
   {
    "id": "one click from Deliver opens Prepare the next proposal?",
@@ -108,6 +108,11 @@
     "Draft returned@draft-card",
     "Draft returned@recommendations"
    ]
+  },
+  {
+   "id": "after adding Claude's draft, the next step is approval, not another share",
+   "pass": true,
+   "detail": "Approve a recommendation"
   },
   {
    "id": "Include all eligible lists none of version 1's recommendations",

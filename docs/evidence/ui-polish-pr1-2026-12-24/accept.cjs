@@ -177,6 +177,9 @@ const json = async (r) => { const t = await r.text(); try { return JSON.parse(t)
     await page.getByTestId("claude-work").first().scrollIntoViewIfNeeded();
     await shot("6-draft-returned");
     await page.getByTestId("allocation-add").first().click(); await sleep(1500);
+    await recheck();
+    // Codex review of f8db097: adding Claude's own proposal is not a change to share back; the next step is approval.
+    check("after adding Claude's draft, the next step is approval, not another share", /^Approve /.test(await nextLabel()), await nextLabel());
     const inc = page.getByTestId("include-all-eligible");
     await inc.first().click(); await sleep(800);
     const listed = sq(await page.getByTestId("include-all-list").innerText());

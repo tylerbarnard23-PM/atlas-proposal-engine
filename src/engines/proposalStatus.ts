@@ -65,7 +65,14 @@ export interface ProposalFacts {
    */
   claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
-  latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
+  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string } | null;
+  /**
+   * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
+   * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared
+   * revision being taken up: that proposal came after the latest approval, so adding or approving it isn't a change to
+   * share back. Absent reads as false. Guidance only: approving directly stays possible.
+   */
+  shareFirst?: boolean;
   /** 8b: Claude's work in one of four words, or null when there's nothing of Claude's to describe. Display only. */
   claudeWork?: ClaudeWork | null;
 }
@@ -151,6 +158,12 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   const added = !!i.returnedIds?.some((id) => members.has(id));
   const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
   const unshared = !!s && s.engagement.inputRevision !== i.inputRevision;
+  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current);
+  // Claude's latest proposal for the shared revision, and the latest approval: a proposal after the approval is still
+  // being taken up. Without a version to date the approval, a proposal for this revision counts as being taken up.
+  const answeredAt = forCurrent && s!.decision?.kind !== "question" ? Date.parse(s!.decision!.at) : NaN;
+  const approvedAt = i.latest?.approvedAt ? Date.parse(i.latest.approvedAt) : NaN;
+  const takingUp = !Number.isNaN(answeredAt) && !(approvedAt >= answeredAt);
   return {
     shared: !!s,
     shareFailed: !!s && i.waitingCopy,
@@ -161,7 +174,8 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
     approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
     retrieved: !!s && s.retrieved?.revision === s.revision,
-    approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
+    approvedStale,
+    shareFirst: !!s && unshared && approvedStale && !takingUp,
     claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
     claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),

@@ -63,8 +63,8 @@ export interface AiWorkFacts {
   pendingIds?: string[];
   toIssue: boolean;
   issued: boolean;
-  /** The latest approved version no longer matches the working proposal (O1: share the update before approving again). */
-  staleApproval?: boolean;
+  /** O1: share the update before the next version (the proposal facts' one `shareFirst` rule). */
+  shareFirst?: boolean;
 }
 
 /**
@@ -74,7 +74,7 @@ export interface AiWorkFacts {
  */
 export function workFactsOf(p: ProposalFacts, pendingIds: string[]): AiWorkFacts {
   const issued = p.approved > 0 && !p.approvedStale && !!p.latest?.current && p.latest.finalIssued;
-  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued, staleApproval: p.approvedStale };
+  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued, shareFirst: !!p.shareFirst };
 }
 
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
@@ -126,14 +126,17 @@ export function afterResultStep(r: AfterResult): ProposalStep | null {
  * started the API-key path is offered Continue in Claude first (#123); one who has keeps that path.
  */
 export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult & { connector?: boolean; share?: ClaudeShareFacts | null; work?: AiWorkFacts } = {}): ProposalStep {
-  const after = afterResultStep(opts);
-  if (after) return after;
   const w = opts.work;
   const share = opts.connector ? opts.share : null;
-  // O1, as the next action reads it: a shared engagement that changed after its last approval is shared first, so
-  // Claude's draft and the next version rest on the same facts. The share control carries that step, for every advisor
-  // with a connector share, signed in here or not (Codex review of 6e5dbf9): the next action doesn't depend on sign-in.
-  if (share?.changed && w?.staleApproval) return { key: "share", label: null, note: "" };
+  // O1, in the next action's order (Codex reviews of 6e5dbf9 and f8db097): Claude's draft to review and its question
+  // come first; then the share-first rule, before actions added here wait for approval; then the rest. The share control
+  // carries that step for every advisor with a connector share, signed in here or not.
+  const { added, ...before } = opts;
+  const first = afterResultStep(before);
+  if (first) return first;
+  if (share?.changed && w?.shareFirst) return { key: "share", label: null, note: "" };
+  const after = afterResultStep({ added });
+  if (after) return after;
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
     return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };
