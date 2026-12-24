@@ -6,6 +6,7 @@ import { CONNECTOR_NEVER_SHARED, type ConnectorPreview } from "@/copilot/connect
 import { newShareSalt } from "@/copilot/connectorMask";
 import { buildShare, type ShareBuild } from "@/components/connector/shareBuild";
 import { ShareModeChooser } from "@/components/connector/ShareModeChooser";
+import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 
 // #123: what a share uploads, built in the browser from the engagement open here, and the consent preview of exactly
 // that. Used by the first Share (the consent page Claude opens) and by the share control on Stratovell AI, so both
@@ -49,6 +50,9 @@ export function PreviewConcentrations({ concentrations }: { concentrations: Conn
   return <li data-testid="connector-preview-concentrations">Concentrated positions: {parts.join("; ")}.</li>;
 }
 
+/** The account type in words, as Stratovell shows it elsewhere; an unknown key is shown as it is. */
+const typeLabel = (t: string) => (ACCOUNT_TYPE_LABELS as Record<string, string>)[t] ?? t;
+
 const H3 = "text-[13px] font-semibold text-ink-900 pt-1";
 const LIST = "text-[13px] text-ink-700 list-disc pl-5 space-y-1";
 
@@ -78,7 +82,7 @@ export function SharePreview({ build, recipient, grantHours, heading = true }: {
           )}
         </li>
         <li data-testid="connector-preview-accounts">
-          Accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${a.type}, ${a.currency})`).join(", ") || "none"}. Reporting currency {preview.reportingCurrency}.
+          Accounts in this proposal&apos;s scope: {preview.accounts.map((a) => `${a.label} (${typeLabel(a.type)}, ${a.currency})`).join(", ") || "none"}. Reporting currency {preview.reportingCurrency}.
         </li>
         <li data-testid="connector-preview-holdings">{plural(preview.holdings, "holding")} in them: asset class, type, value in its currency, date and the kind of source.</li>
         {named && (

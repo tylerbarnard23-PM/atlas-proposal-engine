@@ -1,3 +1,4 @@
+import { ACCOUNT_TYPE_LABELS } from "@/domain/accountTaxonomy";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as React from "react";
 import { load as loadStore, store, type M } from "../support/allocationFixture";
@@ -95,6 +96,12 @@ describe("8n: the Okafor consent text", () => {
     }
   });
 
+  it("names each account's type in words, not as Stratovell's internal key", () => {
+    const shared = section(rendered(l).html, "connector-shared");
+    expect(shared).toContain(`Account 1 (${ACCOUNT_TYPE_LABELS.brokerage}, USD)`);
+    expect(shared).not.toMatch(/\((brokerage|ira_traditional|ira_roth),/);
+  });
+
   it("still lists every never-shared fact, each once", () => {
     const text = consentText(rendered(l).html);
     expect(l.CONNECTOR_NEVER_SHARED).toHaveLength(12);
@@ -114,7 +121,7 @@ describe("8n: the Okafor consent text", () => {
     expect(shared).not.toMatch(/\bnever\b|isn't named|stay here|aren't shared|no names|Holding 2"…|encrypted/i);
     // What is shared, with its count and labels.
     expect(shared).toContain("13 reviewed answers");
-    expect(shared).toContain("Account 1 (brokerage, USD)");
+    expect(shared).toContain("Account 1 (Taxable Brokerage, USD)");
     expect(shared).toContain("8 holdings");
     expect(shared).toContain("Concentrated positions: Holding 1 (12% or more); Holding 2 (12% or more); Holding 3 (12% or more)");
     expect(shared).toContain("Account 1 tax treatment: Taxable");
