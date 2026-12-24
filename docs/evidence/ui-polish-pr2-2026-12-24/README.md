@@ -64,6 +64,11 @@ The harness is PR 1's (`docs/evidence/ui-polish-pr1-2026-12-24/README.md`), with
   exempt from that filter. Test: "a version's recommendation rejected on the card would become history, unless
   exempt". On the a719e27 build the browser run failed both: "After approval: 8 trades, as the Keep or move preview
   shows.", and the rejected card was gone (`a719e27-run.txt`).
+- **Codex review of c248dfc.** The figures used the active working draft's scope, targets and model even when the
+  approved records belong to another alternative, which is the one the snapshot saves. `versionFigures` now picks it
+  with `reviewedAlternative`, as the snapshot does. Test: "approved records held by another alternative are evaluated
+  on that alternative's model, as the snapshot is" (60% shown before the fix, 50% after). Okafor has one alternative,
+  so the browser runs (rerun on the fixed build, 41/41 and 45/45) show the same figures.
 - **The harness, not the app:** after the new reject-and-reopen step, the next step read "Approve 1 recommendation",
   because a reopened record needs approval again. The run now approves it on its card, as an advisor would.
 - **The harness, not the app:** the first reject check expected a status `rejected`. Stratovell's rejected status

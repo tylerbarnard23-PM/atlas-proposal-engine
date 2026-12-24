@@ -271,8 +271,8 @@
    "id": "the rejected card stays where it was, with Reopen and Add a reason",
    "pass": true,
    "detail": [
-    "rec_ai_01b66f579cd876f1",
-    "rec_ai_82a324f90738fcfb"
+    "rec_ai_b18fe839447e7b9b",
+    "rec_ai_e1ad0a5fdc28757d"
    ]
   },
   {
@@ -316,8 +316,8 @@
  "notes": [
   "dialog rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]; preview rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]",
   "dialog text: Approve version 2? Approves these 8 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. New proposal from current holdings: reach the advisor's 60/35/5 target Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 272,460 Shown in client proposal Reduce Vanguard Total Intl Stock ETF by USD 96,450 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 368,910 Shown in client proposal Reduce Apple Inc. by USD 325,000 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 325,000",
-  "version 2 member to reject: rec_ai_01b66f579cd876f1 at 0",
-  "cards 2; rejecting rec_ai_82a324f90738fcfb at working-proposal index 8"
+  "version 2 member to reject: rec_ai_b18fe839447e7b9b at 0",
+  "cards 2; rejecting rec_ai_e1ad0a5fdc28757d at working-proposal index 8"
  ],
  "clicks": {
   "draftReturnedToApproved": 3,

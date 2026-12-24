@@ -126,7 +126,7 @@ describe("Codex review of a719e27 (P2): the dialog's figures are what the versio
     const plan = m.approveVersionPlan(store(m), T0, { include });
     if (!plan.ok) throw new Error(plan.reasons.join(" | "));
     const s = store(m);
-    const figures = m.versionFigures({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: plan.recommendations, draft: s.workingDraft, fx: { reportingCurrency: "USD", rates: s.fxRates } });
+    const figures = m.versionFigures({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: plan.recommendations, draft: s.workingDraft, alternatives: s.alternatives, fx: { reportingCurrency: "USD", rates: s.fxRates } });
     expect(figures.move.actions.map((a) => a.id)).not.toContain(EXAMPLE);
     expect(figures.move.actions.map((a) => a.id).sort()).toEqual(plan.recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id).sort());
     const done = store(m).approveRecommendationsAndVersion(undefined, pendingIds().filter((id) => id !== EXAMPLE), include);
@@ -139,6 +139,28 @@ describe("Codex review of a719e27 (P2): the dialog's figures are what the versio
     const dialog = m.renderToStaticMarkup(React.createElement(m.VersionFigures, { data: figures }));
     expect(text(dialog)).toMatch(new RegExp(`After approval ?: ${figures.move.actions.length} trades\\.`));
     expect(text(dialog)).not.toMatch(/as the Keep or move preview shows/);
+  });
+});
+
+describe("Codex review of c248dfc (P2): the dialog's figures use the alternative the version will save", () => {
+  it("approved records held by another alternative are evaluated on that alternative's model, as the snapshot is", async () => {
+    await claudeDraftAdded();
+    const include = m.includeAllPlan(store(m)).ids;
+    const plan = m.approveVersionPlan(store(m), T0, { include });
+    if (!plan.ok) throw new Error(plan.reasons.join(" | "));
+    const s = store(m);
+    const approved = plan.recommendations.filter((r) => r.approvedByAdvisor).map((r) => r.id);
+    // The approved records sit in an alternative with its own model; the working draft holds nothing pending.
+    const alt = { ...s.workingDraft, id: "alt_pr2_other", name: "Other alternative", memberIds: approved, targets: { equity: 50, fixed_income: 45, cash: 5 } };
+    const working = { ...s.workingDraft, memberIds: [] };
+    const { reviewedAlternative } = await import("@/engines/approvedSnapshot");
+    expect(reviewedAlternative({ recommendations: plan.recommendations, workingDraft: working, alternatives: [alt] }).id).toBe(alt.id);
+    const fx = { reportingCurrency: "USD", rates: s.fxRates };
+    const figures = m.versionFigures({ holdings: m.normalizeHoldings(s.holdings, s.fxRates, "USD"), accounts: s.accounts, recommendations: plan.recommendations, draft: working, alternatives: [alt], fx });
+    const model = new Map(figures.move.rows.map((r) => [r.assetClass, r.targetPct] as const));
+    expect(model.get("equity")).toBe(50);
+    expect(model.get("fixed_income")).toBe(45);
+    expect(figures.move.actions.map((a) => a.id).sort()).toEqual([...approved].sort());
   });
 });
 

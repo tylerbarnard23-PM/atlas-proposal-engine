@@ -256,10 +256,11 @@ function Inner() {
     () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
     [normalized, accounts, recs, activeDraft, fx]
   );
-  // 8l (Codex review of a719e27): the approval dialog's figures, over the records its approval plan approves.
+  // 8l (Codex reviews of a719e27 and c248dfc): the approval dialog's figures, over the records its approval plan
+  // approves, on the alternative the version will save.
   const figuresFor = React.useCallback(
-    (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, fx }),
-    [normalized, accounts, activeDraft, fx]
+    (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
+    [normalized, accounts, activeDraft, alternatives, fx]
   );
   const approvedNow = React.useMemo(() => {
     const approved = recs.filter((r) => r.approvedByAdvisor);

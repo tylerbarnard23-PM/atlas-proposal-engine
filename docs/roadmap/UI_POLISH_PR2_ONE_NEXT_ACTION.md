@@ -29,7 +29,9 @@ optional arguments (below). They write only what the existing actions already wr
 2. **The approval dialog shows what the version will hold (8l).** `VersionFigures` shows the after-approval rows,
    the funding line and the trade count. They come from `versionFigures(...)` in `keepOrMove.ts`: the same
    `compareKeepAndMove` evaluator, applied to the actions the successful approval plan approves
-   (`approveVersionPlan(...).recommendations`), in the working proposal's order. The snapshot's approved view applies
+   (`approveVersionPlan(...).recommendations`), on the alternative the version will save. That is
+   `reviewedAlternative` over the planned records, as the snapshot's capture picks it, which need not be the active
+   working draft (Codex review of c248dfc). The snapshot's approved view applies
    the same set, so an example kept in the working proposal moves the Keep or move preview but not the dialog or the
    version (Codex review of a719e27). The page passes `figuresFor`, and the dialog shows figures only when the plan
    succeeds. The line reads "After approval: N trades." and no longer claims the preview's figures. The formatting helpers (`pct`, `money`, `fundingText`,
@@ -184,4 +186,6 @@ database for each run, the recorded security data and the test Claude provider (
 - Codex's review of a719e27 found two more, each reproduced first (a unit test, and on the a719e27 build the browser
   run: the rejected version 2 card vanished, and the dialog claimed the preview's figures) and then fixed: the dialog's
   figures included an example the version leaves out, and a rejected version member lost its card.
+- Codex's review of c248dfc found that the figures used the active draft's scope and model even when the approved
+  records belong to another alternative. A unit test reproduced it (60% equity target shown, 50% saved) before the fix.
 

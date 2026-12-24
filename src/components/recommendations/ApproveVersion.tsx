@@ -53,7 +53,7 @@ export function confirmApproval(approve: Approve, note: string, shown: string[],
 
 /**
  * FINAL_UI_UX_POLISH_PLAN.md 8l: what the version will hold, from the shared evaluator over the actions the approval plan
- * approves (versionFigures; Codex review of a719e27: an example in the working proposal isn't in the version), in the
+ * approves, on the alternative the version saves (versionFigures; Codex reviews of a719e27 and c248dfc), in the
  * Keep or move preview's words and rounding (keepOrMoveText).
  */
 export function VersionFigures({ data }: { data: KeepOrMove }) {
