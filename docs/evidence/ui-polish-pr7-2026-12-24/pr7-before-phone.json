@@ -1,0 +1,192 @@
+{
+  "tag": "before",
+  "viewport": "phone",
+  "landing": [
+    {
+      "id": "upload-statements",
+      "element": "button",
+      "href": null,
+      "acted": false,
+      "landedOn": null,
+      "heading": null
+    },
+    {
+      "id": "enter-manually",
+      "element": "button",
+      "href": null,
+      "acted": false,
+      "landedOn": null,
+      "heading": null
+    },
+    {
+      "id": "try-sample",
+      "element": "button",
+      "href": null,
+      "acted": false,
+      "landedOn": null,
+      "heading": null
+    }
+  ],
+  "table": {
+    "columns": 8,
+    "headers": [
+      "Account / asset",
+      "Category",
+      "Account type",
+      "Asset class",
+      "As of",
+      "Value",
+      "Cost basis",
+      "Source"
+    ],
+    "tableWidth": 832,
+    "visibleWidth": 316,
+    "overflowsBy": 516,
+    "tableHeight": 710,
+    "rows": 8,
+    "avgRowHeight": 78.9,
+    "pageOverflow": 0
+  },
+  "backup": {
+    "format": "atlas-workspace-backup",
+    "workspaceVersion": 13,
+    "topLevelKeys": [
+      "format",
+      "schemaVersion",
+      "workspaceVersion",
+      "exportedAt",
+      "notice",
+      "omitted",
+      "engagement",
+      "firm"
+    ],
+    "carriesLabel": false,
+    "newPreview": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 12:52:42 PM Holds 2 accounts, 12 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first. Cancel Restore as a new client",
+    "nameAfterNewRestore": "Okafor Household (fictional)",
+    "replacePreview": "Replace Daniel & Priya Okafor (fictional) with this backup? This client is already in your list. The backup replaces that engagement only; no other client is touched. What it holds now is lost unless you download a backup of it first. Backup from 12/24/2026, 12:52:42 PM Holds 2 accounts, 12 holdings, 0 approved versions Replaces 2 accounts, 12 holdings, 0 PDF records Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first. Cancel Replace this client",
+    "nameAfterReplace": "Okafor (renamed after the backup)"
+  },
+  "checks": [
+    {
+      "id": "landing-upload-statements-acts-before-load",
+      "pass": false,
+      "detail": {
+        "id": "upload-statements",
+        "element": "button",
+        "href": null,
+        "acted": false,
+        "landedOn": null,
+        "heading": null
+      }
+    },
+    {
+      "id": "landing-enter-manually-acts-before-load",
+      "pass": false,
+      "detail": {
+        "id": "enter-manually",
+        "element": "button",
+        "href": null,
+        "acted": false,
+        "landedOn": null,
+        "heading": null
+      }
+    },
+    {
+      "id": "landing-try-sample-acts-before-load",
+      "pass": false,
+      "detail": {
+        "id": "try-sample",
+        "element": "button",
+        "href": null,
+        "acted": false,
+        "landedOn": null,
+        "heading": null
+      }
+    },
+    {
+      "id": "table-page-fits-width",
+      "pass": true,
+      "detail": {
+        "pageOverflow": 0
+      }
+    },
+    {
+      "id": "renamed-in-list",
+      "pass": true,
+      "detail": {
+        "row": "Okafor review 2027"
+      }
+    },
+    {
+      "id": "backup-format-unchanged",
+      "pass": true,
+      "detail": {
+        "format": "atlas-workspace-backup",
+        "v": 13
+      }
+    },
+    {
+      "id": "restore-new-keeps-list-name",
+      "pass": false,
+      "detail": {
+        "row": "Okafor Household (fictional)"
+      }
+    },
+    {
+      "id": "restore-replace-applies-backup-name",
+      "pass": false,
+      "detail": {
+        "row": "Okafor (renamed after the backup)"
+      }
+    },
+    {
+      "id": "list-page-fits-width",
+      "pass": true,
+      "detail": {}
+    }
+  ],
+  "errors": [
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED"
+  ],
+  "notes": [
+    "table: {\"columns\":8,\"headers\":[\"Account / asset\",\"Category\",\"Account type\",\"Asset class\",\"As of\",\"Value\",\"Cost basis\",\"Source\"],\"tableWidth\":832,\"visibleWidth\":316,\"overflowsBy\":516,\"tableHeight\":710,\"rows\":8,\"avgRowHeight\":78.9,\"pageOverflow\":0}",
+    "backup keys: format, schemaVersion, workspaceVersion, exportedAt, notice, omitted, engagement, firm; carries the list name: false"
+  ],
+  "passed": 4,
+  "total": 9
+}
