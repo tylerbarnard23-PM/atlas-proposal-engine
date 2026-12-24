@@ -19,7 +19,7 @@
    "id": "version 1 client proposal issues (PDF)",
    "pass": true,
    "detail": {
-    "bytes": 437315
+    "bytes": 437316
    }
   },
   {
@@ -43,7 +43,7 @@
   {
    "id": "client home: next step reads Prepare the next proposal",
    "pass": true,
-   "detail": "t opened Okafor Household Okafor Joint Brokerage, Okafor Rollover IRA Delivered Prepare the next proposal Version 1 issued Today, 04:09 AM Fictio"
+   "detail": "t opened Okafor Household Okafor Joint Brokerage, Okafor Rollover IRA Delivered Prepare the next proposal Version 1 issued Today, 10:12 AM Fictio"
   },
   {
    "id": "one click from Deliver opens Prepare the next proposal?",
@@ -161,6 +161,40 @@
    ]
   },
   {
+   "id": "take-up: with the target change undone, Claude's second draft is Revised again",
+   "pass": true,
+   "detail": [
+    "Revised@draft-card",
+    "Revised@recommendations"
+   ]
+  },
+  {
+   "id": "take-up: after adding Claude's second draft, the next step is approval",
+   "pass": true,
+   "detail": "Approve 5 recommendations"
+  },
+  {
+   "id": "take-up: the card edited is Claude's added record (one card)",
+   "pass": true,
+   "detail": {
+    "id": "rec_ai_2c40a39118cecbff",
+    "title": "Reduce Apple Inc. by USD 325,000"
+   }
+  },
+  {
+   "id": "take-up: the edited amount is saved",
+   "pass": true,
+   "detail": {
+    "was": 325000,
+    "now": 326000
+   }
+  },
+  {
+   "id": "take-up: after editing a trade Claude proposed, the next step is to share first",
+   "pass": true,
+   "detail": "Share the update with Claude, then approve version 3"
+  },
+  {
    "id": "version 1 snapshot unchanged at the end",
    "pass": true
   },
@@ -172,7 +206,8 @@
  ],
  "errors": [],
  "notes": [
-  "version 1: 7 recommendations, fingerprint bbc48329d199190f"
+  "version 1: 7 recommendations, fingerprint bbc48329d199190f",
+  "take-up: Claude's records added: 4"
  ],
  "clicks": {
   "deliverToConfirmation": 1,

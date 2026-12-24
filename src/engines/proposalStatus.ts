@@ -143,6 +143,12 @@ export interface FactsInput {
    * creation time, so a record's own timestamps can't say whether the response was added.
    */
   returnedIds?: string[] | null;
+  /**
+   * Codex review of #188: whether the workspace differs from the shared revision only by taking up Claude's returned
+   * proposal (its records added, approved, rejected or reworded, each with its trade as returned; `takenUpOnly` in
+   * src/copilot/context.ts). Null or absent until Claude's response is read: the proposal's time then decides alone.
+   */
+  takenUpOnly?: boolean | null;
   /** Readiness asks for approved advice to be re-reviewed (its facts changed). */
   approvedNeedsReview: boolean;
   latest: ProposalFacts["latest"];
@@ -161,9 +167,11 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current);
   // Claude's latest proposal for the shared revision, and the latest approval: a proposal after the approval is still
   // being taken up. Without a version to date the approval, a proposal for this revision counts as being taken up.
+  // Codex review of #188: only while every change since the share is that taking-up; another change Claude hasn't seen
+  // (an edited trade, another recommendation, a fact) is shared first again.
   const answeredAt = forCurrent && s!.decision?.kind !== "question" ? Date.parse(s!.decision!.at) : NaN;
   const approvedAt = i.latest?.approvedAt ? Date.parse(i.latest.approvedAt) : NaN;
-  const takingUp = !Number.isNaN(answeredAt) && !(approvedAt >= answeredAt);
+  const takingUp = !Number.isNaN(answeredAt) && !(approvedAt >= answeredAt) && i.takenUpOnly !== false;
   return {
     shared: !!s,
     shareFailed: !!s && i.waitingCopy,

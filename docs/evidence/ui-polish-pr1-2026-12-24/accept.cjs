@@ -231,6 +231,46 @@ const json = async (r) => { const t = await r.text(); try { return JSON.parse(t)
     const w3 = await works();
     check("8b: Out of date once the workspace changed after the draft", w3.length >= 2 && w3.every((x) => x === "Out of date"), await where());
     await shot("9-out-of-date");
+
+    // 10. Codex review of #188: Claude's proposal after the latest approval is exempt from share-first only while the
+    // advisor is taking it up. Undo the target change (the workspace is the revision Claude answered), add Claude's
+    // draft (next step: approval), then edit one of its trade amounts (next step: share first).
+    await page.getByTestId("prepare-edit-targets").click(); await sleep(1000);
+    await page.getByLabel("Target weight for Fixed Income, percent").fill("34");
+    await page.getByLabel("Target weight for Cash & Equivalents, percent").fill("6");
+    await page.getByLabel("Target weight for Cash & Equivalents, percent").blur();
+    await sleep(1000);
+    await go("/engagement/proposal");
+    await recheck();
+    const w4 = await works();
+    check("take-up: with the target change undone, Claude's second draft is Revised again", w4.length >= 1 && w4.every((x) => x === "Revised"), await where());
+    const beforeAdd = new Set((await ws()).state.recommendations.map((r) => r.id));
+    await page.getByTestId("allocation-add").first().click(); await sleep(1500);
+    await recheck();
+    check("take-up: after adding Claude's second draft, the next step is approval", /^Approve /.test(await nextLabel()), await nextLabel());
+    w = await ws();
+    const added = w.state.recommendations.filter((r) => !beforeAdd.has(r.id) && r.actionAmountUnit === "amount" && r.actionAmount > 0);
+    note(`take-up: Claude's records added: ${added.length}`);
+    const leg = added[0];
+    await go("/recommendations");
+    // Claude's trades sit in their group's card: open its trade details, then edit one trade.
+    const closed = page.locator("[data-testid=trade-group-details][aria-expanded=false]");
+    while (await closed.count()) { await closed.first().click(); await sleep(300); }
+    // By the record's own card: version 2 holds an approved trade with the same title (Claude proposed the same trades).
+    const card = page.locator(`[id="rec-${leg.id}"]`);
+    check("take-up: the card edited is Claude's added record (one card)", (await card.count()) === 1, { id: leg.id, title: leg.title });
+    await card.getByRole("button", { name: `Edit “${leg.title}”` }).click(); await sleep(800);
+    const amt = page.getByLabel("Action amount", { exact: true });
+    await amt.fill(String(Math.round(leg.actionAmount) + 1000));
+    await page.getByRole("button", { name: "Save", exact: true }).click(); await sleep(1500);
+    let saved = null;
+    for (let i = 0; i < 20; i++) { w = await ws(); saved = w.state.recommendations.find((r) => r.id === leg.id)?.actionAmount; if (saved === Math.round(leg.actionAmount) + 1000) break; await sleep(500); }
+    check("take-up: the edited amount is saved", saved === Math.round(leg.actionAmount) + 1000, { was: leg.actionAmount, now: saved });
+    await go("/engagement/proposal");
+    await recheck();
+    check("take-up: after editing a trade Claude proposed, the next step is to share first", (await nextLabel()) === "Share the update with Claude, then approve version 3", await nextLabel());
+    await page.getByTestId("next-step").first().scrollIntoViewIfNeeded().catch(() => {});
+    await shot("10-edited-share-first");
     w = await ws();
     check("version 1 snapshot unchanged at the end", JSON.stringify(w.state.snapshots.find((s) => s.version === 1)) === v1Issued);
   } catch (e) {

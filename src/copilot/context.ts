@@ -64,6 +64,42 @@ export function inputRevisionOf(ws: ContextSource): string {
   });
 }
 
+/** Claude's returned proposal as read with the draft (held in memory only): its record IDs, and each record's trade. */
+export interface ReturnedDraft {
+  ids: string[];
+  trades: Record<string, string>;
+}
+
+/**
+ * A record's trade as Claude proposed it: what it does, where and how much. Its review (status, approval, inclusion,
+ * rejection, the advisor's candidate review), its wording and its timestamps aren't part of it.
+ */
+const tradeOf = (r: Recommendation) =>
+  contentHash({
+    type: r.type,
+    account: r.relatedAccountId ?? null,
+    holding: r.relatedHoldingId ?? null,
+    amount: r.actionAmount ?? null,
+    unit: r.actionAmountUnit ?? null,
+    currency: r.currency,
+    destination: r.destination ? { id: r.destination.id, name: r.destination.name, accountId: r.destination.accountId ?? null, currency: r.destination.currency ?? null } : null,
+    group: r.linked?.groupId ?? r.allocationLeg?.groupId ?? null,
+  });
+
+export const returnedDraftOf = (drafts: readonly Recommendation[]): ReturnedDraft => ({ ids: drafts.map((d) => d.id), trades: Object.fromEntries(drafts.map((d) => [d.id, tradeOf(d)])) });
+
+/**
+ * O1, Codex review of #188: whether the workspace differs from the revision Claude answered only by taking up Claude's
+ * returned proposal. With Claude's records left out (from the actions and the alternative's members), it is the shared
+ * revision; and each of Claude's records still in it holds its trade as returned.
+ */
+export function takenUpOnly(ws: ContextSource, returned: ReturnedDraft, sharedRevision: string): boolean {
+  const ids = new Set(returned.ids);
+  const without = { ...ws, recommendations: ws.recommendations.filter((r) => !ids.has(r.id)), workingDraft: { ...ws.workingDraft, memberIds: ws.workingDraft.memberIds.filter((id) => !ids.has(id)) } };
+  if (inputRevisionOf(without) !== sharedRevision) return false;
+  return ws.recommendations.filter((r) => ids.has(r.id)).every((r) => returned.trades[r.id] === tradeOf(r));
+}
+
 export function agentContextOf(ws: ContextSource): AgentContext {
   const d = ws.workingDraft;
   return { clientId: ws.client.id, alternativeId: d.id, alternativeName: d.name, scopeAccountIds: d.scopeAccountIds, inputRevision: inputRevisionOf(ws) };
