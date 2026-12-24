@@ -1,0 +1,14 @@
+[before/desktop] FAIL landing-upload-statements-acts-before-load {"id":"upload-statements","element":"button","href":null,"acted":false,"landedOn":null,"heading":null}
+[before/desktop] FAIL landing-enter-manually-acts-before-load {"id":"enter-manually","element":"button","href":null,"acted":false,"landedOn":null,"heading":null}
+[before/desktop] FAIL landing-try-sample-acts-before-load {"id":"try-sample","element":"button","href":null,"acted":false,"landedOn":null,"heading":null}
+[before/desktop] table: {"columns":8,"headers":["Account / asset","Category","Account type","Asset class","As of","Value","Cost basis","Source"],"tableWidth":854,"visibleWidth":854,"overflowsBy":0,"tableHeight":650,"rows":8,"avgRowHeight":71.4,"pageOverflow":0}
+[before/desktop] PASS table-page-fits-width {"pageOverflow":0}
+[before/desktop] PASS renamed-in-list {"row":"Okafor review 2027"}
+[before/desktop] backup keys: format, schemaVersion, workspaceVersion, exportedAt, notice, omitted, engagement, firm; carries the list name: false
+[before/desktop] PASS backup-format-unchanged {"format":"atlas-workspace-backup","v":13}
+[before/desktop] FAIL restore-new-keeps-list-name {"row":"Okafor Household (fictional)"}
+[before/desktop] FAIL restore-replace-applies-backup-name {"row":"Okafor (renamed after the backup)"}
+[before/desktop] PASS list-page-fits-width {}
+[before/desktop] PASS D1 the PDF preview shows the page's full width {"frameWidth":891,"iframeLayoutWidth":891,"scale":1,"docWidth":891,"visibleShare":1,"pageOverflow":0}
+[before/desktop] PASS D2 the questionnaire's view switch fits inside its card {"viewport":1440,"left":562,"right":915,"cardRight":936,"buttons":[{"text":"Finish required questions","right":745,"height":32,"clipped":false},{"text":"View full questionnaire","right":913,"height":32,"clipped":false}]}
+[before/desktop] 6/11 checks passed; 36 console or script errors

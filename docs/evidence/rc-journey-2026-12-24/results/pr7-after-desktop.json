@@ -1,0 +1,289 @@
+{
+  "tag": "after",
+  "viewport": "desktop",
+  "landing": [
+    {
+      "id": "upload-statements",
+      "element": "a",
+      "href": "/sample/start-own?next=/onboarding",
+      "acted": true,
+      "landedOn": "/sample/start-own?next=/onboarding",
+      "heading": "Your own engagement"
+    },
+    {
+      "id": "enter-manually",
+      "element": "a",
+      "href": "/sample/start-own?next=/engagement/portfolio/accounts",
+      "acted": true,
+      "landedOn": "/sample/start-own?next=/engagement/portfolio/accounts",
+      "heading": "Your own engagement"
+    },
+    {
+      "id": "try-sample",
+      "element": "a",
+      "href": "/sample/open?next=/engagement/proposal",
+      "acted": true,
+      "landedOn": "/sample/open?next=/engagement/proposal",
+      "heading": "Open the fictional sample"
+    }
+  ],
+  "table": {
+    "columns": 5,
+    "headers": [
+      "Account / asset",
+      "Asset class",
+      "Value",
+      "Cost basis",
+      "Source"
+    ],
+    "tableWidth": 854,
+    "visibleWidth": 854,
+    "overflowsBy": 0,
+    "tableHeight": 580,
+    "rows": 8,
+    "avgRowHeight": 62.4,
+    "pageOverflow": 0
+  },
+  "backup": {
+    "format": "atlas-workspace-backup",
+    "workspaceVersion": 13,
+    "topLevelKeys": [
+      "format",
+      "schemaVersion",
+      "workspaceVersion",
+      "exportedAt",
+      "notice",
+      "omitted",
+      "engagement",
+      "firm",
+      "listName"
+    ],
+    "carriesLabel": true,
+    "newPreview": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 3:33:05 PM Name in your client list Okafor review 2027 Holds 2 accounts, 12 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first. Cancel Restore as a new client",
+    "nameAfterNewRestore": "Okafor review 2027",
+    "replacePreview": "Replace Daniel & Priya Okafor (fictional) with this backup? This client is already in your list. The backup replaces that engagement only; no other client is touched. What it holds now is lost unless you download a backup of it first. Backup from 12/24/2026, 3:33:05 PM Name in your client list Okafor review 2027 Holds 2 accounts, 12 holdings, 0 approved versions Replaces 2 accounts, 12 holdings, 0 PDF records Not encrypted: this file holds the engagement's client and portfolio data in plain text. Use it with synthetic (demo) data only; real client data needs encrypted storage and the other protections in issue #59 first. Cancel Replace this client",
+    "nameAfterReplace": "Okafor review 2027"
+  },
+  "checks": [
+    {
+      "id": "landing-upload-statements-acts-before-load",
+      "pass": true,
+      "detail": {
+        "id": "upload-statements",
+        "element": "a",
+        "href": "/sample/start-own?next=/onboarding",
+        "acted": true,
+        "landedOn": "/sample/start-own?next=/onboarding",
+        "heading": "Your own engagement"
+      }
+    },
+    {
+      "id": "landing-enter-manually-acts-before-load",
+      "pass": true,
+      "detail": {
+        "id": "enter-manually",
+        "element": "a",
+        "href": "/sample/start-own?next=/engagement/portfolio/accounts",
+        "acted": true,
+        "landedOn": "/sample/start-own?next=/engagement/portfolio/accounts",
+        "heading": "Your own engagement"
+      }
+    },
+    {
+      "id": "landing-try-sample-acts-before-load",
+      "pass": true,
+      "detail": {
+        "id": "try-sample",
+        "element": "a",
+        "href": "/sample/open?next=/engagement/proposal",
+        "acted": true,
+        "landedOn": "/sample/open?next=/engagement/proposal",
+        "heading": "Open the fictional sample"
+      }
+    },
+    {
+      "id": "table-page-fits-width",
+      "pass": true,
+      "detail": {
+        "pageOverflow": 0
+      }
+    },
+    {
+      "id": "renamed-in-list",
+      "pass": true,
+      "detail": {
+        "row": "Okafor review 2027"
+      }
+    },
+    {
+      "id": "backup-format-unchanged",
+      "pass": true,
+      "detail": {
+        "format": "atlas-workspace-backup",
+        "v": 13
+      }
+    },
+    {
+      "id": "restore-new-keeps-list-name",
+      "pass": true,
+      "detail": {
+        "row": "Okafor review 2027"
+      }
+    },
+    {
+      "id": "restore-replace-applies-backup-name",
+      "pass": true,
+      "detail": {
+        "row": "Okafor review 2027"
+      }
+    },
+    {
+      "id": "list-page-fits-width",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "D1 the PDF preview shows the page's full width",
+      "pass": true,
+      "detail": {
+        "frameWidth": 891,
+        "iframeLayoutWidth": 891,
+        "scale": 1,
+        "docWidth": 891,
+        "visibleShare": 1,
+        "pageOverflow": 0
+      }
+    },
+    {
+      "id": "D2 the questionnaire's view switch fits inside its card",
+      "pass": true,
+      "detail": {
+        "viewport": 1440,
+        "left": 562,
+        "right": 915,
+        "cardRight": 936,
+        "buttons": [
+          {
+            "text": "Finish required questions",
+            "right": 745,
+            "height": 32,
+            "clipped": false
+          },
+          {
+            "text": "View full questionnaire",
+            "right": 913,
+            "height": 32,
+            "clipped": false
+          }
+        ]
+      }
+    }
+  ],
+  "errors": [
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED",
+    "Failed to load resource: net::ERR_FAILED"
+  ],
+  "notes": [
+    "table: {\"columns\":5,\"headers\":[\"Account / asset\",\"Asset class\",\"Value\",\"Cost basis\",\"Source\"],\"tableWidth\":854,\"visibleWidth\":854,\"overflowsBy\":0,\"tableHeight\":580,\"rows\":8,\"avgRowHeight\":62.4,\"pageOverflow\":0}",
+    "backup keys: format, schemaVersion, workspaceVersion, exportedAt, notice, omitted, engagement, firm, listName; carries the list name: true"
+  ],
+  "pdfPreview": {
+    "frameWidth": 891,
+    "iframeLayoutWidth": 891,
+    "scale": 1,
+    "docWidth": 891,
+    "visibleShare": 1,
+    "pageOverflow": 0
+  },
+  "viewSwitch": {
+    "viewport": 1440,
+    "left": 562,
+    "right": 915,
+    "cardRight": 936,
+    "buttons": [
+      {
+        "text": "Finish required questions",
+        "right": 745,
+        "height": 32,
+        "clipped": false
+      },
+      {
+        "text": "View full questionnaire",
+        "right": 913,
+        "height": 32,
+        "clipped": false
+      }
+    ]
+  },
+  "passed": 11,
+  "total": 11
+}

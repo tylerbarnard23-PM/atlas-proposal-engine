@@ -151,6 +151,51 @@ The integrated journey found one case PR 2 did not cover:
   Approve & present. Approval, the final PDF and the final-PDF route are unchanged.
 - **Browser check:** the rerun journey shows the pill and the next step agree at status 12, on desktop and on phone.
 
+## Phase 3: integrated acceptance
+
+Evidence: [rc-journey-2026-12-24](../evidence/rc-journey-2026-12-24/README.md). Every run used fictional Okafor data, its
+own `*.localhost` origin and its own disposable PostgreSQL database, with the scripted connector (`COPILOT_MODE=test`).
+No real Claude call was made. The baseline is `main` 17dc0ec, whose `src` is identical to production's 7809724.
+
+| Check | Candidate | Baseline (production code) |
+|---|---|---|
+| Statement import and guided discovery, desktop and phone | 3/3 each; 32 clicks, 12 required questions, no repeat visits | the same |
+| Full journey, desktop | 54/54 checks, 81 clicks, 0 page errors | 42/42 checks, 88 clicks, 0 page errors |
+| Full journey, phone | 54/54 checks, 81 clicks, 0 page errors | 42/42 checks, 88 clicks, 0 page errors |
+| Landing, statement table, list-name backup, phone fit | 11/11 desktop, 11/11 phone | 6/11 desktop, 4/11 phone (the defects PR 6 and PR 7 fix) |
+| Both domain configurations (connector) | 27/27 | not rerun (unchanged since #182) |
+| Real-PostgreSQL suites (the CI job's 7 files) | 154/154 | not rerun |
+
+The baseline has fewer checks because it lacks the behaviour that the candidate's extra checks test.
+
+## Production release and rollback checklist
+
+This release has no database migration, dependency change or new environment variable. The server's tables are
+unchanged (`0001`–`0004`, as in production).
+
+**Before the merge** (owner approval required):
+1. The owner approves, naming the PR's reviewed head SHA.
+2. Confirm CI is green on that head, the real-PostgreSQL job included, and the Codex review is complete.
+3. In Vercel, note the current production deployment (7809724) as the rollback target.
+
+**Merge and deploy:**
+4. Merge pinned to the head: `gh pr merge N --merge --match-head-commit SHA`.
+5. Wait for main's CI and for the Vercel production deployment to be Ready on the merge commit.
+
+**Production checks** (fictional sample only):
+6. Both domains serve the new deployment. Connector metadata at each domain names that domain. Plugin 0.1.2 still
+   connects at `stratovell.vercel.app`.
+7. On the landing page, an early tap on Try a sample proposal opens the sample.
+8. On an existing workspace, version 1's fingerprint is unchanged and it reprints as before.
+9. In a Claude draft with an unmatched figure, the figure is held from the client PDF and shown in the advisor record.
+10. Record the release on the PR and its issue.
+
+**Rollback:**
+- Prefer a roll-forward fix.
+- If the candidate must be withdrawn, use Vercel's instant rollback to the noted production deployment, then follow the
+  recovery procedure above. No database step is needed.
+- Don't clear browser storage, and keep candidate backups for the roll-forward.
+
 ## Traceability matrix
 
 Every finding in [FINAL_UI_UX_POLISH_PLAN.md](FINAL_UI_UX_POLISH_PLAN.md), with where it was implemented, what tests it,

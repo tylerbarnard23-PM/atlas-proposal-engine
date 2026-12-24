@@ -1,0 +1,32 @@
+NOTICE:  database "stratovell_rc_domains" does not exist, skipping
+Applied: 0001_hosted_claude, 0002_connector, 0003_share_revision, 0004_grant_origin
+== 1. production today: both addresses (stratovell.vercel.app primary, atlas-proposal-engine.vercel.app legacy)
+PASS  metadata at http://rc-atlas.localhost:3996 names http://rc-atlas.localhost:3996: {"resource":"http://rc-atlas.localhost:3996/api/mcp","issuer":"http://rc-atlas.localhost:3996","mcpUrl":"http://rc-atlas.localhost:3996/api/mcp"}
+PASS  metadata at http://rc-strat.localhost:3996 names http://rc-strat.localhost:3996: {"resource":"http://rc-strat.localhost:3996/api/mcp","issuer":"http://rc-strat.localhost:3996","mcpUrl":"http://rc-strat.localhost:3996/api/mcp"}
+PASS  a request for host "evil.localhost:3996" on http://rc-atlas.localhost:3996's server: 421: status 421
+PASS  a request for host "rc-strat.localhost.evil.localhost:3996" on http://rc-atlas.localhost:3996's server: 421: status 421
+PASS  a request for host "evil@rc-strat.localhost:3996" on http://rc-atlas.localhost:3996's server: 421: status 421
+PASS  legacy: registration at http://rc-atlas.localhost:3996: status 201
+PASS  legacy: consent at http://rc-atlas.localhost:3996 shows the fictional sample, no client names or account numbers: 29513 chars
+PASS  legacy: code exchanged at http://rc-atlas.localhost:3996: status 200
+PASS  legacy: no page errors
+PASS  new: registration at http://rc-strat.localhost:3996: status 201
+PASS  new: consent at http://rc-strat.localhost:3996 shows the fictional sample, no client names or account numbers: 29513 chars
+PASS  new: code exchanged at http://rc-strat.localhost:3996: status 200
+PASS  new: no page errors
+PASS  legacy access token at http://rc-atlas.localhost:3996: accepted: status 200, 11 tools
+PASS  new access token at http://rc-strat.localhost:3996: accepted: status 200, 11 tools
+PASS  legacy access token at http://rc-strat.localhost:3996: refused 401, challenge names http://rc-strat.localhost:3996: status 401; Bearer resource_metadata="http://rc-strat.localhost:3996/.well-known/oauth-protected-resource", error="invalid_token", e
+PASS  new access token at http://rc-atlas.localhost:3996: refused 401, challenge names http://rc-atlas.localhost:3996: status 401; Bearer resource_metadata="http://rc-atlas.localhost:3996/.well-known/oauth-protected-resource", error="invalid_token", e
+PASS  new refresh token at http://rc-strat.localhost:3996: rotated: status 200
+PASS  new access token at http://rc-strat.localhost:3996: accepted: status 200, 11 tools
+PASS  new refresh token at http://rc-atlas.localhost:3996: invalid_grant: status 400 invalid_grant
+PASS  legacy: the advisor's browser at http://rc-atlas.localhost:3996 lists 1 share(s): {"status":200,"n":1,"keys":["shares"]}
+PASS  new: the advisor's browser at http://rc-strat.localhost:3996 lists 1 share(s): {"status":200,"n":1,"keys":["shares"]}
+== 2. the single-address configuration (STRATOVELL_PUBLIC_ORIGINS unset: legacy address only)
+PASS  metadata at http://rc-atlas.localhost:3996 names http://rc-atlas.localhost:3996: {"resource":"http://rc-atlas.localhost:3996/api/mcp","issuer":"http://rc-atlas.localhost:3996","mcpUrl":"http://rc-atlas.localhost:3996/api/mcp"}
+PASS  metadata at http://rc-strat.localhost:3996 names http://rc-atlas.localhost:3996: {"resource":"http://rc-atlas.localhost:3996/api/mcp","issuer":"http://rc-atlas.localhost:3996","mcpUrl":"http://rc-atlas.localhost:3996/api/mcp"}
+PASS  legacy access token at http://rc-atlas.localhost:3996: accepted: status 200, 11 tools
+PASS  new access token at http://rc-atlas.localhost:3996: refused 401, challenge names http://rc-atlas.localhost:3996: status 401; Bearer resource_metadata="http://rc-atlas.localhost:3996/.well-known/oauth-protected-resource", error="invalid_token", e
+PASS  new access token at http://rc-strat.localhost:3996: refused 401, challenge names http://rc-atlas.localhost:3996: status 401; Bearer resource_metadata="http://rc-atlas.localhost:3996/.well-known/oauth-protected-resource", error="invalid_token", e
+TOTAL 27 of 27 passed
