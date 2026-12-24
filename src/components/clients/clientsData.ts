@@ -1,7 +1,7 @@
 // The client list's browser access (docs/roadmap/MULTI_CLIENT_MANAGEMENT.md section 6). Everything here reads and writes
 // browser storage directly, through the registry engine; nothing loads the workspace store, which would save a workspace.
 
-import { ensureAdopted, firmSource, LAST_ENGAGEMENT_KEY, liveEntries, readOpened, readRegistry, type EngagementEntry, type LockManagerLike, type Registry, type RegistryDeps } from "@/engines/engagements";
+import { ensureAdopted, firmSource, LAST_ENGAGEMENT_KEY, liveEntries, readOpened, readRegistry, renameEngagement, type EngagementEntry, type LockManagerLike, type Registry, type RegistryDeps } from "@/engines/engagements";
 import { firmOfWorkspace, summarizeEngagement, type EngagementRow } from "@/engines/engagementSummary";
 import type { AdvisorProfile } from "@/domain/types";
 import { shareNamesClient } from "@/engines/engagementShares";
@@ -120,4 +120,25 @@ export function downloadText(text: string, fileName: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * UI polish PR 7: after a restore from Settings, the engagement this tab shows takes the backup's name in the client
+ * list. Nothing to apply without a name or without a client list. The restore itself stands either way; a failure is
+ * reported in words the restore message can end with.
+ */
+export async function applyRestoredListName(deps: RegistryDeps, engagementId: string | null, name: string | null): Promise<{ ok: boolean; note: string }> {
+  const label = name?.trim();
+  if (!label || !engagementId) return { ok: true, note: "" };
+  const r = await renameEngagement(deps, engagementId, label);
+  return r.ok
+    ? { ok: true, note: ` Its name in your client list is ${label}.` }
+    : { ok: false, note: ` Its name in your client list couldn't be changed to ${label}, so rename it from your client list.` };
+}
+
+/** The advisor's own name for an engagement in the client list, or null (none, no list, or it can't be read). */
+export function currentListName(storage: Storage | null, engagementId: string | null): string | null {
+  if (!storage || !engagementId) return null;
+  const read = readRegistry(storage);
+  return (read.ok && read.registry?.entries.find((e) => e.id === engagementId && !e.deletedAt)?.label) || null;
 }

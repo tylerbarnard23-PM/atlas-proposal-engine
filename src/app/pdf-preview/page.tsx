@@ -21,6 +21,7 @@ import { documentLabel } from "@/engines/pdfDocuments";
 import { formatDateTime } from "@/utils/formatting";
 import { requestPdf } from "@/components/proposal/requestPdf";
 import { reviewedAlternative } from "@/engines/approvedSnapshot";
+import { PdfPreviewFrame } from "@/components/proposal/PdfPreviewFrame";
 
 export default function PdfPreviewPage() {
   return (
@@ -128,11 +129,7 @@ function Inner() {
             </div>
           </CardHeader>
           <CardBody className="p-0!">
-            <iframe
-              src={`/proposal-pdf/${proposal.id}?embed=1`}
-              className="w-full h-[820px] bg-white border-t border-ink-100"
-              title="PDF Preview"
-            />
+            <PdfPreviewFrame src={`/proposal-pdf/${proposal.id}?embed=1`} />
           </CardBody>
         </Card>
 

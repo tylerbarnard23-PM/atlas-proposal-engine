@@ -1,0 +1,190 @@
+{
+  "cases": [
+    {
+      "case": "1 old backup on the new build",
+      "offered": true,
+      "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:01:49 PM Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain tex",
+      "listHasLabel": false,
+      "listHasHousehold": true,
+      "unchanged": false
+    },
+    {
+      "case": "2 named new backup on the new build",
+      "offered": true,
+      "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:01:56 PM Name in your client list Okafor review 2027 Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagem",
+      "listHasLabel": true,
+      "listHasHousehold": true,
+      "unchanged": false
+    },
+    {
+      "case": "3 unnamed new backup on the old build",
+      "offered": true,
+      "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:02:02 PM Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain tex",
+      "listHasLabel": false,
+      "listHasHousehold": true,
+      "unchanged": false
+    },
+    {
+      "case": "4 named new backup on the old build",
+      "offered": false,
+      "dialog": "Restore a backup file: Unrecognized key: \"listName\" Cancel",
+      "listHasLabel": false,
+      "listHasHousehold": false,
+      "unchanged": true
+    }
+  ],
+  "checks": [
+    {
+      "id": "old build writes no list name",
+      "pass": true,
+      "detail": {
+        "keys": [
+          "format",
+          "schemaVersion",
+          "workspaceVersion",
+          "exportedAt",
+          "notice",
+          "omitted",
+          "engagement",
+          "firm"
+        ]
+      }
+    },
+    {
+      "id": "new build writes the list name when there is one",
+      "pass": true,
+      "detail": {
+        "keys": [
+          "format",
+          "schemaVersion",
+          "workspaceVersion",
+          "exportedAt",
+          "notice",
+          "omitted",
+          "engagement",
+          "firm",
+          "listName"
+        ]
+      }
+    },
+    {
+      "id": "new build writes no list name when there is none",
+      "pass": true,
+      "detail": {
+        "keys": [
+          "format",
+          "schemaVersion",
+          "workspaceVersion",
+          "exportedAt",
+          "notice",
+          "omitted",
+          "engagement",
+          "firm"
+        ]
+      }
+    },
+    {
+      "id": "all three keep the format and version",
+      "pass": true,
+      "detail": {}
+    },
+    {
+      "id": "1 an old backup restores on the new build as today",
+      "pass": true,
+      "detail": {
+        "offered": true,
+        "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:01:49 PM Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain tex",
+        "listHasLabel": false,
+        "listHasHousehold": true,
+        "unchanged": false
+      }
+    },
+    {
+      "id": "2 a named new backup restores its name on the new build",
+      "pass": true,
+      "detail": {
+        "offered": true,
+        "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:01:56 PM Name in your client list Okafor review 2027 Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagem",
+        "listHasLabel": true,
+        "listHasHousehold": true,
+        "unchanged": false
+      }
+    },
+    {
+      "id": "3 an unnamed new backup restores on the old build",
+      "pass": true,
+      "detail": {
+        "offered": true,
+        "dialog": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 2:02:02 PM Holds 1 account, 8 holdings, 0 approved versions Use the firm settings saved in the backup (unnamed firm) for this client Not encrypted: this file holds the engagement's client and portfolio data in plain tex",
+        "listHasLabel": false,
+        "listHasHousehold": true,
+        "unchanged": false
+      }
+    },
+    {
+      "id": "4 the old build refuses a named new backup and changes nothing",
+      "pass": true,
+      "detail": {
+        "offered": false,
+        "dialog": "Restore a backup file: Unrecognized key: \"listName\" Cancel",
+        "listHasLabel": false,
+        "listHasHousehold": false,
+        "unchanged": true
+      }
+    }
+  ],
+  "errors": [],
+  "backups": {
+    "oldNamed": {
+      "file": "/tmp/pr7-rehearsal-old-named.json",
+      "keys": [
+        "format",
+        "schemaVersion",
+        "workspaceVersion",
+        "exportedAt",
+        "notice",
+        "omitted",
+        "engagement",
+        "firm"
+      ],
+      "listName": null,
+      "format": "atlas-workspace-backup",
+      "workspaceVersion": 13
+    },
+    "newNamed": {
+      "file": "/tmp/pr7-rehearsal-new-named.json",
+      "keys": [
+        "format",
+        "schemaVersion",
+        "workspaceVersion",
+        "exportedAt",
+        "notice",
+        "omitted",
+        "engagement",
+        "firm",
+        "listName"
+      ],
+      "listName": "Okafor review 2027",
+      "format": "atlas-workspace-backup",
+      "workspaceVersion": 13
+    },
+    "newUnnamed": {
+      "file": "/tmp/pr7-rehearsal-new-unnamed.json",
+      "keys": [
+        "format",
+        "schemaVersion",
+        "workspaceVersion",
+        "exportedAt",
+        "notice",
+        "omitted",
+        "engagement",
+        "firm"
+      ],
+      "listName": null,
+      "format": "atlas-workspace-backup",
+      "workspaceVersion": 13
+    }
+  },
+  "passed": 8,
+  "total": 8
+}

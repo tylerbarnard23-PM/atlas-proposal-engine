@@ -123,10 +123,13 @@ describe("the import preview shows what is saved", () => {
     const { ImportResult } = await import("@/components/import/PdfImport");
     const html = renderToStaticMarkup(React.createElement(ImportResult, { result: r, fileName: `${NAME}.pdf`, onLoad: () => undefined }));
     const cells = [...html.matchAll(/<tr class="border-t[^"]*">(.*?)<\/tr>/g)].map((m) => [...m[1].matchAll(/<td[^>]*>(.*?)<\/td>/g)].map((c) => c[1].replace(/<[^>]+>/g, "")));
-    expect(cells.map((c) => [c[0], c[3], c[4]])).toEqual(
-      SOURCE.map((s) => [s.name.replace("&", "&amp;"), s.cls === "equity" ? "Equity" : s.cls === "cash" ? "Cash &amp; Equivalents" : "Fixed Income", "Apr 30, 2026"])
+    // UI polish PR 7 (8h, an intended update of the column positions): the class is the second of 5 columns, and a
+    // date every row shares is shown once, in the account's row, rather than on each row.
+    expect(cells.map((c) => [c[0], c[1]])).toEqual(
+      SOURCE.map((s) => [s.name.replace("&", "&amp;"), s.cls === "equity" ? "Equity" : s.cls === "cash" ? "Cash &amp; Equivalents" : "Fixed Income"])
     );
-    expect(html).toContain("As of Apr 30, 2026");
+    expect(html.match(/data-testid="import-review-account-detail"[^>]*>(.*?)<\/div>/)?.[1].replace(/<[^>]+>/g, "")).toContain("As of Apr 30, 2026");
+    for (const c of cells) expect(c.join(" ")).not.toContain("Apr 30, 2026");
   });
 
   it("a row with no date or class is shown as needing review, never blank or assumed", async () => {
