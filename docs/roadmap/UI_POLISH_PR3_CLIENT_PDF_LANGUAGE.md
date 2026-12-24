@@ -145,5 +145,14 @@ Recorded on the branch, 24 December 2026.
     the next.
   - **Fix:** the note is now kept whole and kept with the first item (`break-inside` and `break-after: avoid`), and a
     test pins it.
+- **Codex review of 1047884 (two P2 findings, both fixed with regression tests that failed first):**
+  1. **Revision clause.** A clause no longer ends inside a figure. A comma or full stop before a digit, or a hyphen
+     inside a word, belongs to the clause. "Revised to reflect the USD 150,000 withdrawal: retain more cash." becomes
+     "Retain more cash.", where before it read "000 withdrawal: …".
+  2. **Abbreviation ending a sentence.** "Inc." or "U.S." can end a sentence. When a label, a revision clause or a
+     workflow sentence follows one, the parts are read separately. The reasons before it are no longer removed with
+     it.
+
+  The Okafor documents' text is unchanged apart from the issue time, so the evidence stands.
 - **Observed, not changed:** the embedded preview on `/pdf-preview` is clipped on a phone. That page is not part of
   this PR, so the item is added to PR 7.

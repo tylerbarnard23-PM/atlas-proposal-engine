@@ -166,6 +166,27 @@ describe("the client-wording rule", () => {
     expect(clientProse("  ")).toBeNull();
   });
 
+  it("a revision clause ends at its own delimiter, never inside an amount, a percentage or a date", async () => {
+    const { clientProse, clientTitle } = await import("@/engines/clientWording");
+    // Codex review on #187: the thousands comma ended the clause and left "000 withdrawal: …".
+    expect(clientProse("Revised to reflect the USD 150,000 withdrawal: retain more cash.")).toBe("Retain more cash.");
+    expect(clientTitle("Revised to reflect the USD 150,000 withdrawal: hold more cash")).toBe("Hold more cash");
+    expect(clientProse("Revised after the 1.5% drift: trim equity to 60%.")).toBe("Trim equity to 60%.");
+    expect(clientProse("Revised for the 2026-27 plan: hold more cash.")).toBe("Hold more cash.");
+    // A spaced dash still ends it.
+    expect(clientProse("Revised after the advisor shared update 2 - trim Apple by USD 300,000.")).toBe("Trim Apple by USD 300,000.");
+  });
+
+  it("an abbreviation that ends a sentence still lets a label or workflow sentence after it be removed on its own", async () => {
+    const { clientProse } = await import("@/engines/clientWording");
+    // Codex review on #187: "Inc." merged the two sentences, and the label in the middle took the reasons with it.
+    expect(clientProse("Reduce Apple Inc. Claude suggests: retain the bond fund.")).toBe("Reduce Apple Inc. Retain the bond fund.");
+    expect(clientProse("Trim NVIDIA Corp. Stratovell's evaluator decides what this achieves.")).toBe("Trim NVIDIA Corp.");
+    expect(clientProse("Sell part of the U.S. Revised after the advisor shared update 2: keep the bond fund.")).toBe("Sell part of the U.S. Keep the bond fund.");
+    // Where nothing needs removing, an abbreviation still doesn't end the sentence.
+    expect(clientProse("Reduce exposure to U.S. Equities first, then trim Apple Inc. By year end the mix is 60/35/5.")).toBe("Reduce exposure to U.S. Equities first, then trim Apple Inc. By year end the mix is 60/35/5.");
+  });
+
   it("titles lose labels, revision prefixes and references but are never dropped", async () => {
     const { clientTitle } = await import("@/engines/clientWording");
     expect(clientTitle(V2.headline)).toBe("Reach a steadier mix without selling Microsoft");

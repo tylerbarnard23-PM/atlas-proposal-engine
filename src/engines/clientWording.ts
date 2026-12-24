@@ -11,8 +11,10 @@ const REF_SOURCE = String.raw`\b(?:client|risk|capacity|account|holding|gap|conf
 const ref = () => new RegExp(REF_SOURCE, "g");
 // Who said it, at the start of a sentence: "Claude suggests:", "Stratovell calculated:", "Claude's view:".
 const LABEL = /^(?:Claude|Stratovell)(?:['’]s)?\s+(?:suggests|suggested|recommends|recommended|calculates|calculated|notes|noted|proposes|proposed|finds|found|says|reads|reports|estimates|thinks|judges|considers|view|note|calculation|suggestion|assessment|reading|judgment|judgement)\s*:\s*/i;
-// A revision clause at the start: "Revised:", "Revised after the advisor shared update 2:" (or with a comma).
-const REVISION = /^Revised(?:\s+(?:after|following|for|from|on|to reflect)\b[^:,;.]*)?\s*[:,;—–-]\s*/i;
+// A revision clause at the start: "Revised:", "Revised after the advisor shared update 2:" (or with a comma, a
+// semicolon, a dash or a spaced hyphen). Inside the clause a comma or full stop before a digit belongs to a figure
+// ("USD 150,000", "1.5%"), and a hyphen inside a word ("2026-27") is not a delimiter.
+const REVISION = /^Revised(?:\s+(?:after|following|for|from|on|to reflect)\b(?:[^:,;.—–\s]|[,.](?=\d)|\s(?!-\s))*)?(?:\s*[:,;—–]|\s+-(?=\s))\s*/i;
 // What a sentence left after a revision clause can't stand on.
 const DANGLING = /^(?:which|that|who|so|and|as|because|where|when)\b/i;
 // A sentence about the workflow rather than the client's portfolio.
@@ -40,19 +42,33 @@ function tidy(text: string): string {
     .trim();
 }
 
-/** Sentences, splitting at a full stop, question or exclamation mark followed by a space, but not after an abbreviation. */
-function sentences(text: string): string[] {
-  const out: string[] = [];
+/**
+ * Sentences, splitting at a full stop, question or exclamation mark followed by a space, but not after an abbreviation.
+ * Each sentence also lists its parts at those abbreviations ("Apple Inc." may end a sentence too), so that a label or a
+ * workflow sentence after one can be removed on its own.
+ */
+function sentences(text: string): { whole: string; parts: string[] }[] {
+  const out: { whole: string; parts: string[] }[] = [];
   let start = 0;
+  let part = 0;
+  let parts: string[] = [];
   const end = /[.!?]["”')]?\s+/g;
   for (let m = end.exec(text); m; m = end.exec(text)) {
-    const upTo = text.slice(start, m.index + 1);
-    if (ABBREVIATION.test(upTo)) continue;
-    out.push(text.slice(start, m.index + m[0].trimEnd().length).trim());
-    start = m.index + m[0].length;
+    const stop = m.index + m[0].trimEnd().length;
+    const piece = text.slice(part, stop).trim();
+    if (piece) parts.push(piece);
+    part = m.index + m[0].length;
+    if (ABBREVIATION.test(text.slice(start, m.index + 1))) continue;
+    out.push({ whole: text.slice(start, stop).trim(), parts });
+    start = part;
+    parts = [];
   }
-  if (start < text.length) out.push(text.slice(start).trim());
-  return out.filter(Boolean);
+  if (start < text.length) {
+    const piece = text.slice(part).trim();
+    if (piece) parts.push(piece);
+    out.push({ whole: text.slice(start).trim(), parts });
+  }
+  return out.filter((x) => x.whole);
 }
 
 /** A first word in lower case only ("trim", not "iShares") is capitalised. */
@@ -78,15 +94,27 @@ function unlabelled(s: string): { text: string; revised: boolean } {
 export function clientProse(text: string | null | undefined): string | null {
   if (!text || !text.trim()) return null;
   const kept: string[] = [];
-  for (const raw of sentences(withoutRefs(text))) {
-    const { text: s, revised } = unlabelled(raw);
-    if (!s || /^[.!?]$/.test(s)) continue;
-    if (revised && DANGLING.test(s)) continue;
-    if (WORKFLOW.test(s)) continue;
-    kept.push(capitalised(s));
+  for (const { whole, parts } of sentences(withoutRefs(text))) {
+    const asWhole = clientSentence(whole);
+    // An abbreviation that in fact ended a sentence: a label or revision clause after it, or a workflow sentence that
+    // would otherwise take the reasons before it along, is handled part by part.
+    const split =
+      parts.length > 1 &&
+      (parts.slice(1).some((p) => LABEL.test(p) || REVISION.test(p)) || (asWhole === null && parts.some((p) => clientSentence(p) !== null)));
+    if (split) kept.push(...parts.map(clientSentence).filter((p): p is string => p !== null));
+    else if (asWhole !== null) kept.push(asWhole);
   }
   const out = tidy(kept.join(" "));
   return out ? out : null;
+}
+
+/** One sentence as the client reads it, or null when it is left out. */
+function clientSentence(raw: string): string | null {
+  const { text: s, revised } = unlabelled(raw);
+  if (!s || /^[.!?]$/.test(s)) return null;
+  if (revised && DANGLING.test(s)) return null;
+  if (WORKFLOW.test(s)) return null;
+  return capitalised(s);
 }
 
 /** A title as the client reads it: references, labels and a revision prefix removed. Never dropped. */
