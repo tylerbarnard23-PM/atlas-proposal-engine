@@ -15,12 +15,14 @@ export interface LatestVersion {
   current: boolean;
   /** The version's client proposal was issued (a succeeded final client proposal, never the advisor record). */
   finalIssued: boolean;
+  /** When the version was approved (the snapshot's own record), for the share-first rule. */
+  approvedAt?: string;
 }
 
-export function latestVersionFacts<S extends { id: string; version: number }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
+export function latestVersionFacts<S extends { id: string; version: number; approvedAt?: string }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
   const top = snapshots.reduce<S | null>((a, s) => (!a || s.version > a.version ? s : a), null);
   if (!top) return null;
-  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id) };
+  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id), ...(top.approvedAt ? { approvedAt: top.approvedAt } : {}) };
 }
 
 /** The work the working proposal holds, in the status's order, as the pill names it; null when there is none. */
@@ -43,6 +45,8 @@ export function readinessPillState(view: Pick<ReadinessView, "ready" | "count">,
   // Review fix round 1: an engagement with a version (its accounts and holdings since deleted) keeps the count.
   if (!evidence && !latest) return { tone: "start", text: "Start by adding a statement" };
   if (!view.ready) return { tone: "warning", text: `Final PDF: ${view.count} to resolve` };
+  // FINAL_UI_UX_POLISH_PLAN.md 8m: the share-first rule (the next action's O1 step) reads the same in the pill.
+  if (proposal?.shareFirst) return { tone: "warning", text: "Update to share with Claude" };
   const work = proposal && !proposal.approvedStale ? workInHand(proposal) : null;
   if (work) return { tone: "warning", text: latest?.current && latest.finalIssued ? `Version ${latest.version} issued · ${work}` : work };
   if (!latest || !latest.current) return { tone: "positive", text: `Ready to approve version ${(latest?.version ?? 0) + 1}` };

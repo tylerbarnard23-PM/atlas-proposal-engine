@@ -1,0 +1,43 @@
+{
+ "checks": [
+  {
+   "id": "signed in here (hosted, test provider)",
+   "pass": true,
+   "detail": {
+    "signed": {
+     "login": "test-advisor",
+     "provider": "dev"
+    },
+    "user": {
+     "login": "test-advisor",
+     "provider": "dev"
+    },
+    "provider": "fake"
+   }
+  },
+  {
+   "id": "connector share created (token not kept)",
+   "pass": true
+  },
+  {
+   "id": "next step: Share the update with Claude, then approve version 2",
+   "pass": true,
+   "detail": "Share the update with Claude, then approve version 2"
+  },
+  {
+   "id": "the share control is on the screen for the signed-in advisor",
+   "pass": true
+  },
+  {
+   "id": "after sharing: next step reads Approve version 2",
+   "pass": true,
+   "detail": "Approve version 2"
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": []
+}

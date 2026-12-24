@@ -3,7 +3,7 @@
 import { frozenDiscoveryCountText } from "@/components/profile/discoveryGuidance";
 import * as React from "react";
 import Link from "next/link";
-import { BadgeCheck, ChevronDown, Download, ExternalLink, FileText, Lock } from "lucide-react";
+import { BadgeCheck, ChevronDown, Download, ExternalLink, FilePlus2, FileText, Lock } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { ClientOnly } from "@/components/layout/ClientOnly";
 import { PageHeader } from "@/components/ui/Section";
@@ -23,6 +23,7 @@ import { documentLabel, issueState } from "@/engines/pdfDocuments";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
 import { useNextAction } from "@/hooks/useNextAction";
 import { workInHand } from "@/engines/deliverState";
+import { NEXT_PROPOSAL_HREF } from "@/engines/nextAction";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { StopSharingButton, stoppedLine } from "@/components/connector/StopSharingDialog";
 import { cn } from "@/utils/cn";
@@ -253,6 +254,10 @@ function VersionEntry({
   const issue = issueState(history, s.id);
   const docs = history.filter((j) => j.snapshotId === s.id);
   const origins = versionOriginsText(versionOrigins(s));
+  // 8j: once the latest version is issued and still matches, the next proposal is the primary step. The version stays
+  // available below to reprint and present, unchanged.
+  const next = primary && issue.kind === "issued" && status.kind === "matches";
+  const downloadPrimary = primary && !next;
   return (
     <div className="space-y-3" data-testid={`version-${s.version}`}>
       <div className="flex flex-wrap items-center gap-2">
@@ -277,15 +282,28 @@ function VersionEntry({
           The working proposal changed after this version was approved ({status.parts.join(", ")}). These documents print version {s.version} as approved, not the changes.
         </p>
       )}
+      {next && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md bg-navy-50 px-3 py-2.5 ring-1 ring-inset ring-navy-200" data-testid="next-proposal">
+          <Link
+            href={NEXT_PROPOSAL_HREF}
+            className="inline-flex h-8 items-center gap-2 rounded-md bg-navy-700 px-3 text-[13px] font-medium text-white hover:bg-navy-800 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 focus-visible:ring-offset-1 max-sm:h-11"
+            data-testid="prepare-next-proposal"
+          >
+            <FilePlus2 className="h-3.5 w-3.5" aria-hidden />
+            Prepare the next proposal
+          </Link>
+          <span className="text-[12px] text-ink-700">Version {s.version} stays exactly as approved and issued. You confirm what is set aside before anything changes.</span>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2">
         <Button
           size="sm"
-          data-resolve={primary || undefined}
+          data-resolve={downloadPrimary || undefined}
           onClick={() => onDownload(s, "client_proposal")}
           loading={busy === `${s.id}:client_proposal`}
           iconLeft={<Download className="h-3.5 w-3.5" />}
-          className={primary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
-          variant={primary ? "primary" : "secondary"}
+          className={downloadPrimary ? "bg-positive-600 hover:bg-positive-500 active:bg-positive-600" : undefined}
+          variant={downloadPrimary ? "primary" : "secondary"}
           data-testid={`client-proposal-${s.version}`}
         >
           {primary ? "Download the client proposal" : "Reprint the client proposal"}

@@ -259,7 +259,7 @@ describe("what is preserved", () => {
     const ready = only(m, manual(m), []);
     const issued = { id: "snap_v2", version: 2, current: true, finalIssued: true };
     expect(m.readinessPillState(ready, issued, facts({ approved: 3, latest: issued }), true)).toEqual({ tone: "positive", text: "Version 2 issued" });
-    expect(m.nextAction({ holdings: 1, view: ready, latest: issued, proposal: facts({ approved: 3, latest: issued }) })).toEqual({ label: "Present version 2", href: "/meeting/snap_v2", stage: "deliver", button: "Present" });
+    expect(m.nextAction({ holdings: 1, view: ready, latest: issued, proposal: facts({ approved: 3, latest: issued }) })).toEqual({ label: "Prepare the next proposal", href: "/engagement/proposal?step=review&next=1", stage: "proposal", button: "Prepare the next proposal" });
     const changed = { ...issued, current: false };
     expect(m.nextAction({ holdings: 1, view: ready, latest: changed }).label).toBe("Approve version 3");
     expect(m.readinessPillState(only(m, manual(m), ["approved_recs"]), changed, undefined, true)).toEqual({ tone: "warning", text: "Final PDF: 1 to resolve" });
@@ -287,7 +287,7 @@ describe("what is preserved", () => {
     const m = await load();
     const item = viewOf(m, manual(m)).required.find((i) => i.code === "advisor_profile")!;
     expect(m.withReturn(item.href, "/engagement/deliver/review", "eng_aaaaaaaaaaaaaaa1")).toMatch(/^\/firm-branding\?return=%2Fengagement%2Fdeliver%2Freview&for=eng_aaaaaaaaaaaaaaa1$/);
-    expect(fs.readFileSync("src/components/proposal/ReadinessPanel.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(item\.href\)\)/);
+    expect(fs.readFileSync("src/components/proposal/ReadinessPanel.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(first\.href\)\)/);
     expect(fs.readFileSync("src/components/proposal/ProposalStage.tsx", "utf8")).toMatch(/firmReturn\(stageHref\(i\.href\)\)/);
     expect(fs.readFileSync("src/hooks/useNextAction.ts", "utf8")).toMatch(/href: firmReturn\(action\.href\)/);
   });
