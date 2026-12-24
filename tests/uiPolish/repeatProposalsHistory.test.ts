@@ -131,3 +131,22 @@ describe("8k: recommendations from issued versions read as history", () => {
     expect(versionHistory([rec("a")], [{ memberIds: [] }], []).groups).toEqual([]);
   });
 });
+
+describe("O1 on the Proposal screen: its primary step agrees with the next step", () => {
+  // Found in PR 1's browser acceptance: the next step said Share the update, but the screen offered "Approve the version
+  // and issue the PDF" and showed no share control, so the next step's button had nothing to open.
+  const v2 = { id: "s2", version: 2, current: false, finalIssued: false };
+  const share = { id: "g1", hasDraft: false, changed: true, expiresAt: "2099-01-01T00:00:00Z" };
+
+  it("leads to the share control when a shared engagement changed after its last approval", async () => {
+    const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
+    const work = workFactsOf(f({ shared: true, unsharedChanges: true, approvedStale: true, approved: 8, latest: v2 }), []);
+    expect(proposalStep(null, { connector: true, share, work }).key).toBe("share");
+  });
+
+  it("still leads to approval while recommendations wait, when nothing changed since the share", async () => {
+    const { proposalStep, workFactsOf } = await import("@/components/copilot/proposalStep");
+    const work = workFactsOf(f({ shared: true, approved: 8, latest: { ...v2, current: true } }), []);
+    expect(proposalStep(null, { connector: true, share: { ...share, changed: false }, work }).key).toBe("issue");
+  });
+});

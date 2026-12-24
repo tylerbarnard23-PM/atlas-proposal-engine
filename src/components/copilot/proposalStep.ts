@@ -63,6 +63,8 @@ export interface AiWorkFacts {
   pendingIds?: string[];
   toIssue: boolean;
   issued: boolean;
+  /** The latest approved version no longer matches the working proposal (O1: share the update before approving again). */
+  staleApproval?: boolean;
 }
 
 /**
@@ -72,7 +74,7 @@ export interface AiWorkFacts {
  */
 export function workFactsOf(p: ProposalFacts, pendingIds: string[]): AiWorkFacts {
   const issued = p.approved > 0 && !p.approvedStale && !!p.latest?.current && p.latest.finalIssued;
-  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued };
+  return { pendingApproval: p.pending, pendingIds, toIssue: p.approved > 0 && !issued, issued, staleApproval: p.approvedStale };
 }
 
 /** What comes after a result on this page (Codex review of #124, finding 3): its next step stays visible. */
@@ -128,6 +130,9 @@ export function proposalStep(h: HostedInfo | null | undefined, opts: AfterResult
   if (after) return after;
   const w = opts.work;
   const share = opts.connector ? opts.share : null;
+  // O1, as the next action reads it: a shared engagement that changed after its last approval is shared first, so
+  // Claude's draft and the next version rest on the same facts. The share control carries that step.
+  if (share?.changed && w?.staleApproval && !h?.user) return { key: "share", label: null, note: "" };
   if (w && w.pendingApproval > 0) {
     const n = w.pendingApproval;
     return { key: "approve", label: "Review and approve", note: `${n} recommendation${n === 1 ? " is" : "s are"} in the working draft, unapproved. Review and approve ${n === 1 ? "it" : "them"} under Review and compare before any proposal is issued.`, href: w.pendingIds?.length ? reviewHref(w.pendingIds) : "/engagement/proposal?step=review" };

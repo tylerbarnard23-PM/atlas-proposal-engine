@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { FilePlus2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { Button } from "@/components/ui/Button";
@@ -58,14 +59,16 @@ export function StartNewProposal({ onStarted }: { onStarted: (r: NewProposalStar
   const trigger = React.useRef<HTMLButtonElement>(null);
   // 8j: Deliver's and the next step's "Prepare the next proposal" arrive with ?next=1 and open this confirmation once.
   // The address drops the flag, so a reload or Back never reopens it; nothing changes until Prepare is confirmed.
+  // The next-step bar updates the address in place on this screen, so the flag is read as the address changes.
   const offered = !!offer;
+  const asked = useSearchParams()?.get("next") === "1";
   React.useEffect(() => {
+    if (!asked) return;
     const u = new URL(window.location.href);
-    if (u.searchParams.get("next") !== "1") return;
     u.searchParams.delete("next");
     window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
     if (offered) setOpen(true);
-  }, [offered]);
+  }, [asked, offered]);
   if (!offer) return null;
   const close = () => {
     setOpen(false);
