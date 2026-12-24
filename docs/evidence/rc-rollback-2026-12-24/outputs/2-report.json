@@ -1,0 +1,32 @@
+{
+  "loaded": {
+    "hydrated": true,
+    "snapshots": 1,
+    "v1Present": true,
+    "recsWithHeld": 3
+  },
+  "v1FingerprintMatchesOnOld": true,
+  "v1LoadedUnchanged": true,
+  "finalPdfRouteCheckOfV1": "Not a valid approved version: inputs.recommendations.0: Unrecognized keys: \"heldSentences\", \"heldFigures\"; inputs.recommendations.1: Unrecognized keys: \"heldSentences\", \"heldFigures\"; inputs.recommendations.2: Unrecognized keys: \"heldSentences\", \"heldFigures\"; inputs: Unrecognized key: \"clientWording\".",
+  "restoreBackup_named": "engagement.recommendations.0: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.recommendations.1: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.recommendations.2: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.0: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.1: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.2: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs: Unrecognized key: \"clientWording\"; file: Unrecognized key: \"listName\"",
+  "restoreBackup_unnamed": "engagement.recommendations.0: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.recommendations.1: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.recommendations.2: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.0: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.1: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs.recommendations.2: Unrecognized keys: \"heldSentences\", \"heldFigures\"; engagement.snapshots.0.inputs: Unrecognized key: \"clientWording\"",
+  "oldPreviewOfV1PrintsHeldSentences": [
+    "The household also saves USD 12,345 a year in fees.",
+    "This keeps USD 9,999 more in bonds than the model needs."
+  ],
+  "afterOldEdit": {
+    "v1SavedUnchanged": true,
+    "heldSentencesKept": 3
+  },
+  "v2": {
+    "approved": true,
+    "clientWording": null,
+    "recsWithHeld": 0,
+    "finalPdfRouteCheck": "accepted",
+    "clientPdfPrintsHeldSentences": [
+      "The household also saves USD 12,345 a year in fees.",
+      "This keeps USD 9,999 more in bonds than the model needs."
+    ]
+  },
+  "ownBackupExport": "Approved version 1's contents don't match its fingerprint.; Fix these in the workspace, then export again. Nothing was exported or changed."
+}

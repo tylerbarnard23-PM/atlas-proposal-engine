@@ -1,0 +1,34 @@
+{
+  "snapshots": [
+    1,
+    2
+  ],
+  "v1StoredUnchanged": true,
+  "v2StoredUnchanged": true,
+  "finalPdfRouteCheck": {
+    "v1": "accepted",
+    "v2": "accepted"
+  },
+  "reprint": {
+    "v1ClientAsInStep1": true,
+    "v1RecordAsInStep1": true,
+    "v2ClientAsPreviousDeploymentPrintedIt": true
+  },
+  "restoreStep1Backups": {
+    "named": {
+      "ok": true,
+      "listName": "Okafor household (rehearsal)"
+    },
+    "unnamed": {
+      "ok": true,
+      "listName": null
+    }
+  },
+  "exportAfterRollForward": {
+    "ok": true,
+    "restore": {
+      "ok": true,
+      "listName": "Okafor household (rehearsal)"
+    }
+  }
+}
