@@ -26,10 +26,14 @@ From the 23 Dec production acceptance (plugin 0.1.2, genuine Claude.ai, fictiona
 
 ## Decisions
 
-1. **The decision's own trades support a figure (O2).** `tradeEvidence(drafts)` in `src/copilot/evidence.ts` returns,
+1. **The decision's own trades support a figure (O2).** `tradeEvidence(drafts, fx)` in `src/copilot/evidence.ts` returns,
    from the drafts Stratovell built and evaluated for the decision (never Claude's raw legs):
    - each trade's amount, in its own currency;
-   - per linked group and currency, the total sold, the total bought, and the difference when it isn't zero.
+   - per linked group and currency, the total sold, the total bought, and the difference when it isn't zero;
+   - with the run's FX context (Codex review of #188): a trade saved in a currency other than the reporting one
+     also supports its amount in the reporting currency, at the recorded rate. Example: a purchase paid from EUR
+     cash, which the decision asked for in USD. A group with such a trade also has its totals in the reporting
+     currency, provided every trade in the group has a rate. Without a rate, nothing is converted.
    They are a separate source, `"trade"`. A figure that only they support counts as supported, and is reported
    separately from engine results. It isn't flagged: the card says "4 restate this draft's own trades". Only a figure
    that matches neither the engine results nor the trades is flagged. Only the support set changes; the engine doesn't.
@@ -77,7 +81,7 @@ From the 23 Dec production acceptance (plugin 0.1.2, genuine Claude.ai, fictiona
 | Backups | **Affected:** `recommendationV13` accepts `heldSentences: string[]` (optional, additive, still v13, STORE_VERSION 13, no migration). Older backups have none and restore unchanged. A backup that has the field can't be restored on code from before this PR (strict schema); see Rollback. **Evidence:** a backup round trip with the field. |
 | Transitions | **N/A.** No references between records change. |
 | Alternatives | **N/A.** |
-| Money semantics | **Affected (presentation only):** a trade amount supports only a money figure in the same currency. A sold total supports neither sign by itself, as before. **Evidence:** unit tests (currency mismatch, infeasible group, invented figure). |
+| Money semantics | **Affected (presentation only):** a trade amount supports only a money figure in the same currency. A sold total supports neither sign by itself, as before. **Evidence:** unit tests (currency mismatch, infeasible group, invented figure, a purchase from cash in another currency with and without a rate). |
 | Privacy and authority | **N/A.** Synthetic data only. There is no new service, key, provider or model call. Held sentences are Claude's own words and are already in the record. |
 | Frozen versions | **Affected (new versions only):** the field is captured with the records at approval, like any record field. The snapshot fingerprint of a version approved after this PR covers it. Older versions have no field, and their fingerprints and print are unchanged. **Evidence:** the PR 3 legacy byte-identical reprint tests stay green. |
 
@@ -99,10 +103,10 @@ export any backup before rolling back, and to restore it only on this code or la
 
 ## Results
 
-- **Tests:** `tests/uiPolish/draftClaims.test.ts`, 13 tests. Three older tests were updated deliberately for the new
+- **Tests:** `tests/uiPolish/draftClaims.test.ts`, 14 tests. Three older tests were updated deliberately for the new
   wording and the `trades` field: `agentLoop`, `allocationProposalReview` and `shareReferences`. In `shareReferences`,
   the group's sentence holds Claude's own "95%", which no engine result supports, so the client PDF now leaves it out.
-- **Full suite (local, this container):** 2977 passed, 44 skipped, 4 failed.
+- **Full suite (local, this container):** 2978 passed, 44 skipped, 4 failed (after the Codex fix).
   - The 4 failures are `tests/pdfPageNotice.test.ts`'s real-Chromium page checks, which fail only in this container
     and pass in CI.
   - The 44 skipped include the two private-PDF tests.

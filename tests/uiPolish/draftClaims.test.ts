@@ -111,6 +111,26 @@ describe("O2: the decision's own trades support a figure", () => {
     expect(checkFigures(["USD 25,000"], [[{ value: 25_000, unit: "money", currency: "USD" }], tradeEvidence(drafts)])).toMatchObject({ matched: 1, trades: [] });
   });
 
+  it("a purchase paid from cash in another currency also supports its reporting-currency amount (Codex review of #188)", async () => {
+    const { checkFigures, tradeEvidence } = await import("@/copilot/evidence");
+    const { candidateRecommendation } = await import("@/engines/allocationProposal");
+    // Claude asks for USD 50,000 of a candidate; the account's eligible cash is in EUR, so the draft is saved as the
+    // EUR amount at the recorded rate (1 EUR = 1.08 USD).
+    const fx = { reportingCurrency: "USD", rates: [{ base: "EUR", quote: "USD", rate: 1.08, asOf: "2026-12-15", source: "Manual" }] } as never;
+    const inp = { fx, accounts: [{ id: "acc_eu", funding: { cashHoldingId: "h_eur_cash" } }], holdings: [{ id: "h_eur_cash", currency: "EUR" }] } as never;
+    const leg = { accountId: "acc_eu", amount: 50_000, name: "World bond fund", candidate: { origin: "approved", suggested: { assetClass: "Fixed Income" } } } as never;
+    const buy = { ...candidateRecommendation(inp, leg, "c1", "2026-12-16T12:00:00Z"), linked: { groupId: "g1", legs: 2 } };
+    const sell = { id: "s1", type: "sell", actionAmount: 60_000, actionAmountUnit: "amount", currency: "USD", linked: { groupId: "g1", legs: 2 } } as unknown as Recommendation;
+    expect(buy).toMatchObject({ currency: "EUR", actionAmount: 46_296.3 });
+    const text = "Sell USD 60,000 of Apple and buy USD 50,000 of the world bond fund (EUR 46,296.30), keeping USD 10,000 as cash.";
+    expect(checkFigures([text], [tradeEvidence([sell, buy], fx)])).toMatchObject({ unsupported: [], trades: ["USD 60,000", "USD 50,000", "EUR 46,296.30", "USD 10,000"] });
+    // Without the rate, the purchase is only its EUR amount: the USD figures it explains stay unsupported.
+    expect(checkFigures([text], [tradeEvidence([sell, buy])]).unsupported).toEqual(["USD 50,000", "USD 10,000"]);
+    // Without a recorded rate there is no reporting-currency equivalent to support.
+    const noRate = { reportingCurrency: "USD", rates: [] } as never;
+    expect(checkFigures(["Buy USD 50,000 of the world bond fund."], [tradeEvidence([buy], noRate)]).unsupported).toEqual(["USD 50,000"]);
+  });
+
   it("an infeasible group builds no trades, so its amounts stay unsupported", async () => {
     const m = await load();
     okafor(m);

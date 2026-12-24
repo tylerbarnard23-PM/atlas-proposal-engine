@@ -222,7 +222,7 @@ export async function runAgent(snapshot: CopilotSnapshot, question: string, opts
       : [];
     // UI polish PR 4: the decision's own trades support the figures that restate them (O2); a sentence still holding an
     // unmatched figure is stamped on its draft, so the client document leaves it out until the advisor edits it (8g).
-    const figures = checkFigures([answer, ...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts)]);
+    const figures = checkFigures([answer, ...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts, ctx.fxContext)]);
     return {
       mode: opts.mode,
       status,

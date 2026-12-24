@@ -188,7 +188,7 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
 
 function result(ctx: CopilotContext, trace: ToolCallRecord[], answer: string): CopilotResult {
   // The scripted prose is checked the same way as a model's (UI polish PR 4: the trades support their own figures).
-  const figures = checkFigures([answer, ...ctx.drafts.map((d) => d.rationale)].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(ctx.drafts)]);
+  const figures = checkFigures([answer, ...ctx.drafts.map((d) => d.rationale)].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(ctx.drafts, ctx.fxContext)]);
   return {
     mode: "demo",
     status: "completed",

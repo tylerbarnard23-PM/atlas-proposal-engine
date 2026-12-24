@@ -12,6 +12,7 @@
 
 import type { Recommendation } from "@/domain/types";
 import { heldSentencesOf } from "@/engines/clientWording";
+import { rateToReporting, type FxContext } from "@/engines/proposalEngine";
 
 export type EvidenceUnit = "money" | "percent" | "ratio" | "other";
 
@@ -73,21 +74,38 @@ const cents = (n: number) => Math.round(n * 100) / 100;
  * as support for the figures that restate them. Each trade's amount; per linked group and currency, the total sold, the
  * total bought, and the difference (the cash the group keeps, or uses) when there is one. Sizes, not changes: they
  * support no written sign. An infeasible group builds no drafts, so its amounts support nothing.
+ *
+ * With the run's FX context (Codex review of #188): a trade saved in another currency than the reporting one (a
+ * purchase paid from cash in that currency, converted at the recorded rate) also supports its reporting-currency
+ * amount, which is what the decision asked for; and a group with such a trade also has its totals in the reporting
+ * currency, when every one of its trades has a recorded rate. Without a rate, nothing is converted.
  */
-export function tradeEvidence(drafts: readonly TradeDraft[]): EvidenceValue[] {
+export function tradeEvidence(drafts: readonly TradeDraft[], fx?: FxContext): EvidenceValue[] {
   const out: EvidenceValue[] = [];
-  const groups = new Map<string, { currency: string; sold: number; bought: number }>();
+  const groups = new Map<string, { currency: string; sold: number; bought: number; converted?: boolean; missing?: boolean }>();
+  const add = (key: string, currency: string, type: string, amount: number) => {
+    const g = groups.get(key) ?? { currency, sold: 0, bought: 0 };
+    if (SOLD.has(type)) g.sold += amount;
+    else if (BOUGHT.has(type)) g.bought += amount;
+    groups.set(key, g);
+    return g;
+  };
   for (const d of drafts) {
     if (d.actionAmountUnit !== "amount" || d.actionAmount == null || !(d.actionAmount > 0) || !d.currency) continue;
     out.push({ value: d.actionAmount, unit: "money", currency: d.currency, source: "trade" });
+    const foreign = !!fx && d.currency !== fx.reportingCurrency;
+    const rate = foreign ? rateToReporting(fx!, d.currency) : null;
+    const reporting = fx && !foreign ? d.actionAmount : rate != null ? cents(d.actionAmount * rate) : null;
+    if (foreign && reporting != null) out.push({ value: reporting, unit: "money", currency: fx!.reportingCurrency, source: "trade" });
     if (!d.linked) continue;
-    const key = `${d.linked.groupId}|${d.currency}`;
-    const g = groups.get(key) ?? { currency: d.currency, sold: 0, bought: 0 };
-    if (SOLD.has(d.type)) g.sold += d.actionAmount;
-    else if (BOUGHT.has(d.type)) g.bought += d.actionAmount;
-    groups.set(key, g);
+    add(`${d.linked.groupId}|${d.currency}`, d.currency, d.type, d.actionAmount);
+    if (!fx) continue;
+    const r = add(`${d.linked.groupId}|=reporting`, fx.reportingCurrency, d.type, reporting ?? 0);
+    if (foreign) r.converted = true;
+    if (reporting == null) r.missing = true;
   }
-  for (const g of groups.values()) {
+  for (const [key, g] of groups) {
+    if (key.endsWith("|=reporting") && (!g.converted || g.missing)) continue;
     const kept = cents(Math.abs(g.sold - g.bought));
     for (const v of [cents(g.sold), cents(g.bought), kept]) if (v >= 0.01) out.push({ value: v, unit: "money", currency: g.currency, source: "trade" });
   }
