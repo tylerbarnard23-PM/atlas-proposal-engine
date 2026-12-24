@@ -29,7 +29,7 @@ describe("the PDF preview frame on a narrow screen", () => {
     const html = renderToStaticMarkup(React.createElement(PdfPreviewFrame, { src: "/proposal-pdf/prop_fictional?embed=1" }));
     expect(html).toContain('src="/proposal-pdf/prop_fictional?embed=1"');
     expect(html).toContain('title="PDF Preview"');
-    expect(classOf(html, "<iframe")).toEqual(expect.arrayContaining(["w-full", "bg-white"]));
+    expect(html.match(/<iframe[^>]*class="([^"]*)"/)?.[1].split(/\s+/)).toEqual(expect.arrayContaining(["w-full", "bg-white"]));
     expect(styleOf(html, "iframe")).not.toContain("scale");
     expect(styleOf(html, "div")).toContain("height:820px");
   });

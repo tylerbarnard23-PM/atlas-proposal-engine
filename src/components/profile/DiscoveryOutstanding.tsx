@@ -40,7 +40,8 @@ export function ModeSwitch({ mode, onMode }: { mode: DiscoveryMode; onMode: (m: 
       onClick={() => onMode(m)}
       data-testid={`mode-${m}`}
       className={cn(
-        "h-8 rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300",
+        // UI polish PR 7: on a phone each half wraps its label and is a full touch target; from sm up, as before.
+        "min-h-11 whitespace-normal rounded-md px-3 py-1 text-[13px] font-medium leading-tight transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 sm:h-8 sm:min-h-0 sm:py-0",
         mode === m ? "bg-white text-navy-800 shadow-sm ring-1 ring-inset ring-ink-200" : "text-ink-600 hover:text-ink-900",
       )}
     >
@@ -48,7 +49,7 @@ export function ModeSwitch({ mode, onMode }: { mode: DiscoveryMode; onMode: (m: 
     </button>
   );
   return (
-    <div role="group" aria-label="Questionnaire view" className="inline-flex shrink-0 gap-0.5 rounded-lg bg-slatey-100 p-0.5">
+    <div role="group" aria-label="Questionnaire view" className="grid w-full grid-cols-2 gap-0.5 rounded-lg bg-slatey-100 p-0.5 sm:inline-flex sm:w-auto sm:shrink-0">
       {item("guided", "Finish required questions")}
       {item("full", "View full questionnaire")}
     </div>

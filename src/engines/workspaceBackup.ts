@@ -37,6 +37,8 @@ export const BACKUP_FORMAT = "atlas-workspace-backup";
 export const BACKUP_SCHEMA_VERSION = 1;
 /** The saved-workspace schema (store version) the records follow. */
 export const BACKUP_WORKSPACE_VERSION = 13;
+/** The longest name the client list accepts (the rename dialog's limit), and so the longest a backup carries. */
+export const LIST_NAME_MAX = 120;
 /** Older workspace versions a backup may have, upgraded on restore. */
 export const SUPPORTED_OLDER_WORKSPACE_VERSIONS = [6, 7, 8, 9, 10, 11, 12] as const;
 /** The application's backup limit (UTF-8 bytes of the file); it also bounds a file read before validation. */
@@ -877,6 +879,11 @@ function schemas(strict: boolean) {
     updatedAt: date,
   });
   const engagementV13 = engagementV12.extend({ classifications: z.array(classification), recommendations: z.array(recommendationV13), snapshots: z.array(snapshotV13), approvedList: z.array(approvedSecurity).max(100).optional() });
+  const listNameSchema = z
+    .string()
+    .min(1)
+    .max(LIST_NAME_MAX)
+    .refine((s) => s.trim() === s && s.length > 0, "must not start or end with spaces");
   const envelopeOf = <E extends z.ZodTypeAny, V extends number>(e: E, version: V) =>
     obj({
       format: z.literal(BACKUP_FORMAT),
@@ -893,7 +900,9 @@ function schemas(strict: boolean) {
   const recommendationV7 = recommendation.omit({ destination: true, linked: true });
   const olderEngagement = engagement.extend({ accounts: z.array(accountV7), recommendations: z.array(recommendationV7) });
   return {
-    envelope: envelopeOf(engagementV13, BACKUP_WORKSPACE_VERSION),
+    // UI polish PR 7: the advisor's name for the client in the client list, written only when the client has one, so a
+    // backup without one is byte-identical to the format before. Version 13 files only; older ones can't carry it.
+    envelope: envelopeOf(engagementV13, BACKUP_WORKSPACE_VERSION).extend({ listName: listNameSchema.optional() }),
     envelopeV12: envelopeOf(engagementV12, 12),
     envelopeV11: envelopeOf(engagementV11, 11),
     envelopeV10: envelopeOf(engagementV10, 10),
@@ -913,6 +922,12 @@ const STRICT = schemas(true);
 const ALLOW = schemas(false);
 
 export type WorkspaceBackup = z.infer<typeof STRICT.envelope>;
+
+/** The client's name in the client list that a backup carries, or null (none, or an older backup). */
+export const backupListName = (backup: WorkspaceBackup): string | null => backup.listName ?? null;
+
+/** The name an export writes: the advisor's own name for the client, trimmed; none when it is empty. */
+const listNameOf = (name: string | null | undefined) => name?.trim() || undefined;
 
 /**
  * #159 review: whether a client's discovery would pass the check backups and approved versions apply, as an export
@@ -1002,8 +1017,9 @@ export function checkSnapshot(raw: unknown): SnapshotCheck {
   return problem ? { ok: false, error: `${problem} It may have been changed outside Stratovell.` } : { ok: true, snapshot };
 }
 
-/** The backup of a workspace at `now`. */
-export function createBackup(state: WorkspaceData, now: Date): WorkspaceBackup {
+/** The backup of a workspace at `now`, with the client's name in the client list when it has one of its own. */
+export function createBackup(state: WorkspaceData, now: Date, opts: { listName?: string | null } = {}): WorkspaceBackup {
+  const listName = listNameOf(opts.listName);
   const resolvable = (d: WorkingDraft): WorkingDraft => ({
     ...d,
     memberIds: d.memberIds.filter((id) => state.recommendations.some((r) => r.id === id)),
@@ -1052,6 +1068,7 @@ export function createBackup(state: WorkspaceData, now: Date): WorkspaceBackup {
     omitted: BACKUP_OMISSIONS,
     engagement: allowlisted(ALLOW.engagement, engagement) as BackupEngagement,
     firm: { advisor: allowlisted(ALLOW.advisor, state.advisor) as WorkspaceBackup["firm"]["advisor"] },
+    ...(listName ? { listName } : {}),
   };
 }
 
@@ -1068,11 +1085,11 @@ export type ExportedBackup = { ok: true; text: string; fileName: string; backup:
  * writes can always be restored. Nothing is truncated or dropped to pass;
  * when it can't pass, the reasons say what to change. Never throws.
  */
-export function exportBackup(state: WorkspaceData, now: Date, opts: { disclosureIds: string[] }): ExportedBackup {
+export function exportBackup(state: WorkspaceData, now: Date, opts: { disclosureIds: string[]; listName?: string | null }): ExportedBackup {
   let backup: WorkspaceBackup;
   let text: string;
   try {
-    backup = createBackup(state, now);
+    backup = createBackup(state, now, { listName: opts.listName });
     text = serializeBackup(backup);
   } catch (err) {
     return { ok: false, errors: [`The backup couldn't be created (${(err as Error).message}). Nothing was exported or changed.`] };
@@ -1385,6 +1402,8 @@ export interface BackupPreview {
     fxConfirmation: "none" | "valid" | "expired" | "changed" | "invalid";
     /** D3: approved versions, restored exactly as approved. */
     approvedVersions: number;
+    /** UI polish PR 7: the client's name in the client list that the backup carries, or null. */
+    listName: string | null;
   };
   current: { clientName: string; accounts: number; holdings: number; recommendations: number; sourceDocuments: number; pdfHistory: number };
   firm: { keptFirmName: string; backupFirmName: string; differs: boolean };
@@ -1413,6 +1432,7 @@ export function backupPreview(backup: WorkspaceBackup, current: WorkspaceData, n
       valuation: valuationSummary(holdings),
       fxConfirmation: e.fxConfirmation ? fx.confirmation.state : "none",
       approvedVersions: e.snapshots.length,
+      listName: backupListName(backup),
     },
     current: {
       clientName: name(current.client),

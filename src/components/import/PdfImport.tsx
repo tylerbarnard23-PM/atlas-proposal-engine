@@ -362,20 +362,23 @@ export function ImportResult({
         <table className="w-full text-[12px]">
           <thead className="bg-slatey-50 text-ink-500">
             <tr>
+              {/* UI polish PR 7 (8h): 5 columns. The account type, and the date its rows share, are in the account's row. */}
               <th className="text-left px-3 py-1.5 font-medium">Account / asset</th>
-              <th className="text-left px-3 py-1.5 font-medium">Category</th>
-              <th className="text-left px-3 py-1.5 font-medium">Account type</th>
               <th className="text-left px-3 py-1.5 font-medium">Asset class</th>
-              <th className="text-left px-3 py-1.5 font-medium">As of</th>
               <th className="text-right px-3 py-1.5 font-medium">Value</th>
               <th className="text-left px-3 py-1.5 font-medium">Cost basis</th>
               <th className="text-left px-3 py-1.5 font-medium">Source</th>
             </tr>
           </thead>
-          {result.accounts.map((a) => (
+          {result.accounts.map((a) => {
+            const dates = a.holdings.map((h) => importedValuationDate(result, a, h));
+            // One date for the account when every row has the same (or none); otherwise each row shows its own.
+            const sharedDate = dates.length > 0 && dates.every((d) => d === dates[0]);
+            const dateText = (d: string | undefined) => (d ? `As of ${formatCalendarDate(d)}` : <span className="text-warning-600">Date not stated</span>);
+            return (
             <tbody key={a.id}>
               <tr className="bg-slatey-50/60" data-testid="import-review-account">
-                <td colSpan={8} className="px-3 py-1.5 text-ink-700">
+                <td colSpan={5} className="px-3 py-1.5 text-ink-700">
                   <span className="font-medium text-ink-900">{a.accountName ?? "Imported account"}</span>
                   {" · "}recognized {accountTotals(a)}
                   {(() => {
@@ -413,13 +416,22 @@ export function ImportResult({
                       </>
                     );
                   })()}
+                  {(a.accountType || sharedDate) && (
+                    <div className="mt-0.5 text-ink-500" data-testid="import-review-account-detail">
+                      {a.accountType ? ACCOUNT_TYPE_LABELS[a.accountType] : null}
+                      {a.accountType && sharedDate ? " · " : null}
+                      {sharedDate ? dateText(dates[0]) : null}
+                    </div>
+                  )}
                 </td>
               </tr>
-              {a.holdings.map((h) => (
+              {a.holdings.map((h, i) => (
                 <tr key={h.id} className="border-t border-ink-100 align-top" data-testid={isUnmatchedRow(h) ? "unmatched-row" : undefined}>
-                  <td className="px-3 py-1.5 text-ink-900">{h.assetName ?? h.symbol ?? "Unnamed row"}</td>
-                  <td className="px-3 py-1.5 text-ink-600">{h.notes?.replace(/ \(from.*\)$/, "") ?? "—"}</td>
-                  <td className="px-3 py-1.5 text-ink-600">{a.accountType ? ACCOUNT_TYPE_LABELS[a.accountType] : "—"}</td>
+                  <td className="px-3 py-1.5 text-ink-900">
+                    {h.assetName ?? h.symbol ?? "Unnamed row"}
+                    {h.notes?.replace(/ \(from.*\)$/, "") && <div className="text-ink-500">{h.notes.replace(/ \(from.*\)$/, "")}</div>}
+                    {!sharedDate && <div className="text-ink-500 tabular">{dateText(dates[i])}</div>}
+                  </td>
                   {/* The class and date the workspace will receive (#104, #105). */}
                   <td className="px-3 py-1.5 text-ink-600">
                     {isUnclassifiedPosition(h) ? (
@@ -429,9 +441,6 @@ export function ImportResult({
                     ) : (
                       ASSET_CLASS_LABELS[importedAssetClass(h)]
                     )}
-                  </td>
-                  <td className="px-3 py-1.5 text-ink-600 tabular">
-                    {importedValuationDate(result, a, h) ? formatCalendarDate(importedValuationDate(result, a, h)) : <span className="text-warning-600">Not stated</span>}
                   </td>
                   <td className={`px-3 py-1.5 text-right tabular font-medium ${(h.marketValue ?? 0) < 0 ? "text-negative-600" : "text-ink-900"}`}>
                     {isUnmatchedRow(h) ? (
@@ -473,7 +482,8 @@ export function ImportResult({
                 </tr>
               ))}
             </tbody>
-          ))}
+            );
+          })}
         </table>
       </div>
 

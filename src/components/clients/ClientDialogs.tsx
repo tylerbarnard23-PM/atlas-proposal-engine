@@ -3,7 +3,7 @@
 import * as React from "react";
 import { deleteEngagement, createEngagement, readRegistry, replaceEngagementWorkspace, restoreDestination, type EngagementEntry, type Registry } from "@/engines/engagements";
 import type { EngagementRow } from "@/engines/engagementSummary";
-import { BACKUP_NOTICE, backupPreview, exportBackup, readBackupFile, restoredState, type BackupPreview, type WorkspaceBackup, type WorkspaceData } from "@/engines/workspaceBackup";
+import { BACKUP_NOTICE, backupListName, backupPreview, exportBackup, readBackupFile, restoredState, type BackupPreview, type WorkspaceBackup, type WorkspaceData } from "@/engines/workspaceBackup";
 import { DISCLOSURE_LIBRARY } from "@/domain/disclosureLibrary";
 import { blankWorkspace, STORE_VERSION } from "@/store/blankWorkspace";
 import { stopSharing } from "@/components/connector/useConnector";
@@ -25,10 +25,11 @@ function readSaved(key: string): SavedState | null {
 }
 
 /** Downloads a row's backup in the existing format; the notice to show. */
-export function downloadRowBackup(row: Pick<EngagementRow, "key" | "name">): { text: string; tone: "info" | "problem" } {
+export function downloadRowBackup(row: Pick<EngagementRow, "key" | "name" | "label">): { text: string; tone: "info" | "problem" } {
   const state = readSaved(row.key);
   if (!state) return { text: `${row.name}'s saved workspace couldn't be read, so no backup was made.`, tone: "problem" };
-  const result = exportBackup(state, new Date(), { disclosureIds: (state.disclosures ?? []).map((d) => d.id) });
+  // UI polish PR 7: the advisor's own name for the client travels with it, so a restore shows it again.
+  const result = exportBackup(state, new Date(), { disclosureIds: (state.disclosures ?? []).map((d) => d.id), listName: row.label });
   if (!result.ok) return { text: `No backup was made: ${result.errors.join(" ")}`, tone: "problem" };
   if (!downloadText(result.text, result.fileName)) return { text: "This browser didn't start the download, so no backup was saved.", tone: "problem" };
   return { text: `Backup of ${row.name} downloaded (${result.fileName}). ${BACKUP_NOTICE}`, tone: "info" };
@@ -222,7 +223,8 @@ export function RestoreDialog(props: { file: File; registry: Registry; sharesFai
     setWorking(true);
     setError(null);
     const deps = registryDeps(storage);
-    const name = plan.preview.incoming.householdName || plan.preview.incoming.clientName;
+    const listName = backupListName(plan.backup);
+    const name = listName || plan.preview.incoming.householdName || plan.preview.incoming.clientName;
     if (plan.dest.kind === "new") {
       // A new client copies the firm of the engagement the list was opened from, unless the advisor chose the backup's.
       // Task 6: only the allow-listed advisor and firm fields (newClientAdvisor), never anything of another client.
@@ -236,7 +238,7 @@ export function RestoreDialog(props: { file: File; registry: Registry; sharesFai
       }
       const restored = restoredState(plan.backup, { advisor: firm.advisor, disclosures: DISCLOSURE_LIBRARY }, { replaceFirm: useBackupFirm });
       const text = JSON.stringify({ state: { ...blankWorkspace(), ...restored, hasHydrated: true }, version: STORE_VERSION });
-      const r = await createEngagement(deps, { workspaceText: text, clientId: restored.client.id });
+      const r = await createEngagement(deps, { workspaceText: text, clientId: restored.client.id, label: listName });
       setWorking(false);
       if (!r.ok) return setError(r.error);
       return props.onRestored(`${name} was restored as a new client.`, r.entry.id);
@@ -245,7 +247,7 @@ export function RestoreDialog(props: { file: File; registry: Registry; sharesFai
     const { entry, shown, current } = plan.dest;
     const restored = restoredState(plan.backup, { advisor: current.advisor, disclosures: (current as SavedState & { disclosures: typeof DISCLOSURE_LIBRARY }).disclosures ?? DISCLOSURE_LIBRARY }, { replaceFirm: useBackupFirm });
     const text = JSON.stringify({ state: { ...current, ...restored, hasHydrated: true }, version: STORE_VERSION });
-    const r = await replaceEngagementWorkspace(deps, entry.id, { text, shown, blockers });
+    const r = await replaceEngagementWorkspace(deps, entry.id, { text, shown, blockers, label: listName });
     setWorking(false);
     if (!r.ok) return setError(r.error);
     props.onRestored(`${name} was replaced with the backup.`, entry.id);
@@ -273,6 +275,14 @@ export function RestoreDialog(props: { file: File; registry: Registry; sharesFai
           <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 rounded-md bg-slatey-50 px-4 py-3 text-[13.5px]">
             <dt className="text-ink-500">Backup from</dt>
             <dd className="text-ink-800">{new Date(p.incoming.exportedAt).toLocaleString()}</dd>
+            {p.incoming.listName && (
+              <>
+                <dt className="text-ink-500">Name in your client list</dt>
+                <dd className="text-ink-800" data-testid="restore-list-name">
+                  {p.incoming.listName}
+                </dd>
+              </>
+            )}
             <dt className="text-ink-500">Holds</dt>
             <dd className="text-ink-800">
               {plural(p.incoming.accounts, "account")}, {plural(p.incoming.holdings, "holding")}, {plural(p.incoming.approvedVersions, "approved version")}
