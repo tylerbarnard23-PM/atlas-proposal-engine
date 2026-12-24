@@ -739,7 +739,9 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       // #159 review: an answer that backups and approved versions would refuse (a fractional age, a rate over 100%) is
       // not recorded; the form shows why. A discovery already outside the schema isn't locked by this.
-      setDiscoveryAnswer: (question, value) => set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString()))),
+      // PR 5 (8o): with the portfolio's concentration facts, so an entry in Securities to retain can record Keep.
+      setDiscoveryAnswer: (question, value) =>
+        set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString(), discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications)))),
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
       setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
       setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
@@ -819,7 +821,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       answerReviewed: (question, value) =>
         set((s) => {
           const now = new Date().toISOString();
-          return { client: recordReview(recordAnswer(s.client, question, value, now), now, [question]) };
+          const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+          return { client: recordReview(recordAnswer(s.client, question, value, now, facts), now, [question]) };
         }),
       setAnalysisNote: (note) => set((s) => ({ client: setAnalysisNote(s.client, note) })),
       setAdvisor: (patch) => set((s) => ({ advisor: { ...s.advisor, ...patch } })),

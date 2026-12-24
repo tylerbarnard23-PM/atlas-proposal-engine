@@ -579,6 +579,7 @@ function GuidedStep({
       commitPending: () => commitFieldEdit(e.currentTarget),
       confirm: (question, shown) => useAtlasStore.getState().confirmDiscoveryAnswer(question, shown),
       current: () => useAtlasStore.getState().client,
+      facts: at.facts,
     });
     const now = useAtlasStore.getState().client;
     const after = outstandingDiscovery(now, discoveryOverview(now, facts), facts);
