@@ -1,0 +1,64 @@
+# PR 2 acceptance: one clear next action (8a, 8l, 8m, reject and reopen)
+
+FINAL_UI_UX_POLISH_PLAN.md, PR 2; design note `docs/roadmap/UI_POLISH_PR2_ONE_NEXT_ACTION.md`. Desktop (1360x900)
+and mobile (iPhone 13) runs on the built branch, 24 December 2026.
+
+## How it ran
+
+The harness is PR 1's (`docs/evidence/ui-polish-pr1-2026-12-24/README.md`), with these differences:
+
+- **Origin:** `http://pr2.localhost:3991`. `mcp.cjs` refuses any origin that is not `http://<name>.localhost:<port>`,
+  so the scripted client can never reach a production address.
+- **Database:** each run had its own new PGlite database prepared by
+  `docs/evidence/claude-plugin-poc-2026-12-21/prepare-db.mjs`. The final runs used separate databases for desktop
+  and mobile.
+- **Data and Claude:** the fictional Okafor backup (`okafor-repeat.json`), `COPILOT_MODE=test`, recorded security
+  data, and the scripted connector client (`mcp.cjs`, `gen.py`, `claude-gate.sh`, `gates.sh`). No model calls were
+  made. Consent goes through the real OAuth screens. The token and the throwaway credential key stay in mode-600 files
+  outside the repository and are never printed.
+- **Journey (`accept.cjs`):**
+  1. Restore the backup and issue version 1.
+  2. Prepare the next proposal, then open every readiness target the list shows.
+  3. Check the header and More actions.
+  4. Share with Claude and wait for its draft.
+  5. Approve version 2 through the dialog.
+  6. Check the O1 state, then share again.
+  7. Wait for the revised draft, then reject and reopen a card.
+
+## Results
+
+- **Desktop:** 36 of 36 checks passed (`result-desktop.json`).
+- **Mobile:** 40 of 40 checks passed (`result-mobile.json`). The four extra checks are phone-width checks.
+- **Page errors:** none on either device.
+
+| Item | What the run showed |
+|---|---|
+| 8a | While version 1's recommendations are still in the proposal, Start a new proposal is the one primary header action. Once Claude's draft is in, Approve version 2 is. Keep current holdings and New recommendation sit under More actions, which opens (`aria-expanded`), lists both, stays inside the content column and closes on Escape. No two header controls share a label. |
+| 8l | The dialog's after-approval rows equal the Keep or move preview's Move rows: Equity 60.0 / 60.0, Fixed Income 35.0 / 35.0, Cash 5.0 / 5.0. The dialog reads "After approval: 8 trades, as the Keep or move preview shows." On the phone the dialog fits the width and scrolls to its Approve button. |
+| Include step | "Also show these 8 explanations in the client proposal" is offered and ticked, because approval would otherwise be refused. Version 2 was approved with the 8 new recommendations only, each shown in the client proposal. |
+| Clicks | Draft returned → version 2 approved: **3** (Add, Approve version 2, Approve). PR 1's journey took 5. The shortest path on 9b648f1 took 4: open the dialog, be refused, use its Include all eligible, then Approve. |
+| 8m | After Prepare the next proposal, the step reads "Prepare the recommendations with Claude, or write your own" and its button reads "Prepare the proposal". No readiness button says only "Fix" or "Open", and no two rows perform the same action, in the empty proposal, O1 and revised-draft states. Each target opened matched its path and anchor: `approved_recs` → `/engagement/proposal#prepare`, `discovery_recommended` → `/engagement/client/goals#client-discovery`. |
+| O1 | After version 2 and a target change, the next step reads "Share the update with Claude, then approve version 3" and the header pill reads "Update to share with Claude". After sharing, the step reads "Approve version 3". |
+| Reject and Reopen | One click rejects (stored as `excluded`, the existing rejected status). The card stays where it was, struck through, with Reopen and "Add a reason". Reopen returns it to its old position (8 of 8) in the working proposal, and the card list is unchanged. |
+| Integrity | Version 1's snapshot is unchanged at the end. |
+
+## Defects found during the runs and fixed test-first
+
+- **An optional readiness row's button read "Open"** ("Discuss 8 recommended questions"). Optional and information
+  rows now name their action. Test: `tests/uiPolish/oneNextActionPage.test.ts`, "optional and information items name
+  their action too".
+- **Approve could not be reached on desktop.** The dialog was taller than the 900 px window and did not scroll, and
+  its include label repeated all 8 names (`screens/desktop-run1-dialog-too-tall.png`). The dialog now scrolls inside
+  the window's height. Where the list is shown, the label says "(marked in the list above)". Tests: "the dialog
+  box is limited to the window's height and scrolls" and "the include box names the explanations only where no list shows them".
+- **The More actions menu opened past the column's left edge** (right-aligned under a left-hand button). It now
+  opens from the button's left edge, no wider than the window. Test: "the More actions menu opens from its button's
+  left edge and never wider than the window", which fails on the old class. The browser check is "8a: the More
+  actions menu opens within the content column and the window".
+- **The harness, not the app:** the first reject check expected a status `rejected`. Stratovell's rejected status
+  has always been `excluded`, so the check was corrected.
+
+## Screens
+
+The `screens/` folder has eight screenshots per device, numbered in journey order. `desktop-run1-dialog-too-tall.png`
+shows the defect before the fix.

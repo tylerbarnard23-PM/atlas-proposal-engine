@@ -1,6 +1,6 @@
 import { stageHref, type Stage } from "@/lib/legacyRoutes";
 import type { ProposalFacts } from "./proposalStatus";
-import { READINESS_STAGES, type ReadinessView } from "./readinessTasks";
+import { NEXT_PROPOSAL_HREF, READINESS_STAGES, type ReadinessView } from "./readinessTasks";
 
 // Task 3: the one next action on every engagement screen. It reads the readiness view every surface shares (Task 2)
 // and the approved versions; it adds no rule and changes no gate.
@@ -31,7 +31,7 @@ export const STATEMENT_STEP = "/onboarding";
  * screen's review step with the existing confirmation, which states what is set aside and that the version stays as
  * approved. Nothing changes until the advisor confirms there.
  */
-export const NEXT_PROPOSAL_HREF = "/engagement/proposal?step=review&next=1";
+export { NEXT_PROPOSAL_HREF };
 /** The one full readiness list: Deliver › Approve & present. */
 export const READINESS_LIST = "/engagement/deliver/review#readiness";
 

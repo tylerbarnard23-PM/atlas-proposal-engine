@@ -1,0 +1,320 @@
+{
+ "device": "desktop",
+ "origin": "http://pr2.localhost:3991",
+ "checks": [
+  {
+   "id": "fictional Okafor backup restored",
+   "pass": true
+  },
+  {
+   "id": "8a: while an earlier version's recommendations are in the proposal, Start a new proposal is the one primary action",
+   "pass": true,
+   "detail": [
+    "start-new-proposal-open"
+   ]
+  },
+  {
+   "id": "version 1 client proposal issues",
+   "pass": true
+  },
+  {
+   "id": "8m: after Prepare the next proposal, readiness reads Prepare the recommendations with Claude, or write your own",
+   "pass": true,
+   "detail": "Next step Prepare the recommendations with Claude, or write your own Prepare the proposal Approve"
+  },
+  {
+   "id": "empty proposal: no readiness button says only \"Fix\"",
+   "pass": true,
+   "detail": [
+    "Prepare the proposal",
+    "Discuss the questions"
+   ]
+  },
+  {
+   "id": "empty proposal: no two readiness rows perform the same action",
+   "pass": true,
+   "detail": [
+    "Prepare the proposal|/engagement/proposal#prepare",
+    "Discuss the questions|/engagement/client/goals#client-discovery"
+   ]
+  },
+  {
+   "id": "empty proposal: \"Prepare the proposal\" (approved_recs) opens /engagement/proposal#prepare",
+   "pass": true,
+   "detail": {
+    "landed": "/engagement/proposal#prepare",
+    "anchorOk": true,
+    "nextOk": true
+   }
+  },
+  {
+   "id": "empty proposal: \"Discuss the questions\" (discovery_recommended) opens /engagement/client/goals#client-discovery",
+   "pass": true,
+   "detail": {
+    "landed": "/engagement/client/goals#client-discovery",
+    "anchorOk": true,
+    "nextOk": true
+   }
+  },
+  {
+   "id": "8m: its button reads Prepare the proposal",
+   "pass": true,
+   "detail": [
+    "Prepare the proposal",
+    "Discuss the questions"
+   ]
+  },
+  {
+   "id": "8a: Approve version 2 is the one primary header action",
+   "pass": true,
+   "detail": [
+    "approve-version"
+   ]
+  },
+  {
+   "id": "8a: Keep current holdings and New recommendation are not header buttons",
+   "pass": true,
+   "detail": [
+    "More actions",
+    "Approve version 2"
+   ]
+  },
+  {
+   "id": "8a: More actions opens (aria-expanded)",
+   "pass": true
+  },
+  {
+   "id": "8a: More actions lists Keep current holdings and New recommendation",
+   "pass": true,
+   "detail": "Keep current holdings New recommendation"
+  },
+  {
+   "id": "8a: the More actions menu opens within the content column and the window",
+   "pass": true,
+   "detail": {
+    "menu": {
+     "x": 168,
+     "y": 519.625,
+     "width": 256,
+     "height": 79
+    },
+    "header": {
+     "x": 168,
+     "y": 479.625,
+     "width": 336.34375,
+     "height": 36
+    },
+    "vw": 1360
+   }
+  },
+  {
+   "id": "8a: no two header controls have the same label",
+   "pass": true,
+   "detail": [
+    "More actions",
+    "Keep current holdings",
+    "New recommendation",
+    "Approve version 2"
+   ]
+  },
+  {
+   "id": "8a: Escape closes More actions",
+   "pass": true
+  },
+  {
+   "id": "consent exchanged for a connector token",
+   "pass": true
+  },
+  {
+   "id": "8l: the dialog's after-approval rows equal the Keep or move preview's Move rows",
+   "pass": true,
+   "detail": {
+    "figs": [
+     [
+      "Equity",
+      "60.0%",
+      "60.0%"
+     ],
+     [
+      "Fixed Income",
+      "35.0%",
+      "35.0%"
+     ],
+     [
+      "Cash & Equivalents",
+      "5.0%",
+      "5.0%"
+     ]
+    ],
+    "panel": [
+     [
+      "Equity",
+      "60.0%",
+      "60.0%"
+     ],
+     [
+      "Fixed Income",
+      "35.0%",
+      "35.0%"
+     ],
+     [
+      "Cash & Equivalents",
+      "5.0%",
+      "5.0%"
+     ]
+    ]
+   }
+  },
+  {
+   "id": "8l: Okafor version 2 holds 60.0 / 35.0 / 5.0",
+   "pass": true,
+   "detail": [
+    "60.0%",
+    "35.0%",
+    "5.0%"
+   ]
+  },
+  {
+   "id": "8l: the dialog shows the trade count",
+   "pass": true,
+   "detail": "After approval: 8 trades, as the Keep or move preview shows."
+  },
+  {
+   "id": "include step: Also show these N explanations is offered and ticked (approval would otherwise be refused)",
+   "pass": true,
+   "detail": {
+    "ticked": true
+   }
+  },
+  {
+   "id": "plan: draft returned → version approved in 3 clicks or fewer (was 5)",
+   "pass": true,
+   "detail": 3
+  },
+  {
+   "id": "version 2 approved with only the new recommendations, each shown in the client proposal; version 1 unchanged",
+   "pass": true,
+   "detail": {
+    "v2": 8
+   }
+  },
+  {
+   "id": "O1: next step reads Share the update with Claude, then approve version 3",
+   "pass": true,
+   "detail": "Share the update with Claude, then approve version 3"
+  },
+  {
+   "id": "O1: the header pill reads Update to share with Claude",
+   "pass": true,
+   "detail": "Update to share with Claude"
+  },
+  {
+   "id": "O1: no readiness button says only \"Fix\"",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "O1: no two readiness rows perform the same action",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "after sharing: next step reads Approve version 3",
+   "pass": true,
+   "detail": "Approve version 3"
+  },
+  {
+   "id": "one click rejects the recommendation (stored as excluded)",
+   "pass": true,
+   "detail": "excluded"
+  },
+  {
+   "id": "the rejected card stays where it was, with Reopen and Add a reason",
+   "pass": true,
+   "detail": [
+    "rec_ai_64bb9a4407224f2a",
+    "rec_ai_ff74292109e24457"
+   ]
+  },
+  {
+   "id": "Reopen returns it to its old position in the working proposal",
+   "pass": true,
+   "detail": {
+    "status": "draft",
+    "at": 8,
+    "at0": 8
+   }
+  },
+  {
+   "id": "after Reopen the card list is unchanged",
+   "pass": true
+  },
+  {
+   "id": "revised draft: no readiness button says only \"Fix\"",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "revised draft: no two readiness rows perform the same action",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "version 1 snapshot unchanged at the end",
+   "pass": true
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": [],
+ "notes": [
+  "dialog rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]; preview rows [[\"Equity\",\"60.0%\",\"60.0%\"],[\"Fixed Income\",\"35.0%\",\"35.0%\"],[\"Cash & Equivalents\",\"5.0%\",\"5.0%\"]]",
+  "dialog text: Approve version 2? Approves these 8 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. New proposal from current holdings: reach the advisor's 60/35/5 target Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 272,460 Shown in client proposal Reduce Vanguard Total Intl Stock ETF by USD 96,450 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 368,910 Shown in client proposal Reduce Apple Inc. by USD 325,000 Shown in client proposal Increase iShares Core U.S. Aggregate Bond ETF by USD 325,000",
+  "cards 2; rejecting rec_ai_ff74292109e24457 at working-proposal index 8"
+ ],
+ "clicks": {
+  "draftReturnedToApproved": 3,
+  "baselineAt9b648f1": {
+   "pr1Journey": 5,
+   "withRefusalInclude": 4,
+   "note": "PR 1's accept.cjs: Add, Include all eligible, Include, Approve version 2, Approve. The shortest path on 9b648f1 opens the dialog, is refused, uses its Include all eligible, then Approve: 4."
+  },
+  "reject": 1
+ },
+ "audit": [
+  {
+   "stage": "empty proposal",
+   "button": "Prepare the proposal",
+   "href": "/engagement/proposal#prepare",
+   "codes": [
+    "approved_recs"
+   ],
+   "steps": [
+    "Prepare the recommendations with Claude, or write your own"
+   ],
+   "landed": "/engagement/proposal#prepare",
+   "pathOk": true,
+   "anchorOk": true,
+   "nextOk": true
+  },
+  {
+   "stage": "empty proposal",
+   "button": "Discuss the questions",
+   "href": "/engagement/client/goals#client-discovery",
+   "codes": [
+    "discovery_recommended"
+   ],
+   "steps": [
+    "Discuss 8 recommended questions"
+   ],
+   "landed": "/engagement/client/goals#client-discovery",
+   "pathOk": true,
+   "anchorOk": true,
+   "nextOk": true
+  }
+ ],
+ "failed": 0
+}
