@@ -578,7 +578,7 @@ describe("Codex's review of 54743d3", () => {
       expect(accountTypeAndTax({ type: "ira_roth", taxTreatment: { value: "tax_exempt", reviewedAt: NOW.toISOString() } })).toBe("IRA \u2014 Roth \u00b7 Tax-exempt");
       const src = (await import("node:fs")).readFileSync("src/app/api/proposals/[id]/generate-pdf/route.ts", "utf8");
       // PR 2 adds the current overall risk assessment beside the brief
-      expect(src).toMatch(/clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS \}/);
+      expect(src).toMatch(/clientBrief, riskAssessment, accountWording: ACCOUNT_WORDING, deliveryLayout: DELIVERY_LAYOUT, holdingCurrencyLabels: HOLDING_CURRENCY_LABELS, recordLayout: RECORD_LAYOUT, clientSections: CLIENT_SECTIONS, clientWording: CLIENT_WORDING \}/);
     });
   });
 

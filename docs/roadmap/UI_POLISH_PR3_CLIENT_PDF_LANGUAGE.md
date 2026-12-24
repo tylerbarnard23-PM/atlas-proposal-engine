@@ -47,16 +47,14 @@ From the 21 Dec acceptance client PDF (scripted test client) and the 23 Dec genu
    - Advisor Recommendations keeps one numbered entry per trade, with its own figures. The reason is printed on the
      group's first trade only. Every leg of a linked group says which recommendations it is carried out with.
    - A leg whose rationale the advisor changed is shown with its own text: different text is never hidden.
-4. **Boilerplate left out.** In the client document, "Funding: no cash moves." is not printed. The "On its own it
-   would leave … short" note is not printed either: it is an advisor consideration, and the figures shown are the
-   combined result.
-5. **Trade funding and the withdrawal kept apart.**
-   - Each trade's cash line says what it is: "Paid for with cash in Okafor Joint Brokerage: …" or "Sale proceeds go to
-     cash in …: …".
-   - When the version's brief records a planned withdrawal and a trade moves cash, Your Proposal says once that the
-     withdrawal is a separate need. It quotes the withdrawal as recorded ("USD 250,000, within 1 year") and says the
-     cash shown with each recommendation is the trades' own funding and proceeds, not that withdrawal. No figure is
-     calculated for it.
+4. **Boilerplate left out.** In the client document, "Funding: no cash moves." is not printed
+   (`describeClientFunding`). Every other funding sentence is the editor's and the saved card's own
+   (`describeFunding`), so the three keep saying the same thing.
+5. **Trade funding and the withdrawal kept apart.** Suppose the version's brief records a planned withdrawal, and a
+   trade prints its cash. Advisor Recommendations then says once, above the trades, that the withdrawal is a separate
+   need. It quotes the withdrawal as the Client Profile records it ("USD 150,000, within 1 year"). It says the cash
+   shown with each recommendation is the trades' own funding and proceeds, not that withdrawal. No figure is calculated
+   for it. (Only a trade carried out on its own prints its cash: a linked group's effect is the group's, as before.)
 6. **Unchanged:**
    - every readiness, approval, funding and consent gate;
    - every figure, table and disclosure;
@@ -73,6 +71,15 @@ From the 21 Dec acceptance client PDF (scripted test client) and the 23 Dec genu
   for its first trade.
 - **No persona rewriting.** "The client" and "the advisor" in Claude's prose are left as written. Rewriting to
   "you" and "your advisor" would need grammar changes (verb agreement) that a deterministic rule can't make safely.
+- **The funding sentence is not reworded.** The recommendation builder's rule is that the editor, the saved card and
+  the issued PDF print the same funding sentence from the same engine call, and its tests pin that. Rewording it for
+  the client would break that agreement. The plan asks only that boilerplate that doesn't apply is dropped and that
+  funding is never combined with the withdrawal. So only "no cash moves" goes. The "On its own it would leave … short"
+  note stays: it is true, and it is part of the same sentence.
+- **The withdrawal note sits on Advisor Recommendations**, where the cash lines are, not on Your Proposal. The note
+  explains those lines, and Your Proposal prints none.
+- **The Reviewed Package page isn't changed.** A client document prints it only for a version without the delivery
+  layout, and every version approved with this marker has that layout.
 - **Unsupported figures stay as written.** A figure in Claude's prose that Stratovell can't match is PR 4 (8q, O2).
   This PR removes workflow wording only.
 
@@ -85,10 +92,11 @@ From the 21 Dec acceptance client PDF (scripted test client) and the 23 Dec genu
 | Store paths | **Affected**, additively: `approveVersion` and `approveRecommendationsAndVersion` capture `clientWording` through `approvedSnapshot.capture`. No other path writes it. Evidence: a version approved now has the marker; reject, reopen and delete are unchanged. |
 | Readiness | **N/A.** No check is added or changed. The final-PDF route passes the marker the way it passes `clientSections`. |
 | Copilot | **N/A.** Nothing is shared with Claude and no tool changes. The marker is not in the share. |
+| Older-version tests | **Intended update:** the suites that build "a version approved before" a marker (`approvedSnapshot`, `conciseClientPdf`) now also remove `clientWording`, since such a version predates it too. Their recorded hashes are unchanged. `advisorAnswers` pins the route's props, which now include the marker. |
 | Backups | **Affected:** `workspaceBackup` accepts `clientWording: z.literal("plain-v1").optional()` on a snapshot's inputs, as it does for `clientSections`. Evidence: a version with the marker survives export, restore and reload unchanged, and an unknown value is refused. Older backups have no marker and restore as before. As with every earlier marker, a backup containing a version approved after this PR is refused by older code, which doesn't know the field. |
 | Transitions | **N/A.** No reference is added. |
 | Alternatives | **N/A.** |
-| Money semantics | **N/A** for values. Funding lines are reworded in the client document only, from the same `RecommendationFunding` result. |
+| Money semantics | **N/A** for values. The client document drops only the "no cash moves" sentence; every other funding sentence is the editor's own, from the same `RecommendationFunding` result. |
 | Fingerprint and integrity | **Affected:** the marker is covered by the fingerprint, like the other markers. A version without it isn't reported as changed (`snapshotStatus` drops an absent marker before comparing). Evidence: removing the marker breaks integrity; an older version still matches. |
 | Frozen versions | **Evidence:** a version without the marker renders byte for byte as on `d833ed4` (client and advisor record HTML hashed, with the generation time fixed). |
 | Privacy and authority | **N/A.** Fictional data only. No new service, key or provider. The advisor still approves every word, and the advisor record keeps Claude's words in full. |
@@ -101,8 +109,7 @@ STORE_VERSION stays 13: the field is optional inside a snapshot, and no stored s
   "Stratovell calculated", "Revised after the advisor shared", "update 2", "not Claude", `holding.H…` or any other
   evidence reference (text-extraction test).
 - Each group's rationale appears once in "Why" and once under Advisor Recommendations.
-- "Funding: no cash moves." is not printed. Trade cash lines are labelled, and the planned withdrawal is described
-  separately.
+- "Funding: no cash moves." is not printed. The planned withdrawal is described once, apart from the trades' cash.
 - The advisor record of the same version keeps Claude's full wording, its citations and the fingerprint.
 - A version approved before this PR reprints byte for byte as on the base commit, apart from the generation timestamp.
 

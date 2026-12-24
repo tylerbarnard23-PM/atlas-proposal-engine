@@ -139,6 +139,15 @@ const json = <T,>(x: T): T => JSON.parse(JSON.stringify(x));
 const legacy = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
   const inputs = { ...v.inputs } as ApprovedSnapshot["inputs"] & { clientSections?: string };
   delete inputs.clientSections;
+  // Nor did it have the client PDF's wording marker (UI polish PR 3), which came later.
+  delete inputs.clientWording;
+  const b = { ...v, inputs };
+  return { ...b, fingerprint: m.snapshotFingerprint(b) };
+};
+/** The same version as one approved with applicable-v1 but before the client PDF's wording marker (UI polish PR 3). */
+const beforeWording = (m: L, v: ApprovedSnapshot): ApprovedSnapshot => {
+  const inputs = { ...v.inputs };
+  delete inputs.clientWording;
   const b = { ...v, inputs };
   return { ...b, fingerprint: m.snapshotFingerprint(b) };
 };
@@ -572,11 +581,11 @@ describe("applicable-v1 is frozen: its concise client PDF reprints exactly as ap
   it("cross-border kept (no records) and folded (advisor records), byte for byte", async () => {
     const m = await load();
     concise(m);
-    const kept = sha(markup(m, approve(m), "issued"));
+    const kept = sha(markup(m, beforeWording(m, approve(m)), "issued"));
     vi.resetModules();
     const n = await load();
     await evidenced(n);
-    const folded = sha(markup(n, approve(n), "issued"));
+    const folded = sha(markup(n, beforeWording(n, approve(n)), "issued"));
     expect({ kept, folded }).toEqual({ kept: V1_KEPT_SHA, folded: V1_FOLDED_SHA });
   });
 });

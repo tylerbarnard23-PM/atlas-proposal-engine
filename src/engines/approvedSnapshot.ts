@@ -1,5 +1,6 @@
 import { ACCOUNT_WORDING } from "@/domain/accountTaxonomy";
 import { CLIENT_SECTIONS } from "@/domain/clientSections";
+import { CLIENT_WORDING } from "@/domain/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { DELIVERY_LAYOUT } from "@/domain/deliveryLayout";
 import { HOLDING_CURRENCY_LABELS } from "@/domain/holdingCurrencyLabels";
@@ -145,6 +146,8 @@ function capture(ws: SnapshotSource, now: Date): Captured {
     recordLayout: RECORD_LAYOUT,
     // Final usability task 8: this version's client PDF leaves out what recorded evidence shows doesn't apply.
     clientSections: CLIENT_SECTIONS,
+    // UI polish PR 3: this version's client PDF prints the client's words, not the workflow's.
+    clientWording: CLIENT_WORDING,
     // PR 4: the classifications its exposure reads, only when it uses any (a version without them is unchanged).
     ...usedClassifications(ws, approved),
   });
@@ -251,6 +254,8 @@ export function snapshotStatus(s: ApprovedSnapshot, ws: SnapshotSource, now: Dat
   if (s.inputs.recordLayout === undefined) delete (b.inputs as Partial<SnapshotInputs>).recordLayout;
   // And one approved before the client PDF's section choice marker (final usability task 8).
   if (s.inputs.clientSections === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientSections;
+  // And one approved before the client PDF's wording marker (UI polish PR 3).
+  if (s.inputs.clientWording === undefined) delete (b.inputs as Partial<SnapshotInputs>).clientWording;
   // Release review: and one that froze no classification (approved before Exposure, or before any record for its
   // securities): a record added later, by the advisor or by automatic enrichment, isn't a change to what it approved.
   if (s.inputs.classifications === undefined) delete (b.inputs as Partial<SnapshotInputs>).classifications;
@@ -329,6 +334,9 @@ export function snapshotTemplateProps(
     // Final usability task 8: only a version approved with the marker gets the concise client PDF; an older one reprints its
     // full section set as approved.
     ...(i.clientSections ? { clientSections: i.clientSections } : {}),
+    // UI polish PR 3: only a version approved with the marker gets the client wording; an older one reprints its words as
+    // approved.
+    ...(i.clientWording ? { clientWording: i.clientWording } : {}),
     // A version approved before investments were kept at zero or more is shown as it was approved.
     ...(approvedBeforeZeroFloor(s) ? { evaluator: { allowBelowZero: true } } : {}),
     variant: opts.variant,

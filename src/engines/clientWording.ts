@@ -1,0 +1,115 @@
+import type { PresentedClientBrief } from "@/domain/types";
+
+// UI polish PR 3 (docs/roadmap/UI_POLISH_PR3_CLIENT_PDF_LANGUAGE.md): the one client-wording rule, read only by the client
+// PDF of a version approved with the `clientWording` marker. The text is what the advisor approved. This removes only
+// the workflow around it: evidence references, attribution labels ("Claude suggests:"), revision clauses ("Revised
+// after the advisor shared update 2") and sentences that are about the workflow itself. Figures, names and the
+// advisor's own words stay exactly as approved. The advisor record keeps every word.
+
+// An evidence reference as the register writes it (copilot/evidenceRegister): prefix.label, more labels, an optional @hash.
+const REF_SOURCE = String.raw`\b(?:client|risk|capacity|account|holding|gap|conflict|exposure|restriction)\.[A-Za-z_][A-Za-z0-9_]*(?:\.[A-Za-z_][A-Za-z0-9_]*)*(?:@[0-9a-f]{4,})?`;
+const ref = () => new RegExp(REF_SOURCE, "g");
+// Who said it, at the start of a sentence: "Claude suggests:", "Stratovell calculated:", "Claude's view:".
+const LABEL = /^(?:Claude|Stratovell)(?:['’]s)?\s+(?:suggests|suggested|recommends|recommended|calculates|calculated|notes|noted|proposes|proposed|finds|found|says|reads|reports|estimates|thinks|judges|considers|view|note|calculation|suggestion|assessment|reading|judgment|judgement)\s*:\s*/i;
+// A revision clause at the start: "Revised:", "Revised after the advisor shared update 2:" (or with a comma).
+const REVISION = /^Revised(?:\s+(?:after|following|for|from|on|to reflect)\b[^:,;.]*)?\s*[:,;—–-]\s*/i;
+// What a sentence left after a revision clause can't stand on.
+const DANGLING = /^(?:which|that|who|so|and|as|because|where|when)\b/i;
+// A sentence about the workflow rather than the client's portfolio.
+// The share's own phrasing only ("shared update 2", "share revision 4"): a bare "update 2026" is ordinary prose.
+const WORKFLOW = /\b(?:Claude|Stratovell|Anthropic|test client|test provider|scripted|(?:share|shared)\s+(?:update|revision)s?(?:\s+\d+)?)\b/i;
+// A full stop that doesn't end a sentence: an initial ("U.S."), a common abbreviation.
+const ABBREVIATION = /(?:\b[A-Z]|\b(?:Inc|Corp|Co|Ltd|Plc|LLC|No|Nos|vs|approx|e\.g|i\.e|etc|St|Mr|Mrs|Ms|Dr|Jr|Sr))\.$/;
+
+/** Bracketed text that holds only evidence references (and separators) is removed with its brackets. */
+function withoutRefs(text: string): string {
+  const bracketsOnlyRefs = text.replace(/\s*\(([^()]*)\)/g, (whole, inner: string) => {
+    if (!new RegExp(REF_SOURCE).test(inner)) return whole;
+    return inner.replace(ref(), "").replace(/\b(?:and|or|see)\b|[\s,;:]/g, "") === "" ? "" : whole;
+  });
+  return tidy(bracketsOnlyRefs.replace(ref(), ""));
+}
+
+function tidy(text: string): string {
+  return text
+    .replace(/\(\s*[,;]?\s*\)/g, "")
+    .replace(/\s+([,.;:!?)])/g, "$1")
+    .replace(/\(\s+/g, "(")
+    .replace(/([,;])\s*([,;.])/g, "$2")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Sentences, splitting at a full stop, question or exclamation mark followed by a space, but not after an abbreviation. */
+function sentences(text: string): string[] {
+  const out: string[] = [];
+  let start = 0;
+  const end = /[.!?]["”')]?\s+/g;
+  for (let m = end.exec(text); m; m = end.exec(text)) {
+    const upTo = text.slice(start, m.index + 1);
+    if (ABBREVIATION.test(upTo)) continue;
+    out.push(text.slice(start, m.index + m[0].trimEnd().length).trim());
+    start = m.index + m[0].length;
+  }
+  if (start < text.length) out.push(text.slice(start).trim());
+  return out.filter(Boolean);
+}
+
+/** A first word in lower case only ("trim", not "iShares") is capitalised. */
+const capitalised = (s: string) => (/^[a-z]+\b/.test(s) && !/^[a-z]+[A-Z]/.test(s) ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** Labels and a revision clause removed from the start, in any order, as often as they occur. */
+function unlabelled(s: string): { text: string; revised: boolean } {
+  let text = s;
+  let revised = false;
+  for (;;) {
+    const next = text.replace(LABEL, "");
+    const rev = next.replace(REVISION, "");
+    if (rev !== next) revised = true;
+    if (rev === text) return { text, revised };
+    text = rev;
+  }
+}
+
+/**
+ * Approved prose as the client reads it: evidence references, attribution labels and revision clauses removed, and any
+ * sentence about the workflow left out. Null when nothing is left.
+ */
+export function clientProse(text: string | null | undefined): string | null {
+  if (!text || !text.trim()) return null;
+  const kept: string[] = [];
+  for (const raw of sentences(withoutRefs(text))) {
+    const { text: s, revised } = unlabelled(raw);
+    if (!s || /^[.!?]$/.test(s)) continue;
+    if (revised && DANGLING.test(s)) continue;
+    if (WORKFLOW.test(s)) continue;
+    kept.push(capitalised(s));
+  }
+  const out = tidy(kept.join(" "));
+  return out ? out : null;
+}
+
+/** A title as the client reads it: references, labels and a revision prefix removed. Never dropped. */
+export function clientTitle(text: string): string {
+  const out = capitalised(tidy(unlabelled(withoutRefs(text)).text));
+  return out || text;
+}
+
+/** The titles of trades described together, the later ones starting in lower case when they start with a verb. */
+export function joinedTitles(titles: string[]): string {
+  return titles.map((t, i) => (i > 0 && /^[A-Z][a-z]+\b/.test(t) ? t[0].toLowerCase() + t.slice(1) : t)).join("; ");
+}
+
+/**
+ * The planned withdrawal as the version's client brief records it ("USD 150,000, within 1 year"), or null when none is
+ * recorded. Read from the brief the document presents, so it says exactly what the Client Profile says.
+ */
+export function plannedWithdrawal(brief: PresentedClientBrief | null | undefined): string | null {
+  const answer = brief?.answers.find((a) => a.question === "liquidity")?.answer;
+  const m = answer?.match(/^Planned withdrawal:\s*(.+)$/);
+  return m ? m[1].trim() : null;
+}
+
+/** One note, once: a planned withdrawal is a separate need, not one of the trades' cash movements. */
+export const withdrawalApart = (withdrawal: string) =>
+  `Your planned withdrawal (${withdrawal}) is a separate need recorded in your profile. The cash shown with each recommendation is the trades' own funding and proceeds, not that withdrawal.`;

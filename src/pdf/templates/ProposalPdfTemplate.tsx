@@ -24,6 +24,8 @@ import type { DeliveryLayout } from "@/domain/deliveryLayout";
 import type { HoldingCurrencyLabels } from "@/domain/holdingCurrencyLabels";
 import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
+import type { ClientWording } from "@/domain/clientWording";
+import { clientProse, clientTitle, joinedTitles, plannedWithdrawal, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
 import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
@@ -47,7 +49,7 @@ import { currentDisclosure } from "@/domain/disclosureLibrary";
 import { describeAmounts } from "@/engines/recommendationAmounts";
 import { previewRecommendation } from "@/engines/recommendationPreview";
 import { isKeepCurrent, isNoChangeProposal, keepCurrentProblems } from "@/engines/keepCurrent";
-import { describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
+import { describeClientFunding, describeFunding, signedMoney, signedPct, summarizePreview } from "@/components/recommendations/recEffect";
 import { resolveFxRate } from "@/engines/currencyEngine";
 import { STALE_FX_DAYS, describeFxSources, fxFreshness, utcDate, utcMinute, type FxFreshness } from "@/engines/fxPolicy";
 import { normalizeHoldings, type NormalizedHolding } from "@/engines/normalizationEngine";
@@ -246,6 +248,13 @@ export interface ProposalPdfTemplateProps {
    * approved. The advisor record never reads it.
    */
   clientSections?: ClientSections;
+  /**
+   * UI polish PR 3 (domain/clientWording): present, the client document prints the client's words, not the workflow's
+   * (engines/clientWording): no attribution labels, revision clauses or evidence references, a trade group's rationale
+   * once, no "no cash moves" boilerplate, and its trades' cash apart from a planned withdrawal. Absent (a version
+   * approved before it), it reprints its words exactly as approved. The advisor record never reads it.
+   */
+  clientWording?: ClientWording;
 }
 
 /**
@@ -410,6 +419,11 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   const storyLayout = !!props.deliveryLayout;
   // PR 7: the evidence layout (the strategy in plain language; the record's reasoning and exposure pages).
   const evidenceLayout = !!props.recordLayout;
+  // UI polish PR 3: a version approved with the wording marker gets the client's words in its client document
+  // (engines/clientWording). An older version, and the advisor record, print every word as approved.
+  const wording = !isRecord && !!props.clientWording;
+  // The trades carried out together: a linked group, or the legs of one allocation group.
+  const groupKey = (r: Recommendation) => r.linked?.groupId ?? r.allocationLeg?.groupId ?? null;
   // Branding is re-validated here so an invalid value can never reach the
   // document, whichever caller rendered it.
   const logo = advisor.logoDataUrl && checkLogoDataUrl(advisor.logoDataUrl).ok ? advisor.logoDataUrl : undefined;
@@ -683,6 +697,21 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
     const strategyRecs = evidenceLayout ? approvedRecs.filter((r) => r.allocationStrategy) : [];
     const strategyIds = new Set(strategyRecs.map((r) => r.id));
     const whyReasons = story.reasons.filter((r) => !strategyIds.has(r.id));
+    // UI polish PR 3: the trades of one group with the same reason are one item, the reason stated once.
+    const whyItems: { key: string; group: string | null; titles: string[]; why: string | null; unchangedModel: boolean }[] = [];
+    if (wording) {
+      const byId = new Map(recommendations.map((r) => [r.id, r] as const));
+      for (const r of whyReasons) {
+        const why = clientProse(r.why);
+        const rec = byId.get(r.id);
+        const group = rec ? groupKey(rec) : null;
+        const same = group ? whyItems.find((x) => x.group === group && x.why === why) : undefined;
+        if (same) {
+          same.titles.push(clientTitle(r.title));
+          same.unchangedModel = same.unchangedModel && r.unchangedModel;
+        } else whyItems.push({ key: r.id, group, titles: [clientTitle(r.title)], why, unchangedModel: r.unchangedModel });
+      }
+    }
     // Whether the approved actions reach a strategy's mix, in words: the shared evaluator over the strategy's own scope.
     const reach = (st: NonNullable<Recommendation["allocationStrategy"]>): string => {
       const result = evaluateDesk({
@@ -706,9 +735,21 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         <h3 style={h3}>The strategy</h3>
         {strategyRecs.map((r) => (
           <div key={r.id} data-testid="story-strategy">
-            <p className="pdf-text">
-              <strong>{r.title}:</strong> {r.rationale}
-            </p>
+            {wording ? (
+              (() => {
+                const why = clientProse(r.rationale);
+                return (
+                  <p className="pdf-text">
+                    <strong>{`${clientTitle(r.title)}${why ? ":" : "."}`}</strong>
+                    {why ? ` ${why}` : ""}
+                  </p>
+                );
+              })()
+            ) : (
+              <p className="pdf-text">
+                <strong>{r.title}:</strong> {r.rationale}
+              </p>
+            )}
             <p className="pdf-text">
               {reach(r.allocationStrategy!)}
               {enabled("recommendations") ? " The proposed mix and the result are set out under Advisor Recommendations." : ""}
@@ -728,17 +769,28 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
       <>
         {storyStrategy}
         {(!evidenceLayout || whyReasons.length + story.leftOut > 0) && <h3 style={h3}>Why</h3>}
-        {whyReasons.length > 0 && (
-          <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
-            {whyReasons.map((r) => (
-              <li key={r.id}>
-                <strong>{r.title}</strong>
-                {r.why ? `: ${r.why}` : "."}
-                {story.outcome === "change" && r.unchangedModel ? `${r.why && !/[.!?]$/.test(r.why) ? "." : ""} This action doesn't change the modeled allocation.` : ""}
-              </li>
-            ))}
-          </ol>
-        )}
+        {whyReasons.length > 0 &&
+          (wording ? (
+            <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
+              {whyItems.map((r) => (
+                <li key={r.key}>
+                  <strong>{joinedTitles(r.titles)}</strong>
+                  {r.why ? `: ${r.why}` : "."}
+                  {story.outcome === "change" && r.unchangedModel ? `${r.why && !/[.!?]$/.test(r.why) ? "." : ""} ${r.titles.length > 1 ? "These actions don't" : "This action doesn't"} change the modeled allocation.` : ""}
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <ol className="pdf-text" style={{ paddingLeft: 18 }} data-testid="story-why">
+              {whyReasons.map((r) => (
+                <li key={r.id}>
+                  <strong>{r.title}</strong>
+                  {r.why ? `: ${r.why}` : "."}
+                  {story.outcome === "change" && r.unchangedModel ? `${r.why && !/[.!?]$/.test(r.why) ? "." : ""} This action doesn't change the modeled allocation.` : ""}
+                </li>
+              ))}
+            </ol>
+          ))}
         {/* Left out of the client PDF (includeInPdf: false): counted, never named; its effect is in the figures. */}
         {story.leftOut > 0 && (
           <p className="pdf-text" data-testid="story-left-out">
@@ -770,7 +822,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 {investibleTotal.value != null ? `, ${formatCurrency(investibleTotal.value, reportingCurrency)}${desk ? " in the investment scope" : ""}` : ""}.
               </p>
               <h3 style={h3}>Why</h3>
-              {story.keepReasons.map((reason, i) => (
+              {(wording ? story.keepReasons.map((x) => clientProse(x)).filter((x): x is string => x != null) : story.keepReasons).map((reason, i) => (
                 <p className="pdf-text" key={i} data-testid="story-why">{reason}</p>
               ))}
             </>
@@ -1548,6 +1600,30 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
   }
 
   // ---------- RECOMMENDATIONS ----------
+  // UI polish PR 3 (wording marker): a group's reason is printed on its first trade only, each trade of a group says
+  // which it is carried out with, and a planned withdrawal recorded in the brief is stated apart from the trades' cash.
+  const recReason = (r: Recommendation, idx: number): string | null => {
+    const why = clientProse(r.rationale);
+    const group = groupKey(r);
+    if (!why || (group && approvedRecs.slice(0, idx).some((x) => groupKey(x) === group && clientProse(x.rationale) === why))) return null;
+    return why;
+  };
+  const carriedWith = (r: Recommendation): string | null => {
+    const group = groupKey(r);
+    const others = group ? approvedRecs.flatMap((x, i) => (x.id !== r.id && groupKey(x) === group ? [i + 1] : [])) : [];
+    if (others.length === 0) return null;
+    const list = others.length === 1 ? `recommendation ${others[0]}` : `recommendations ${others.slice(0, -1).join(", ")} and ${others[others.length - 1]}`;
+    return `Carried out together with ${list}.`;
+  };
+  const recsWithdrawal = (() => {
+    const withdrawal = wording ? plannedWithdrawal(brief) : null;
+    if (!withdrawal) return null;
+    const movesCash = approvedRecs.some((r) => {
+      const f = effectOf(r)?.funding;
+      return !!f && f.status !== "none";
+    });
+    return movesCash ? withdrawalApart(withdrawal) : null;
+  })();
   if (!isRecord && (enabled("recommendations"))) {
     pages.push(
       <PageWrap key="recs" title="Advisor Recommendations" eyebrow="05">
@@ -1558,20 +1634,42 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
         {noChange && (
           <div className="pdf-rec" data-testid="pdf-no-change">
             <h4>No changes are recommended</h4>
-            {approvedRecs.filter(isKeepCurrent).map((r) => (
-              <p className="pdf-text" key={r.id}>
-                The advisor recommends keeping the current holdings: {r.rationale.trim()}
-              </p>
-            ))}
+            {approvedRecs.filter(isKeepCurrent).map((r) =>
+              wording ? (
+                <p className="pdf-text" key={r.id}>
+                  {(() => {
+                    const why = clientProse(r.rationale);
+                    return why ? `The advisor recommends keeping the current holdings: ${why}` : "The advisor recommends keeping the current holdings.";
+                  })()}
+                </p>
+              ) : (
+                <p className="pdf-text" key={r.id}>
+                  The advisor recommends keeping the current holdings: {r.rationale.trim()}
+                </p>
+              )
+            )}
           </div>
+        )}
+        {/* UI polish PR 3: a planned withdrawal is its own need, stated once beside the trades' cash, never combined with it. */}
+        {recsWithdrawal && (
+          <p className="pdf-text" data-testid="pdf-withdrawal-apart">
+            {recsWithdrawal}
+          </p>
         )}
         {approvedRecs.map((r, idx) => (
           <div className="pdf-rec" key={r.id}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-              <h4>{idx + 1}. {r.title}</h4>
+              <h4>{idx + 1}. {wording ? clientTitle(r.title) : r.title}</h4>
               <span className={`pdf-pill ${r.priority === "high" ? "warn" : r.priority === "medium" ? "navy" : "neutral"}`}>{r.priority} priority</span>
             </div>
-            <p className="pdf-text">{r.rationale}</p>
+            {wording ? (
+              <>
+                {recReason(r, idx) && <p className="pdf-text">{recReason(r, idx)}</p>}
+                {carriedWith(r) && <p className="pdf-text">{carriedWith(r)}</p>}
+              </>
+            ) : (
+              <p className="pdf-text">{r.rationale}</p>
+            )}
             {/* #119: an allocation strategy beside what the approved actions achieve (the shared evaluator over its scope); never a target shown as achieved. */}
             {r.allocationStrategy &&
               (() => {
@@ -1624,7 +1722,8 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                           return (
                             <li key={b.question}>
                               <strong>{questionLabel(b.question)}:</strong> &ldquo;{b.said}&rdquo;
-                              {now == null ? <> (when proposed; the client brief now has no recorded answer)</> : now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null} — {b.supports}
+                              {now == null ? <> (when proposed; the client brief now has no recorded answer)</> : now !== b.said ? <> (when proposed; the client brief now records &ldquo;{now}&rdquo;)</> : null}
+                              {wording ? (clientProse(b.supports) ? ` — ${clientProse(b.supports)}` : "") : <> — {b.supports}</>}
                             </li>
                           );
                         })}
@@ -1671,7 +1770,12 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                       </tr>
                     </tbody>
                   </table>
-                  {effect.funding && <p className="pdf-text" style={{ marginTop: 4 }}>{describeFunding(effect.funding, reportingCurrency, "words")}</p>}
+                  {effect.funding &&
+                    (wording ? (
+                      describeClientFunding(effect.funding, reportingCurrency, "words") && <p className="pdf-text" style={{ marginTop: 4 }}>{describeClientFunding(effect.funding, reportingCurrency, "words")}</p>
+                    ) : (
+                      <p className="pdf-text" style={{ marginTop: 4 }}>{describeFunding(effect.funding, reportingCurrency, "words")}</p>
+                    ))}
                   {combined && <p className="pdf-text" style={{ marginTop: 2 }}>{combined}</p>}
                 </div>
               );
@@ -1682,9 +1786,9 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
               return amounts ? <p className="pdf-text" style={{ marginTop: 4 }}>Amount: {amounts}.</p> : null;
             })()}
             <div className="pdf-grid-3" style={{ marginTop: 6 }}>
-              {r.clientBenefit && <KvBlock label="Client benefit" value={r.clientBenefit} />}
-              {r.riskTradeoff && <KvBlock label="Risk / tradeoff" value={r.riskTradeoff} />}
-              {r.taxNote && <KvBlock label="Tax note" value={r.taxNote} />}
+              {(wording ? clientProse(r.clientBenefit) : r.clientBenefit) && <KvBlock label="Client benefit" value={(wording ? clientProse(r.clientBenefit) : r.clientBenefit)!} />}
+              {(wording ? clientProse(r.riskTradeoff) : r.riskTradeoff) && <KvBlock label="Risk / tradeoff" value={(wording ? clientProse(r.riskTradeoff) : r.riskTradeoff)!} />}
+              {(wording ? clientProse(r.taxNote) : r.taxNote) && <KvBlock label="Tax note" value={(wording ? clientProse(r.taxNote) : r.taxNote)!} />}
             </div>
             <div className="meta">
               <span className="pdf-pill navy">{r.type.replace(/_/g, " ")}</span>
