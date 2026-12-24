@@ -187,7 +187,7 @@ describe("8o in the store and the share (the 23 Dec acceptance)", () => {
   it("the store passes the portfolio's facts: a concentrated position with no intent yet is recorded as Keep", async () => {
     okafor(m);
     // The fixture types every holding as a fund; Apple, NVIDIA and Microsoft are single stocks, so they are flagged.
-    const stocks = new Set([AAPL, NVDA, MSFT]);
+    const stocks = new Set<string>([AAPL, NVDA, MSFT]);
     m.useAtlasStore.setState({ holdings: store(m).holdings.map((h) => (stocks.has(h.id) ? { ...h, assetType: "stock" } : h)) as never });
     const { discoveryFactsOf } = await import("@/engines/complianceEngine");
     const s = store(m);

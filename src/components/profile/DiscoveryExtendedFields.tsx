@@ -1057,7 +1057,7 @@ export function ConcentrationsField({ client }: { client: ClientProfile }) {
       client={client}
       title="Concentrated positions"
       why={why}
-      help="The client’s intent for each position. “Keep” also adds it to Securities to retain."
+      help="The client’s intent for each position. “Keep” and Securities to retain are one instruction: changing either updates the other."
     >
       <Start q="concentrations" labelledBy={`${P}-concentrations`} answered={!!v} empty={false} />
       {rows.map(({ key, label, pct, p }) => {

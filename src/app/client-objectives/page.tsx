@@ -34,7 +34,7 @@ function Inner() {
   const client = useAtlasStore((s) => s.client);
   const setClient = useAtlasStore((s) => s.setClient);
   const discovery = useDiscoveryOverview();
-  const { mode, go } = useDiscoveryMode();
+  const { mode, current, go } = useDiscoveryMode();
   const [share, setShare] = React.useState<string | null>(null);
   React.useEffect(() => setShare(activeShare()), []);
 
@@ -57,6 +57,7 @@ function Inner() {
   const proposalHref = share ? `/engagement/proposal?share=${encodeURIComponent(share)}&update=1` : "/engagement/proposal";
   const next = (finish: boolean) => (
     <DiscoveryNextAction
+      current={current}
       finish={finish}
       ready={ready}
       mode={mode}
@@ -112,8 +113,6 @@ function Inner() {
         </Card>
 
         <EarlierProfile />
-
-        <div className="flex justify-end">{next(true)}</div>
       </div>
     </>
   );

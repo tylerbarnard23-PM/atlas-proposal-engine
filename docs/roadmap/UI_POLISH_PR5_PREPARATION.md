@@ -16,7 +16,8 @@ The fictional Okafor household was imported from its two synthetic statements on
   the questionnaire and again below it. Both come from the same `next` element. Once discovery is complete and the
   guided view ends on its summary, the page offers **Prepare proposal with Claude** three times: in the status bar, in
   the summary, and below the questionnaire.
-- **Client objectives.** The status bar and the guided summary both offer **Continue to Proposal**.
+- **Client objectives.** The status bar and the guided summary both offer **Continue to Proposal**. A second copy of
+  the next action sits at the page's end, below the private notes.
 - **Proposal.** The first choices offer **Prepare with Claude**. The **Still to resolve** list under Approve repeats it
   as a link to the same screen's Prepare step ("Prepare the recommendations with Claude, or write your own").
 - **The questionnaire's progress.**
@@ -39,8 +40,9 @@ The fictional Okafor household was imported from its two synthetic statements on
 
 ### 8c: one Prepare action per screen
 
-1. The goals page keeps its status bar and drops the copy of `next` below the questionnaire. The status bar is the
-   page's one place for its next action, as on Client objectives.
+1. Client goals and Client objectives keep their status bar and drop the copy of the next action at the page's end.
+   The status bar is each page's one place for its next action. The questionnaire's own **Finish required questions**
+   switch stays.
 2. `DiscoveryNextAction` adds no continue link of its own while the guided summary is on screen: that is, when
    discovery is complete and the view is guided. The summary's own button is the stage's primary action at that point.
    Nothing else changes: while required questions are open, the drafting link stays in the status bar.

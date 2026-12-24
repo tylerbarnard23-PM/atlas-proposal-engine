@@ -201,6 +201,19 @@ export function staleReason(c: ClientProfile, q: DiscoveryQuestionId, facts?: Di
   return `Changed since your review on ${day(reviewedAt)}. Check the answer, then confirm it again.`;
 }
 
+/**
+ * UI polish PR 5 (8d): the one line of guidance at the top of an open section, from its state: what the advisor does
+ * next in this section. The section header keeps its status; the questionnaire header keeps the one overall count.
+ */
+export function sectionGuidance(s: Pick<OverviewSection, "required" | "requiredDone" | "questions">): string {
+  if (s.required === 0) return "Nothing here is required. Record what the client tells you.";
+  if (s.requiredDone >= s.required)
+    return s.questions.some((q) => q.requirement !== "required") ? "Complete. Any questions below are optional." : "Complete. Every required answer is reviewed.";
+  const required = s.questions.filter((q) => q.requirement === "required");
+  if (required.some((q) => q.status === "not_discussed")) return "Record the client's answer to each required question, then review it.";
+  return "Check each answer, then review the section.";
+}
+
 /** Guided mode's next step: the next open question after this one in questionnaire order, then an earlier one. */
 export function guidedNext(guide: Pick<DiscoveryGuidance, "items">, order: DiscoveryQuestionId[], q: DiscoveryQuestionId): DiscoveryQuestionId | null {
   const at = order.indexOf(q);

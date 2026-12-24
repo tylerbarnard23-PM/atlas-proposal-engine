@@ -106,7 +106,7 @@ describe("PR 2b: the five sections", () => {
     expect(page).toContain(">Required<");
     expect(page).toContain(">Optional<");
     expect(page).not.toMatch(/>REQUIRED</);
-    expect(page).toContain("these never block progress");
+    expect(page).toContain("Recommended and optional"); // UI polish PR 5 (8d): the label alone
   });
 
   it("never preselects an overall risk level and shows nothing as assessed", async () => {
