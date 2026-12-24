@@ -2,7 +2,7 @@ import type { AssetClass } from "@/domain/types";
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { formatCurrency } from "@/utils/formatting";
 import type { CopilotResult } from "./agent";
-import { checkFigures } from "./evidence";
+import { checkFigures, tradeEvidence, withHeldSentences } from "./evidence";
 import { runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
 import { CopilotContext, executeTool, type ToolCallRecord } from "./tools";
@@ -187,16 +187,17 @@ export function runDemoCopilot(snapshot: CopilotSnapshot, question: string): Cop
 }
 
 function result(ctx: CopilotContext, trace: ToolCallRecord[], answer: string): CopilotResult {
+  // The scripted prose is checked the same way as a model's (UI polish PR 4: the trades support their own figures).
+  const figures = checkFigures([answer, ...ctx.drafts.map((d) => d.rationale)].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(ctx.drafts, ctx.fxContext)]);
   return {
     mode: "demo",
     status: "completed",
     answer,
     // A scripted example, never Claude's: the drafts say so wherever they go.
-    drafts: ctx.drafts.map((d) => ({ ...d, origin: runOrigin({ provider: "scripted" }) })),
+    drafts: withHeldSentences(ctx.drafts.map((d) => ({ ...d, origin: runOrigin({ provider: "scripted" }) })), figures.unsupported, (t) => ctx.withoutUntrusted(t)),
     trace,
     evidence: ctx.evidence.map(({ id, tool, summary }) => ({ id, tool, summary })),
-    // The scripted prose is checked the same way as a model's.
-    figures: checkFigures([answer, ...ctx.drafts.map((d) => d.rationale)].map((t) => ctx.withoutUntrusted(t)), ctx.evidence.map((e) => e.numbers)),
+    figures,
     context: ctx.context,
     forbiddenAttempts: ctx.forbiddenAttempts,
   };

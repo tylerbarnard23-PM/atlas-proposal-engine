@@ -508,6 +508,8 @@ function schemas(strict: boolean) {
     allocationStrategy: allocationStrategyV13.optional(),
     allocationLeg: obj({ groupId: id, exploratory: z.literal(true).optional() }).optional(),
     destination: recommendation.shape.destination.unwrap().extend({ candidate: candidate.optional() }).optional(),
+    // UI polish PR 4 (8g): Claude's sentences held out of the client document (additive within v13; absent: none).
+    heldSentences: z.array(text().min(1).max(4000)).max(200).optional(),
   });
   const fxRate = obj({
     base: currency,

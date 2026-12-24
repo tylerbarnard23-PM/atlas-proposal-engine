@@ -280,7 +280,12 @@ describe("both phrases, end to end: share → Claude's draft → advisor review 
     const pdf = await finalPdf(v1.snapshot);
     expect(pdf).toContain(v1.snapshot.fingerprint);
     expect(pdf).toContain(`${EIGHTEEN_NINE} have no recorded cost basis, so they are left for a review in 2027.`);
-    expect(pdf).toContain(`${ONE_TWO_FOUR} hold 95% of the account; ${NAME[1]} alone is worth $350,000, so the cash comes from it.`);
+    // UI polish PR 4 (8g): the group's sentence holds Claude's own total (95%), which Stratovell can't match, so the
+    // client PDF leaves it out until the advisor edits it. Its held copy came back translated like the reason itself.
+    const held = `${ONE_TWO_FOUR} hold 95% of the account; ${NAME[1]} alone is worth $350,000, so the cash comes from it.`;
+    expect(result.figures.unsupported).toContain("95%");
+    expect(v1.snapshot.inputs.recommendations.filter((r) => r.heldSentences?.includes(held)).length).toBeGreaterThan(0);
+    expect(pdf).not.toContain("hold 95% of the account");
     expect(pdf).not.toMatch(/Holdings? \d/);
     expect(frozen).not.toMatch(/Holdings? \d/);
 
