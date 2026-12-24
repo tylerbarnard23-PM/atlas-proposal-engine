@@ -238,6 +238,30 @@ describe("8q and 8g: an unmatched figure is marked where it appears and held fro
     }
   });
 
+  it("a one-off draft's benefit, tradeoff and tax note are checked and held like its reason (Codex review of #188)", async () => {
+    const m = await load();
+    okafor(m);
+    const benefit = "Save USD 9,999 each year.";
+    const tradeoff = "Switching costs USD 7,777 in the first year.";
+    const tax = "Selling realises USD 5,555 of gains.";
+    const draft = { type: "replace_high_fee_fund", priority: "medium", title: "Review the fee arrangement", rationale: "Fees fall by USD 9,999.", client_benefit: benefit, risk_tradeoff: tradeoff, tax_note: tax };
+    const client = scripted(m, [() => READ, () => ({ tools: [{ name: "draft_recommendation", input: draft }] }), () => ({ text: "Draft saved." })]);
+    const { snapshotOf } = await import("../support/allocationFixture");
+    const r = (await m.runAgent(snapshotOf(m) as never, "Draft a fee review", { client: client as never, mode: "live", provider: "anthropic", now: NOW })) as Prepared;
+    expect(r.drafts, JSON.stringify(r.answer)).toHaveLength(1);
+    expect(r.figures.unsupported).toEqual(expect.arrayContaining(["USD 9,999", "USD 7,777", "USD 5,555"]));
+    const [d] = r.drafts;
+    expect(d.heldSentences).toEqual(expect.arrayContaining(["Fees fall by USD 9,999.", benefit, tradeoff, tax]));
+    expect(store(m).acceptAgentDrafts([d], r.context)).toMatchObject({ ok: true });
+    approveAndShow(m, [d.id]);
+    const a = store(m).approveVersion("Fictional approval: version 1.");
+    if (!a.ok) throw new Error(a.failing.join("; "));
+    const issued = textOf(html(m, a.snapshot, "issued"));
+    for (const f of ["USD 9,999", "USD 7,777", "USD 5,555"]) expect(issued).not.toContain(f);
+    const record = textOf(html(m, a.snapshot, "advisor_record"));
+    for (const t of [benefit, tradeoff, tax]) expect(record).toMatch(new RegExp(`Not in the client proposal[^]*${t.replace(/[.$]/g, "\\$&")}`));
+  });
+
   it("held sentences survive a backup and are never shared with Claude", async () => {
     const m = await load();
     okafor(m);

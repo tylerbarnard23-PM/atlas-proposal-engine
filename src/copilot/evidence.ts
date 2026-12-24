@@ -11,7 +11,7 @@
 // reasoning around them.
 
 import type { Recommendation } from "@/domain/types";
-import { heldSentencesOf } from "@/engines/clientWording";
+import { claudeWords, heldSentencesOf } from "@/engines/clientWording";
 import { rateToReporting, type FxContext } from "@/engines/proposalEngine";
 
 export type EvidenceUnit = "money" | "percent" | "ratio" | "other";
@@ -240,17 +240,11 @@ export function checkFigures(texts: string[], evidence: EvidenceValue[][]): Figu
 }
 
 /**
- * A draft's title as Claude wrote it: a strategy's (its headline) or a one-off draft's (draft_recommendation). The
- * legs of a decision's groups are titled by Stratovell's allocation engine, so they have none (Codex review of #188).
- */
-export const claudeTitle = (d: Pick<Recommendation, "title" | "allocationLeg">): string => (d.allocationLeg ? "" : d.title);
-
-/**
- * The texts of Claude's drafts the figure check reads: each reason, and a one-off draft's title. A strategy's title is
- * the decision's headline, which the check reads with the proposal card's texts.
+ * The texts of Claude's drafts the figure check reads: each draft's client-visible words (`claudeWords`). A strategy's
+ * title and client basis are the decision's headline and basis, which the check reads with the proposal card's texts.
  */
 export const draftClaimTexts = (drafts: readonly Recommendation[]): string[] =>
-  drafts.flatMap((d) => [d.rationale, d.allocationStrategy ? "" : claudeTitle(d)]);
+  drafts.flatMap((d) => (d.allocationStrategy ? [d.rationale, d.clientBenefit ?? "", d.riskTradeoff ?? "", d.taxNote ?? ""] : claudeWords(d)));
 
 /**
  * UI polish PR 4 (8g): each draft with the sentences of Claude's own text that hold a figure the check left unsupported
@@ -260,7 +254,7 @@ export const draftClaimTexts = (drafts: readonly Recommendation[]): string[] =>
 export function withHeldSentences<D extends Recommendation>(drafts: D[], unsupported: readonly string[], clean: (s: string) => string): D[] {
   if (unsupported.length === 0) return drafts;
   return drafts.map((d) => {
-    const texts = [claudeTitle(d), d.rationale ?? "", ...(d.allocationStrategy?.clientBasis ?? []).map((b) => b.supports)];
+    const texts = claudeWords(d);
     const held = [...new Set(texts.flatMap((t) => heldSentencesOf(t, unsupported, clean, parseFigures)))];
     return held.length ? { ...d, heldSentences: held } : d;
   });

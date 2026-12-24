@@ -26,7 +26,7 @@ import type { RecordLayout } from "@/domain/recordLayout";
 import type { ClientSections } from "@/domain/clientSections";
 import type { ClientWording } from "@/domain/clientWording";
 import { typeLabel } from "@/domain/recommendationTypes";
-import { HELD_STRATEGY_HEADING, clientProse, clientTitle, joinedTitles, plannedWithdrawal, stillHeld, withdrawalApart } from "@/engines/clientWording";
+import { HELD_STRATEGY_HEADING, claudeWords, clientProse, clientTitle, joinedTitles, plannedWithdrawal, stillHeld, withdrawalApart } from "@/engines/clientWording";
 import type { SecurityClassification } from "@/domain/classification";
 import { recordReasoning } from "@/copilot/recordReasoning";
 import { EXPOSURE_BASIS_LABEL, evaluateExposure, type ExposureBucket, type ExposureDimension } from "@/engines/exposureEngine";
@@ -992,7 +992,7 @@ export function ProposalPdfTemplate(props: ProposalPdfTemplateProps) {
                 <p className="pdf-text">Rationale: {sentence(r.rationale, "none recorded")}</p>
                 {/* UI polish PR 4 (8g): the sentences the client proposal leaves out while they are unedited. */}
                 {(() => {
-                  const held = stillHeld([r.title, r.rationale, ...(r.allocationStrategy?.clientBasis ?? []).map((b) => b.supports)], r.heldSentences);
+                  const held = stillHeld(claudeWords(r), r.heldSentences);
                   return held.length > 0 ? (
                     <p className="pdf-text" data-testid="pdf-held-sentences">
                       Not in the client proposal (a figure Stratovell couldn&apos;t match): {held.join(" ")}

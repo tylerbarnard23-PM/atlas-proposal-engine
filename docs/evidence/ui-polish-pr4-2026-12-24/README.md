@@ -76,3 +76,34 @@ the PDF route uses.
   container and pass in CI.
 - eval: 0.
 - build: 0.
+
+## Codex review of 51a56f7 (P2): every client-visible field Claude writes
+
+Before this fix, an unmatched figure could reach the client through a one-off draft's client benefit, risk or tradeoff,
+or tax note. Those fields were neither checked nor held. The client benefit also feeds the client PDF's Why section.
+
+- **One list of fields.** `claudeWords` (`src/engines/clientWording.ts`) lists every client-visible text Claude writes
+  on a draft:
+  - the title, except on a leg (a leg's title comes from Stratovell's allocation engine);
+  - the reason;
+  - the client benefit;
+  - the risk or tradeoff;
+  - the tax note;
+  - a strategy's client basis.
+
+  The implementation step prints only in the advisor record, labelled internal.
+- **Used everywhere.** The figure check (`draftClaimTexts`), the held-sentence collection, the note on Recommendations
+  and the advisor record's "Not in the client proposal" list all read that one list.
+
+The new test failed before the fix. It is in `tests/uiPolish/draftClaims.test.ts`: "a one-off draft's benefit,
+tradeoff and tax note are checked and held like its reason". It writes a different invented figure into each field.
+It then checks that each figure is unsupported and held, that the client PDF prints none of them, and that the advisor
+record lists each sentence.
+
+**Checks:**
+
+- typecheck: 0.
+- Full suite: 2982 passed and 44 skipped. 4 failed, all in `tests/pdfPageNotice.test.ts`; those 4 fail only in this
+  container and pass in CI.
+- eval: 0.
+- build: 0.

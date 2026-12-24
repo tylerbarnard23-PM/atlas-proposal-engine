@@ -128,6 +128,27 @@ export function clientTitle(text: string, held?: readonly string[], fallback?: s
   return out || text;
 }
 
+/**
+ * A draft's title as Claude wrote it: a strategy's (its headline) or a one-off draft's (draft_recommendation). The legs
+ * of a decision's groups are titled by Stratovell's allocation engine, so they have none (Codex review of #188).
+ */
+export const claudeTitle = (d: Pick<Recommendation, "title" | "allocationLeg">): string => (d.allocationLeg ? "" : d.title);
+
+/**
+ * PR 4 (8g): every client-visible text of a draft that Claude wrote: its title (as above), reason, client benefit,
+ * risk or tradeoff, tax note and a strategy's client basis. Held sentences are collected from these and reported from
+ * these, so a figure the check couldn't match can't reach the client through another field (Codex review of #188).
+ * The implementation step prints only in the advisor record.
+ */
+export const claudeWords = (d: Pick<Recommendation, "title" | "allocationLeg" | "rationale" | "clientBenefit" | "riskTradeoff" | "taxNote" | "allocationStrategy">): string[] => [
+  claudeTitle(d),
+  d.rationale ?? "",
+  d.clientBenefit ?? "",
+  d.riskTradeoff ?? "",
+  d.taxNote ?? "",
+  ...(d.allocationStrategy?.clientBasis ?? []).map((b) => b.supports),
+];
+
 /** The heading a client document prints for a strategy whose own title holds a figure Stratovell couldn't match. */
 export const HELD_STRATEGY_HEADING = "Proposed strategy";
 
