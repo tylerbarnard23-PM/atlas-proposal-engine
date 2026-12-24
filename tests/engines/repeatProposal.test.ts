@@ -153,7 +153,7 @@ describe("the production state: version 1's trades taken off the proposal but st
     if (plan.ok) return;
     expect(plan.reasons).toHaveLength(1);
     expect(plan.reasons[0]).toMatch(/^Approved recommendations are all in the proposal: 7 approved recommendations from version 1 aren.t in any proposal\./);
-    expect(plan.reasons[0]).toMatch(/Start a new proposal/);
+    expect(plan.reasons[0]).toMatch(/Prepare the next proposal/);
     expect(plan.reasons[0]).not.toMatch(/reject/i);
     // And nothing was approved or versioned.
     expect(store(m).snapshots).toHaveLength(1);

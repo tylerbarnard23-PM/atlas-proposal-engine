@@ -73,7 +73,7 @@ describe("finding 4: status, next action, pill and markers agree", () => {
   it("nothing under way: the issued version is delivered on every surface", () => {
     const s = surfaces(f({ shared: true, approved: 2, latest: issued2 }));
     expect(s.status).toBe("Delivered");
-    expect(s.action.label).toBe("Present version 2");
+    expect(s.action.label).toBe("Prepare the next proposal");
     expect(s.pill).toEqual({ tone: "positive", text: "Version 2 issued" });
     expect(s.markers).toMatchObject({ proposal: true, deliver: true });
   });

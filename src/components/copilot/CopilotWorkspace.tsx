@@ -39,6 +39,7 @@ import { currentShare, draftKeyOf, draftProvenanceLine, shareResponseIgnored, sh
 import { householdNameOf } from "@/components/onboarding/HouseholdAccounts";
 import { connectorBadge, questionHref, workFactsOf } from "./proposalStep";
 import { useNextAction } from "@/hooks/useNextAction";
+import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { answeredRows, factsOf, questionRows, withFactsWhenAsked } from "@/copilot/questionFacts";
 import { questionFields } from "@/copilot/questionFields";
 import type { AllocationRunView } from "@/copilot/tools";
@@ -702,6 +703,7 @@ export function CopilotWorkspace({
 
       {result && (
         <div className="space-y-3">
+          {fromShare && <ClaudeWorkNote />}
           {result.allocation ? (
             <div id="allocation-review" tabIndex={-1} aria-label="Proposal to review" className="scroll-mt-4 outline-none space-y-2" data-testid="allocation-review">
             {fromShare && provenance && (
@@ -710,6 +712,7 @@ export function CopilotWorkspace({
               </p>
             )}
             <AllocationProposal
+              work={fromShare ? facts.claudeWork : null}
               result={result as CopilotResult & { allocation: AllocationRunView }}
               stale={stale}
               existing={existing}
@@ -921,29 +924,33 @@ function BriefLine() {
 
 // The technical trace, behind Details: tools run, evidence IDs, provider,
 // usage and the input revision the answer is bound to.
-function RunDetails({ result }: { result: CopilotResult }) {
+/** Exported for tests. UI polish PR 4 (8e): a run that records no steps (a draft returned through a share) lists none. */
+export function RunDetails({ result }: { result: CopilotResult }) {
+  const steps = result.trace.length;
   return (
     <details className="rounded-md border border-ink-100 px-3 py-2 text-[13px]" data-testid="copilot-details">
       <summary className="cursor-pointer text-ink-700 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 rounded">
-        Details: what the agent did ({result.trace.length} step{result.trace.length === 1 ? "" : "s"})
+        {steps > 0 ? `Details: what the agent did (${steps} step${steps === 1 ? "" : "s"})` : "Details"}
       </summary>
-      <ol className="mt-2 space-y-2">
-        {result.trace.map((t, i) => (
-          <li key={i} className="flex gap-2">
-            <span className={t.ok ? "text-positive-600" : "text-negative-600"} aria-label={t.ok ? "succeeded" : "failed"}>
-              {t.ok ? "✓" : "✕"}
-            </span>
-            <div className="min-w-0">
-              <div className="text-ink-800">
-                {TOOL_LABELS[t.name] ?? t.name}
-                {t.evidenceId ? <span className="text-ink-500"> ({t.evidenceId})</span> : null}
+      {steps > 0 && (
+        <ol className="mt-2 space-y-2">
+          {result.trace.map((t, i) => (
+            <li key={i} className="flex gap-2">
+              <span className={t.ok ? "text-positive-600" : "text-negative-600"} aria-label={t.ok ? "succeeded" : "failed"}>
+                {t.ok ? "✓" : "✕"}
+              </span>
+              <div className="min-w-0">
+                <div className="text-ink-800">
+                  {TOOL_LABELS[t.name] ?? t.name}
+                  {t.evidenceId ? <span className="text-ink-500"> ({t.evidenceId})</span> : null}
+                </div>
+                <div className="text-2xs text-ink-500 wrap-break-word">{t.summary}</div>
               </div>
-              <div className="text-2xs text-ink-500 wrap-break-word">{t.summary}</div>
-            </div>
-          </li>
-        ))}
-      </ol>
-      <dl className="mt-3 space-y-0.5 text-2xs text-ink-500">
+            </li>
+          ))}
+        </ol>
+      )}
+      <dl className={`${steps > 0 ? "mt-3" : "mt-2"} space-y-0.5 text-2xs text-ink-500`}>
         <div>
           Mode: {MODE_LABEL[result.mode]}
           {result.provider ? `; requested ${result.provider.requestedModel}, answered by ${result.provider.actualModels.join(", ") || "none"}${result.provider.fallbackUsed ? " (fallback)" : ""}` : ""}
@@ -972,10 +979,14 @@ export function FigureStatus({ figures }: { figures: CopilotResult["figures"] })
   const stated = figures.clientStated ?? [];
   const proposal = figures.proposal ?? [];
   const requested = figures.requested ?? [];
-  if (figures.matched === figures.claims && figures.unsupported.length === 0 && figures.unchecked.length === 0 && stated.length === 0 && proposal.length === 0 && requested.length === 0) {
+  // UI polish PR 4 (O2): a figure restating the run's own trades (as Stratovell built and checked them) is supported.
+  const trades = figures.trades ?? [];
+  if (figures.matched + trades.length === figures.claims && figures.unsupported.length === 0 && figures.unchecked.length === 0 && stated.length === 0 && proposal.length === 0 && requested.length === 0) {
     return (
       <p className="text-2xs text-ink-500" data-testid="copilot-figures">
-        {figures.claims === 0 ? "No figures to check in this answer." : `${plural(figures.claims, "figure")} checked against this run's engine results by value, unit, currency and sign; all matched.`}
+        {figures.claims === 0
+          ? "No figures to check in this answer."
+          : `${plural(figures.claims, "figure")} checked against this run's engine results by value, unit, currency and sign; all matched${trades.length > 0 ? " or restate this run's own trades" : ""}.`}
       </p>
     );
   }
@@ -986,9 +997,10 @@ export function FigureStatus({ figures }: { figures: CopilotResult["figures"] })
       </div>
       {figures.unsupported.length > 0 && (
         <div data-testid="copilot-figures-unsupported">
-          Not supported by any engine result (value, unit, currency or sign), so not verified: {figures.unsupported.join(", ")}.
+          Not supported by any engine result or this run&apos;s trades (value, unit, currency or sign), so not verified: {figures.unsupported.join(", ")}.
         </div>
       )}
+      {trades.length > 0 && <div data-testid="copilot-figures-trades">Restate this run&apos;s own trades (amounts Stratovell built and checked): {trades.join(", ")}.</div>}
       {proposal.length > 0 && (
         <div data-testid="copilot-figures-proposal">
           Restate the proposal itself (a judgment, or a gap measured against it), not an engine result: {proposal.join(", ")}.

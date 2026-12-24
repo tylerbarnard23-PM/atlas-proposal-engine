@@ -355,7 +355,7 @@ export function restoreDestination(reg: Registry, backupClientId: string): { kin
  * previous text put back if it doesn't read back the same. Refused, changing nothing, without Web Locks, with blockers,
  * for another client's backup, or when the workspace changed since the preview.
  */
-export function replaceEngagementWorkspace(deps: RegistryDeps, id: string, opts: { text: string; shown: string; blockers?: string[] }): Promise<RegistryResult> {
+export function replaceEngagementWorkspace(deps: RegistryDeps, id: string, opts: { text: string; shown: string; blockers?: string[]; label?: string | null }): Promise<RegistryResult> {
   if (!deps.locks) return Promise.resolve(fail("no_locks", "This browser can't coordinate Stratovell's tabs (no Web Locks), so replacing a client isn't safe here. Nothing was changed."));
   if (opts.blockers?.length) return Promise.resolve(fail("blocked", opts.blockers.join(" ")));
   const read = readRegistry(deps.storage);
@@ -377,6 +377,17 @@ export function replaceEngagementWorkspace(deps: RegistryDeps, id: string, opts:
       } catch (err) {
         quiet(() => (before == null ? deps.storage.removeItem(current.key) : deps.storage.setItem(current.key, before)));
         return fail("write_failed", `This browser couldn't save the restored workspace (${(err as Error).message}). Nothing was replaced.`);
+      }
+      // UI polish PR 7: the backup's name for the client in the list, in the same locked operation. A backup without
+      // one keeps the current name. If the list can't be saved, the previous workspace (and list) is put back.
+      const label = opts.label?.trim() || null;
+      if (label && label !== current.label) {
+        const listBefore = deps.storage.getItem(REGISTRY_KEY);
+        if (!writeRegistry(deps.storage, { ...now.registry, entries: now.registry.entries.map((e) => (e.id === id ? { ...e, label } : e)) })) {
+          quiet(() => (listBefore == null ? deps.storage.removeItem(REGISTRY_KEY) : deps.storage.setItem(REGISTRY_KEY, listBefore)));
+          quiet(() => (before == null ? deps.storage.removeItem(current.key) : deps.storage.setItem(current.key, before)));
+          return fail("registry_write_failed", "This browser couldn't save its list of clients, so the backup wasn't restored. Nothing was replaced.");
+        }
       }
       return { ok: true as const };
     })

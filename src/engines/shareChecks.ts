@@ -2,7 +2,7 @@ import type { Account, AdvisorProfile, ClientProfile, Disclosure, DiscoveryObjec
 import { evaluateWorkspaceReadiness } from "@/engines/complianceEngine";
 import { scopeAccountIds } from "@/engines/allocationDesk";
 import { briefReadiness, MATERIAL_QUESTIONS } from "@/engines/allocationProposal";
-import { answerValue, conflictsOf, missingDetailsOf, questionLabel, questionStatus, QUESTIONS, type DiscoveryValues } from "@/engines/clientDiscovery";
+import { answerValue, CONCENTRATION_INTENT_LABEL, conflictsOf, missingDetailsOf, namesPosition, questionLabel, questionStatus, QUESTIONS, type DiscoveryValues } from "@/engines/clientDiscovery";
 import { normalizeHoldings } from "@/engines/normalizationEngine";
 import { versionActionsInProposal, type VersionMembers } from "@/engines/proposalScope";
 import { costBasisStatus, hasCostBasisQuestion, taxTreatmentStatus } from "@/engines/taxFacts";
@@ -107,6 +107,45 @@ function retainResolutions(c: ClientProfile): ShareResolution[] {
   return out;
 }
 
+/**
+ * UI polish PR 5 (8o): Keep under Concentrated positions and Securities to retain are one fact, kept in step on every
+ * write since this change. Answers recorded before it may still disagree; when both are reviewed (and so would be
+ * shared together), the disagreement is reported with a resolution for each side. Both resolutions are ordinary
+ * answers, so the engine's own sync settles the other view.
+ */
+export function keepConflict(c: ClientProfile): ShareCheck | null {
+  if (questionStatus(c, "securitiesToRetain") !== "reviewed" || questionStatus(c, "concentrations") !== "reviewed") return null;
+  const retain = answerValue(c, "securitiesToRetain")?.securities ?? [];
+  const positions = answerValue(c, "concentrations")?.positions ?? [];
+  const listed = (p: (typeof positions)[number]) => retain.some((r) => namesPosition(r, p));
+  const notKept = positions.filter((p) => listed(p) && p.intent !== "keep");
+  const notListed = positions.filter((p) => !listed(p) && p.intent === "keep");
+  const all = [...notKept, ...notListed];
+  if (!all.length) return null;
+  const name = (p: (typeof positions)[number]) => p.label.trim() || p.key;
+  const conc = questionLabel("concentrations");
+  const ret = questionLabel("securitiesToRetain");
+  const one = all.length === 1;
+  const title = one
+    ? notKept.length
+      ? `${name(all[0])} is in ${ret}, but ${conc} records ${CONCENTRATION_INTENT_LABEL[all[0].intent]}.`
+      : `${name(all[0])} is recorded as Keep in ${conc}, but isn't in ${ret}.`
+    : `${listOf(all.map(name))} are recorded differently in ${ret} and ${conc}.`;
+  const keep = new Set(all.map((p) => p.key));
+  const dropped = retain.filter((r) => !notKept.some((p) => namesPosition(r, p)));
+  return {
+    id: "keep_conflict",
+    level: "required",
+    title,
+    action: "Choose one",
+    fix: { kind: "discovery", id: "concentrations" },
+    resolutions: [
+      { label: one ? "Keep it" : "Keep them", answers: [["concentrations", { positions: positions.map((p) => (keep.has(p.key) ? { ...p, intent: "keep" as const } : p)) }]] },
+      { label: one ? "Don't retain it" : "Don't retain them", answers: [["securitiesToRetain", { securities: dropped }]] },
+    ],
+  };
+}
+
 const FIRST: Partial<Record<DiscoveryObjective, string>> = { grow_wealth: "Growing wealth", preserve_wealth: "Preserving wealth" };
 
 function firstResolutions(c: ClientProfile, a: DiscoveryObjective, b: DiscoveryObjective): ShareResolution[] {
@@ -148,6 +187,8 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
       out.push({ id: "conflict_preserve_grow", level: "required", title: sentence(x), action: "Choose which comes first", fix: { kind: "discovery", id: "objectives" }, resolutions: firstResolutions(c, "grow_wealth", "preserve_wealth") });
     } else out.push({ id: `conflict_${n}`, level: "required", title: sentence(x), action: "Resolve it in the brief", fix: { kind: "discovery", id: "objectives" } });
   });
+  const keep = keepConflict(c);
+  if (keep) out.push(keep);
 
   // Values of the investments in the proposal, from the shared readiness evaluation on its scope.
   const scope = inScope(ws);
@@ -196,8 +237,8 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
       id: "new_proposal",
       level: "optional",
       title: `The proposal still holds ${earlier.count} ${earlier.count === 1 ? "action" : "actions"} from version ${earlier.version}`,
-      detail: "Claude would add its decision to them. To propose afresh from the current recorded holdings, start a new proposal first; the version stays exactly as approved.",
-      action: "Start a new proposal",
+      detail: "Claude would add its decision to them. To propose afresh from the current recorded holdings, prepare the next proposal first; the version stays exactly as approved.",
+      action: "Prepare the next proposal",
       fix: { kind: "new_proposal" },
     });
 

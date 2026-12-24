@@ -339,8 +339,11 @@ export interface AtlasActions {
   restoreInsight: (key: string) => void;
   /** Records the advisor's decision not to propose it (status "excluded"). */
   rejectRecommendation: (id: string, reason?: string) => void;
-  /** Brings a rejected recommendation back as a draft. */
-  reopenRecommendation: (id: string) => void;
+  /**
+   * Brings a rejected recommendation back as a draft. With `intoWorkingProposal`, it also returns to the place it held
+   * in that alternative, but only while that alternative is still the working draft.
+   */
+  reopenRecommendation: (id: string, opts?: { intoWorkingProposal?: { draftId: string; at: number } }) => void;
   addSourceDocument: (doc: SourceDocument) => void;
   updateSourceDocument: (id: string, patch: Partial<SourceDocument>) => void;
   setMarketData: (identifierKey: string, result: MarketDataResult) => void;
@@ -472,7 +475,8 @@ export interface AtlasActions {
    * buildSnapshot). Otherwise nothing changes and every reason is returned. Never changes what the client proposal shows.
    * `shown`: the pending records the advisor saw in the dialog; if the set to approve is different now, nothing changes.
    */
-  approveRecommendationsAndVersion: (note?: string, shown?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
+  /** 8l: `include` is the explanations the dialog listed for showing in the client proposal; checked against includeAllPlan. */
+  approveRecommendationsAndVersion: (note?: string, shown?: string[], include?: string[]) => { ok: true; approved: string[]; snapshot: ApprovedSnapshot } | { ok: false; reasons: string[] };
   /**
    * Final polish P1: "Include all eligible in the client proposal". Re-plans now (includeAllPlan) and, only when the
    * records to include are exactly those the advisor saw (`shown`), turns on "Show in client proposal" for them. Changes
@@ -739,7 +743,9 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       setClient: (patch) => set((s) => ({ client: { ...s.client, ...patch } })),
       // #159 review: an answer that backups and approved versions would refuse (a fractional age, a rate over 100%) is
       // not recorded; the form shows why. A discovery already outside the schema isn't locked by this.
-      setDiscoveryAnswer: (question, value) => set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString()))),
+      // PR 5 (8o): with the portfolio's concentration facts, so an entry in Securities to retain can record Keep.
+      setDiscoveryAnswer: (question, value) =>
+        set((s) => withinSchema(s.client, recordAnswer(s.client, question, value, new Date().toISOString(), discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications)))),
       setDiscoveryNotDiscussed: (question) => set((s) => ({ client: markNotDiscussed(s.client, question, new Date().toISOString()) })),
       setDiscoveryState: (question, state, note) => set((s) => withinSchema(s.client, recordAnswerState(s.client, question, state, note, new Date().toISOString()))),
       setDiscoveryClarification: (question, note) => set((s) => withinSchema(s.client, setClarification(s.client, question, note, new Date().toISOString()))),
@@ -819,7 +825,8 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
       answerReviewed: (question, value) =>
         set((s) => {
           const now = new Date().toISOString();
-          return { client: recordReview(recordAnswer(s.client, question, value, now), now, [question]) };
+          const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+          return { client: recordReview(recordAnswer(s.client, question, value, now, facts), now, [question]) };
         }),
       setAnalysisNote: (note) => set((s) => ({ client: setAnalysisNote(s.client, note) })),
       setAdvisor: (patch) => set((s) => ({ advisor: { ...s.advisor, ...patch } })),
@@ -946,14 +953,23 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
               : r
           ),
         })),
-      reopenRecommendation: (id) =>
-        set((s) => ({
-          recommendations: s.recommendations.map((r) =>
-            r.id === id
-              ? { ...r, status: "draft", rejectionReason: undefined, rejectedAt: undefined, updatedAt: new Date().toISOString() }
-              : r
-          ),
-        })),
+      reopenRecommendation: (id, opts) =>
+        set((s) => {
+          const recommendations = s.recommendations.map((r) =>
+            r.id === id ? { ...r, status: "draft" as const, rejectionReason: undefined, rejectedAt: undefined, updatedAt: new Date().toISOString() } : r
+          );
+          // FINAL_UI_UX_POLISH_PLAN.md 8a: Reopen on the card returns a recommendation rejected from the working proposal to
+          // the place it held there (saved order is the evaluation order), unless another alternative holds it meanwhile.
+          // Codex review of 856a175: only into the alternative it was rejected from, so switching alternatives (another
+          // screen, another tab) before Reopen never adds it to a different one.
+          const into = opts?.intoWorkingProposal;
+          const at = into && into.draftId === s.workingDraft.id ? into.at : null;
+          const elsewhere = s.alternatives.some((d) => d.memberIds.includes(id));
+          if (at == null || at < 0 || elsewhere || s.workingDraft.memberIds.includes(id) || !recommendations.some((r) => r.id === id)) return { recommendations };
+          const memberIds = [...s.workingDraft.memberIds];
+          memberIds.splice(Math.max(0, Math.min(at, memberIds.length)), 0, id);
+          return { recommendations, ...draftChange({ ...s, recommendations }, { memberIds }) };
+        }),
       addSourceDocument: (doc) => set((s) => ({ sourceDocuments: [doc, ...s.sourceDocuments] })),
       updateSourceDocument: (id, patch) =>
         set((s) => ({
@@ -1310,10 +1326,12 @@ export const useAtlasStore = create<AtlasState & AtlasActions>()(
         if (result.ok) set({ snapshots: [...s.snapshots, result.snapshot] });
         return result;
       },
-      approveRecommendationsAndVersion: (note, shown) => {
+      approveRecommendationsAndVersion: (note, shown, include) => {
         const s = get();
         const now = new Date(fxClock.now());
-        const plan = approveVersionPlan(s, now);
+        // FINAL_UI_UX_POLISH_PLAN.md 8l: the explanations the dialog listed are shown in the same write, or nothing is.
+        if (include?.length && !sameIds(include, includeAllPlan(s).ids)) return { ok: false, reasons: [INCLUDE_CHANGED] };
+        const plan = approveVersionPlan(s, now, { include });
         if (!plan.ok) return plan;
         // Approve exactly the records the advisor confirmed: a set that changed meanwhile (another tab) is shown again first.
         if (shown && !sameIds(shown, plan.ids)) return { ok: false, reasons: [LIST_CHANGED] };

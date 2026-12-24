@@ -46,6 +46,6 @@ describe("the readiness pill agrees with the version and the next step", () => {
     expect(nextAction({ holdings: 8, view: view(0), latest: open }).label).toBe("Download the client proposal for version 1");
     const done = { ...open, finalIssued: true };
     expect(readinessPillState(view(0), done)).toEqual({ tone: "positive", text: "Version 1 issued" });
-    expect(nextAction({ holdings: 8, view: view(0), latest: done }).label).toBe("Present version 1");
+    expect(nextAction({ holdings: 8, view: view(0), latest: done }).label).toBe("Prepare the next proposal");
   });
 });

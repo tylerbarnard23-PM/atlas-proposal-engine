@@ -5,6 +5,7 @@ import type { CopilotSnapshot } from "./snapshot";
 import { approvedListEntries } from "@/engines/allocationProposal";
 import type { AtlasState } from "@/store/useStore";
 import type { Account, Recommendation, WorkingDraft } from "@/domain/types";
+import type { ClaudeWork } from "@/engines/proposalStatus";
 
 // D5 usability slice: what the Copilot page and the allocation desk's panel
 // both send, built in one place so the two entry points ask about the same
@@ -66,6 +67,14 @@ const SHORT_NAMES = 5;
 
 export const PREVIEW_ONLY = "Preview only — nothing added.";
 export const ADDED = "Added to working draft — awaiting approval.";
+
+/**
+ * UI polish PR 4 (8e): the draft card's phase line before anything is added, in PR 1's words for Claude's work when
+ * they describe this draft (returned, or revised); otherwise the card's own line.
+ */
+export function previewLine(work: ClaudeWork | null | undefined): string {
+  return work === "Draft returned" || work === "Revised" ? `${work} — nothing added yet.` : PREVIEW_ONLY;
+}
 
 export type PreviewPhase = "preview" | "stale" | "added";
 

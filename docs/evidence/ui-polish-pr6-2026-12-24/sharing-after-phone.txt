@@ -1,0 +1,13 @@
+[after/phone] PASS fictional Okafor engagement from PR 5's journey {}
+[after/phone] PASS connection steps on this site's own address: no two-entries note {"n":0,"text":""}
+[after/phone] PASS as the Stratovell address: the note names both addresses and keeps this one "If Claude lists two Stratovell entries While Stratovell moves to its new address, Claude can show both: plugin 0.1.2 at https://stratovell.vercel.app/api/mcp, and plugin 0.1.1 or the connector added before the move at https://atlas-proposal-engine.vercel.app/api/mcp. Keep the one at https://stratov
+[after/phone] PASS connection steps fit the phone width {}
+[after/phone] PASS consent page measured {"words":401}
+[after/phone] PASS consent page: three lists ["Shared","Shared under a label","Never shared"]
+[after/phone] PASS consent page fits the phone width {}
+[after/phone] PASS shared with the scripted client, which exchanged its code {}
+[after/phone] PASS after the change, the next step is to share it with Claude "Share the update with Claude"
+[after/phone] PASS share step shows a change Claude hasn't seen "changed"
+[after/phone] PASS in-app share step: What Claude will receive once {"times":1}
+[after/phone] PASS in-app share step fits the phone width {}
+[after/phone] DONE 12/12 passed, errors 0

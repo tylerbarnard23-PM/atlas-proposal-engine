@@ -38,19 +38,14 @@ describe("nextAction", () => {
     expect(a.label).toBe("Approve version 3");
   });
 
-  it("then the final PDF for the current version, then presenting it", () => {
+  it("then the final PDF for the current version, then the next proposal (8j)", () => {
     expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: false } })).toEqual({
       label: "Download the client proposal for version 1",
       href: "/engagement/deliver/review#latest-version",
       stage: "deliver",
       button: "Download the proposal",
     });
-    expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true } })).toEqual({
-      label: "Present version 1",
-      href: "/meeting/s1",
-      stage: "deliver",
-      button: "Present",
-    });
+    expect(nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true } })).toEqual({ label: "Prepare the next proposal", href: "/engagement/proposal?step=review&next=1", stage: "proposal", button: "Prepare the next proposal" }); // 8j: version 1 stays available to present on Deliver
   });
 
   it("keeps every label short", () => {
@@ -105,7 +100,7 @@ describe("nextAction with the proposal's facts (Task 7)", () => {
       nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: false }, proposal: facts({ shared: true, approved: 2 }) }),
       nextAction({ holdings: 8, view: view([]), latest: { id: "s1", version: 1, current: true, finalIssued: true }, proposal: facts({ shared: true, approved: 2 }) }),
     ];
-    expect(all.map((a) => a.label)).toEqual(["Approve version 1", "Download the client proposal for version 1", "Present version 1"]);
+    expect(all.map((a) => a.label)).toEqual(["Approve version 1", "Download the client proposal for version 1", "Prepare the next proposal"]);
     for (const a of all) expect(a.label).not.toMatch(/Claude/);
   });
 });

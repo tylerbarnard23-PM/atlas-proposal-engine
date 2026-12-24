@@ -98,6 +98,9 @@ function Strip({ strip }: { strip: Record<StripStep, StripState> }) {
 }
 
 /** Final usability task 4: before anything exists, the two ways to start are equal first choices. */
+/** The readiness link to this screen's own Prepare step (readinessTasks, APPROVED_RECS_DETAIL.none). */
+const PREPARE_HREF = "/engagement/proposal#prepare";
+
 const CHOICE_CLASS =
   "group flex min-h-11 w-full flex-col items-start gap-1 rounded-lg border border-ink-200 bg-white px-4 py-3 text-left transition-colors hover:border-navy-300 hover:bg-slatey-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold-400 focus-visible:ring-offset-2";
 
@@ -329,9 +332,15 @@ function Inner() {
                 <ul className="mt-1.5 space-y-1" data-testid="proposal-unresolved">
                   {items.map((i) => (
                     <li key={i.code} className="text-[13px] text-ink-700">
-                      <Link href={firmReturn(stageHref(i.href))} className="text-navy-700 hover:underline">
-                        {i.todo}
-                      </Link>
+                      {/* UI polish PR 5 (8c): the Prepare step is on this screen, and its first choice is the one Prepare
+                          action, so the item names the step without a second link to it. */}
+                      {i.href === PREPARE_HREF ? (
+                        <span data-testid="unresolved-prepare">{i.todo}</span>
+                      ) : (
+                        <Link href={firmReturn(stageHref(i.href))} className="text-navy-700 hover:underline">
+                          {i.todo}
+                        </Link>
+                      )}
                     </li>
                   ))}
                 </ul>

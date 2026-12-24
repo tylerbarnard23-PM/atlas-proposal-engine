@@ -1,0 +1,9 @@
+
+ RUN  v5.0.5 /tmp/claude-0/-home-user-atlas-proposal-engine/e624e16a-b99c-5976-b0eb-e82db954cc07/scratchpad/wt-int
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  14:44:17
+   Duration  1.18s (tests 95%, transform 2%, import 2%, setup 1%)
+

@@ -67,7 +67,7 @@ This makes real Claude calls, so it runs only when the owner says so. It needs o
 1. Choose the site; this is a decision below.
    - Production: use the current zip as committed (0.1.2, once the dual-domain release has made `https://stratovell.vercel.app` a connector address; until then 0.1.1. The 22 December run used 0.1.0).
    - Rehearsal site: I build a separate zip with `node integrations/claude-plugin/build-zip.mjs --url https://<site>/api/mcp` and hand it over.
-2. If Stratovell is already added in Claude as a custom connector (from the 16 December run), disconnect or remove it in Claude's connector settings first. Otherwise Claude has two copies of the same tools.
+2. If Stratovell is already added in Claude as a custom connector (from the 16 December run), disconnect or remove it in Claude's connector settings first. Otherwise Claude has two copies of the same tools. [INSTALL_NOTES.md](../../integrations/claude-plugin/INSTALL_NOTES.md) says which entry to keep during the address migration.
 
 **In Stratovell** (same browser throughout)
 

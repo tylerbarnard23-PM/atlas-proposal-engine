@@ -18,6 +18,7 @@ import {
 } from "@/engines/clientDiscovery";
 import type { ClientProfile, CurrencyCode, DiscoveryFrequency, DiscoveryLevel, DiscoveryQuestionId } from "@/domain/types";
 import { cn } from "@/utils/cn";
+import { discoveryFactsOf } from "@/engines/complianceEngine";
 import { ChoiceButtons, type Choice } from "./ChoiceButtons";
 import {
   PLAIN_STATUS_WORD,
@@ -132,6 +133,8 @@ export interface ShownOnPress {
   pending: PendingEdits;
   /** Each reviewed question's fingerprint as displayed. */
   shown: Partial<Record<DiscoveryQuestionId, string>>;
+  /** The portfolio's concentration facts the store records an edit with. */
+  facts: DiscoveryFacts;
 }
 /**
  * Commits a field edit still being typed by moving focus from the field to the review control that was pressed. The
@@ -158,8 +161,10 @@ export function useShownOnPress(client: ClientProfile, questions: (displayed: Cl
   const captured = React.useRef<ShownOnPress | null>(null);
   const compute = (): ShownOnPress => {
     const pending = pendingOf(registry);
-    const displayed = displayedClient(client, pending);
-    return { displayed, pending, shown: displayedFingerprints(client, questions(displayed), pending) };
+    const s = useAtlasStore.getState();
+    const facts = discoveryFactsOf(s.holdings, s.fxRates, s.client.proposalOutputCurrency, s.classifications);
+    const displayed = displayedClient(client, pending, facts);
+    return { displayed, pending, facts, shown: displayedFingerprints(client, questions(displayed), pending, facts) };
   };
   return {
     bind: {

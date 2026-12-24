@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { holdingsFromIncompleteImports } from "@/engines/importCompleteness";
-import { linkTargets, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
+import { linkTargets, linksNeedingReview, unresolvedRecommendationLinks } from "@/engines/recommendationLinks";
 import { ImportNotice, IncompleteImportTag } from "@/components/import/ImportNotice";
 import Link from "next/link";
 import { Ban, Bot, CheckCircle2, ChevronRight, Plus, RotateCcw, Trash2 } from "lucide-react";
@@ -25,7 +25,7 @@ import { useFxNow } from "@/hooks/useFxNow";
 import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { newRecommendation } from "@/engines/recommendationAmounts";
 import { hasReason, isKeepCurrent, keepCurrentDraft } from "@/engines/keepCurrent";
-import { compareKeepAndMove } from "@/engines/keepOrMove";
+import { compareKeepAndMove, versionFigures } from "@/engines/keepOrMove";
 import { KeepOrMovePanel } from "@/components/recommendations/KeepOrMovePanel";
 import { draftMembership, joinsOpenDraft, restatementMessage } from "@/engines/allocationDesk";
 import { strategiesNeedingReview } from "@/engines/allocationBasis";
@@ -50,9 +50,13 @@ import { tradeGroups } from "@/engines/recommendationGroups";
 import { groupProblem, owningProposalIds, tradeGroupMembers, tradeGroupOf } from "@/engines/tradeGroupIntegrity";
 import { groupPaper } from "@/engines/groupPaper";
 import { IncludeAllEligible } from "@/components/recommendations/IncludeAllEligible";
-import { versionOfRecommendation } from "@/engines/proposalScope";
-import { NewProposalStartedNotice, StartNewProposal, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { versionHistory, versionOfRecommendation } from "@/engines/proposalScope";
+import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
+import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
+import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
+import { HeldNote } from "@/components/recommendations/HeldNote";
+import { confirmHeldEdits, groupReasonEdits, stillHeld } from "@/engines/clientWording";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
@@ -68,6 +72,7 @@ export default function RecommendationsPage() {
 
 function Inner() {
   const embedded = React.useContext(Embedded);
+  const newProposalOffer = useNewProposalOffer();
   const recs = useAtlasStore((s) => s.recommendations);
   const accounts = useAtlasStore((s) => s.accounts);
   const upsert = useAtlasStore((s) => s.upsertRecommendation);
@@ -107,6 +112,26 @@ function Inner() {
   const rejectRec = useAtlasStore((s) => s.rejectRecommendation);
   const reopenRec = useAtlasStore((s) => s.reopenRecommendation);
   const [rejecting, setRejecting] = React.useState<string | null>(null);
+  // FINAL_UI_UX_POLISH_PLAN.md 8a: recommendations rejected on this visit, with the alternative they were rejected from
+  // and the place each held in it (-1 if none). They stay in view, marked rejected, so Reopen is one click and puts each
+  // back where it was (Codex review of 856a175: only while that alternative is still the working draft).
+  const [rejectedHere, setRejectedHere] = React.useState<ReadonlyMap<string, { draftId: string; at: number }>>(() => new Map());
+  function rejectOnCard(id: string) {
+    const { workingDraft } = useAtlasStore.getState();
+    const place = { draftId: workingDraft.id, at: workingDraft.memberIds.indexOf(id) };
+    rejectRec(id);
+    setRejectedHere((m) => new Map(m).set(id, place));
+  }
+  function reopenOnCard(id: string) {
+    const place = rejectedHere.get(id);
+    reopenRec(id, place && place.at >= 0 ? { intoWorkingProposal: { draftId: place.draftId, at: place.at } } : undefined);
+    setRejectedHere((m) => {
+      const next = new Map(m);
+      next.delete(id);
+      return next;
+    });
+    if (rejecting === id) setRejecting(null);
+  }
   // Rejected ones sink to the bottom; otherwise keep the advisor's order.
   const ordered = React.useMemo(() => [...recs.filter((r) => !isRejected(r)), ...recs.filter(isRejected)], [recs]);
   const [newProposal, setNewProposal] = React.useState<NewProposalStarted | null>(null);
@@ -165,10 +190,20 @@ function Inner() {
     card?.scrollIntoView({ block: "center" });
     card?.focus();
   }, [saved]);
-  const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved) : ordered;
+  const shown = view === "draft" ? ordered.filter((r) => inDraft.has(r.id) || r.id === saved || rejectedHere.has(r.id)) : ordered;
+  // FINAL_UI_UX_POLISH_PLAN.md 8k: an approved version's recommendations, once set aside (in no alternative and not
+  // approved), are that version's history: listed apart, collapsed, never in the working list or its bulk actions.
+  // Codex review of 926f804 (P2): a record readiness still sends here to relink, reject or delete stays in the list.
+  const history = React.useMemo(() => {
+    const needsFix = new Set(linksNeedingReview({ recommendations: recs, holdings: rawHoldings, accounts }).map((l) => l.recommendationId));
+    // Codex review of a719e27 (P2): a version's recommendation rejected on this visit keeps its card (Reopen, Add a reason).
+    for (const id of rejectedHere.keys()) needsFix.add(id);
+    return versionHistory(recs.filter((r) => exampleKind(r) == null), [draft, ...alternatives], snapshots, needsFix);
+  }, [recs, rawHoldings, accounts, draft, alternatives, snapshots, rejectedHere]);
+  const historyShown = history.groups;
   // #113: Claude and advisor recommendations (and records whose origin wasn't recorded) fill the list; examples are
   // kept apart: scripted and test examples in their own section, prewritten samples under a collapsed Saved examples.
-  const mainShown = shown.filter((r) => exampleKind(r) == null);
+  const mainShown = shown.filter((r) => exampleKind(r) == null && (!history.ids.has(r.id) || r.id === saved));
   const runExamplesShown = shown.filter((r) => exampleKind(r) === "scripted" || exampleKind(r) === "test");
   const samplesShown = shown.filter((r) => exampleKind(r) === "sample");
   const examplesInView = runExamplesShown.length + samplesShown.length;
@@ -224,6 +259,12 @@ function Inner() {
   const keepOrMove = React.useMemo(
     () => compareKeepAndMove({ holdings: normalized, accounts, recommendations: recs, draft: activeDraft, fx }),
     [normalized, accounts, recs, activeDraft, fx]
+  );
+  // 8l (Codex reviews of a719e27 and c248dfc): the approval dialog's figures, over the records its approval plan
+  // approves, on the alternative the version will save.
+  const figuresFor = React.useCallback(
+    (planned: Recommendation[]) => versionFigures({ holdings: normalized, accounts, recommendations: planned, draft: activeDraft, alternatives, fx }),
+    [normalized, accounts, activeDraft, alternatives, fx]
   );
   const approvedNow = React.useMemo(() => {
     const approved = recs.filter((r) => r.approvedByAdvisor);
@@ -301,8 +342,18 @@ function Inner() {
           for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
         }}
         trades={() => g.legs.map(renderCard)}
+        note={(() => {
+          // UI polish PR 4 (8g): the card shows the reason of its first leg that has one (TradeGroupCard), so the note
+          // and its Edit follow that leg; once it is edited, the card's reason and the note agree.
+          const lead = g.legs.find((l) => l.rationale?.trim());
+          return lead && !isRejected(lead) && stillHeld([lead.rationale], lead).length > 0 ? <HeldNote rec={lead} onEdit={() => setEditing(lead)} onConfirm={() => confirmHeld(lead)} /> : null;
+        })()}
       />
     );
+  }
+  // Release candidate: the advisor's confirmation of a held figure's source reaches the group's other legs that hold it.
+  function confirmHeld(lead: Recommendation) {
+    for (const r of confirmHeldEdits(lead, recs)) upsert({ ...r, updatedAt: todayIso() });
   }
   function renderCard(r: Recommendation) {
     const rejected = isRejected(r);
@@ -402,6 +453,7 @@ function Inner() {
               {!rejected && (
                 <CurrencyReviewPanel rec={r} fx={fx} onResolve={(next) => upsert({ ...next, updatedAt: todayIso() })} onEdit={() => setEditing(r)} />
               )}
+              {!rejected && <HeldNote rec={r} onEdit={() => setEditing(r)} onConfirm={() => confirmHeld(r)} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:shrink-0 sm:flex-col sm:items-end">
               {!rejected && (
@@ -411,13 +463,33 @@ function Inner() {
                 </label>
               )}
               {rejected ? (
-                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenRec(r.id)}>
-                  Reopen
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" iconLeft={<RotateCcw className="h-3.5 w-3.5" />} onClick={() => reopenOnCard(r.id)} data-testid="rec-reopen">
+                    Reopen
+                  </Button>
+                  {!r.rejectionReason && rejecting !== r.id && (
+                    <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-0" onClick={() => setRejecting(r.id)} data-testid="rec-reject-reason">
+                      Add a reason
+                    </Button>
+                  )}
+                </>
               ) : (
-                <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setEditing(r)} aria-label={`Edit “${title}”`}>
-                  Edit
-                </Button>
+                <>
+                  <Button size="sm" variant="secondary" className="min-h-11 sm:min-h-0" onClick={() => setEditing(r)} aria-label={`Edit “${title}”`}>
+                    Edit
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="min-h-11 text-negative-600 hover:bg-negative-50 sm:min-h-0"
+                    aria-label={`Reject ${r.title}`}
+                    iconLeft={<Ban className="h-3.5 w-3.5" />}
+                    onClick={() => rejectOnCard(r.id)}
+                    data-testid="rec-reject"
+                  >
+                    Reject
+                  </Button>
+                </>
               )}
             </div>
           </div>
@@ -480,31 +552,19 @@ function Inner() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2 pt-1">
-                {!rejected && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="min-h-11 text-negative-600 hover:bg-negative-50 sm:min-h-0"
-                    aria-label={`Reject ${r.title}`}
-                    iconLeft={<Ban className="h-3.5 w-3.5" />}
-                    onClick={() => setRejecting(rejecting === r.id ? null : r.id)}
-                  >
-                    Reject
-                  </Button>
-                )}
                 <Button size="sm" variant="ghost" className="min-h-11 sm:min-h-0" aria-label={`Delete ${r.title}`} iconLeft={<Trash2 className="h-3.5 w-3.5" />} onClick={() => deleteRec(r)}>
                   Delete
                 </Button>
               </div>
             </div>
           </details>
-          {rejecting === r.id && !rejected && (
+          {rejecting === r.id && rejected && (
             <ReasonPicker
               className="mt-3"
               tone="negative"
-              prompt="Why reject this recommendation? (optional, kept for the record)"
+              prompt="Why was this recommendation rejected? (optional, kept for the record)"
               reasons={REJECT_REASONS}
-              confirmLabel="Reject recommendation"
+              confirmLabel="Save the reason"
               onConfirm={(reason) => {
                 rejectRec(r.id, reason);
                 setRejecting(null);
@@ -528,27 +588,30 @@ function Inner() {
             : "Include the eligible recommendations in the client proposal in one step, or choose on each row, then approve the version. Approving changes the Before / After straight away. Holding values are confirmed in Accounts & Assets."
         }
         actions={
-          <>
-            {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
-            {!embedded && (
-              <Link href="/engagement/proposal">
-                <Button variant="secondary" iconLeft={<Bot className="h-4 w-4" />}>
+          // FINAL_UI_UX_POLISH_PLAN.md 8a: one primary action in view. Approve version, or Start a new proposal while the
+          // working proposal still holds an approved version's recommendations; the other ways to change the proposal are
+          // under More actions.
+          <div className="flex flex-wrap items-center gap-2" data-testid="rec-header-actions">
+            <MoreActions>
+              {/* Task 7: on the Proposal screen, Claude is the Prepare step above. */}
+              {!embedded && (
+                <MoreActionsItem href="/engagement/proposal" icon={<Bot className="h-4 w-4" aria-hidden />}>
                   Analyze with Stratovell AI
-                </Button>
-              </Link>
-            )}
-            <Button variant="secondary" onClick={keepCurrent} data-testid="keep-current">
-              Keep current holdings
-            </Button>
-            <Button variant="secondary" onClick={newRec} iconLeft={<Plus className="h-4 w-4" />}>
-              New recommendation
-            </Button>
-            {/* Final usability task 3: one action approves the recommendations and the version together. */}
+                </MoreActionsItem>
+              )}
+              <MoreActionsItem onClick={keepCurrent} testId="keep-current">
+                Keep current holdings
+              </MoreActionsItem>
+              <MoreActionsItem onClick={newRec} icon={<Plus className="h-4 w-4" aria-hidden />} testId="new-recommendation">
+                New recommendation
+              </MoreActionsItem>
+            </MoreActions>
+            {/* Final polish P1: shows the eligible explanations without approving (the approval dialog offers the same in place). */}
             {nonSampleCount > 0 && <IncludeAllEligible />}
             {/* REPEAT_PROPOSALS.md: offered while the working proposal still holds an approved version's recommendations. */}
-            <StartNewProposal onStarted={setNewProposal} />
-            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} />}
-          </>
+            <StartNewProposal onStarted={setNewProposal} variant={newProposalOffer ? "primary" : "secondary"} />
+            {nonSampleCount > 0 && <ApproveVersion onApproved={setVersionNotice} onNewProposal={setNewProposal} figuresFor={figuresFor} variant={newProposalOffer ? "secondary" : "primary"} />}
+          </div>
         }
       />
 
@@ -647,7 +710,7 @@ function Inner() {
             {view === "draft" && versionOutside > 0 && (
               <span className="block text-warning-600" data-testid="version-outside-draft">
                 {versionOutside} approved recommendation{versionOutside === 1 ? " from an approved version isn't" : "s from an approved version aren't"} in this draft, so the next version can&apos;t
-                be approved yet: start a new proposal to set {versionOutside === 1 ? "it" : "them"} aside, add {versionOutside === 1 ? "it" : "them"} back, or unapprove {versionOutside === 1 ? "it" : "them"}.
+                be approved yet: prepare the next proposal to set {versionOutside === 1 ? "it" : "them"} aside, add {versionOutside === 1 ? "it" : "them"} back, or unapprove {versionOutside === 1 ? "it" : "them"}.
               </span>
             )}
             {view === "draft" && approvedOutside > 0 && (
@@ -681,6 +744,8 @@ function Inner() {
         </div>
       )}
 
+      <ClaudeWorkNote className="mb-4" />
+
       <KeepOrMovePanel data={keepOrMove} approvedNow={approvedNow} onKeepCurrent={keepCurrent} />
 
       {activeExamples.length > 0 && <ActiveExamplesNotice examples={activeExamples} onShow={showExamples} onWithdraw={(ids) => setWithdrawnNotice(withdrawExamples(ids))} />}
@@ -707,10 +772,12 @@ function Inner() {
           </div>
         ) : (
           <p className="rounded-md border border-dashed border-ink-200 px-4 py-3 text-[13px] text-ink-600" data-testid="recs-main-empty">
-            No Claude or advisor recommendations {view === "draft" ? "in this draft" : "yet"}. Run an analysis in Stratovell AI and add the drafts you choose, or write your own.
+            No Claude or advisor recommendations {view === "draft" ? "in this draft" : historyShown.length ? "outside earlier versions yet" : "yet"}. Run an analysis in Stratovell AI and add the drafts you choose, or write your own.
           </p>
         ))
       )}
+
+      {historyShown.length > 0 && <VersionHistoryList groups={historyShown} />}
 
       {runExamplesShown.length > 0 && (
         <section className="mt-6 space-y-3" data-testid="run-examples" aria-labelledby="run-examples-heading">
@@ -747,6 +814,8 @@ function Inner() {
               const unreasoned = isKeepCurrent(editing!) && !hasReason(editing!);
               const joins = joinsOpenDraft(editing!.id, recs, alternatives);
               upsert({ ...editing!, ...(unreasoned ? { approvedByAdvisor: false, status: editing!.status === "approved" ? "draft" : editing!.status } : {}), updatedAt: todayIso() });
+              // UI polish PR 4 (8g): the group's other legs with the same reason get the same edit, so it prints once.
+              for (const leg of groupReasonEdits(editing!, recs)) upsert({ ...leg, updatedAt: todayIso() });
               // Task 9: a recommendation written here is part of the working proposal (not approved by joining it).
               if (joins) setDraftMember(editing!.id, true);
               rememberSaved(editing!.id);
@@ -836,5 +905,42 @@ function StrategyReReview({ id, changes, anchor }: { id: string; changes: string
         Record re-review
       </Button>
     </div>
+  );
+}
+
+/**
+ * 8k: earlier versions' recommendations, set aside from the working proposal. Read-only and collapsed: each version
+ * and its PDFs stay exactly as approved, and nothing here approves, includes or changes a record.
+ */
+function VersionHistoryList({ groups }: { groups: { version: number; approvedAt: string; recommendations: Recommendation[] }[] }) {
+  const n = groups.reduce((t, g) => t + g.recommendations.length, 0);
+  return (
+    <details className="group/history mt-6 rounded-lg border border-ink-100 bg-slatey-50/60" data-testid="version-history">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] font-medium text-ink-700 sm:min-h-0 [&::-webkit-details-marker]:hidden">
+        <ChevronRight className="h-4 w-4 transition-transform group-open/history:rotate-90" aria-hidden />
+        From earlier versions ({n})
+        <span className="font-normal text-ink-500">set aside from the working proposal</span>
+      </summary>
+      <div className="space-y-4 border-t border-ink-100 px-4 py-3">
+        <p className="text-[12px] text-ink-500">
+          These belong to versions already approved. Each version and its PDFs stay exactly as approved. To use one again, add it to the proposal on the allocation desk.
+        </p>
+        {groups.map((g) => (
+          <section key={g.version} aria-labelledby={`history-v${g.version}`} data-testid={`version-history-${g.version}`}>
+            <h3 id={`history-v${g.version}`} className="text-[13px] font-semibold text-ink-700">
+              From version {g.version}
+              {g.approvedAt ? <span className="font-normal text-ink-500"> (approved {formatTimestampDate(g.approvedAt)})</span> : null}
+            </h3>
+            <ul className="mt-1.5 divide-y divide-ink-100 rounded-md bg-white ring-1 ring-inset ring-ink-100">
+              {g.recommendations.map((r) => (
+                <li key={r.id} className="px-3 py-2 text-[13px] text-ink-600" data-testid="version-history-rec">
+                  {r.title.trim() || "Untitled recommendation"}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    </details>
   );
 }

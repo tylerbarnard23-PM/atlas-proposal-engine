@@ -1,0 +1,587 @@
+{
+  "variant": "rc",
+  "viewport": "desktop",
+  "clicks": {
+    "prepare": 10,
+    "share": 1,
+    "change": 6,
+    "reshare": 2,
+    "approve": 3,
+    "integrity": 9,
+    "deliver": 2,
+    "change-after-v1": 5,
+    "next-proposal": 8,
+    "approve-v2": 8,
+    "prepare-v3": 14,
+    "history": 4,
+    "backup": 7,
+    "stop": 2
+  },
+  "checks": [
+    {
+      "id": "next step does not ask to approve before a recommendation exists",
+      "pass": true,
+      "detail": {
+        "label": "0. before any recommendation",
+        "status": "NOT STARTED",
+        "line": "Prepare it with Claude, or write the recommendations yourself.",
+        "next": "Prepare the proposal",
+        "nextTodo": "Prepare the recommendations with Claude, or write your own Prepare the proposal Proposal NOT STARTED Prepare it with Claude, or write the re",
+        "share": "",
+        "pill": "Final PDF: 2 to resolve"
+      }
+    },
+    {
+      "id": "preparation shows targets, funding, cost basis and tax treatment",
+      "pass": true,
+      "detail": "What Claude will work from Allocation target No target set. Claude proposes a mix from the reviewed client evidence. Set targets Funding Okafor Joint Brokerage (fictional): eligible cash not confirmed, so purchases there have no funding source. Use this account's cash (USD 96,400.00) Confirm Saved w"
+    },
+    {
+      "id": "preparation now shows the 60/35/5 target and confirmed funding",
+      "pass": true,
+      "detail": "What Claude will work from Allocation target Equity 60%, Fixed Income 35%, Cash & Equivalents 5% Edit targets Funding Eligible cash is confirmed for every account in scope."
+    },
+    {
+      "id": "consent returns to Claude's callback and exchanges for a token",
+      "pass": true,
+      "detail": {
+        "status": 200
+      }
+    },
+    {
+      "id": "Claude receives the advisor's 60/35/5 targets",
+      "pass": true,
+      "detail": "y\",\"current\":3380295,\"proposed\":3380295,\"current_pct\":84.1,\"proposed_pct\":84.1,\"target_pct\":60,\"drift_pts\":24.1},{\"asset_class\":\"fixed_income\",\"current\":445450,\"proposed\":445450,\"current_pct\":11.1,\"proposed_pct\":11.1,\"target_pct\":35,\"drift_pts\":-"
+    },
+    {
+      "id": "Claude receives the reviewed evidence (objectives, risk, withdrawal, concentrations)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "the share masks names (private mode)",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "first proposal accepted by Stratovell",
+      "pass": true,
+      "detail": "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":60.2,\"res"
+    },
+    {
+      "id": "Keep on Microsoft reopens Securities to retain and completes in two confirmations",
+      "pass": true,
+      "detail": "Changed together with Concentrated positions: Keep for Microsoft Corporation is recorded in both. Check the list, then confirm it again."
+    },
+    {
+      "id": "the old draft is marked out of date",
+      "pass": true,
+      "detail": "ALLOCATION PROPOSAL PROPOSED MIX Move toward the 60/35/5 target across both accounts Follows your targets Equity / Fixed Income / Cash & Equivalents: 60 / 35 / 5 → 60.2 / 35.0 / 4.8 Your target → the engines' calculated mix after the selected trades, each class within 1 point. Daniel Okafor Rollover"
+    },
+    {
+      "id": "a resend of the old decision is refused",
+      "pass": true,
+      "detail": "This decision is for update 1, but the advisor's latest update is 2. Nothing was saved. Call get_portfolio_overview and get_scope_overview to read update 2, then call propose_allocation again with sha"
+    },
+    {
+      "id": "Claude sees Microsoft as a security to retain",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "revised proposal accepted",
+      "pass": true,
+      "detail": "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":60.2,\"res"
+    },
+    {
+      "id": "the revised working proposal has no Microsoft sale",
+      "pass": true,
+      "detail": " USD 250,000, within 1 year” Tax sensitivity: “Moderate” Securities to retain: “Microsoft Corporation” This group alone Equity 66.4% → 60.2% −6.2 pp Fixed Income 28.7% →"
+    },
+    {
+      "id": "rejecting one leg (one click on its card) blocks its trade group",
+      "pass": true,
+      "detail": {
+        "group": "Reduce Vanguard Total Stock Market ETF; buy more iShares Core US Aggregate Bond ETF",
+        "leg": "Reduce Vanguard Total Stock Market ETF by USD 250,000",
+        "blocked": "“Reduce Vanguard Total Stock Market ETF by USD 250,000” in its trade group was rejected: reopen it to use the group, or reject the group's other trades too."
+      }
+    },
+    {
+      "id": "the rejected card stays in place and offers Reopen",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "Approve version refuses a trade group with a rejected leg",
+      "pass": true,
+      "detail": "A trade group can't be approved in part: “Reduce Vanguard Total Stock Market ETF by USD 250,000” in its trade group was rejected: reopen it to use the group, or reject the group's other trades too."
+    },
+    {
+      "id": "Reopen (one click) puts the trade back where it was and unblocks the group",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "Reopen approves nothing: no version approved and every trade still waits",
+      "pass": true,
+      "detail": {
+        "before": "7 recommendations wait for your approval. A version holds only approved recommendations. Approve them in Proposal",
+        "afterReopen": "7 recommendations wait for your approval. A version holds only approved recommendations. Approve them in Proposal"
+      }
+    },
+    {
+      "id": "Approve version 1 is available on Recommendations",
+      "pass": true,
+      "detail": "Approve version 1"
+    },
+    {
+      "id": "the approval dialog lists the trades and approves them with the version",
+      "pass": true,
+      "detail": "Approve version 1? Approves these 7 recommendations and saves the working proposal as version 1, in one step. An approved version never changes. Revised: reach the target without selling the retained position Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Advisor reco"
+    },
+    {
+      "id": "no outdated approval instructions after approval",
+      "pass": true,
+      "detail": "Next step Download the client proposal for version 1 Download the proposal Proposal READY TO DELIVER Version 1 matches the workspace. Continue to Deliver. Prepare (done) Claude (done) Review (done) Approve (done) 1Prepare with Claude Connect Claude, share the engagement and answer its questions. Or write the recommendations yourself What Claude will work from Allocation target Equity 60%, Fixed In"
+    },
+    {
+      "id": "version 1 approved",
+      "pass": true,
+      "detail": "Approve and present More about this LATEST APPROVED VERSION Version 1 APPROVED, NOT ISSUED Approved Dec 24, 2026, 3:21 PM by Alex Rivera (fictional). Working draft, 7 actions. Fingerprint dc268bf15986bb83 Client proposal not issued yet. Download the client proposal Dow"
+    },
+    {
+      "id": "both PDFs issue",
+      "pass": true,
+      "detail": [
+        {
+          "f": "rc-desktop-SAMPLE_Okafor_Household_fictional_Wealth_Proposal_v1_2026-12-24.pdf",
+          "bytes": 471525,
+          "pdf": true
+        },
+        {
+          "f": "rc-desktop-SAMPLE_Okafor_Household_fictional_Advisor_Record_v1_2026-12-24.pdf",
+          "bytes": 347319,
+          "pdf": true
+        }
+      ]
+    },
+    {
+      "id": "version 1 is frozen in the workspace",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "the time-horizon change completes in the guided questionnaire",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "readiness pill and next step agree: share the update first",
+      "pass": true,
+      "detail": {
+        "pill": "Update to share with Claude",
+        "next": "Share the update"
+      }
+    },
+    {
+      "id": "the next proposal starts",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "Claude reads the 15-year horizon",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "next proposal accepted by Stratovell",
+      "pass": true,
+      "detail": "{\"outcome\":\"propose_changes\",\"reporting_currency\":\"USD\",\"scope_total\":4019135,\"mix\":[{\"asset_class\":\"equity\",\"current_pct\":84.1,\"current_amount\":3380295,\"claude_proposed_pct\":60,\"result_pct\":60.2,\"res"
+    },
+    {
+      "id": "the draft card marks USD 12,345 and USD 9,999 where they are written",
+      "pass": true,
+      "detail": [
+        "USD 12,345",
+        "USD 9,999"
+      ]
+    },
+    {
+      "id": "the card says to correct the figure or confirm its source, without naming a page",
+      "pass": true,
+      "detail": "Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades. Correct the figure, or confirm its source once you have checked it. Until then, the sentence prints in the advisor record only."
+    },
+    {
+      "id": "version 2 approved",
+      "pass": true,
+      "detail": "Approve version 2? Approves these 7 recommendations and saves the working proposal as version 2, in one step. An approved version never changes. Next review: keep to the 60/35/5 target from current holdings Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Shown in client proposal Increase iShares Core US Aggregate Bond ETF by USD 250,000 Shown in client proposal Reduc"
+    },
+    {
+      "id": "v2 client PDF: neither unsupported figure prints",
+      "pass": true,
+      "detail": {
+        "s": false,
+        "g": false
+      }
+    },
+    {
+      "id": "v2 advisor record: both unsupported sentences, marked not in the client proposal",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "Recommendations names both held sentences",
+      "pass": true,
+      "detail": [
+        "Not in the client proposal until corrected or confirmed: Stratovell can't match USD 12,345 in \"The household also saves USD 12,345 a year in fees.\" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.EditConfirm source",
+        "Not in the client proposal until corrected or confirmed: Stratovell can't match USD 9,999 in \"This keeps USD 9,999 more in bonds than the model needs.\" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.EditConfirm source"
+      ]
+    },
+    {
+      "id": "a punctuation-only edit leaves USD 12,345 held (still named, not released)",
+      "pass": true,
+      "detail": [
+        "Not in the client proposal until corrected or confirmed: Stratovell can't match USD 12,345 in \"The household also saves USD 12,345 a year in fees.\" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.EditConfirm source",
+        "Not in the client proposal until corrected or confirmed: Stratovell can't match USD 9,999 in \"This keeps USD 9,999 more in bonds than the model needs.\" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.EditConfirm source"
+      ]
+    },
+    {
+      "id": "a real correction clears the strategy's note; the group's stays",
+      "pass": true,
+      "detail": [
+        "Not in the client proposal until corrected or confirmed: Stratovell can't match USD 9,999 in \"This keeps USD 9,999 more in bonds than the model needs.\" Correct the figure, or confirm its source if you have checked it. Claude's sentence stays in the advisor record.EditConfirm source"
+      ]
+    },
+    {
+      "id": "Confirm source (with its confirmation step) clears the group's note",
+      "pass": true,
+      "detail": {
+        "n3": [],
+        "dialog": "Stratovell couldn't match USD 9,999 to any engine result or trade. Confirm only if you have checked this figure against a source you rely on. Once confirmed, the sentence prints in the client proposal"
+      }
+    },
+    {
+      "id": "version 3 approved",
+      "pass": true,
+      "detail": "Approve version 3? Saves the working proposal, with its 7 approved recommendations, as version 3. An approved version never changes. Next review: keep to the 60/35/5 target from current holdings (already approved) Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 (already approved) Shown in client proposal Increase iShares Core US Aggregate Bond ETF by USD 250,000 (alr"
+    },
+    {
+      "id": "v3 client PDF: the corrected sentence and the confirmed figure print; USD 12,345 does not",
+      "pass": true,
+      "detail": {
+        "edited": true,
+        "confirmed": true,
+        "held": false
+      }
+    },
+    {
+      "id": "v3 advisor record keeps Claude's originals: corrected and source-confirmed",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "version 1's frozen record (fingerprint included) is unchanged after versions 2 and 3",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "version 2's frozen record is unchanged after version 3",
+      "pass": true,
+      "detail": ""
+    },
+    {
+      "id": "version 1's fingerprint prints the same on the reprint",
+      "pass": true,
+      "detail": {
+        "original": "dc268bf15986bb83",
+        "reprint": "dc268bf15986bb83"
+      }
+    },
+    {
+      "id": "version 1 client reprint reads as the original",
+      "pass": true,
+      "detail": {
+        "original": 27550,
+        "reprint": 27550
+      }
+    },
+    {
+      "id": "version 1 advisor record reprint reads as the original",
+      "pass": true,
+      "detail": {
+        "original": 23455,
+        "reprint": 23455
+      }
+    },
+    {
+      "id": "the backup carries the custom client-list name",
+      "pass": true,
+      "detail": {
+        "listName": "Okafor household review 2027 (fictional)",
+        "format": "atlas-workspace-backup",
+        "keys": [
+          "format",
+          "schemaVersion",
+          "workspaceVersion",
+          "exportedAt",
+          "notice",
+          "omitted",
+          "engagement",
+          "firm",
+          "listName"
+        ]
+      }
+    },
+    {
+      "id": "the backup restores as a new client on a fresh origin",
+      "pass": true,
+      "detail": "Restore Okafor Household (fictional) as a new client? This client isn't in your list, so the backup becomes a new client. Your other clients aren't touched. Backup from 12/24/2026, 3:23:03 PM Name in "
+    },
+    {
+      "id": "the restored client keeps its custom list name",
+      "pass": true,
+      "detail": "Client or household Stage Next Last opened Okafor household review 2027 (fictional) Okafor Household (fictional) Delivered Prepare the next proposal Version 3 issued Today, 03:23 PM"
+    },
+    {
+      "id": "the restored client has versions 1 to 3 and version 1's frozen record unchanged",
+      "pass": true,
+      "detail": {
+        "v3": true,
+        "v1Same": true,
+        "snapshotsInBackup": 0
+      }
+    },
+    {
+      "id": "Stop sharing confirm is reachable",
+      "pass": true,
+      "detail": {
+        "rect": [
+          807,
+          534,
+          117,
+          36
+        ],
+        "vh": 900,
+        "vw": 1440,
+        "at": "BUTTON tid=stop-sharing-confirm Stop sharing",
+        "same": true
+      }
+    },
+    {
+      "id": "Stop sharing revokes the connector token",
+      "pass": true,
+      "detail": {
+        "read": 401,
+        "propose": 401
+      }
+    },
+    {
+      "id": "the approved versions are unchanged after Stop sharing",
+      "pass": true,
+      "detail": "Approve and present More about this LATEST APPROVED VERSION Version 3 ISSUED Approved Dec 24, 2026, 3:22 PM by Alex Rivera (fictional). Working draft, 7 actions. Fingerprint 1835e9931eee72e1 Client proposal issued Dec 24, 2026, 3"
+    }
+  ],
+  "statuses": [
+    {
+      "label": "0. before any recommendation",
+      "status": "NOT STARTED",
+      "line": "Prepare it with Claude, or write the recommendations yourself.",
+      "next": "Prepare the proposal",
+      "nextTodo": "Prepare the recommendations with Claude, or write your own Prepare the proposal Proposal NOT STARTED Prepare it with Claude, or write the re",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "1. shared, Claude has not read it",
+      "status": "AWAITING CLAUDE",
+      "line": "The latest update is saved in Stratovell. Claude hasn't retrieved it yet: continue in your Claude conversation.",
+      "next": "Continue in Claude",
+      "nextTodo": "Continue in Claude Continue in Claude Proposal AWAITING CLAUDE The latest update is saved in Stratovell. Claude hasn't retrieved it yet: con",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "2. Claude read the update",
+      "status": "AWAITING CLAUDE",
+      "line": "Claude retrieved the latest update. Continue in your Claude conversation.",
+      "next": "Continue in Claude",
+      "nextTodo": "Continue in Claude Continue in Claude Proposal AWAITING CLAUDE Claude retrieved the latest update. Continue in your Claude conversation. Pre",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "3. first proposal returned",
+      "status": "DRAFT READY FOR REVIEW",
+      "line": "Claude's draft is back. Review it, then add what you accept.",
+      "next": "Review the draft",
+      "nextTodo": "Review Claude's draft Review the draft Proposal DRAFT READY FOR REVIEW Claude's draft is back. Review it, then add what you accept. Prepare",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "4. answer changed, not shared",
+      "status": "DRAFT OUT OF DATE",
+      "line": "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.",
+      "next": "Share the update",
+      "nextTodo": "Share the update with Claude Share the update Proposal DRAFT OUT OF DATE Claude's draft was prepared before your latest changes. Share the u",
+      "share": "This engagement changed after you shared it (for example, you answered Claude's question), so this proposal can't be added. Review and share the update with Claude, then ask Claude to continue in the same conversation.",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "5. update shared, Claude has not read it",
+      "status": "AWAITING CLAUDE",
+      "line": "The latest update is saved in Stratovell. Claude hasn't retrieved it yet: continue in your Claude conversation.",
+      "next": "Continue in Claude",
+      "nextTodo": "Continue in Claude Continue in Claude Proposal AWAITING CLAUDE The latest update is saved in Stratovell. Claude hasn't retrieved it yet: con",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "6. Claude read update 2",
+      "status": "AWAITING CLAUDE",
+      "line": "Claude retrieved the latest update. Continue in your Claude conversation.",
+      "next": "Continue in Claude",
+      "nextTodo": "Continue in Claude Continue in Claude Proposal AWAITING CLAUDE Claude retrieved the latest update. Continue in your Claude conversation. Pre",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "7. revised proposal returned",
+      "status": "DRAFT READY FOR REVIEW",
+      "line": "Claude's draft is back. Review it, then add what you accept.",
+      "next": "Review the draft",
+      "nextTodo": "Review Claude's draft Review the draft Proposal DRAFT READY FOR REVIEW Claude's draft is back. Review it, then add what you accept. Prepare",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "8. draft added to the working proposal",
+      "status": "AWAITING ADVISOR APPROVAL",
+      "line": "7 recommendations wait for your approval.",
+      "next": "Review recommendations",
+      "nextTodo": "Approve a recommendation Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. Prepare (done)",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "9. recommendations shown, before approving",
+      "status": "AWAITING ADVISOR APPROVAL",
+      "line": "7 recommendations wait for your approval.",
+      "next": "Review recommendations",
+      "nextTodo": "Approve a recommendation Review recommendations Proposal AWAITING ADVISOR APPROVAL 7 recommendations wait for your approval. Prepare (done)",
+      "share": "",
+      "pill": "Final PDF: 2 to resolve"
+    },
+    {
+      "label": "10. version 1 approved",
+      "status": "READY TO DELIVER",
+      "line": "Version 1 matches the workspace. Continue to Deliver.",
+      "next": "Download the proposal",
+      "nextTodo": "Download the client proposal for version 1 Download the proposal Proposal READY TO DELIVER Version 1 matches the workspace. Continue to Deli",
+      "share": "",
+      "pill": "Ready to issue version 1"
+    },
+    {
+      "label": "12. answer changed after version 1, not shared",
+      "status": "CHANGED SINCE APPROVAL",
+      "line": "The facts changed after you approved. Review the proposal and approve it again.",
+      "next": "Share the update",
+      "nextTodo": "Share the update with Claude, then approve version 2 Share the update Proposal CHANGED SINCE APPROVAL The facts changed after you approved.",
+      "share": "",
+      "pill": "Update to share with Claude"
+    },
+    {
+      "label": "13. next proposal, update shared",
+      "status": "CHANGED SINCE APPROVAL",
+      "line": "The facts changed after you approved. Review the proposal and approve it again.",
+      "next": "Continue in Claude",
+      "nextTodo": "Continue in Claude Continue in Claude Proposal CHANGED SINCE APPROVAL The facts changed after you approved. Review the proposal and approve",
+      "share": "",
+      "pill": "Final PDF: 1 to resolve"
+    },
+    {
+      "label": "14. next proposal returned",
+      "status": "CHANGED SINCE APPROVAL",
+      "line": "The facts changed after you approved. Review the proposal and approve it again.",
+      "next": "Review the draft",
+      "nextTodo": "Review Claude's draft Review the draft Proposal CHANGED SINCE APPROVAL The facts changed after you approved. Review the proposal and approve",
+      "share": "",
+      "pill": "Final PDF: 1 to resolve"
+    },
+    {
+      "label": "11. sharing stopped",
+      "status": "DELIVERED",
+      "line": "Version 3's client PDF was issued.",
+      "next": "Prepare the next proposal",
+      "nextTodo": "Prepare the next proposal Prepare the next proposal Proposal DELIVERED Version 3's client PDF was issued. Prepare (done) Claude (done) Revie",
+      "share": "",
+      "pill": "Version 3 issued"
+    }
+  ],
+  "errors": [],
+  "notes": [
+    "include-all listed: Revised: reach the target without selling the retained position Reduce Vanguard Total Stock Market ETF by USD 250,000 Increase iShares Core US Aggregate Bond ETF by USD 250,000 Reduce Apple Inc. by USD 380,000 Increase iShares Core US Aggregate Bond ETF by USD 380,000 Reduce NVIDIA Corporation by US",
+    "approve dialog: Approve version 1? Approves these 7 recommendations and saves the working proposal as version 1, in one step. An approved version never changes. Revised: reach the target without selling the retained position Shown in client proposal Reduce Vanguard Total Stock Market ETF by USD 250,000 Advisor record only Increase iShares Core US Aggregate Bond ETF by USD 250,000 Shown in client proposal Reduce Apple Inc. by USD 380,000 Shown in client proposal Increase iShares Core US Aggregate Bond ETF by USD",
+    "stop confirm hit test: {\"rect\":[807,534,117,36],\"vh\":900,\"vw\":1440,\"at\":\"BUTTON tid=stop-sharing-confirm Stop sharing\",\"same\":true}"
+  ],
+  "files": [
+    {
+      "name": "v2-client",
+      "file": "rc-desktop-v2-client.pdf",
+      "bytes": 474534
+    },
+    {
+      "name": "v2-record",
+      "file": "rc-desktop-v2-record.pdf",
+      "bytes": 351079
+    },
+    {
+      "name": "v3-client",
+      "file": "rc-desktop-v3-client.pdf",
+      "bytes": 475056
+    },
+    {
+      "name": "v3-record",
+      "file": "rc-desktop-v3-record.pdf",
+      "bytes": 351150
+    },
+    {
+      "name": "v1-client-reprint",
+      "file": "rc-desktop-v1-client-reprint.pdf",
+      "bytes": 471531
+    },
+    {
+      "name": "v1-record-reprint",
+      "file": "rc-desktop-v1-record-reprint.pdf",
+      "bytes": 347327
+    }
+  ],
+  "pageWidth": {
+    "scroll": 1440,
+    "inner": 1440
+  },
+  "unsupported": {
+    "v2ClientPrints": {
+      "s": false,
+      "g": false
+    }
+  },
+  "backup": {
+    "listName": "Okafor household review 2027 (fictional)",
+    "format": "atlas-workspace-backup",
+    "keys": [
+      "format",
+      "schemaVersion",
+      "workspaceVersion",
+      "exportedAt",
+      "notice",
+      "omitted",
+      "engagement",
+      "firm",
+      "listName"
+    ]
+  },
+  "totalClicks": 81,
+  "failed": 0
+}

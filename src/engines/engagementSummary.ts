@@ -32,6 +32,8 @@ export interface EngagementRow {
   name: string;
   /** The client's own name when a label is shown instead. */
   clientName: string | null;
+  /** The advisor's own name for the client in the list, or null (UI polish PR 7: it travels in the client's backup). */
+  label: string | null;
   archived: boolean;
   createdAt: string;
   lastOpenedAt: string | null;
@@ -71,6 +73,7 @@ export function summarizeEngagement(entry: EngagementEntry, raw: string | null, 
     clientId: entry.clientId,
     name: entry.label ?? UNNAMED,
     clientName: null,
+    label: entry.label,
     archived: !!entry.archivedAt,
     createdAt: entry.createdAt,
     lastOpenedAt: opts.lastOpenedAt ?? null,

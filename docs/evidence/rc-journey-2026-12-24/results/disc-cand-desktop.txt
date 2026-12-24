@@ -1,0 +1,5 @@
+[desktop/fresh] start: 0 of 12 required questions complete
+[desktop/fresh] PASS fresh completion reaches the summary {"final":"Required discovery complete"}
+[desktop/fresh] PASS the summary lists every required answer {"reviewedRows":12}
+[desktop/fresh] PASS Continue goes to Proposal {"url":"/engagement/proposal"}
+[desktop/fresh] clicks=32 fields=5 primary=12 reviews=12 repeatVisits=0 checks=3 failed=0 errors=0

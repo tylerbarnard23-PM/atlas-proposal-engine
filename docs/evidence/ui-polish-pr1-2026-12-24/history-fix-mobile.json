@@ -1,0 +1,44 @@
+{
+ "device": "mobile",
+ "checks": [
+  {
+   "id": "after Prepare the next proposal: all 7 are history",
+   "pass": true,
+   "detail": "From earlier versions (7) set aside from the working proposal"
+  },
+  {
+   "id": "the one that needs a fix leaves history: 6 remain",
+   "pass": true,
+   "detail": "From earlier versions (6) set aside from the working proposal"
+  },
+  {
+   "id": "its card is back in the working list",
+   "pass": true,
+   "detail": "Reduce Reduce Vanguard Total Stock Market ETF by USD 567,625"
+  },
+  {
+   "id": "its trade details show the removed-holding badge",
+   "pass": true,
+   "detail": "LINKED HOLDING H_OKAFOR_VTI REMOVED: REVIEW"
+  },
+  {
+   "id": "reject and delete are on its card",
+   "pass": true
+  },
+  {
+   "id": "deleting it clears the link check from Still to resolve",
+   "pass": true
+  },
+  {
+   "id": "after deleting it, history still lists the other 6",
+   "pass": true,
+   "detail": "From earlier versions (6) set aside from the working proposal"
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": []
+}

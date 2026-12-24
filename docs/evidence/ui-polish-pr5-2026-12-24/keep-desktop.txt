@@ -1,0 +1,7 @@
+concentration rows: ["Apple Inc.","NVIDIA Corporation","Microsoft Corporation"]
+{"step":"1 Concentrated positions: Microsoft = Reduce gradually","microsoftIntent":["Reduce gradually"],"retain":""}
+{"step":"2 Securities to retain: add Microsoft","microsoftIntent":["Keep"],"retain":"Microsoft Corporation"}
+{"step":"3 Concentrated positions: Microsoft = Reduce gradually again","microsoftIntent":["Reduce gradually"],"retain":""}
+{"step":"4 Concentrated positions: Microsoft = Keep","microsoftIntent":["Keep"],"retain":"MSFT"}
+{"step":"5 Securities to retain: remove Microsoft","microsoftIntent":["Undecided"],"retain":""}
+RESULT PASS errors []

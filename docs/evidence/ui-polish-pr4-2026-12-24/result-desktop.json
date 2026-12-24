@@ -1,0 +1,160 @@
+{
+ "device": "desktop",
+ "origin": "http://pr4.localhost:3994",
+ "checks": [
+  {
+   "id": "fictional Okafor backup restored",
+   "pass": true
+  },
+  {
+   "id": "version 1 client proposal issues",
+   "pass": true
+  },
+  {
+   "id": "consent exchanged for a connector token",
+   "pass": true
+  },
+  {
+   "id": "8q: the card marks USD 12,345 and USD 9,999, where they are written",
+   "pass": true,
+   "detail": [
+    "USD 12,345",
+    "USD 9,999"
+   ]
+  },
+  {
+   "id": "8q: none of the draft's own trade amounts is marked",
+   "pass": true,
+   "detail": [
+    "USD 12,345",
+    "USD 9,999"
+   ]
+  },
+  {
+   "id": "8q: the warning names both figures and says what to do",
+   "pass": true,
+   "detail": "Stratovell can't match USD 12,345 and USD 9,999 to its results or to this draft's trades. Edit the sentence, or check the figure's source. Until the sentence is edited, it prints in the advisor record only."
+  },
+  {
+   "id": "8q: the trade amounts are counted as restating this draft's own trades, not unsupported",
+   "pass": true,
+   "detail": " 4 restate this draft's own trades."
+  },
+  {
+   "id": "8s: the phase line reads Draft returned — nothing added yet.",
+   "pass": true,
+   "detail": " group's working paper Draft returned — nothing added yet. A preview is not a"
+  },
+  {
+   "id": "8r: no '(0 steps)' and no empty steps list",
+   "pass": true
+  },
+  {
+   "id": "version 2 approved",
+   "pass": true
+  },
+  {
+   "id": "version 2 freezes the held sentences with their records",
+   "pass": true,
+   "detail": [
+    [
+     "The household also saves USD 12,345 a year in fees."
+    ],
+    [
+     "This keeps USD 9,999 more in bonds than the model needs."
+    ],
+    [
+     "This keeps USD 9,999 more in bonds than the model needs."
+    ]
+   ]
+  },
+  {
+   "id": "8g: Recommendations names the strategy's held sentence",
+   "pass": true,
+   "detail": [
+    "Not in the client proposal until edited: Stratovell can't match a figure in \"The household also saves USD 12,345 a year in fees.\" It prints in the advisor record.Edit",
+    "Not in the client proposal until edited: Stratovell can't match a figure in \"This keeps USD 9,999 more in bonds than the model needs.\" It prints in the advisor record.Edit"
+   ]
+  },
+  {
+   "id": "8g: Recommendations names the group's held sentence on its group card",
+   "pass": true,
+   "detail": [
+    "Not in the client proposal until edited: Stratovell can't match a figure in \"The household also saves USD 12,345 a year in fees.\" It prints in the advisor record.Edit",
+    "Not in the client proposal until edited: Stratovell can't match a figure in \"This keeps USD 9,999 more in bonds than the model needs.\" It prints in the advisor record.Edit"
+   ]
+  },
+  {
+   "id": "v2 client PDF: neither invented figure prints",
+   "pass": true
+  },
+  {
+   "id": "v2 client PDF: the rest of each reason still prints, trade amounts included",
+   "pass": true
+  },
+  {
+   "id": "v2 advisor record: lists each held sentence as not in the client proposal",
+   "pass": true
+  },
+  {
+   "id": "Edit opens the record holding the sentence",
+   "pass": true
+  },
+  {
+   "id": "after the edit, the strategy's note is gone and the group's stays",
+   "pass": true,
+   "detail": [
+    "Not in the client proposal until edited: Stratovell can't match a figure in \"This keeps USD 9,999 more in bonds than the model needs.\" It prints in the advisor record.Edit"
+   ]
+  },
+  {
+   "id": "the group's Edit opens the leg whose reason the card shows",
+   "pass": true
+  },
+  {
+   "id": "after editing the group's leg, no held note remains and the card shows the edited reason",
+   "pass": true,
+   "detail": {
+    "after2": 0,
+    "why": "Claude's explanation: Reduce Apple Inc. in Okafor Joint Brokerage (21.9%, the largest position) and buy more of iShares Core U.S. Aggregate Bond ETF (fixed income) in Okafor Joint Brokerage. This keeps the bond share at the model's level."
+   }
+  },
+  {
+   "id": "version 3 approved",
+   "pass": true
+  },
+  {
+   "id": "v3 client PDF: prints both edited sentences and neither invented figure",
+   "pass": true
+  },
+  {
+   "id": "v3 client PDF: the edited group's reason prints as often as in version 2 (not once per leg)",
+   "pass": true,
+   "detail": {
+    "v2": 2,
+    "v3": 2
+   }
+  },
+  {
+   "id": "version 2 snapshot unchanged at the end",
+   "pass": true
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": [],
+ "notes": [
+  "marked figures: [\"USD 12,345\",\"USD 9,999\"]",
+  "held notes: [\"Not in the client proposal until edited: Stratovell can't match a figure in \\\"The household also saves USD 12,345 a year in fees.\\\" It prints in the advisor record.Edit\",\"Not in the client proposal until edited: Stratovell can't match a figure in \\\"This keeps USD 9,999 more in bonds than the model needs.\\\" It prints in the advisor record.Edit\"]",
+  "group 2 reason printed: v2 2, v3 2"
+ ],
+ "files": {
+  "v2-client": "desktop-v2-client.pdf",
+  "v2-record": "desktop-v2-record.pdf",
+  "v3-client": "desktop-v3-client.pdf"
+ },
+ "failed": 0
+}

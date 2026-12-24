@@ -49,7 +49,7 @@ import {
   useChangedMessage,
   type Not,
 } from "./discoveryPrimitives";
-import { guidedConfirm, guidedNext, outstandingDiscovery, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
+import { guidedConfirm, guidedNext, outstandingDiscovery, sectionGuidance, staleReason, type DiscoveryGuidance } from "./discoveryGuidance";
 import { focusQuestion, useDiscoveryMode } from "./discoveryNavigation";
 import { DiscoveryCount, ModeSwitch, OutstandingList } from "./DiscoveryOutstanding";
 import {
@@ -93,7 +93,7 @@ const LEVEL_TEXT: Record<"lossWillingness" | "lossAbility" | "taxSensitivity", {
 const LIST_TEXT: Record<"securitiesToRetain" | "restrictedInvestments", { title: string; help: string }> = {
   securitiesToRetain: {
     title: "Securities to retain",
-    help: "Holdings the client wants to keep (for example, inherited or sentimental positions).",
+    help: "Holdings the client wants to keep (for example, inherited or sentimental positions). A concentrated position listed here is recorded as Keep.",
   },
   restrictedInvestments: {
     title: "Restricted investments",
@@ -342,7 +342,7 @@ function Questionnaire({ continueTo }: { continueTo?: DiscoveryContinue }) {
                   Outstanding only
                 </label>
                 <div className="flex flex-wrap items-center gap-2">
-                  <span id="discovery-review-help" className="hidden text-2xs text-ink-500 sm:inline">
+                  <span id="discovery-review-help" className="sr-only">
                     Dates your review of each answer that is ready.
                   </span>
                   <Button
@@ -448,7 +448,10 @@ function DiscoverySection({
         </button>
       </h2>
       <div id={`discovery-${s.id}-body`} hidden={!expanded} className="space-y-7 px-5 pb-6 pt-1">
-        <div className="flex flex-wrap items-center justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <p className="min-w-0 flex-1 text-[13px] text-ink-600" data-testid={`section-guidance-${s.id}`}>
+            {sectionGuidance(s)}
+          </p>
           <Button
             size="sm"
             variant="ghost"
@@ -492,9 +495,7 @@ function DiscoverySection({
         ))}
         {others.length > 0 && (
           <div className="space-y-7 rounded-md bg-slatey-50/60 px-4 py-4 ring-1 ring-inset ring-ink-100" hidden={onlyOutstanding} data-testid={`optional-group-${s.id}`}>
-            <p className="text-2xs text-ink-600">
-              <span className="font-medium text-ink-800">Recommended and optional.</span> Worth discussing; these never block progress.
-            </p>
+            <p className="text-2xs font-medium text-ink-800">Recommended and optional</p>
             {others.map((q) => (
               <DiscoveryField key={q.id} q={q.id} client={client} />
             ))}
@@ -579,6 +580,7 @@ function GuidedStep({
       commitPending: () => commitFieldEdit(e.currentTarget),
       confirm: (question, shown) => useAtlasStore.getState().confirmDiscoveryAnswer(question, shown),
       current: () => useAtlasStore.getState().client,
+      facts: at.facts,
     });
     const now = useAtlasStore.getState().client;
     const after = outstandingDiscovery(now, discoveryOverview(now, facts), facts);
@@ -612,9 +614,8 @@ function GuidedStep({
     >
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-[13px] font-medium text-navy-800" data-testid="guided-position">
-          {/* How many are left, which only ever goes down as the advisor works (a "1 of n" total would shrink). */}
-          {item ? `${items.length} required ${items.length === 1 ? "question" : "questions"} left` : items.length ? `This one is done · ${items.length} left` : "This one is done"}
-          <span className="font-normal text-ink-500"> · {section.label}</span>
+          {/* The section only: the questionnaire header holds the one count of what is left (UI polish PR 5, 8d). */}
+          {item ? section.label : <>This one is done<span className="font-normal text-ink-500"> · {section.label}</span></>}
         </p>
       </div>
       {why && (

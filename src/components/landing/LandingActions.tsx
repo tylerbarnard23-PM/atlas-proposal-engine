@@ -13,6 +13,19 @@ const secondary = "inline-flex items-center justify-center gap-2 rounded-md bg-w
 /** A blank engagement first (a saved one is never replaced: /sample/start-own), then the statement upload or manual entry. */
 export const UPLOAD_START = "/sample/start-own?next=/onboarding";
 export const MANUAL_START = "/sample/start-own?next=/engagement/portfolio/accounts";
+/** The sample's own page: it explains the sample and opens it on a click, changing nothing before (UI polish PR 7). */
+export const SAMPLE_OPEN_START = `/sample/open?next=${SAMPLE_HOME}`;
+
+/**
+ * UI polish PR 7 (backlog 3): each first action is a link to a page that handles it in any browser state, so a tap
+ * before the page's scripts have loaded still goes somewhere. Once loaded, a plain click runs the action here instead;
+ * a click that opens a new tab or window keeps the link's own behaviour.
+ */
+const instead = (run: () => void) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  run();
+};
 
 /**
  * The landing page's actions. Statement-first onboarding (docs/roadmap/STATEMENT_FIRST_ONBOARDING.md): a new advisor's
@@ -59,16 +72,16 @@ export function LandingActions() {
         Upload client statements
       </Link>
     ) : (
-      <button type="button" onClick={() => leaveTo(own ? "/onboarding" : UPLOAD_START)} className={cls} data-testid="upload-statements">
+      <a href={own ? "/onboarding" : UPLOAD_START} onClick={instead(() => leaveTo(own ? "/onboarding" : UPLOAD_START))} className={cls} data-testid="upload-statements">
         <FileUp className="h-5 w-5" aria-hidden />
         Upload client statements
-      </button>
+      </a>
     );
   const sample = (
-    <button type="button" onClick={trySample} className={secondary} data-testid="try-sample">
+    <a href={SAMPLE_OPEN_START} onClick={instead(trySample)} className={secondary} data-testid="try-sample">
       <PlayCircle className="h-5 w-5" aria-hidden />
       {inSample ? "Continue the sample" : "Try a fictional sample"}
-    </button>
+    </a>
   );
 
   return (
@@ -96,10 +109,10 @@ export function LandingActions() {
         ) : (
           <>
             {upload(primary)}
-            <button type="button" onClick={() => leaveTo(MANUAL_START)} className={secondary} data-testid="enter-manually">
+            <a href={MANUAL_START} onClick={instead(() => leaveTo(MANUAL_START))} className={secondary} data-testid="enter-manually">
               <PenLine className="h-5 w-5" aria-hidden />
               Enter holdings manually
-            </button>
+            </a>
             {sample}
           </>
         )}

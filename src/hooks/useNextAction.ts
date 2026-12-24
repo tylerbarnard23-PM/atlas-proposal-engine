@@ -7,6 +7,7 @@ import { hasPortfolioEvidence, nextAction } from "@/engines/nextAction";
 import { useLatestVersion } from "@/hooks/useLatestVersion";
 import { proposalFactsOf, proposalStatus } from "@/engines/proposalStatus";
 import { copilotRequest } from "@/copilot/request";
+import { takenUpOnly } from "@/copilot/context";
 import { useProposalShare } from "@/components/proposal/ProposalShare";
 import { useFirmReturn } from "@/hooks/useFirmReturn";
 
@@ -24,10 +25,13 @@ export function useNextAction() {
   const latest = useLatestVersion();
   return React.useMemo(() => {
     const s = share?.current ?? null;
+    const req = s ? copilotRequest(state, "") : null;
     const proposal = proposalFactsOf({
       share: s,
       // Only needed against a share: the same fingerprint the share control compares (it hashes the workspace).
-      inputRevision: s ? copilotRequest(state, "").context.inputRevision : "",
+      inputRevision: req?.context.inputRevision ?? "",
+      // Codex review of #188: whether the change since the share is only the taking-up of Claude's returned proposal.
+      takenUpOnly: req && share?.returnedDraft ? takenUpOnly(req.snapshot, share.returnedDraft, s!.engagement.inputRevision) : null,
       waitingCopy: !!share?.waitingCopy,
       recommendations: state.recommendations,
       memberIds: state.workingDraft.memberIds,

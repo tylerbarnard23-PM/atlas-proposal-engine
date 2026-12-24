@@ -1,0 +1,98 @@
+{
+ "device": "desktop",
+ "origin": "http://pr3.localhost:3993",
+ "checks": [
+  {
+   "id": "fictional Okafor backup restored",
+   "pass": true
+  },
+  {
+   "id": "Deliver lists version 2, with version 1 under Previous versions",
+   "pass": true
+  },
+  {
+   "id": "v2 client PDF: no advisor- or AI-workflow wording",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "v2 client PDF: no evidence reference",
+   "pass": true,
+   "detail": ""
+  },
+  {
+   "id": "v2 client PDF: strategy title without 'Revised:'",
+   "pass": true
+  },
+  {
+   "id": "v2 client PDF: group 1's reason printed twice in all (once in Why, once under Advisor Recommendations)",
+   "pass": true,
+   "detail": 2
+  },
+  {
+   "id": "v2 client PDF: group 2's reason printed twice in all (once in Why, once under Advisor Recommendations)",
+   "pass": true,
+   "detail": 2
+  },
+  {
+   "id": "v2 client PDF: group 3's reason printed twice in all (once in Why, once under Advisor Recommendations)",
+   "pass": true,
+   "detail": 2
+  },
+  {
+   "id": "v2 client PDF: each trade of a group says what it is carried out with",
+   "pass": true,
+   "detail": 4
+  },
+  {
+   "id": "v2 client PDF: no 'Funding: no cash moves.'",
+   "pass": true
+  },
+  {
+   "id": "v2 client PDF: the single trade's proceeds, as the editor words them",
+   "pass": true
+  },
+  {
+   "id": "v2 client PDF: the planned withdrawal stated once, apart from the trades' cash",
+   "pass": true,
+   "detail": 1
+  },
+  {
+   "id": "v1 client PDF (approved before PR 3) still prints the words it was approved with",
+   "pass": true,
+   "detail": {
+    "claude": true,
+    "ref": true
+   }
+  },
+  {
+   "id": "v2 advisor record keeps Claude's full wording",
+   "pass": true
+  },
+  {
+   "id": "v2 advisor record keeps the fingerprint",
+   "pass": true,
+   "detail": "1c6b6203b3a029bd"
+  },
+  {
+   "id": "v2 advisor record keeps Claude's reasoning page",
+   "pass": true
+  },
+  {
+   "id": "client preview: the client's words",
+   "pass": true,
+   "detail": []
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": [],
+ "files": {
+  "v2-client": "desktop-v2-client.pdf",
+  "v1-client": "desktop-v1-client.pdf",
+  "v2-record": "desktop-v2-record.pdf"
+ }
+}

@@ -62,8 +62,15 @@ export type ApproveVersionPlan =
  * gate buildSnapshot applies, is run on that copy; every failing check is a reason. A version that already matches the
  * workspace, with nothing new to approve, isn't approved again. The caller re-reads the workspace when the advisor
  * confirms, runs this and buildSnapshot on `recommendations`, and writes both together or neither.
+ *
+ * FINAL_UI_UX_POLISH_PLAN.md 8l: `include` is the explanations the advisor ticked in the approval dialog (includeAllPlan's
+ * ids, as the dialog listed them). They are shown in the client proposal on the same copy before it is judged, so
+ * approving and including are one write. Without it, no explanation changes (as before).
  */
-export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersionPlan {
+export function approveVersionPlan(input: SnapshotSource, now: Date, opts: { include?: readonly string[] } = {}): ApproveVersionPlan {
+  const shown = new Set(opts.include ?? []);
+  const at = now.toISOString();
+  const ws = shown.size ? { ...input, recommendations: input.recommendations.map((r) => (shown.has(r.id) && !r.includeInPdf ? { ...r, includeInPdf: true, updatedAt: at } : r)) } : input;
   const members = new Set(ws.workingDraft.memberIds);
   const inDraft = ws.recommendations.filter((r) => members.has(r.id) && exampleKind(r) == null);
   const judged = { recommendations: ws.recommendations, client: ws.client, holdings: ws.holdings, classifications: ws.classifications };
@@ -78,7 +85,6 @@ export function approveVersionPlan(ws: SnapshotSource, now: Date): ApproveVersio
   ];
   if (blocked.length) return { ok: false, reasons: blocked };
   const ids = pending.map((r) => r.id);
-  const at = now.toISOString();
   const recommendations = ws.recommendations.map((r) => (eligible.has(r.id) ? { ...r, approvedByAdvisor: true, status: "approved" as const, updatedAt: at } : r));
   const latest = [...ws.snapshots].sort((a, b) => b.version - a.version)[0];
   if (ids.length === 0 && latest && snapshotStatus(latest, ws, now).kind === "matches")

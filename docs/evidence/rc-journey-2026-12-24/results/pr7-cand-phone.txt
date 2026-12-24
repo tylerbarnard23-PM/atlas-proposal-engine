@@ -1,0 +1,14 @@
+[after/phone] PASS landing-upload-statements-acts-before-load {"id":"upload-statements","element":"a","href":"/sample/start-own?next=/onboarding","acted":true,"landedOn":"/sample/start-own?next=/onboarding","heading":"Your own engagement"}
+[after/phone] PASS landing-enter-manually-acts-before-load {"id":"enter-manually","element":"a","href":"/sample/start-own?next=/engagement/portfolio/accounts","acted":true,"landedOn":"/sample/start-own?next=/engagement/portfolio/accounts","heading":"Your own engagement"}
+[after/phone] PASS landing-try-sample-acts-before-load {"id":"try-sample","element":"a","href":"/sample/open?next=/engagement/proposal","acted":true,"landedOn":"/sample/open?next=/engagement/proposal","heading":"Open the fictional sample"}
+[after/phone] table: {"columns":5,"headers":["Account / asset","Asset class","Value","Cost basis","Source"],"tableWidth":617,"visibleWidth":316,"overflowsBy":301,"tableHeight":748,"rows":8,"avgRowHeight":78.9,"pageOverflow":0}
+[after/phone] PASS table-page-fits-width {"pageOverflow":0}
+[after/phone] PASS renamed-in-list {"row":"Okafor review 2027"}
+[after/phone] backup keys: format, schemaVersion, workspaceVersion, exportedAt, notice, omitted, engagement, firm, listName; carries the list name: true
+[after/phone] PASS backup-format-unchanged {"format":"atlas-workspace-backup","v":13}
+[after/phone] PASS restore-new-keeps-list-name {"row":"Okafor review 2027"}
+[after/phone] PASS restore-replace-applies-backup-name {"row":"Okafor review 2027"}
+[after/phone] PASS list-page-fits-width {}
+[after/phone] PASS D1 the PDF preview shows the page's full width {"frameWidth":356,"iframeLayoutWidth":816,"scale":0.436,"docWidth":816,"visibleShare":1,"pageOverflow":0}
+[after/phone] PASS D2 the questionnaire's view switch fits inside its card {"viewport":390,"left":37,"right":353,"cardRight":374,"buttons":[{"text":"Finish required questions","right":194,"height":44,"clipped":false},{"text":"View full questionnaire","right":351,"height":44,"clipped":false}]}
+[after/phone] 11/11 checks passed; 71 console or script errors

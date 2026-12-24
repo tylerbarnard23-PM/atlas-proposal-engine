@@ -15,12 +15,14 @@ export interface LatestVersion {
   current: boolean;
   /** The version's client proposal was issued (a succeeded final client proposal, never the advisor record). */
   finalIssued: boolean;
+  /** When the version was approved (the snapshot's own record), for the share-first rule. */
+  approvedAt?: string;
 }
 
-export function latestVersionFacts<S extends { id: string; version: number }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
+export function latestVersionFacts<S extends { id: string; version: number; approvedAt?: string }>(snapshots: S[], history: PdfGenerationJob[], matches: (s: S) => boolean): LatestVersion | null {
   const top = snapshots.reduce<S | null>((a, s) => (!a || s.version > a.version ? s : a), null);
   if (!top) return null;
-  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id) };
+  return { id: top.id, version: top.version, current: matches(top), finalIssued: !!issuedClientProposal(history, top.id), ...(top.approvedAt ? { approvedAt: top.approvedAt } : {}) };
 }
 
 /** The work the working proposal holds, in the status's order, as the pill names it; null when there is none. */
@@ -39,9 +41,18 @@ export type PillTone = "start" | "warning" | "positive";
  * work, prefixed with an issued version that still matches so the two stay distinct; then the version step the next
  * action names. It is never green while the status is a work state. `evidence` defaults to true (today's text).
  */
-export function readinessPillState(view: Pick<ReadinessView, "ready" | "count">, latest: LatestVersion | null, proposal?: ProposalFacts, evidence = true): { tone: PillTone; text: string } {
+/** The pill's text while the share-first rule holds; the pill then opens the share step, as the next action does. */
+export const SHARE_FIRST_PILL = "Update to share with Claude";
+
+export function readinessPillState(view: Pick<ReadinessView, "ready" | "count"> & Partial<Pick<ReadinessView, "byStage">>, latest: LatestVersion | null, proposal?: ProposalFacts, evidence = true): { tone: PillTone; text: string } {
   // Review fix round 1: an engagement with a version (its accounts and holdings since deleted) keeps the count.
   if (!evidence && !latest) return { tone: "start", text: "Start by adding a statement" };
+  // FINAL_UI_UX_POLISH_PLAN.md 8m: the share-first rule (the next action's O1 step) reads the same in the pill. The
+  // next action puts it after Client and Portfolio checks and before Proposal ones (release-candidate journey, 24 Dec:
+  // a changed answer after version 1 left a strategy to re-review, and the pill read "Final PDF: 1 to resolve" while the
+  // next step said to share the update). Only the pill's words and link follow; no check is skipped or cleared.
+  const beforeProposal = view.byStage ? view.byStage.client.length + view.byStage.portfolio.length > 0 : !view.ready;
+  if (proposal?.shareFirst && !beforeProposal) return { tone: "warning", text: SHARE_FIRST_PILL };
   if (!view.ready) return { tone: "warning", text: `Final PDF: ${view.count} to resolve` };
   const work = proposal && !proposal.approvedStale ? workInHand(proposal) : null;
   if (work) return { tone: "warning", text: latest?.current && latest.finalIssued ? `Version ${latest.version} issued · ${work}` : work };

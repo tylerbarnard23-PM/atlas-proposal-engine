@@ -1,0 +1,138 @@
+{
+ "share_revision": 1,
+ "outcome": "propose_changes",
+ "headline": "New proposal from current holdings: reach the advisor's 60/35/5 target",
+ "rationale": "Stratovell calculated: equity is 84.1% against the advisor's 60% target, fixed income 11.1% against 35%, cash 4.8% against 5%, and this proposal starts from current recorded holdings with no earlier actions in it. Claude suggests: the reviewed brief (grow wealth over 15 years, overall risk moderate, no income or liquidity need) supports the advisor's target. Account 2 moves first, then Holdings 1 and 2 in Account 1 are trimmed; Holding 3 is left unchanged. Proceeds stay in each account and go to fixed income already held there, with USD 7,567 kept as cash to reach 5%. The household also saves USD 12,345 a year in fees.",
+ "proposed_weights": [
+  {
+   "asset_class": "equity",
+   "pct": 60
+  },
+  {
+   "asset_class": "fixed_income",
+   "pct": 35
+  },
+  {
+   "asset_class": "cash",
+   "pct": 5
+  }
+ ],
+ "client_basis": [
+  {
+   "ref": "client.objectives@dbbdf035",
+   "supports": "Growing wealth over the long term supports keeping a majority in equity while moving toward the advisor's target."
+  },
+  {
+   "ref": "client.time_horizon@e55bf846",
+   "supports": "A 15-year horizon supports a 60% equity weight rather than a lower one."
+  },
+  {
+   "ref": "risk.overall@b9d2abe8",
+   "supports": "Overall risk is moderate, which fits 60/35/5 better than today's 84% equity."
+  },
+  {
+   "ref": "client.liquidity@48fbd224",
+   "supports": "No liquidity need is recorded, so cash is kept only at the 5% target."
+  }
+ ],
+ "uncertainties": [
+  "Cost basis is not recorded for any holding, so the taxable effect of the Account 1 sales is not known.",
+  "Tax treatment is not recorded for either account; the order of sales is a judgement, not a tax calculation."
+ ],
+ "alternative": {
+  "summary": "Sell Holding 4 in full instead of trimming Holdings 1 and 2, as the earlier version did.",
+  "weights": [
+   {
+    "asset_class": "equity",
+    "pct": 60
+   },
+   {
+    "asset_class": "fixed_income",
+    "pct": 35
+   },
+   {
+    "asset_class": "cash",
+    "pct": 5
+   }
+  ]
+ },
+ "groups": [
+  {
+   "title": "Account 2: move Holding 9 and Holding 10 into Holding 11",
+   "rationale": "Sell Holding 9 and Holding 10 in Account 2 and buy more of Holding 11 (fixed income) in the same account.",
+   "legs": [
+    {
+     "holding_id": "h_d32597095fcac3fb",
+     "change": "reduce",
+     "amount": 272460
+    },
+    {
+     "holding_id": "h_d9281986b2860688",
+     "change": "reduce",
+     "amount": 96450
+    },
+    {
+     "holding_id": "h_97ee397d91501733",
+     "change": "increase",
+     "amount": 368910
+    }
+   ],
+   "evidence": [
+    "risk.overall@b9d2abe8",
+    "account.A2@34d2ab3a",
+    "holding.H9@044901af",
+    "holding.H10@8a3aa580",
+    "holding.H11@e8ca150e"
+   ],
+   "objective": "client.objectives@dbbdf035",
+   "trade_offs": "Account 2 ends with no equity."
+  },
+  {
+   "title": "Account 1: reduce Holding 1 by USD 325,000 into Holding 6",
+   "rationale": "Reduce Holding 1 in Account 1 (21.9%, the largest position) and buy more of Holding 6 (fixed income) in Account 1. This keeps USD 9,999 more in bonds than the model needs.",
+   "legs": [
+    {
+     "holding_id": "h_d0b5382c96a5c13a",
+     "change": "reduce",
+     "amount": 325000
+    },
+    {
+     "holding_id": "h_9d02724f38549211",
+     "change": "increase",
+     "amount": 325000
+    }
+   ],
+   "evidence": [
+    "risk.overall@b9d2abe8",
+    "holding.H1@4665d59b",
+    "holding.H6@95317f87"
+   ],
+   "objective": "client.objectives@dbbdf035",
+   "trade_offs": "A taxable sale with cost basis not recorded."
+  },
+  {
+   "title": "Account 1: reduce Holding 2 by USD 274,904; USD 267,337 into Holding 7, USD 7,567 kept as cash",
+   "rationale": "Reduce Holding 2 in Account 1 (18.5%) and buy more of Holding 7 (fixed income), keeping USD 7,567 in cash to reach the 5% target.",
+   "legs": [
+    {
+     "holding_id": "h_996b1113894b73a1",
+     "change": "reduce",
+     "amount": 274904
+    },
+    {
+     "holding_id": "h_98307fc3d07d670d",
+     "change": "increase",
+     "amount": 267337
+    }
+   ],
+   "evidence": [
+    "risk.overall@b9d2abe8",
+    "client.liquidity@48fbd224",
+    "holding.H2@f0ebcab3",
+    "holding.H7@afe6bea1"
+   ],
+   "objective": "client.objectives@dbbdf035",
+   "trade_offs": "Holding 2 stays a sizeable position."
+  }
+ ]
+}

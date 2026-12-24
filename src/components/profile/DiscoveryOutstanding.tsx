@@ -5,6 +5,7 @@ import { cn } from "@/utils/cn";
 import type { DiscoveryGuidance, OutstandingItem } from "./discoveryGuidance";
 import { PlainStatusBadge } from "./discoveryPrimitives";
 import type { DiscoveryMode } from "./discoveryNavigation";
+import type { DiscoveryQuestionId } from "@/domain/types";
 
 // Discovery guidance (docs/roadmap/DISCOVERY_GUIDANCE.md): the questionnaire's one count, its two views and the list of
 // required questions still open, each with the one action that resolves it.
@@ -40,7 +41,8 @@ export function ModeSwitch({ mode, onMode }: { mode: DiscoveryMode; onMode: (m: 
       onClick={() => onMode(m)}
       data-testid={`mode-${m}`}
       className={cn(
-        "h-8 rounded-md px-3 text-[13px] font-medium transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300",
+        // UI polish PR 7: on a phone each half wraps its label and is a full touch target; from sm up, as before.
+        "min-h-11 whitespace-normal rounded-md px-3 py-1 text-[13px] font-medium leading-tight transition-colors focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-navy-300 sm:h-8 sm:min-h-0 sm:py-0",
         mode === m ? "bg-white text-navy-800 shadow-sm ring-1 ring-inset ring-ink-200" : "text-ink-600 hover:text-ink-900",
       )}
     >
@@ -48,7 +50,7 @@ export function ModeSwitch({ mode, onMode }: { mode: DiscoveryMode; onMode: (m: 
     </button>
   );
   return (
-    <div role="group" aria-label="Questionnaire view" className="inline-flex shrink-0 gap-0.5 rounded-lg bg-slatey-100 p-0.5">
+    <div role="group" aria-label="Questionnaire view" className="grid w-full grid-cols-2 gap-0.5 rounded-lg bg-slatey-100 p-0.5 sm:inline-flex sm:w-auto sm:shrink-0">
       {item("guided", "Finish required questions")}
       {item("full", "View full questionnaire")}
     </div>
@@ -71,7 +73,8 @@ export function OutstandingList({ items, onOpen }: { items: OutstandingItem[]; o
       className="scroll-mt-24 rounded-md border-l-2 border-gold-500 bg-gold-50/40 ring-1 ring-inset ring-gold-200/70"
     >
       <h3 id="discovery-outstanding-title" className="px-4 pt-3 text-[13px] font-semibold text-ink-900">
-        {items.length} required question{items.length === 1 ? "" : "s"} outstanding
+        {/* The count is the questionnaire header's (UI polish PR 5, 8d): one indicator of progress. */}
+        Still needed
       </h3>
       <ol className="divide-y divide-gold-200/60">
         {items.map((i) => (
@@ -119,7 +122,11 @@ const secondaryLink =
  * with drafting kept as a secondary link that says it is a draft. Complete: Continue to the proposal. In the guided view
  * its own Confirm & next is the primary action, so only the drafting link is shown here.
  */
+/** Whether the guided view ends on its summary (required discovery complete, no question open in the address). */
+export const guidedSummaryShown = (ready: boolean, mode: DiscoveryMode, current?: DiscoveryQuestionId | null) => ready && mode === "guided" && !current;
+
 export function DiscoveryNextAction({
+  current,
   ready,
   mode,
   onFinish,
@@ -140,7 +147,11 @@ export function DiscoveryNextAction({
   linkAs: React.ComponentType<{ href: string; className?: string; children: React.ReactNode; "data-testid"?: string }>;
   /** False where the page's next-step bar already offers Finish required questions, so it isn't shown twice. */
   finish?: boolean;
+  /** The question open in the guided view, if any (from the address). */
+  current?: DiscoveryQuestionId | null;
 }) {
+  // UI polish PR 5 (8c): the guided view's summary carries the way on to the Proposal, so it isn't offered twice.
+  if (guidedSummaryShown(ready, mode, current)) return null;
   if (ready)
     return (
       <div className="flex flex-wrap items-center gap-3" data-next="continue">

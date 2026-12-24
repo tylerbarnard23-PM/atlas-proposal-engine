@@ -1,0 +1,14 @@
+[after/desktop] PASS landing-upload-statements-acts-before-load {"id":"upload-statements","element":"a","href":"/sample/start-own?next=/onboarding","acted":true,"landedOn":"/sample/start-own?next=/onboarding","heading":"Your own engagement"}
+[after/desktop] PASS landing-enter-manually-acts-before-load {"id":"enter-manually","element":"a","href":"/sample/start-own?next=/engagement/portfolio/accounts","acted":true,"landedOn":"/sample/start-own?next=/engagement/portfolio/accounts","heading":"Your own engagement"}
+[after/desktop] PASS landing-try-sample-acts-before-load {"id":"try-sample","element":"a","href":"/sample/open?next=/engagement/proposal","acted":true,"landedOn":"/sample/open?next=/engagement/proposal","heading":"Open the fictional sample"}
+[after/desktop] table: {"columns":5,"headers":["Account / asset","Asset class","Value","Cost basis","Source"],"tableWidth":854,"visibleWidth":854,"overflowsBy":0,"tableHeight":580,"rows":8,"avgRowHeight":62.4,"pageOverflow":0}
+[after/desktop] PASS table-page-fits-width {"pageOverflow":0}
+[after/desktop] PASS renamed-in-list {"row":"Okafor review 2027"}
+[after/desktop] backup keys: format, schemaVersion, workspaceVersion, exportedAt, notice, omitted, engagement, firm, listName; carries the list name: true
+[after/desktop] PASS backup-format-unchanged {"format":"atlas-workspace-backup","v":13}
+[after/desktop] PASS restore-new-keeps-list-name {"row":"Okafor review 2027"}
+[after/desktop] PASS restore-replace-applies-backup-name {"row":"Okafor review 2027"}
+[after/desktop] PASS list-page-fits-width {}
+[after/desktop] PASS D1 the PDF preview shows the page's full width {"frameWidth":891,"iframeLayoutWidth":891,"scale":1,"docWidth":891,"visibleShare":1,"pageOverflow":0}
+[after/desktop] PASS D2 the questionnaire's view switch fits inside its card {"viewport":1440,"left":562,"right":915,"cardRight":936,"buttons":[{"text":"Finish required questions","right":745,"height":32,"clipped":false},{"text":"View full questionnaire","right":913,"height":32,"clipped":false}]}
+[after/desktop] 11/11 checks passed; 71 console or script errors

@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import {
   BACKUP_NOTICE,
   BACKUP_OMISSIONS,
+  backupListName,
   backupPreview,
   exportBackup,
   readBackupFile,
@@ -18,6 +19,7 @@ import {
 import { describeLink, linksNeedingReview, unresolvedFundingOf } from "@/engines/recommendationLinks";
 import { formatTotal } from "@/engines/valuationTotals";
 import { formatDateTime } from "@/utils/formatting";
+import { applyRestoredListName, browserStorage, currentListName, registryDeps } from "@/components/clients/clientsData";
 
 // Settings → Backup & restore (R23a, #55). Export writes the current
 // engagement to a local file; restore checks a file completely, previews it,
@@ -78,7 +80,8 @@ export function WorkspaceBackupPanel() {
     setErrors(null);
     setMessage(null);
     const state = useAtlasStore.getState();
-    const result = exportBackup(state, new Date(), { disclosureIds: state.disclosures.map((d) => d.id) });
+    // UI polish PR 7: the advisor's own name for this client in the client list travels in the backup.
+    const result = exportBackup(state, new Date(), { disclosureIds: state.disclosures.map((d) => d.id), listName: currentListName(browserStorage(), currentEngagementId()) });
     if (!result.ok) {
       setErrors(result.errors);
       return;
@@ -145,7 +148,11 @@ export function WorkspaceBackupPanel() {
       setRestoring(false);
     }
     if (result.ok) {
-      setMessage(`Restored ${pending.preview.incoming.clientName} from ${pending.fileName}. Readiness checks and the FX confirmation were re-evaluated as of now.`);
+      // UI polish PR 7: the engagement this tab shows takes the backup's name in the client list. The restore stands
+      // whether or not that one write succeeds; the message says which.
+      const storage = browserStorage();
+      const named = storage ? await applyRestoredListName(registryDeps(storage), currentEngagementId(), backupListName(pending.backup)) : { ok: true, note: "" };
+      setMessage(`Restored ${pending.preview.incoming.clientName} from ${pending.fileName}. Readiness checks and the FX confirmation were re-evaluated as of now.${named.note}`);
       reset();
     } else {
       setErrors([result.error]);
@@ -230,6 +237,7 @@ export function WorkspaceBackupPanel() {
                 <div className="text-2xs uppercase tracking-wide text-ink-500">From the backup</div>
                 <div className="font-medium">{p.incoming.clientName}</div>
                 {p.incoming.householdName && p.incoming.householdName !== p.incoming.clientName && <div>{p.incoming.householdName}</div>}
+                {p.incoming.listName && <div data-testid="backup-list-name">Name in your client list: {p.incoming.listName}</div>}
                 <div>Exported {formatDateTime(p.incoming.exportedAt)}</div>
                 <div>
                   {p.incoming.accounts} accounts · {p.incoming.holdings} holdings · {p.incoming.recommendations} recommendations ({p.incoming.approvedRecommendations} approved)
