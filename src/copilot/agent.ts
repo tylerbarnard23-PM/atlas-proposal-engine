@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { Recommendation } from "@/domain/types";
 import type { AgentContext } from "./context";
-import { checkFigures, type FigureCheck } from "./evidence";
+import { checkFigures, tradeEvidence, withHeldSentences, type FigureCheck } from "./evidence";
 import { ALLOCATION_TASK_PREFIX, runOrigin } from "@/engines/recommendationOrigin";
 import type { CopilotSnapshot } from "./snapshot";
 import { citationTexts, CopilotContext, copilotToolsFor, executeTool, prepareToolCall, type AllocationRunView, type ToolCallRecord } from "./tools";
@@ -220,14 +220,17 @@ export async function runAgent(snapshot: CopilotSnapshot, question: string, opts
     const cardTexts = a
       ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? "", ...citationTexts(a.citations)]
       : [];
+    // UI polish PR 4: the decision's own trades support the figures that restate them (O2); a sentence still holding an
+    // unmatched figure is stamped on its draft, so the client document leaves it out until the advisor edits it (8g).
+    const figures = checkFigures([answer, ...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts)]);
     return {
       mode: opts.mode,
       status,
       answer,
-      drafts: drafts.map((d) => ({ ...d, origin })),
+      drafts: withHeldSentences(drafts.map((d) => ({ ...d, origin })), figures.unsupported, (t) => ctx.withoutUntrusted(t)),
       trace,
       evidence: ctx.evidence.map(({ id, tool, summary }) => ({ id, tool, summary })),
-      figures: checkFigures([answer, ...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), ctx.evidence.map((e) => e.numbers)),
+      figures,
       context: ctx.context,
       forbiddenAttempts: ctx.forbiddenAttempts,
       ...(opts.task ? { task: opts.task } : {}),

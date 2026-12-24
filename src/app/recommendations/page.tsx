@@ -55,6 +55,8 @@ import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import { NewProposalStartedNotice, StartNewProposal, useNewProposalOffer, type NewProposalStarted } from "@/components/recommendations/StartNewProposal";
 import { MoreActions, MoreActionsItem } from "@/components/recommendations/MoreActions";
 import { ApproveVersion } from "@/components/recommendations/ApproveVersion";
+import { HeldNote } from "@/components/recommendations/HeldNote";
+import { groupReasonEdits, stillHeld } from "@/engines/clientWording";
 import { sectionHref } from "@/lib/legacyRoutes";
 import { formatCurrency, formatTimestampDate, todayIso, weightsText } from "@/utils/formatting";
 
@@ -340,6 +342,12 @@ function Inner() {
           for (const leg of g.legs) upsert({ ...leg, includeInPdf: shown });
         }}
         trades={() => g.legs.map(renderCard)}
+        note={(() => {
+          // UI polish PR 4 (8g): the card shows the reason of its first leg that has one (TradeGroupCard), so the note
+          // and its Edit follow that leg; once it is edited, the card's reason and the note agree.
+          const lead = g.legs.find((l) => l.rationale?.trim());
+          return lead && !isRejected(lead) && stillHeld([lead.rationale], lead.heldSentences).length > 0 ? <HeldNote rec={lead} onEdit={() => setEditing(lead)} /> : null;
+        })()}
       />
     );
   }
@@ -441,6 +449,7 @@ function Inner() {
               {!rejected && (
                 <CurrencyReviewPanel rec={r} fx={fx} onResolve={(next) => upsert({ ...next, updatedAt: todayIso() })} onEdit={() => setEditing(r)} />
               )}
+              {!rejected && <HeldNote rec={r} onEdit={() => setEditing(r)} />}
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 sm:shrink-0 sm:flex-col sm:items-end">
               {!rejected && (
@@ -801,6 +810,8 @@ function Inner() {
               const unreasoned = isKeepCurrent(editing!) && !hasReason(editing!);
               const joins = joinsOpenDraft(editing!.id, recs, alternatives);
               upsert({ ...editing!, ...(unreasoned ? { approvedByAdvisor: false, status: editing!.status === "approved" ? "draft" : editing!.status } : {}), updatedAt: todayIso() });
+              // UI polish PR 4 (8g): the group's other legs with the same reason get the same edit, so it prints once.
+              for (const leg of groupReasonEdits(editing!, recs)) upsert({ ...leg, updatedAt: todayIso() });
               // Task 9: a recommendation written here is part of the working proposal (not approved by joining it).
               if (joins) setDraftMember(editing!.id, true);
               rememberSaved(editing!.id);

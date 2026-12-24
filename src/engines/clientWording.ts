@@ -1,4 +1,4 @@
-import type { PresentedClientBrief } from "@/domain/types";
+import type { PresentedClientBrief, Recommendation } from "@/domain/types";
 
 // UI polish PR 3 (docs/roadmap/UI_POLISH_PR3_CLIENT_PDF_LANGUAGE.md): the one client-wording rule, read only by the client
 // PDF of a version approved with the `clientWording` marker. The text is what the advisor approved. This removes only
@@ -91,10 +91,13 @@ function unlabelled(s: string): { text: string; revised: boolean } {
  * Approved prose as the client reads it: evidence references, attribution labels and revision clauses removed, and any
  * sentence about the workflow left out. Null when nothing is left.
  */
-export function clientProse(text: string | null | undefined): string | null {
+export function clientProse(text: string | null | undefined, held?: readonly string[]): string | null {
   if (!text || !text.trim()) return null;
+  // UI polish PR 4 (8g): a sentence still holding a figure Stratovell couldn't match is left out until it is edited.
+  const source = held?.length ? withoutHeld(text, held) : text;
+  if (!source.trim()) return null;
   const kept: string[] = [];
-  for (const { whole, parts } of sentences(withoutRefs(text))) {
+  for (const { whole, parts } of sentences(withoutRefs(source))) {
     const asWhole = clientSentence(whole);
     // An abbreviation that in fact ended a sentence: a label or revision clause after it, or a workflow sentence that
     // would otherwise take the reasons before it along, is handled part by part.
@@ -118,9 +121,50 @@ function clientSentence(raw: string): string | null {
 }
 
 /** A title as the client reads it: references, labels and a revision prefix removed. Never dropped. */
-export function clientTitle(text: string): string {
+export function clientTitle(text: string, held?: readonly string[], fallback?: string): string {
+  // PR 4 (8g): a title still holding a figure Stratovell couldn't match prints the caller's own heading instead.
+  if (held?.length && fallback && withoutHeld(text, held).trim() !== text.trim()) return fallback;
   const out = capitalised(tidy(unlabelled(withoutRefs(text)).text));
   return out || text;
+}
+
+/** The heading a client document prints for a strategy whose own title holds a figure Stratovell couldn't match. */
+export const HELD_STRATEGY_HEADING = "Proposed strategy";
+
+/**
+ * UI polish PR 4 (8g; docs/roadmap/UI_POLISH_PR4_DRAFT_CLAIMS.md): the sentences of Claude's text that hold a figure
+ * the figure check couldn't match, exactly as written (a part of a sentence when an abbreviation in fact ended one).
+ * `clean` removes untrusted workspace text before figures are read, as the check itself does.
+ */
+export function heldSentencesOf(text: string, unmatched: readonly string[], clean: (s: string) => string, parse: (s: string) => { text: string }[]): string[] {
+  if (!text.trim() || unmatched.length === 0) return [];
+  const wanted = new Set(unmatched);
+  const holds = (s: string) => parse(clean(s)).some((f) => wanted.has(f.text));
+  const out: string[] = [];
+  for (const { whole, parts } of sentences(text)) {
+    if (!holds(whole)) continue;
+    const some = parts.length > 1 ? parts.filter(holds) : [];
+    out.push(...(some.length ? some : [whole]));
+  }
+  return out;
+}
+
+/** UI polish PR 4 (8g): the held sentences still present, unedited, in a record's texts (what the advisor record lists). */
+export function stillHeld(texts: readonly (string | null | undefined)[], held: readonly string[] | undefined): string[] {
+  if (!held?.length) return [];
+  const present = new Set(texts.flatMap((t) => (t ? sentences(t).flatMap(({ whole, parts }) => [whole, ...parts]) : [])));
+  return held.filter((h) => present.has(h.trim()));
+}
+
+/** The text without the sentences (or parts) that are still exactly as held: an edited one is the advisor's wording. */
+function withoutHeld(text: string, held: readonly string[]): string {
+  const h = new Set(held.map((x) => x.trim()));
+  const kept: string[] = [];
+  for (const { whole, parts } of sentences(text)) {
+    if (h.has(whole)) continue;
+    kept.push(parts.length > 1 && parts.some((p) => h.has(p)) ? parts.filter((p) => !h.has(p)).join(" ") : whole);
+  }
+  return kept.join(" ");
 }
 
 /** The titles of trades described together, the later ones starting in lower case when they start with a verb. */
@@ -141,3 +185,20 @@ export function plannedWithdrawal(brief: PresentedClientBrief | null | undefined
 /** One note, once: a planned withdrawal is a separate need, not one of the trades' cash movements. */
 export const withdrawalApart = (withdrawal: string) =>
   `Your planned withdrawal (${withdrawal}) is a separate need recorded in your profile. The cash shown with each recommendation is the trades' own funding and proceeds, not that withdrawal.`;
+
+type GroupLeg = Pick<Recommendation, "id" | "rationale" | "linked" | "allocationLeg">;
+
+/**
+ * UI polish PR 4 (8g): the legs of a trade group carry one shared reason, and the client proposal prints it once only
+ * while the legs' reasons agree. When the advisor edits one leg's reason (from the group's held-sentence note, or
+ * anywhere else), the group's other legs that still had the same reason get the same edit. A leg the advisor had already
+ * worded differently keeps its own words. Returns the legs to update; nothing else changes.
+ */
+export function groupReasonEdits<T extends GroupLeg>(edited: T, recs: readonly T[]): T[] {
+  const group = edited.linked?.groupId ?? edited.allocationLeg?.groupId;
+  const before = recs.find((r) => r.id === edited.id);
+  if (!group || !before || before.rationale === edited.rationale) return [];
+  return recs
+    .filter((r) => r.id !== edited.id && (r.linked?.groupId ?? r.allocationLeg?.groupId) === group && r.rationale === before.rationale)
+    .map((r) => ({ ...r, rationale: edited.rationale }));
+}

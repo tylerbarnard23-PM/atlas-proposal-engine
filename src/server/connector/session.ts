@@ -1,6 +1,6 @@
 import { ALLOCATION_TASK_VERSION, PROMPT_VERSION, TOOLS_VERSION, type CopilotResult } from "@/copilot/agent";
 import type { AgentContext } from "@/copilot/context";
-import { checkFigures } from "@/copilot/evidence";
+import { checkFigures, tradeEvidence, withHeldSentences } from "@/copilot/evidence";
 import type { CopilotSnapshot } from "@/copilot/snapshot";
 import { TEST_PROVIDER_MODEL } from "@/copilot/testProvider";
 import { citationTexts, CopilotContext, copilotToolsFor, executeTool } from "@/copilot/tools";
@@ -96,14 +96,17 @@ export function connectorResult(ctx: CopilotContext, o: { claude: boolean; engag
     ? "**Returned via connector · model unverified.** Returned through Use in Claude from a conversation connected with Claude's own connector, using the inputs you shared. Stratovell can't verify which model wrote it. Nothing is added or approved until you choose."
     : "**Test client example (not Claude).** Returned through the connector by a scripted test client, not Claude, from the inputs you shared. No model wrote it. Nothing is added or approved until you choose.";
   const cardTexts = a ? [a.headline, a.rationale, ...a.clientBasis.map((b) => b.supports), a.alternative?.summary ?? "", ...a.groups.flatMap((g) => [g.title, g.rationale]), a.question?.text ?? "", a.question?.decides ?? "", ...citationTexts(a.citations)] : [];
+  // UI polish PR 4: the decision's own trades support the figures that restate them (O2); a sentence still holding an
+  // unmatched figure is stamped on its draft, so the client document leaves it out until the advisor edits it (8g).
+  const figures = checkFigures([...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), [...ctx.evidence.map((e) => e.numbers), tradeEvidence(drafts)]);
   return {
     mode: o.claude ? "live" : "test",
     status: "completed",
     answer,
-    drafts: drafts.map((d) => ({ ...d, origin })),
+    drafts: withHeldSentences(drafts.map((d) => ({ ...d, origin })), figures.unsupported, (t) => ctx.withoutUntrusted(t)),
     trace: [],
     evidence: ctx.evidence.map(({ id, tool, summary }) => ({ id, tool, summary })),
-    figures: checkFigures([...drafts.map((d) => d.rationale), ...cardTexts].map((t) => ctx.withoutUntrusted(t)), ctx.evidence.map((e) => e.numbers)),
+    figures,
     context: o.engagement,
     forbiddenAttempts: ctx.forbiddenAttempts,
     task: "allocation_proposal",

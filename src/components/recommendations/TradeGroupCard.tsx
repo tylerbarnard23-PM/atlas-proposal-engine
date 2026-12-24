@@ -27,6 +27,8 @@ export function TradeGroupCard(props: {
   onShow: (shown: boolean) => void;
   /** The per-trade cards, rendered only when the advisor opens the details. */
   trades: () => React.ReactNode;
+  /** UI polish PR 4 (8g): a sentence of the group's reason held out of the client proposal, with its Edit action. */
+  note?: React.ReactNode;
 }) {
   const { group, paper, money, blocked } = props;
   const approved = group.legs.every((l) => l.approvedByAdvisor);
@@ -88,6 +90,7 @@ export function TradeGroupCard(props: {
                 <span className="font-medium">Claude&apos;s explanation:</span> {rationale}
               </p>
             )}
+            {props.note}
             {cites?.judgement && (
               <p className="mt-1 text-[13px] text-ink-700">
                 <span className="font-medium">Claude&apos;s judgment:</span> {cites.judgement}

@@ -535,6 +535,13 @@ export interface Recommendation {
   /** #119: an allocation proposal's strategy record (advisory; its implementation legs are separate recommendations). */
   allocationStrategy?: AllocationStrategy;
   /**
+   * UI polish PR 4 (8g): the sentences of Claude's own text in this record (the strategy's title, the rationale, the
+   * client-basis reasons) that hold a figure Stratovell couldn't match, exactly as written, stamped by the server when
+   * the run returned. The client document (with the wording marker) leaves out a sentence still identical to one of
+   * them; an edited sentence is the advisor's wording. The advisor record prints and lists them. Absent: none.
+   */
+  heldSentences?: string[];
+  /**
    * #119: this action implements an allocation proposal (its group, one action or several). Readiness rechecks its
    * eligibility against the facts being issued. Records saved before the marker are recognised from the strategy's
    * groups, or from origin.promptVersion naming the allocation task.

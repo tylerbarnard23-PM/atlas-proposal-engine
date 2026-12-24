@@ -9,7 +9,8 @@ import { evaluateSelection, followsTargets, type FollowsTargetsResult, type MixR
 import { ASSET_CLASS_LABELS } from "@/domain/assetTaxonomy";
 import { groupPaper } from "@/engines/groupPaper";
 import { WorkingPaper } from "@/components/recommendations/WorkingPaper";
-import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewPhase, reviewHref } from "@/copilot/request";
+import { ADDED, ADDED_EARLIER, PREVIEW_ONLY, copilotSnapshot, previewLine, previewPhase, reviewHref } from "@/copilot/request";
+import type { ClaudeWork } from "@/engines/proposalStatus";
 import { citableFactViews, citationStatus, citedFact, citedSource, splitOpen, subjectName, unnamedFact, type CitationState } from "@/copilot/citations";
 import type { AllocationCitations, CitedRef } from "@/domain/types";
 import type { CopilotResult } from "@/copilot/agent";
@@ -45,9 +46,13 @@ export function AllocationProposal(props: {
   note: { tone: "info" | "error"; text: string } | null;
   /** Task 6: how a question's answer is shared back (the card shares it itself) or run again; the card reads the workspace. */
   answers?: Pick<QuestionCardProps, "share" | "onPrepareAgain">;
+  /** UI polish PR 4 (8e): PR 1's word for Claude's work, for a draft returned through a share. */
+  work?: ClaudeWork | null;
 }) {
   const { result, stale, existing, addedHere } = props;
   const a = result.allocation;
+  // UI polish PR 4 (8q): figures Stratovell couldn't match, marked where they appear in Claude's text.
+  const unmatched = result.figures?.unsupported ?? [];
   const s = useAtlasStore();
   const ccy = a.reportingCurrency;
   // Whole units, as the recommendation titles in the list and the Approve version dialog show them.
@@ -198,7 +203,7 @@ export function AllocationProposal(props: {
             {/* Final usability task 3: the plain summary first. Every figure is the engines'. */}
             <div data-testid="allocation-summary">
               <h3 className="font-serif text-xl text-ink-900" data-testid="allocation-headline">
-                {a.headline}
+                <Marked text={a.headline} figures={unmatched} />
               </h3>
               {targetCheck && <TargetsSummary check={targetCheck} hold={a.outcome === "maintain"} />}
               {!measured && (
@@ -244,7 +249,9 @@ export function AllocationProposal(props: {
                   </p>
                 )}
                 <div>
-                  <p className="text-sm text-ink-700 leading-relaxed">{a.rationale}</p>
+                  <p className="text-sm text-ink-700 leading-relaxed">
+                    <Marked text={a.rationale} figures={unmatched} />
+                  </p>
                   {a.clientBasis.length > 0 && (
                     <ul className="mt-2 space-y-1 text-[13px] text-ink-700" data-testid="allocation-client-basis">
                       {a.clientBasis.map((b) => (
@@ -252,7 +259,7 @@ export function AllocationProposal(props: {
                           <span className="font-medium text-ink-800">
                             {b.label}: &ldquo;{b.said}&rdquo;
                           </span>{" "}
-                          — {b.supports}
+                          — <Marked text={b.supports} figures={unmatched} />
                         </li>
                       ))}
                     </ul>
@@ -311,9 +318,11 @@ export function AllocationProposal(props: {
                             />
                             <div className="min-w-0 flex-1">
                               <div className="font-medium text-ink-900">
-                                {i + 1}. {g.title}
+                                {i + 1}. <Marked text={g.title} figures={unmatched} />
                               </div>
-                              <p className="text-[13px] text-ink-700">{g.rationale}</p>
+                              <p className="text-[13px] text-ink-700">
+                                <Marked text={g.rationale} figures={unmatched} />
+                              </p>
                               <ul className="text-[13px] text-ink-700 mt-1">
                                 {g.legs.map((l, li) => (
                                   <li key={`${l.holdingId ?? "candidate"}-${l.change}-${li}`}>
@@ -378,7 +387,7 @@ export function AllocationProposal(props: {
                 <span className="flex items-start gap-2 text-warning-600">
                   <Eye className="h-4 w-4 mt-0.5 shrink-0" />
                   <span>
-                    <strong>{PREVIEW_ONLY}</strong> <span className="text-ink-700">A preview is not an order. Nothing is approved by adding it.</span>
+                    <strong>{previewLine(props.work)}</strong> <span className="text-ink-700">A preview is not an order. Nothing is approved by adding it.</span>
                   </span>
                 </span>
               )}
@@ -680,10 +689,38 @@ function SelectionTable({ rows, money, existingActions }: { rows: MixRow[]; mone
 }
 
 /** #119 (review finding 3): figures shown on the card or in the answer that no engine result supports, and those that are only the proposal itself. */
+/**
+ * UI polish PR 4 (8q): Claude's text with each figure Stratovell couldn't match marked where it appears. Only the exact
+ * figure text is marked, never inside a longer number.
+ */
+export function Marked({ text, figures }: { text: string; figures: readonly string[] }) {
+  if (!text || figures.length === 0) return <>{text}</>;
+  const esc = [...new Set(figures)].sort((x, y) => y.length - x.length).map((f) => f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  const re = new RegExp(`(?<![\\d.,])(${esc.join("|")})(?![\\d]|[.,]\\d)`, "g");
+  const out: React.ReactNode[] = [];
+  let last = 0;
+  for (const m of text.matchAll(re)) {
+    if (m.index! > last) out.push(text.slice(last, m.index));
+    out.push(
+      <mark key={m.index} data-figure="unmatched" className="rounded-sm bg-warning-100 px-0.5 text-ink-900 ring-1 ring-inset ring-warning-500/50">
+        {m[0]}
+      </mark>
+    );
+    last = m.index! + m[0].length;
+  }
+  if (last < text.length) out.push(text.slice(last));
+  return <>{out}</>;
+}
+
+/** "A", "A and B", "A, B and C". */
+const listed = (xs: readonly string[]) => (xs.length <= 1 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs[xs.length - 1]}`);
+
 function FigureFlags({ figures }: { figures: CopilotResult["figures"] }) {
   const unsupported = figures.unsupported ?? [];
   const proposal = figures.proposal ?? [];
   const requested = figures.requested ?? [];
+  const trades = figures.trades ?? [];
+  // PR 4 (O2): figures that restate the draft's own trades are supported; on their own they aren't a warning.
   if (unsupported.length === 0 && proposal.length === 0 && requested.length === 0) return null;
   const plural = (n: number) => `${n} figure${n === 1 ? "" : "s"}`;
   return (
@@ -691,7 +728,13 @@ function FigureFlags({ figures }: { figures: CopilotResult["figures"] }) {
       <p>
         {figures.matched} of {plural(figures.claims)} matched Stratovell&apos;s engine results.
       </p>
-      {unsupported.length > 0 && <p>Figures not supported by Stratovell&apos;s engine results: {unsupported.join(", ")}. Check them before relying on this proposal.</p>}
+      {trades.length > 0 && <p>{trades.length === 1 ? "1 restates" : `${trades.length} restate`} this draft&apos;s own trades.</p>}
+      {unsupported.length > 0 && (
+        <p data-testid="allocation-unmatched">
+          <strong className="font-medium">Stratovell can&apos;t match {listed(unsupported)} to its results or to this draft&apos;s trades.</strong> Edit the sentence, or check the
+          figure&apos;s source. Until the sentence is edited, it prints in the advisor record only.
+        </p>
+      )}
       {proposal.length > 0 && <p>Figures that are the proposal itself (a judgment, or a gap measured against it), not engine results: {proposal.join(", ")}.</p>}
       {requested.length > 0 && <p>Amounts requested (a request, not a calculated value): {requested.join(", ")}.</p>}
     </div>

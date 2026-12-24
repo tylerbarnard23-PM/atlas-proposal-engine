@@ -52,7 +52,14 @@ From the 23 Dec production acceptance (plugin 0.1.2, genuine Claude.ai, fictiona
 5. **One status vocabulary (8e).** While PR 1's Claude-work status applies, the draft card's phase line uses its word.
    "Preview only — nothing added" becomes "Draft returned — nothing added yet", or "Revised — …" for a revision. "Added
    to working draft — awaiting approval" is unchanged: it is the proposal's state, not Claude's.
-6. **Unchanged:**
+6. **A group keeps one reason (found in the acceptance run).** The legs of a trade group carry the same reason. The
+   group card and its held-sentence note read it from the first leg that has one, and Edit opens that leg. The client
+   proposal prints a group's reason once only while its legs' reasons agree. Before this PR, editing one leg's reason
+   already made the group print two reasons, and PR 4's note invites that edit. So when the advisor saves an edited
+   reason, the group's other legs that still had the same reason get the same edit (`groupReasonEdits` in
+   `src/engines/clientWording.ts`). A leg the advisor had already worded differently keeps its own words. Approval and
+   every other field are untouched.
+7. **Unchanged:**
    - every readiness, approval, consent and funding gate;
    - every engine figure and table;
    - the figure checker's rules for engine results, client-stated amounts, Claude's own proposal and requested sizes;
@@ -64,7 +71,7 @@ From the 23 Dec production acceptance (plugin 0.1.2, genuine Claude.ai, fictiona
 |---|---|
 | Engine and ordering | **N/A.** No calculation changes. The support set is read from drafts the existing evaluator already built. |
 | Desk and previews | **N/A.** The preview figures are unchanged. Only the card's figure note and highlighting change. |
-| Store paths | **Affected:** `acceptAgentDrafts` keeps the server's `heldSentences` (spread, unchanged); `updateRecommendation` keeps it (an edited sentence then no longer matches). **Evidence:** a store test adds, edits and reloads. |
+| Store paths | **Affected:** `acceptAgentDrafts` keeps the server's `heldSentences` (spread, unchanged); `upsertRecommendation` keeps it (an edited sentence then no longer matches). Saving an edited reason on a group leg also writes that reason to the group's other legs that had the same one, through the same `upsertRecommendation` path. **Evidence:** tests that add through `acceptAgentDrafts`, edit through `upsertRecommendation` and print, and a backup round trip; a unit test of `groupReasonEdits`; the acceptance run counts the group's reason in the client PDF before and after the edit. |
 | Readiness | **N/A.** Holding a sentence back blocks nothing and gates nothing. The final-PDF route receives the same snapshot and applies the same template rule. |
 | Copilot | **Affected:** `src/copilot/evidence.ts` gains the `"trade"` source and `FigureCheck.trades`, an optional field absent from older results. The connector, web and demo results stamp `heldSentences` on drafts. The share projection and tool outputs pick fields explicitly, so neither carries the new field. **Evidence:** a test that the projection doesn't. |
 | Backups | **Affected:** `recommendationV13` accepts `heldSentences: string[]` (optional, additive, still v13, STORE_VERSION 13, no migration). Older backups have none and restore unchanged. A backup that has the field can't be restored on code from before this PR (strict schema); see Rollback. **Evidence:** a backup round trip with the field. |
@@ -92,4 +99,17 @@ export any backup before rolling back, and to restore it only on this code or la
 
 ## Results
 
-To be filled in after the checks.
+- **Tests:** `tests/uiPolish/draftClaims.test.ts`, 13 tests. Three older tests were updated deliberately for the new
+  wording and the `trades` field: `agentLoop`, `allocationProposalReview` and `shareReferences`. In `shareReferences`,
+  the group's sentence holds Claude's own "95%", which no engine result supports, so the client PDF now leaves it out.
+- **Full suite (local, this container):** 2977 passed, 44 skipped, 4 failed.
+  - The 4 failures are `tests/pdfPageNotice.test.ts`'s real-Chromium page checks, which fail only in this container
+    and pass in CI.
+  - The 44 skipped include the two private-PDF tests.
+- **Other checks:** typecheck, `npm run eval` and `npm run build` pass.
+- **Acceptance:** desktop 25 of 25 and mobile 27 of 27, with the Okafor decision plus two invented figures.
+  - Only the invented figures are marked and held. The trades are reported as the draft's own.
+  - The client PDF leaves the held sentences out until edited; the advisor record lists them.
+  - The first desktop run found that editing one leg of a group made the group's reason print twice. Decision 6
+    fixed it.
+  - Evidence: `docs/evidence/ui-polish-pr4-2026-12-24/`.
