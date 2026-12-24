@@ -26,6 +26,12 @@ const PROPOSAL = "/engagement/proposal";
 
 /** Final usability task 7: the statement step, where a statement is uploaded or holdings are entered by hand. */
 export const STATEMENT_STEP = "/onboarding";
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8j: after a version is issued, the next step is the next proposal. It opens the Proposal
+ * screen's review step with the existing confirmation, which states what is set aside and that the version stays as
+ * approved. Nothing changes until the advisor confirms there.
+ */
+export const NEXT_PROPOSAL_HREF = "/engagement/proposal?step=review&next=1";
 /** The one full readiness list: Deliver › Approve & present. */
 export const READINESS_LIST = "/engagement/deliver/review#readiness";
 
@@ -48,6 +54,13 @@ function proposalStep(p: ProposalFacts): NextAction | null {
   if (p.questionOpen) return at("Answer Claude's question", "question-answers", "Answer the question");
   // Review of #150: a draft prepared before the advisor's latest changes asks for the update first.
   if (p.draftReturned) return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Review Claude's draft", "allocation-review", "Review the draft");
+  // O1 (production run, 23 Dec): after an approval, a change Claude hasn't seen is shared before the next version, so
+  // Claude's draft and the version agree. Approving directly stays possible; this only orders the guidance. The rule is
+  // the facts' one `shareFirst` (Codex review of f8db097), so the Proposal screen's step follows the same rule.
+  if (p.shareFirst) {
+    const next = (p.latest?.version ?? 0) + 1;
+    return at(`Share the update with Claude, then approve version ${next}`, "share-control", "Share the update");
+  }
   // Final polish P2: approved-but-hidden recommendations are the advisor's step (readiness names it), not Claude's.
   if (p.shared && p.pending === 0 && p.approved === 0 && p.approvedHidden === 0)
     return p.unsharedChanges ? at("Share the update with Claude", "share-control", "Share the update") : at("Continue in Claude", "share-control", "Continue in Claude");
@@ -70,5 +83,6 @@ export function nextAction({ holdings, view, latest, proposal }: NextActionInput
   }
   if (!latest || !latest.current) return { label: `Approve version ${(latest?.version ?? 0) + 1}`, href: "/engagement/deliver/review#approve-version", stage: "deliver", button: "Approve the version" };
   if (!latest.finalIssued) return { label: `Download the client proposal for version ${latest.version}`, href: "/engagement/deliver/review#latest-version", stage: "deliver", button: "Download the proposal" };
-  return { label: `Present version ${latest.version}`, href: `/meeting/${latest.id}`, stage: "deliver", button: "Present" };
+  // 8j: the issued version stays available to present and download on Deliver; the next step is the next proposal.
+  return { label: "Prepare the next proposal", href: NEXT_PROPOSAL_HREF, stage: "proposal", button: "Prepare the next proposal" };
 }

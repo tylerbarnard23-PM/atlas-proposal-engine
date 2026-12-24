@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ClaudeWorkNote } from "@/components/proposal/ClaudeWorkNote";
 import Link from "next/link";
 import { AlertTriangle, ArrowRight, Check, Copy, ExternalLink, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -63,6 +64,7 @@ export function ShareStatus(p: ShareStatusProps) {
   return (
     <section ref={box} tabIndex={-1} id="share-control" aria-labelledby="share-status-h" className="rounded-md bg-white ring-1 ring-inset ring-ink-100 px-4 py-4 space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-gold-300" data-testid="share-control" data-state={status.state}>
       <Headline status={status} />
+      <ClaudeWorkNote compact />
       {message && (
         <p role="alert" className="text-[13px] text-ink-800 rounded-md bg-gold-50 ring-1 ring-inset ring-gold-200 px-3 py-2" data-testid="share-message">
           {message}

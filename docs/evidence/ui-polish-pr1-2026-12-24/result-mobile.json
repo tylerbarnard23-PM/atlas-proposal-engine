@@ -1,0 +1,115 @@
+{
+ "device": "mobile",
+ "origin": "http://pr1.localhost:3990",
+ "checks": [
+  {
+   "id": "fictional Okafor backup restored",
+   "pass": true
+  },
+  {
+   "id": "before issue: next step is Download the client proposal for version 1",
+   "pass": true,
+   "detail": "Download the client proposal for version 1"
+  },
+  {
+   "id": "before issue: no Prepare the next proposal yet",
+   "pass": true
+  },
+  {
+   "id": "version 1 client proposal issues (PDF)",
+   "pass": true,
+   "detail": {
+    "bytes": 437321
+   }
+  },
+  {
+   "id": "Deliver: Prepare the next proposal is shown on the issued latest version",
+   "pass": true
+  },
+  {
+   "id": "Deliver: Download the client proposal is no longer the primary (green) action",
+   "pass": true,
+   "detail": "inline-flex items-center justify-center gap-2 font-medium transition-colors focus-visible:outline-hidden focus-visible:r"
+  },
+  {
+   "id": "Deliver: Present version 1 stays available",
+   "pass": true
+  },
+  {
+   "id": "next step bar: Prepare the next proposal",
+   "pass": true,
+   "detail": "Prepare the next proposal"
+  },
+  {
+   "id": "Deliver fits the phone width",
+   "pass": true
+  },
+  {
+   "id": "client home: next step reads Prepare the next proposal",
+   "pass": true,
+   "detail": "Shared with Claude Okafor Household Okafor Joint Brokerage, Okafor Rollover IRA Prepare the next proposal Version 1 issued Delivered Today, 10:17"
+  },
+  {
+   "id": "one click from Deliver opens Prepare the next proposal?",
+   "pass": true,
+   "detail": "Prepare the next proposal? Takes the 7 recommendations from version 1 off the working proposal and unapproves them, so the next proposal starts from the current recorded holdings. Version 1 and its PDFs stay exactly as approved. Holdings, targets, scope and fu"
+  },
+  {
+   "id": "the address no longer carries next=1",
+   "pass": true,
+   "detail": "http://pr1.localhost:3990/engagement/proposal?step=review"
+  },
+  {
+   "id": "notice: version 1's recommendations set aside, version 1 unchanged",
+   "pass": true,
+   "detail": "New proposal started from the current recorded holdings. 7 recommendations from version 1 were set aside; version 1 is unchanged. Prepare the proposal with Claude or build it yourself. Dismiss"
+  },
+  {
+   "id": "version 1 snapshot unchanged after preparing the next proposal",
+   "pass": true
+  },
+  {
+   "id": "a reload doesn't reopen the confirmation",
+   "pass": true
+  },
+  {
+   "id": "history group collapsed by default",
+   "pass": true
+  },
+  {
+   "id": "history summary counts version 1's set-aside recommendations",
+   "pass": true,
+   "detail": "From earlier versions (7) set aside from the working proposal"
+  },
+  {
+   "id": "All recommendations view: none of version 1's recommendations is in the working list",
+   "pass": true,
+   "detail": {
+    "workingCards": 0
+   }
+  },
+  {
+   "id": "history group names version 1 and its approval date, with its recommendations",
+   "pass": true,
+   "detail": "From version 1 (approved Dec 23, 2026) Follow the advisor's 60 / 35 / 5 targets Reduce Vanguard Total Stock Market ETF by USD 567,625 Reduce Vanguard Total Intl Stock ETF by USD 41,250 Increase iShare"
+  },
+  {
+   "id": "Recommendations fit the phone width",
+   "pass": true
+  },
+  {
+   "id": "no page errors",
+   "pass": true,
+   "detail": []
+  }
+ ],
+ "errors": [],
+ "notes": [
+  "version 1: 7 recommendations, fingerprint bbc48329d199190f"
+ ],
+ "clicks": {
+  "deliverToConfirmation": 1,
+  "deliverToStarted": 2
+ },
+ "failed": 0
+}

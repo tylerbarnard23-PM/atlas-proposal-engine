@@ -17,6 +17,27 @@ export const PROPOSAL_STATUSES = [
 
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8b: one vocabulary for Claude's work, the same words on the draft card, Recommendations
+ * and the share status. Derived from the share's confirmed facts; never stored and never a gate.
+ */
+export const CLAUDE_WORK = ["Draft returned", "Out of date", "Update shared", "Revised"] as const;
+export type ClaudeWork = (typeof CLAUDE_WORK)[number];
+
+/** The one sentence beside the label. */
+export function claudeWorkLine(w: ClaudeWork): string {
+  switch (w) {
+    case "Draft returned":
+      return "Claude's draft for your latest update is back. Review it, then add what you accept.";
+    case "Revised":
+      return "Claude revised its earlier draft for your latest update. Review the revision, then add what you accept.";
+    case "Out of date":
+      return "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.";
+    case "Update shared":
+      return "Your latest update is with Claude and nothing has come back for it yet. Continue in your Claude conversation.";
+  }
+}
+
 export interface ProposalFacts {
   /** A share with Claude exists for this engagement. */
   shared: boolean;
@@ -44,7 +65,16 @@ export interface ProposalFacts {
    */
   claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
-  latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
+  latest: { id: string; version: number; current: boolean; finalIssued: boolean; approvedAt?: string } | null;
+  /**
+   * O1, one rule for every surface (Codex review of f8db097): share the update before the next version. It holds for a
+   * shared engagement that changed after its last approval, unless the change is Claude's own proposal for the shared
+   * revision being taken up: that proposal came after the latest approval, so adding or approving it isn't a change to
+   * share back. Absent reads as false. Guidance only: approving directly stays possible.
+   */
+  shareFirst?: boolean;
+  /** 8b: Claude's work in one of four words, or null when there's nothing of Claude's to describe. Display only. */
+  claudeWork?: ClaudeWork | null;
 }
 
 /**
@@ -97,6 +127,8 @@ export interface FactsInput {
     engagement: { inputRevision: string };
     /** The latest retrieval the server recorded, for whichever revision it was. */
     retrieved?: { revision: number; at: string } | null;
+    /** The server's events, in order: an earlier verified draft makes the latest one a revision. */
+    timeline?: { kind: string; revision: number; verified?: boolean; detail?: string }[];
   } | null;
   /** The workspace's fingerprint now. */
   inputRevision: string;
@@ -111,6 +143,12 @@ export interface FactsInput {
    * creation time, so a record's own timestamps can't say whether the response was added.
    */
   returnedIds?: string[] | null;
+  /**
+   * Codex review of #188: whether the workspace differs from the shared revision only by taking up Claude's returned
+   * proposal (its records added, approved, rejected or reworded, each with its trade as returned; `takenUpOnly` in
+   * src/copilot/context.ts). Null or absent until Claude's response is read: the proposal's time then decides alone.
+   */
+  takenUpOnly?: boolean | null;
   /** Readiness asks for approved advice to be re-reviewed (its facts changed). */
   approvedNeedsReview: boolean;
   latest: ProposalFacts["latest"];
@@ -125,20 +163,44 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   // A response is in the workspace once one of its records is in the open alternative.
   const added = !!i.returnedIds?.some((id) => members.has(id));
   const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
+  const unshared = !!s && s.engagement.inputRevision !== i.inputRevision;
+  const approvedStale = i.approvedNeedsReview || (!!i.latest && !i.latest.current);
+  // Claude's latest proposal for the shared revision, and the latest approval: a proposal after the approval is still
+  // being taken up. Without a version to date the approval, a proposal for this revision counts as being taken up.
+  // Codex review of #188: only while every change since the share is that taking-up; another change Claude hasn't seen
+  // (an edited trade, another recommendation, a fact) is shared first again.
+  const answeredAt = forCurrent && s!.decision?.kind !== "question" ? Date.parse(s!.decision!.at) : NaN;
+  const approvedAt = i.latest?.approvedAt ? Date.parse(i.latest.approvedAt) : NaN;
+  const takingUp = !Number.isNaN(answeredAt) && !(approvedAt >= answeredAt) && i.takenUpOnly !== false;
   return {
     shared: !!s,
     shareFailed: !!s && i.waitingCopy,
-    unsharedChanges: !!s && s.engagement.inputRevision !== i.inputRevision,
+    unsharedChanges: unshared,
     questionOpen: forCurrent && s!.decision?.kind === "question",
     draftReturned: proposalBack && !added,
     pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
     approved: recs.filter((r) => r.approvedByAdvisor && r.includeInPdf).length,
     approvedHidden: recs.filter((r) => r.approvedByAdvisor && !r.includeInPdf && r.status !== "excluded").length,
     retrieved: !!s && s.retrieved?.revision === s.revision,
-    approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
+    approvedStale,
+    shareFirst: !!s && unshared && approvedStale && !takingUp,
     claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
+    claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),
   };
+}
+
+function claudeWorkOf(s: FactsInput["share"], f: { forCurrent: boolean; proposalBack: boolean; added: boolean; unshared: boolean }): ClaudeWork | null {
+  if (!s) return null;
+  // Claude's open question has its own card; a draft already added is the advisor's work now.
+  if (f.forCurrent && s.decision?.kind === "question") return null;
+  if (f.proposalBack && !f.added) {
+    if (f.unshared) return "Out of date";
+    const earlier = (s.timeline ?? []).some((e) => e.kind === "decided" && e.verified === true && e.detail === "proposal" && e.revision < s.revision);
+    return f.forCurrent && earlier ? "Revised" : "Draft returned";
+  }
+  if (f.unshared || f.forCurrent) return null;
+  return "Update shared";
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

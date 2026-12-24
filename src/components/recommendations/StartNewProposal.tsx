@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { FilePlus2 } from "lucide-react";
 import { useAtlasStore } from "@/store/useStore";
 import { Button } from "@/components/ui/Button";
 import { newProposalPlan } from "@/engines/proposalScope";
 import { Dialog } from "@/components/recommendations/ApproveVersion";
 
-// REPEAT_PROPOSALS.md: Start a new proposal from the current recorded holdings, keeping every approved version as it is.
+// REPEAT_PROPOSALS.md: Prepare the next proposal from the current recorded holdings, keeping every approved version as it
+// is (FINAL_UI_UX_POLISH_PLAN.md 8j: the action's one name, also on Deliver and as the next step after issue).
 // Offered only when the working proposal still holds a version's recommendations (newProposalPlan); confirming calls the
 // store, which re-reads the workspace and applies the same plan. Holdings are never changed and no earlier trade is taken
 // as executed: if the client carried one out, the advisor records it as a holding change from the next statement.
@@ -45,7 +47,7 @@ export function StartNewProposalButton({ onStarted, variant = "secondary", testI
       className="min-h-11 sm:min-h-0"
       data-testid={testId}
     >
-      Start a new proposal
+      Prepare the next proposal
     </Button>
   );
 }
@@ -55,6 +57,18 @@ export function StartNewProposal({ onStarted }: { onStarted: (r: NewProposalStar
   const offer = useNewProposalOffer();
   const [open, setOpen] = React.useState(false);
   const trigger = React.useRef<HTMLButtonElement>(null);
+  // 8j: Deliver's and the next step's "Prepare the next proposal" arrive with ?next=1 and open this confirmation once.
+  // The address drops the flag, so a reload or Back never reopens it; nothing changes until Prepare is confirmed.
+  // The next-step bar updates the address in place on this screen, so the flag is read as the address changes.
+  const offered = !!offer;
+  const asked = useSearchParams()?.get("next") === "1";
+  React.useEffect(() => {
+    if (!asked) return;
+    const u = new URL(window.location.href);
+    u.searchParams.delete("next");
+    window.history.replaceState(window.history.state, "", u.pathname + u.search + u.hash);
+    if (offered) setOpen(true);
+  }, [asked, offered]);
   if (!offer) return null;
   const close = () => {
     setOpen(false);
@@ -63,12 +77,12 @@ export function StartNewProposal({ onStarted }: { onStarted: (r: NewProposalStar
   return (
     <>
       <Button ref={trigger} variant="secondary" onClick={() => setOpen(true)} iconLeft={<FilePlus2 className="h-4 w-4" />} data-testid="start-new-proposal-open">
-        Start a new proposal
+        Prepare the next proposal
       </Button>
       {open && (
         <Dialog onClose={close} labelledBy="start-new-proposal-h">
           <h2 id="start-new-proposal-h" className="font-serif text-xl text-ink-900">
-            Start a new proposal?
+            Prepare the next proposal?
           </h2>
           <p className="mt-2 text-[14px] text-ink-700">{newProposalConsequence(offer)}</p>
           <p className="mt-2 text-[12px] text-ink-500">To build on version {offer.version} instead, keep its recommendations and add to them.</p>

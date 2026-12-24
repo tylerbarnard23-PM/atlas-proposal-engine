@@ -196,8 +196,8 @@ export function shareChecks(ws: ShareCheckInputs, opts: { now?: Date } = {}): Sh
       id: "new_proposal",
       level: "optional",
       title: `The proposal still holds ${earlier.count} ${earlier.count === 1 ? "action" : "actions"} from version ${earlier.version}`,
-      detail: "Claude would add its decision to them. To propose afresh from the current recorded holdings, start a new proposal first; the version stays exactly as approved.",
-      action: "Start a new proposal",
+      detail: "Claude would add its decision to them. To propose afresh from the current recorded holdings, prepare the next proposal first; the version stays exactly as approved.",
+      action: "Prepare the next proposal",
       fix: { kind: "new_proposal" },
     });
 
