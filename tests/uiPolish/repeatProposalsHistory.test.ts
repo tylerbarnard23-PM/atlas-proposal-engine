@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { nextAction, NEXT_PROPOSAL_HREF } from "@/engines/nextAction";
+import { CLAUDE_WORK, claudeWorkLine, proposalFactsOf, type FactsInput, type ProposalFacts } from "@/engines/proposalStatus";
+import { versionHistory, outsideProposalDetail } from "@/engines/proposalScope";
+import { readinessTasks } from "@/engines/readinessTasks";
+import type { ComplianceCheck, Recommendation } from "@/domain/types";
+
+// FINAL_UI_UX_POLISH_PLAN.md, PR 1 (8j, 8k, 8b, O1): repeat proposals and history. Presentation and next-step rules
+// only: no gate, calculation or stored field changes. Fictional data only.
+
+const check = (code: string, passed: boolean): ComplianceCheck => ({ code, label: code, passed, detail: "" }) as ComplianceCheck;
+const ready = readinessTasks(["recommendation_approved", "client_profile"].map((c) => check(c, true)), { notDiscussed: 0, unreviewed: 0, conflicts: [] });
+const none: ProposalFacts = { shared: false, shareFailed: false, unsharedChanges: false, questionOpen: false, draftReturned: false, pending: 0, approved: 0, approvedHidden: 0, retrieved: false, approvedStale: false, latest: null };
+const f = (p: Partial<ProposalFacts>): ProposalFacts => ({ ...none, ...p });
+
+describe("8j: Prepare the next proposal after a version is issued", () => {
+  const issued = { id: "s2", version: 2, current: true, finalIssued: true };
+
+  it("is the next action once the latest version is issued and still matches", () => {
+    const a = nextAction({ holdings: 8, view: ready, latest: issued, proposal: f({ approved: 3, latest: issued }) });
+    expect(a).toEqual({ label: "Prepare the next proposal", href: NEXT_PROPOSAL_HREF, stage: "proposal", button: "Prepare the next proposal" });
+    // It opens the existing Start-a-new-proposal confirmation on the Proposal screen's review step.
+    expect(NEXT_PROPOSAL_HREF).toBe("/engagement/proposal?step=review&next=1");
+  });
+
+  it("is also the next action without proposal facts (the client home's summary has them; older callers don't)", () => {
+    expect(nextAction({ holdings: 8, view: ready, latest: issued }).label).toBe("Prepare the next proposal");
+  });
+
+  it("doesn't replace the earlier steps: approve, then download, then prepare the next", () => {
+    expect(nextAction({ holdings: 8, view: ready, latest: null }).label).toBe("Approve version 1");
+    expect(nextAction({ holdings: 8, view: ready, latest: { ...issued, finalIssued: false } }).label).toBe("Download the client proposal for version 2");
+    expect(nextAction({ holdings: 8, view: ready, latest: { ...issued, current: false } }).label).toBe("Approve version 3");
+  });
+
+  it("names the remedy for an earlier version's actions outside every proposal in the same words", () => {
+    const r = { id: "r1", approvedByAdvisor: true } as Recommendation;
+    expect(outsideProposalDetail([r], [{ version: 1, inputs: { recommendations: [{ id: "r1" }] } }])).toMatch(/^1 approved recommendation from version 1 isn't in any proposal\. Prepare the next proposal to set it aside/);
+  });
+});
+
+describe("O1: a shared change after an approval names the share before the next version", () => {
+  const v2 = { id: "s2", version: 2, current: false, finalIssued: true };
+
+  it("says to share the update, then approve version 3", () => {
+    const a = nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ shared: true, unsharedChanges: true, approved: 8, approvedStale: true, latest: v2 }) });
+    expect(a).toEqual({ label: "Share the update with Claude, then approve version 3", href: "/engagement/proposal#share-control", stage: "proposal", button: "Share the update" });
+  });
+
+  it("without a share, or once the update is shared, it is Approve version 3 as before", () => {
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ approved: 8, approvedStale: true, latest: v2 }) }).label).toBe("Approve version 3");
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ shared: true, approved: 8, approvedStale: true, latest: v2 }) }).label).toBe("Approve version 3");
+  });
+
+  it("Claude's open question and a waiting retry still come first", () => {
+    const base = { shared: true, unsharedChanges: true, approved: 8, approvedStale: true, latest: v2 };
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ ...base, shareFailed: true }) }).label).toBe("Retry sharing the update");
+    expect(nextAction({ holdings: 8, view: ready, latest: v2, proposal: f({ ...base, unsharedChanges: false, questionOpen: true }) }).label).toBe("Answer Claude's question");
+  });
+});
+
+describe("8b: one vocabulary for Claude's work", () => {
+  type Share = NonNullable<FactsInput["share"]>;
+  const share = (p: Partial<Share>): Share => ({ revision: 1, hasDraft: false, decision: null, draftProvenance: null, engagement: { inputRevision: "rev-a" }, retrieved: null, timeline: [], ...p });
+  const facts = (s: Share | null, p: Partial<FactsInput> = {}) =>
+    proposalFactsOf({ share: s, inputRevision: "rev-a", waitingCopy: false, recommendations: [], memberIds: [], returnedIds: null, approvedNeedsReview: false, latest: null, ...p });
+  const proposal = (revision: number) => ({ revision, at: "2026-12-23T10:00:00Z", kind: "proposal" as const });
+  const decided = (revision: number, detail: "proposal" | "question") => ({ kind: "decided", revision, at: "2026-12-23T10:00:00Z", verified: true, detail });
+
+  it("has exactly four labels", () => {
+    expect(CLAUDE_WORK).toEqual(["Draft returned", "Out of date", "Update shared", "Revised"]);
+  });
+
+  it("Update shared: the latest update is with Claude and nothing has come back for it", () => {
+    expect(facts(share({})).claudeWork).toBe("Update shared");
+    // An earlier update's draft doesn't answer the latest one.
+    expect(facts(share({ revision: 2, hasDraft: true, decision: proposal(1), timeline: [decided(1, "proposal")] })).claudeWork).toBe("Update shared");
+  });
+
+  it("Draft returned: Claude's first draft, for the latest update, not yet added", () => {
+    expect(facts(share({ hasDraft: true, decision: proposal(1), timeline: [decided(1, "proposal")] })).claudeWork).toBe("Draft returned");
+  });
+
+  it("Revised: a draft for the latest update after Claude drafted an earlier one", () => {
+    expect(facts(share({ revision: 2, hasDraft: true, decision: proposal(2), timeline: [decided(1, "proposal"), decided(2, "proposal")] })).claudeWork).toBe("Revised");
+    // An earlier question isn't an earlier draft.
+    expect(facts(share({ revision: 2, hasDraft: true, decision: proposal(2), timeline: [decided(1, "question"), decided(2, "proposal")] })).claudeWork).toBe("Draft returned");
+  });
+
+  it("Out of date: the returned draft predates the workspace's latest changes", () => {
+    expect(facts(share({ hasDraft: true, decision: proposal(1), timeline: [decided(1, "proposal")] }), { inputRevision: "rev-b" }).claudeWork).toBe("Out of date");
+  });
+
+  it("none: no share, unshared changes with nothing returned, an open question, or the draft already added", () => {
+    expect(facts(null).claudeWork).toBeNull();
+    expect(facts(share({}), { inputRevision: "rev-b" }).claudeWork).toBeNull();
+    expect(facts(share({ hasDraft: true, decision: { ...proposal(1), kind: "question" } })).claudeWork).toBeNull();
+    expect(facts(share({ hasDraft: true, decision: proposal(1) }), { returnedIds: ["r1"], memberIds: ["r1"] }).claudeWork).toBeNull();
+  });
+
+  it("each label has one explanatory line", () => {
+    for (const w of CLAUDE_WORK) expect(claudeWorkLine(w)).toMatch(/\.$/);
+    expect(claudeWorkLine("Out of date")).toMatch(/earlier update|before your latest changes/);
+  });
+});
+
+describe("8k: recommendations from issued versions read as history", () => {
+  const rec = (id: string, p: Partial<Recommendation> = {}) => ({ id, title: id, approvedByAdvisor: false, includeInPdf: false, status: "draft", ...p }) as Recommendation;
+  const versions = [
+    { version: 1, approvedAt: "2026-12-21T09:00:00Z", inputs: { recommendations: [{ id: "a" }, { id: "b" }, { id: "c" }] } },
+    { version: 2, approvedAt: "2026-12-23T09:00:00Z", inputs: { recommendations: [{ id: "d" }] } },
+  ];
+
+  it("groups set-aside recommendations by the latest version that froze them, newest first", () => {
+    const recs = [rec("a"), rec("b"), rec("c", { approvedByAdvisor: true }), rec("d"), rec("w")];
+    const h = versionHistory(recs, [{ memberIds: ["w"] }], versions);
+    expect(h.groups.map((g) => ({ version: g.version, approvedAt: g.approvedAt, ids: g.recommendations.map((r) => r.id) }))).toEqual([
+      { version: 2, approvedAt: "2026-12-23T09:00:00Z", ids: ["d"] },
+      { version: 1, approvedAt: "2026-12-21T09:00:00Z", ids: ["a", "b"] },
+    ]);
+    // An approved one outside every proposal still needs the advisor (readiness names it), so it stays in the list.
+    expect([...h.ids].sort()).toEqual(["a", "b", "d"]);
+  });
+
+  it("a version's recommendation still in any alternative is working, not history", () => {
+    const h = versionHistory([rec("a"), rec("b")], [{ memberIds: [] }, { memberIds: ["a"] }], versions);
+    expect(h.groups.map((g) => g.recommendations.map((r) => r.id))).toEqual([["b"]]);
+  });
+
+  it("nothing is history before a version exists", () => {
+    expect(versionHistory([rec("a")], [{ memberIds: [] }], []).groups).toEqual([]);
+  });
+});

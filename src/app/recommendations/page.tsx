@@ -647,7 +647,7 @@ function Inner() {
             {view === "draft" && versionOutside > 0 && (
               <span className="block text-warning-600" data-testid="version-outside-draft">
                 {versionOutside} approved recommendation{versionOutside === 1 ? " from an approved version isn't" : "s from an approved version aren't"} in this draft, so the next version can&apos;t
-                be approved yet: start a new proposal to set {versionOutside === 1 ? "it" : "them"} aside, add {versionOutside === 1 ? "it" : "them"} back, or unapprove {versionOutside === 1 ? "it" : "them"}.
+                be approved yet: prepare the next proposal to set {versionOutside === 1 ? "it" : "them"} aside, add {versionOutside === 1 ? "it" : "them"} back, or unapprove {versionOutside === 1 ? "it" : "them"}.
               </span>
             )}
             {view === "draft" && approvedOutside > 0 && (

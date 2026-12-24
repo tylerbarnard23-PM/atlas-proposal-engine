@@ -75,7 +75,7 @@ export function ApproveVersion({ onApproved, onNewProposal }: { onApproved: (v: 
   // REPEAT_PROPOSALS.md: when the refusal is a version's recommendations still in (or approved outside) the proposal,
   // the recovery is offered in place, with what it changes stated beside it.
   const offer = useNewProposalOffer();
-  const offerHere = !!reasons && !!offer && reasons.some((x) => /Start a new proposal/.test(x));
+  const offerHere = !!reasons && !!offer && reasons.some((x) => /Prepare the next proposal/.test(x));
 
   function close() {
     setOpen(false);

@@ -17,6 +17,27 @@ export const PROPOSAL_STATUSES = [
 
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
 
+/**
+ * FINAL_UI_UX_POLISH_PLAN.md 8b: one vocabulary for Claude's work, the same words on the draft card, Recommendations
+ * and the share status. Derived from the share's confirmed facts; never stored and never a gate.
+ */
+export const CLAUDE_WORK = ["Draft returned", "Out of date", "Update shared", "Revised"] as const;
+export type ClaudeWork = (typeof CLAUDE_WORK)[number];
+
+/** The one sentence beside the label. */
+export function claudeWorkLine(w: ClaudeWork): string {
+  switch (w) {
+    case "Draft returned":
+      return "Claude's draft for your latest update is back. Review it, then add what you accept.";
+    case "Revised":
+      return "Claude revised its earlier draft for your latest update. Review the revision, then add what you accept.";
+    case "Out of date":
+      return "Claude's draft was prepared before your latest changes. Share the update so Claude can revise it, or review it as it is.";
+    case "Update shared":
+      return "Your latest update is with Claude and nothing has come back for it yet. Continue in your Claude conversation.";
+  }
+}
+
 export interface ProposalFacts {
   /** A share with Claude exists for this engagement. */
   shared: boolean;
@@ -45,6 +66,8 @@ export interface ProposalFacts {
   claudeDrafted?: boolean;
   /** The latest approved version: whether the workspace still matches it, and whether its final PDF was issued. */
   latest: { id: string; version: number; current: boolean; finalIssued: boolean } | null;
+  /** 8b: Claude's work in one of four words, or null when there's nothing of Claude's to describe. Display only. */
+  claudeWork?: ClaudeWork | null;
 }
 
 /**
@@ -97,6 +120,8 @@ export interface FactsInput {
     engagement: { inputRevision: string };
     /** The latest retrieval the server recorded, for whichever revision it was. */
     retrieved?: { revision: number; at: string } | null;
+    /** The server's events, in order: an earlier verified draft makes the latest one a revision. */
+    timeline?: { kind: string; revision: number; verified?: boolean; detail?: string }[];
   } | null;
   /** The workspace's fingerprint now. */
   inputRevision: string;
@@ -125,10 +150,11 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
   // A response is in the workspace once one of its records is in the open alternative.
   const added = !!i.returnedIds?.some((id) => members.has(id));
   const proposalBack = !!s?.hasDraft && (s.draftProvenance === "historical" || (forCurrent && s.decision?.kind !== "question"));
+  const unshared = !!s && s.engagement.inputRevision !== i.inputRevision;
   return {
     shared: !!s,
     shareFailed: !!s && i.waitingCopy,
-    unsharedChanges: !!s && s.engagement.inputRevision !== i.inputRevision,
+    unsharedChanges: unshared,
     questionOpen: forCurrent && s!.decision?.kind === "question",
     draftReturned: proposalBack && !added,
     pending: recs.filter((r) => !r.approvedByAdvisor && r.status !== "excluded").length,
@@ -138,7 +164,21 @@ export function proposalFactsOf(i: FactsInput): ProposalFacts {
     approvedStale: i.approvedNeedsReview || (!!i.latest && !i.latest.current),
     claudeDrafted: recs.some((r) => r.origin?.kind === "claude" || r.origin?.kind === "connector"),
     latest: i.latest,
+    claudeWork: claudeWorkOf(s, { forCurrent, proposalBack, added, unshared }),
   };
+}
+
+function claudeWorkOf(s: FactsInput["share"], f: { forCurrent: boolean; proposalBack: boolean; added: boolean; unshared: boolean }): ClaudeWork | null {
+  if (!s) return null;
+  // Claude's open question has its own card; a draft already added is the advisor's work now.
+  if (f.forCurrent && s.decision?.kind === "question") return null;
+  if (f.proposalBack && !f.added) {
+    if (f.unshared) return "Out of date";
+    const earlier = (s.timeline ?? []).some((e) => e.kind === "decided" && e.verified === true && e.detail === "proposal" && e.revision < s.revision);
+    return f.forCurrent && earlier ? "Revised" : "Draft returned";
+  }
+  if (f.unshared || f.forCurrent) return null;
+  return "Update shared";
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
