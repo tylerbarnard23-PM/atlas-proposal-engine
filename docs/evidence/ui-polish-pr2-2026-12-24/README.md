@@ -63,7 +63,7 @@ The harness is PR 1's (`docs/evidence/ui-polish-pr1-2026-12-24/README.md`), with
   moved it into "From earlier versions", hiding Reopen and "Add a reason". Records rejected on this visit are now
   exempt from that filter. Test: "a version's recommendation rejected on the card would become history, unless
   exempt". On the a719e27 build the browser run failed both: "After approval: 8 trades, as the Keep or move preview
-  shows.", and the rejected card was gone (`a719e27-run.log`).
+  shows.", and the rejected card was gone (`a719e27-run.txt`).
 - **The harness, not the app:** after the new reject-and-reopen step, the next step read "Approve 1 recommendation",
   because a reopened record needs approval again. The run now approves it on its card, as an advisor would.
 - **The harness, not the app:** the first reject check expected a status `rejected`. Stratovell's rejected status
